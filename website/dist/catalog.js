@@ -30,7 +30,7 @@ const ACCEPTS = {
   metadata: ['jpg', 'png', 'webp', 'gif', 'pdf', 'docx', 'pptx', 'xlsx'],
   'image-convert': IMAGES, 'image-compress': ['jpg', 'png', 'webp'], 'image-resize': IMAGES, 'image-crop': IMAGES, 'image-rotate': IMAGES, 'image-watermark': IMAGES, 'image-blur': IMAGES, favicon: ['png', 'jpg', 'webp', 'svg'],
   offline: [], 'dev-count': [], 'dev-diff': [], 'dev-case': [], 'dev-base64': [], 'dev-hash': [], 'dev-jwt': [], 'dev-uuid': [], 'dev-time': [], 'dev-url': [], 'dev-regex': [], 'qr-make': [], 'qr-read': IMAGES,
-  resume: ['pdf', 'docx', 'txt', 'md', 'json'], 'resume-check': ['pdf', 'docx', 'txt', 'md'],
+  resume: ['pdf', 'docx', 'txt', 'md', 'json'], 'resume-check': ['pdf', 'docx', 'txt', 'md'], 'resume-tailor': [],
   'audio-convert': AUDIO, 'video-to-audio': VIDEO, 'audio-cut': AUDIO, archives: ARCHIVES,
 };
 
@@ -57,7 +57,7 @@ export const categories = [
   },
   {
     id: 'resume', title: 'Resume and cover letter', blurb: 'Build it, beat the bots, send it. All in this tab.',
-    cards: [T('resume'), T('resume-templates'), T('resume-check'), T('cover-letter'), T('resume-jobs')],
+    cards: [T('resume'), T('resume-templates'), T('resume-check'), T('resume-tailor'), T('cover-letter'), T('resume-jobs')],
   },
   {
     id: 'to-pdf', title: 'Convert to PDF', blurb: 'Clean PDFs with real, selectable text.',

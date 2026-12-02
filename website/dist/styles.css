@@ -790,7 +790,8 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
 .resume-split { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:20px; align-items:start; }
 .resume-app.no-preview .resume-split { grid-template-columns:minmax(0, 1fr); }
 .resume-app.no-preview .resume-side { display:none; }
-.resume-editor>div { display:grid; gap:12px; }
+.resume-editor>div { display:grid; grid-template-columns:minmax(0, 1fr); gap:12px; }
+.rrow input { min-width:0; }
 .resume-side { position:sticky; top:80px; max-height:calc(100vh - 96px); display:flex; flex-direction:column; border:1px solid var(--border); border-radius:22px; background:var(--soft); overflow:hidden; }
 .preview-head { display:flex; justify-content:space-between; align-items:center; padding:10px 16px; font-size:13px; border-bottom:1px solid var(--border); background:var(--surface); }
 .preview-head span { color:var(--muted); }
@@ -864,7 +865,7 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
 .rraw { margin-top:12px; }
 .rraw summary { cursor:pointer; font-weight:600; font-size:13px; }
 .rraw pre { max-height:320px; overflow:auto; white-space:pre-wrap; font-size:12px; padding:12px; background:var(--page); border-radius:10px; }
-.rbuttons { display:flex; gap:10px; margin-top:14px; align-items:center; }
+.rbuttons { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; align-items:center; }
 @media (max-width:980px) {
   .resume-split { grid-template-columns:minmax(0, 1fr); }
   .resume-side { position:static; max-height:none; }
@@ -874,7 +875,10 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
   .resume-start { grid-template-columns:1fr; }
   .rgrid { grid-template-columns:minmax(0, 1fr); }
   .tgrid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
-  .resume-menu { right:auto; left:0; width:min(320px, calc(100vw - 32px)); }
+  /* On a phone the menu spans the row under the buttons, so it can't hang off the screen. */
+  .resume-actions { position:relative; flex-wrap:wrap; }
+  .resume-more { position:static; }
+  .resume-menu { left:0; right:0; width:auto; top:calc(100% - 14px); }
   .rtools .icon-btn { width:28px; height:28px; }
 }
 
@@ -1076,3 +1080,16 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
 .audio-wave { width:100%; height:140px; color:var(--ink); border:1px solid var(--border); border-radius:12px; background:var(--surface); cursor:ew-resize; touch-action:none; }
 .audio-controls { display:grid; gap:14px; }
 .time-input { width:7.5em; font-variant-numeric:tabular-nums; }
+.rtailor-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:6px; }
+.rtailor-head h3 { margin:0; }
+.rtailor-list { list-style:none; margin:0; padding:0; }
+.rtailor-item { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; padding:12px 0; border-top:1px solid var(--border); }
+.rtailor-item>div:first-child { flex:1 1 260px; min-width:0; }
+.rtailor-item strong { font-size:14px; }
+.rtailor-item p { margin:2px 0 0; font-size:13px; color:var(--muted); }
+.rtailor-item .rbuttons { margin:0; flex-wrap:wrap; gap:6px; }
+.rtailor-filters { margin:0; padding:0; list-style:none; display:grid; gap:4px; font-size:13px; }
+.rtailor-filters em { color:var(--muted); font-style:normal; }
+.rnote.first { margin:0 0 12px; }
+.rsoon { border-style:dashed; background:transparent; }
+.rsoon h3 { margin-bottom:6px; }

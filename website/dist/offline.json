@@ -1,5 +1,5 @@
 {
- "version": "77f322cd2bea",
+ "version": "529fca5feeea",
  "shell": [
   "./",
   "./.nojekyll",
@@ -85,6 +85,7 @@
   "./resume-score.js",
   "./resume-share.js",
   "./resume-skills.js",
+  "./resume-tailor.js",
   "./resume-ui.js",
   "./scan-ui.js",
   "./scan.js",
