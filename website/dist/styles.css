@@ -981,3 +981,23 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
 .compare ins { text-decoration:none; background:color-mix(in srgb, #16a34a 20%, transparent); border-radius:4px; padding:0 2px; }
 .compare del { background:color-mix(in srgb, #dc2626 16%, transparent); border-radius:4px; padding:0 2px; }
 .compare-note { margin:0; font-size:12.5px; color:var(--muted); }
+
+/* Bookmark editor */
+.marks { display:grid; gap:10px; width:100%; flex-basis:100%; }
+.marks-note { margin:0; color:var(--muted); font-size:13.5px; }
+.marks-list { list-style:none; margin:0; padding:0; display:grid; gap:6px; max-height:420px; overflow:auto; }
+.marks-list .mark { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:8px; align-items:center; }
+.marks-list .mark.level-2 { padding-left:22px; }
+.marks-list .mark.level-3 { padding-left:44px; }
+.marks-list .mark.level-4 { padding-left:66px; }
+.marks-list .mark > .text-input { width:100%; min-width:0; box-sizing:border-box; }
+.marks-list .mark-page { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--muted); white-space:nowrap; }
+.marks-list .mark-page .text-input { width:68px; }
+.marks-actions { display:flex; flex-wrap:wrap; gap:8px; }
+@media (max-width: 600px) {
+  .marks-list .mark { grid-template-columns:minmax(0,1fr) auto; }
+  .marks-list .mark .row-controls { grid-column:1 / -1; justify-self:end; }
+  .marks-list .mark.level-2 { padding-left:14px; }
+  .marks-list .mark.level-3 { padding-left:28px; }
+  .marks-list .mark.level-4 { padding-left:42px; }
+}

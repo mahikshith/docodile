@@ -26,7 +26,7 @@ const ACCEPTS = {
   ebook: ['docx', 'md', 'html', 'txt', 'odt', 'srt', 'vtt', 'epub'],
   'pdf-merge': ['pdf'], 'pdf-split': ['pdf'], 'pdf-organize': ['pdf'], 'images-to-pdf': IMAGES, 'images-to-docx': IMAGES, 'images-to-pptx': IMAGES, 'pdf-to-images': ['pdf'],
   'pdf-compress': ['pdf'], 'pdf-sign': ['pdf'], 'pdf-protect': ['pdf'], 'pdf-unlock': ['pdf'], 'pdf-repair': ['pdf'],
-  ocr: ['pdf', ...IMAGES], 'pdf-watermark': ['pdf'], 'pdf-numbers': ['pdf'], 'pdf-reverse': ['pdf'], 'pdf-insert-blank': ['pdf'], 'pdf-interleave': ['pdf'], 'pdf-remove-blank': ['pdf'], 'pdf-crop': ['pdf'], 'pdf-header-footer': ['pdf'], 'pdf-bates': ['pdf'], 'pdf-letterhead': ['pdf'], 'pdf-nup': ['pdf'], 'pdf-booklet': ['pdf'], 'pdf-page-size': ['pdf'], 'pdf-details': ['pdf'], 'pdf-form': ['pdf'], 'pdf-flatten': ['pdf'], 'pdf-remove-markup': ['pdf'], 'pdf-sanitize': ['pdf'], 'pdf-extract-images': ['pdf'], 'pdf-greyscale': ['pdf'], 'pdf-compare': ['pdf'],
+  ocr: ['pdf', ...IMAGES], 'pdf-watermark': ['pdf'], 'pdf-numbers': ['pdf'], 'pdf-reverse': ['pdf'], 'pdf-insert-blank': ['pdf'], 'pdf-interleave': ['pdf'], 'pdf-remove-blank': ['pdf'], 'pdf-crop': ['pdf'], 'pdf-header-footer': ['pdf'], 'pdf-bates': ['pdf'], 'pdf-letterhead': ['pdf'], 'pdf-nup': ['pdf'], 'pdf-booklet': ['pdf'], 'pdf-page-size': ['pdf'], 'pdf-details': ['pdf'], 'pdf-bookmarks': ['pdf'], 'pdf-form': ['pdf'], 'pdf-flatten': ['pdf'], 'pdf-remove-markup': ['pdf'], 'pdf-sanitize': ['pdf'], 'pdf-extract-images': ['pdf'], 'pdf-greyscale': ['pdf'], 'pdf-compare': ['pdf'],
   metadata: ['jpg', 'png', 'webp', 'gif', 'pdf', 'docx', 'pptx', 'xlsx'],
   'image-convert': IMAGES, 'image-compress': ['jpg', 'png', 'webp'], 'image-resize': IMAGES,
   resume: ['pdf', 'docx', 'txt', 'md', 'json'], 'resume-check': ['pdf', 'docx', 'txt', 'md'],
@@ -72,7 +72,7 @@ export const categories = [
   },
   {
     id: 'edit', title: 'Edit and sign PDF', blurb: 'Sign, stamp, number pages and read scans.',
-    cards: [T('pdf-sign'), T('pdf-form'), T('pdf-watermark'), T('pdf-numbers'), T('pdf-header-footer'), T('pdf-letterhead'), T('pdf-bates'), T('ocr'), T('pdf-flatten'), T('pdf-remove-markup')],
+    cards: [T('pdf-sign'), T('pdf-form'), T('pdf-watermark'), T('pdf-numbers'), T('pdf-bookmarks'), T('pdf-header-footer'), T('pdf-letterhead'), T('pdf-bates'), T('ocr'), T('pdf-flatten'), T('pdf-remove-markup')],
   },
   {
     id: 'protect', title: 'Protect and privacy', blurb: 'Lock files, unlock them, and strip what they say about you.',

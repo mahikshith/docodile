@@ -461,3 +461,196 @@ export function comparePages(pagesA, pagesB) {
   }
   return result;
 }
+
+// ---------- Bookmarks and a contents page ----------
+
+const textOf = (v) => v?.decodeText ? v.decodeText() : v?.asString ? v.asString() : '';
+
+// Named destinations live in the catalog's /Dests dictionary or in a name tree.
+function namedDests(doc, L) {
+  const { PDFName, PDFDict, PDFArray } = L;
+  const ctx = doc.context, map = new Map();
+  const old = doc.catalog.lookup(PDFName.of('Dests'));
+  if (old instanceof PDFDict) for (const [key, value] of old.entries()) map.set(key.decodeText(), value);
+  const walk = (node, depth = 0) => {
+    if (!(node instanceof PDFDict) || depth > 32) return;
+    const names = node.lookup(PDFName.of('Names'));
+    if (names instanceof PDFArray) for (let i = 0; i + 1 < names.size(); i += 2) map.set(textOf(names.lookup(i)), names.get(i + 1));
+    const kids = node.lookup(PDFName.of('Kids'));
+    if (kids instanceof PDFArray) for (let i = 0; i < kids.size(); i++) walk(kids.lookup(i), depth + 1);
+  };
+  const tree = doc.catalog.lookup(PDFName.of('Names'));
+  if (tree instanceof PDFDict) walk(tree.lookup(PDFName.of('Dests')));
+  return (key) => map.get(key);
+}
+
+function outlineOf(doc, L) {
+  const { PDFName, PDFDict, PDFArray, PDFRef, PDFNumber } = L;
+  const ctx = doc.context;
+  const look = (v) => v instanceof PDFRef ? ctx.lookup(v) : v;
+  const pages = doc.getPages(), index = new Map(pages.map((p, i) => [p.ref.toString(), i]));
+  const named = namedDests(doc, L);
+  const pageOf = (dest, hops = 0) => {
+    dest = look(dest);
+    if (hops > 4 || dest == null) return null;
+    if (dest instanceof PDFDict) return pageOf(dest.get(PDFName.of('D')), hops + 1);
+    if (!(dest instanceof PDFArray)) return pageOf(named(textOf(dest)), hops + 1);
+    const first = dest.get(0);
+    if (first instanceof PDFRef) return index.get(first.toString()) ?? null;
+    if (first instanceof PDFNumber) return Math.min(pages.length - 1, Math.max(0, first.asNumber()));
+    return null;
+  };
+  const root = doc.catalog.lookup(PDFName.of('Outlines'));
+  const out = [], seen = new Set();
+  const walk = (ref, level) => {
+    while (ref && !seen.has(ref.toString()) && out.length < 5000) {
+      seen.add(ref.toString());
+      const item = look(ref);
+      if (!(item instanceof PDFDict)) break;
+      let page = item.has(PDFName.of('Dest')) ? pageOf(item.get(PDFName.of('Dest'))) : null;
+      const action = item.lookup(PDFName.of('A'));
+      if (page == null && action instanceof PDFDict && textOf(action.get(PDFName.of('S'))).replace('/', '') === 'GoTo') page = pageOf(action.get(PDFName.of('D')));
+      out.push({ title: textOf(item.lookup(PDFName.of('Title'))).trim() || 'Untitled', page: page ?? 0, level });
+      walk(item.get(PDFName.of('First')), level + 1);
+      ref = item.get(PDFName.of('Next'));
+    }
+  };
+  if (root instanceof PDFDict) walk(root.get(PDFName.of('First')), 1);
+  return out;
+}
+
+// A flat list of { title, page (from 0), level (from 1) }.
+export async function readOutline(bytes) {
+  return outlineOf(await openPdf(bytes), await lib());
+}
+
+// Levels can only step in by one, so a list can always become a tree.
+export function outlineTree(items) {
+  const root = { children: [] }, stack = [root];
+  for (const item of items) {
+    const level = Math.max(1, Math.min(stack.length, Math.floor(Number(item.level) || 1)));
+    stack.length = level;
+    const node = { ...item, level, children: [] };
+    stack[level - 1].children.push(node);
+    stack.push(node);
+  }
+  return root.children;
+}
+
+function setOutline(doc, items, L) {
+  const { PDFName, PDFHexString, PDFNumber } = L;
+  const ctx = doc.context, pages = doc.getPages();
+  const clean = items.filter((i) => String(i.title || '').trim()).map((i) => ({ ...i, page: Math.max(0, Math.min(pages.length - 1, Math.floor(Number(i.page) || 0))) }));
+  if (!clean.length) { doc.catalog.delete(PDFName.of('Outlines')); return; }
+  const rootRef = ctx.nextRef();
+  const build = (nodes, parentRef) => {
+    const refs = nodes.map(() => ctx.nextRef());
+    let total = 0;
+    nodes.forEach((node, i) => {
+      const dict = ctx.obj({ Title: PDFHexString.fromText(String(node.title).trim().slice(0, 500)), Parent: parentRef, Dest: [pages[node.page].ref, PDFName.of('Fit')] });
+      if (i > 0) dict.set(PDFName.of('Prev'), refs[i - 1]);
+      if (i < nodes.length - 1) dict.set(PDFName.of('Next'), refs[i + 1]);
+      if (node.children.length) {
+        const inner = build(node.children, refs[i]);
+        dict.set(PDFName.of('First'), inner.first); dict.set(PDFName.of('Last'), inner.last);
+        // Top-level entries open; deeper ones start folded.
+        dict.set(PDFName.of('Count'), PDFNumber.of(node.level === 1 ? inner.count : -inner.count));
+        if (node.level === 1) total += inner.count;
+      }
+      ctx.assign(refs[i], dict);
+      total += 1;
+    });
+    return { first: refs[0], last: refs[refs.length - 1], count: total };
+  };
+  const top = build(outlineTree(clean), rootRef);
+  ctx.assign(rootRef, ctx.obj({ Type: 'Outlines', First: top.first, Last: top.last, Count: PDFNumber.of(top.count) }));
+  doc.catalog.set(PDFName.of('Outlines'), rootRef);
+  doc.catalog.set(PDFName.of('PageMode'), PDFName.of('UseOutlines'));
+}
+
+export async function writeOutline(bytes, items) {
+  const doc = await openPdf(bytes);
+  setOutline(doc, items, await lib());
+  return save(doc);
+}
+
+// Headings are the lines set bigger than the body text. The biggest sizes
+// become level 1, the next level 2, and so on, up to three levels.
+export function findHeadings(pages, { max = 200 } = {}) {
+  const weight = new Map();
+  for (const page of pages) for (const line of page.lines) {
+    const size = Math.round(line.size * 2) / 2, chars = line.spans.reduce((n, s) => n + s.text.length, 0);
+    weight.set(size, (weight.get(size) || 0) + chars);
+  }
+  if (!weight.size) return [];
+  const body = [...weight].sort((a, b) => b[1] - a[1])[0][0];
+  const found = [];
+  pages.forEach((page, p) => {
+    let prev = null;
+    for (const line of page.lines) {
+      const text = line.spans.map((s) => s.text).join(' ').replace(/\s+/g, ' ').trim();
+      const size = Math.round(line.size * 2) / 2, bold = line.spans.every((s) => s.b);
+      const big = size >= body * 1.15 || (bold && size >= body && text.length <= 80 && !/[.:;,]$/.test(text));
+      if (!big || text.length < 2 || text.length > 120 || !/\p{L}/u.test(text)) { prev = null; continue; }
+      // A title that wraps onto a second line is still one heading.
+      if (prev && prev.size === size && prev.page === p && prev.title.length + text.length < 160) { prev.title += ' ' + text; continue; }
+      prev = { title: text, page: p, size };
+      found.push(prev);
+    }
+  });
+  const sizes = [...new Set(found.map((h) => h.size))].sort((a, b) => b - a);
+  return found.slice(0, max).map(({ title, page, size }) => ({ title, page, level: Math.min(3, sizes.indexOf(size) + 1) }));
+}
+
+// Helvetica keeps the file small; Noto comes in only for text Helvetica can't
+// write, like Greek, Cyrillic or Vietnamese.
+async function textFonts(doc, texts) {
+  const { StandardFonts } = await lib();
+  const regular = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const fits = texts.every((t) => { try { bold.encodeText(t); return true; } catch { return false; } });
+  if (fits) return { regular, bold, safe: true };
+  try {
+    doc.registerFontkit(await libs.fontkit());
+    return { regular: await doc.embedFont(await libs.fontBytes('NotoSans-Regular.ttf'), { subset: true }), bold: await doc.embedFont(await libs.fontBytes('NotoSans-Bold.ttf'), { subset: true }) };
+  } catch { return { regular, bold, safe: true }; }
+}
+
+// Contents pages go in front, each line links to its page, and the bookmarks
+// are saved too, pointing at the moved pages.
+export async function contentsPage(bytes, items, { title = 'Contents' } = {}) {
+  const L = await lib();
+  const { rgb, PDFName, LineCapStyle } = L;
+  const doc = await openPdf(bytes);
+  const list = items.filter((i) => String(i.title || '').trim());
+  if (!list.length) throw new Error('Add at least one bookmark first.');
+  const fonts = await textFonts(doc, [title, ...list.map((i) => String(i.title).trim())]);
+  const fit = (font, text) => fonts.safe ? Array.from(text).map((ch) => { try { font.encodeText(ch); return ch; } catch { return '?'; } }).join('') : text;
+  const first = doc.getPage(0).getSize();
+  const [W, H] = first.width > first.height ? SHEETS.a4 : [first.width, first.height];
+  const size = 11, gap = 20, top = 72, bottom = 64, perPage = Math.max(1, Math.floor((H - top - bottom - 50) / gap));
+  const count = Math.ceil(list.length / perPage);
+  const added = Array.from({ length: count }, (_, i) => doc.insertPage(i, [W, H]));
+  const pages = doc.getPages();
+  list.forEach((item, n) => {
+    const page = added[Math.floor(n / perPage)], row = n % perPage;
+    if (row === 0) page.drawText(fit(fonts.bold, title), { x: 56, y: H - top, size: 20, font: fonts.bold, color: rgb(0.1, 0.1, 0.12) });
+    const y = H - top - 44 - row * gap, indent = 56 + (Math.min(3, item.level || 1) - 1) * 16;
+    const font = (item.level || 1) === 1 ? fonts.bold : fonts.regular;
+    const target = Math.max(0, Math.min(pages.length - count - 1, Math.floor(Number(item.page) || 0))) + count;
+    const number = String(target + 1), nw = fonts.regular.widthOfTextAtSize(number, size);
+    let text = fit(font, String(item.title).trim());
+    const room = W - 56 - nw - 24 - indent;
+    while (text.length > 1 && font.widthOfTextAtSize(text, size) > room) text = text.slice(0, -2) + '…';
+    page.drawText(text, { x: indent, y, size, font, color: rgb(0.12, 0.12, 0.14) });
+    page.drawText(number, { x: W - 56 - nw, y, size, font: fonts.regular, color: rgb(0.3, 0.3, 0.33) });
+    // Dotted leader between the title and the number.
+    const from = indent + font.widthOfTextAtSize(text, size) + 8, to = W - 56 - nw - 8;
+    if (to > from) page.drawLine({ start: { x: from, y: y + 3 }, end: { x: to, y: y + 3 }, thickness: 1.2, color: rgb(0.6, 0.6, 0.62), dashArray: [0.01, 4], lineCap: LineCapStyle.Round });
+    const link = doc.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [indent, y - 5, W - 56, y + size + 3], Border: [0, 0, 0], Dest: [pages[target].ref, PDFName.of('Fit')] });
+    const annots = page.node.lookup(PDFName.of('Annots'));
+    const ref = doc.context.register(link);
+    if (annots) annots.push(ref); else page.node.set(PDFName.of('Annots'), doc.context.obj([ref]));
+  });
+  setOutline(doc, [{ title, page: 0, level: 1 }, ...list.map((i) => ({ ...i, page: Math.max(0, Math.floor(Number(i.page) || 0)) + count }))], L);
+  return save(doc);
+}
