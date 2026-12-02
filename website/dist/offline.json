@@ -1,5 +1,5 @@
 {
- "version": "f05a5ebe4f1f",
+ "version": "60f523af879a",
  "shell": [
   "./",
   "./.nojekyll",
@@ -87,6 +87,7 @@
   "./resume-skills.js",
   "./resume-tailor.js",
   "./resume-ui.js",
+  "./rtf-read.js",
   "./scan-ui.js",
   "./scan.js",
   "./search.js",
@@ -397,9 +398,10 @@
    "files": [
     "./vendor/marked.esm.js",
     "./vendor/smol-toml.min.mjs",
+    "./vendor/utif.js",
     "./vendor/yaml.min.mjs"
    ],
-   "bytes": 211939
+   "bytes": 270210
   }
  ]
 }

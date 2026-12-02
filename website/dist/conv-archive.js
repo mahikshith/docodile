@@ -10,6 +10,24 @@ export const ARCHIVE_OUT = ['zip', 'tar', 'tgz'];
 export const EXTENSION = { tgz: 'tar.gz', tbz2: 'tar.bz2', txz: 'tar.xz' };
 export const MAX_ARCHIVE = 300_000_000;
 const MAX_FILES = 10_000;
+// What an archive may unpack to. A tiny "bomb" archive can claim gigabytes.
+export const MAX_UNPACKED = 1_000_000_000;
+const tooBig = () => new Error('This archive unpacks to more than 1 GB. That’s too much for a browser tab.');
+
+// Unpacks a gzip stream, stopping as soon as it passes the limit.
+export async function gunzipCapped(file, limit = MAX_UNPACKED) {
+  const reader = file.stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+  const parts = []; let size = 0;
+  for (;;) {
+    let step;
+    try { step = await reader.read(); } catch { throw new Error('This .gz file looks damaged.'); }
+    if (step.done) break;
+    size += step.value.length;
+    if (size > limit) { reader.cancel().catch(() => {}); throw tooBig(); }
+    parts.push(step.value);
+  }
+  return parts;
+}
 
 // Compound extensions come first so "a.tar.gz" isn't read as a plain .gz.
 export function archiveFormat(name = '') {
@@ -33,9 +51,7 @@ async function readSingle(file, format) {
   // A lone .gz holds one file.
   const inner = file.name.replace(/\.gz$/i, '') || 'file';
   if (format === 'gz') {
-    const { gunzipSync } = await libs.fflate();
-    try { return [{ path: safePath(inner), file: new File([gunzipSync(new Uint8Array(await file.arrayBuffer()))], inner.split('/').pop()) }]; }
-    catch { throw new Error('This .gz file looks damaged.'); }
+    return [{ path: safePath(inner), file: new File(await gunzipCapped(file), inner.split('/').pop()) }];
   }
   return null;
 }
@@ -55,13 +71,14 @@ export async function readArchive(file, onFile) {
     if (await reader.hasEncryptedData()) throw new Error('This archive is password-protected. Unpack it with its own app first.');
     const listed = await reader.getFilesArray();
     if (listed.length > MAX_FILES) throw new Error('This archive holds more than 10,000 files.');
+    if (listed.reduce((sum, entry) => sum + (Number(entry.file?.size) || 0), 0) > MAX_UNPACKED) throw tooBig();
     await reader.extractFiles();
     const out = (await reader.getFilesArray()).filter((entry) => entry.file instanceof Blob).map((entry) => ({ path: safePath((entry.path || '') + entry.file.name), file: entry.file }));
     onFile?.(out.length);
     if (!out.length) throw new Error('This archive is empty, or Whitewash couldn’t read what’s inside.');
     return out;
   } catch (error) {
-    if (/password|10,000|empty/.test(error.message)) throw error;
+    if (/password|10,000|empty|1 GB/.test(error.message)) throw error;
     throw new Error('This archive looks damaged or uses a format that isn’t supported.');
   } finally { reader.close?.().catch?.(() => {}); }
 }
