@@ -10,15 +10,15 @@ let active = null, items = [], pages = [], last = null, generation = 0, onPolish
 // The photo tools share one page: pick photos, then make a PDF, Word file or deck.
 const PHOTOS = { 'images-to-pdf': 'pdf', 'images-to-docx': 'docx', 'images-to-pptx': 'pptx' };
 const MAKE = { pdf: 'Make PDF', docx: 'Make Word file', pptx: 'Make PowerPoint' };
-const MULTI = { 'pdf-merge': true, 'images-to-pdf': true, 'images-to-docx': true, 'images-to-pptx': true, 'pdf-interleave': true, 'pdf-letterhead': true };
+const MULTI = { 'pdf-merge': true, 'images-to-pdf': true, 'images-to-docx': true, 'images-to-pptx': true, 'pdf-interleave': true, 'pdf-letterhead': true, 'pdf-compare': true };
 // Tools that need exactly two PDFs, in a set order.
-const PAIR = { 'pdf-interleave': ['Fronts', 'Backs'], 'pdf-letterhead': ['Your PDF', 'Letterhead'] };
-const RUN_LABEL = { 'pdf-protect': 'Add password', 'pdf-unlock': 'Unlock PDF', 'pdf-compress': 'Compress PDF', 'pdf-repair': 'Repair PDF', 'pdf-sign': 'Sign and save', 'pdf-merge': 'Merge PDFs', 'pdf-split': 'Split PDF', 'pdf-organize': 'Save PDF', 'images-to-pdf': 'Make PDF', 'pdf-to-images': 'Save pages as images', 'pdf-polish': 'Polish the text', 'pdf-watermark': 'Add watermark', 'pdf-numbers': 'Add page numbers', 'pdf-reverse': 'Reverse pages', 'pdf-insert-blank': 'Add blank pages', 'pdf-interleave': 'Mix into one PDF', 'pdf-remove-blank': 'Remove blank pages', 'pdf-crop': 'Crop PDF', 'pdf-header-footer': 'Add to every page', 'pdf-bates': 'Add Bates numbers', 'pdf-letterhead': 'Add letterhead', 'pdf-nup': 'Lay out pages', 'pdf-booklet': 'Make booklet', 'pdf-page-size': 'Resize pages', 'pdf-details': 'Save details', 'pdf-form': 'Save filled form', 'pdf-flatten': 'Flatten PDF', 'pdf-remove-markup': 'Remove markup', 'pdf-sanitize': 'Make it safe' };
+const PAIR = { 'pdf-interleave': ['Fronts', 'Backs'], 'pdf-letterhead': ['Your PDF', 'Letterhead'], 'pdf-compare': ['Old', 'New'] };
+const RUN_LABEL = { 'pdf-protect': 'Add password', 'pdf-unlock': 'Unlock PDF', 'pdf-compress': 'Compress PDF', 'pdf-repair': 'Repair PDF', 'pdf-sign': 'Sign and save', 'pdf-merge': 'Merge PDFs', 'pdf-split': 'Split PDF', 'pdf-organize': 'Save PDF', 'images-to-pdf': 'Make PDF', 'pdf-to-images': 'Save pages as images', 'pdf-polish': 'Polish the text', 'pdf-watermark': 'Add watermark', 'pdf-numbers': 'Add page numbers', 'pdf-reverse': 'Reverse pages', 'pdf-insert-blank': 'Add blank pages', 'pdf-interleave': 'Mix into one PDF', 'pdf-remove-blank': 'Remove blank pages', 'pdf-crop': 'Crop PDF', 'pdf-header-footer': 'Add to every page', 'pdf-bates': 'Add Bates numbers', 'pdf-letterhead': 'Add letterhead', 'pdf-nup': 'Lay out pages', 'pdf-booklet': 'Make booklet', 'pdf-page-size': 'Resize pages', 'pdf-details': 'Save details', 'pdf-form': 'Save filled form', 'pdf-flatten': 'Flatten PDF', 'pdf-remove-markup': 'Remove markup', 'pdf-sanitize': 'Make it safe', 'pdf-extract-images': 'Save pictures', 'pdf-greyscale': 'Make black and white', 'pdf-compare': 'Compare' };
 // Jobs whose default setting is right for most people run as soon as the file
 // lands. Change a setting afterwards and press the button to run it again.
-const AUTO = new Set(['pdf-polish', 'pdf-compress', 'pdf-repair', 'pdf-to-images', 'pdf-reverse', 'pdf-remove-blank', 'pdf-flatten', 'pdf-sanitize', 'pdf-remove-markup']);
+const AUTO = new Set(['pdf-polish', 'pdf-compress', 'pdf-repair', 'pdf-to-images', 'pdf-reverse', 'pdf-remove-blank', 'pdf-flatten', 'pdf-sanitize', 'pdf-remove-markup', 'pdf-extract-images']);
 const PHOTO_HINT = 'JPG, PNG, WebP, GIF or BMP · add as many as you like · or drop them here';
-const HINT = { 'images-to-pdf': PHOTO_HINT, 'images-to-docx': PHOTO_HINT, 'images-to-pptx': PHOTO_HINT, 'pdf-merge': 'Add two or more PDFs · or drop them here', 'pdf-interleave': 'The fronts PDF first, then the backs · or drop both', 'pdf-letterhead': 'Your PDF first, then the letterhead PDF · or drop both' };
+const HINT = { 'images-to-pdf': PHOTO_HINT, 'images-to-docx': PHOTO_HINT, 'images-to-pptx': PHOTO_HINT, 'pdf-merge': 'Add two or more PDFs · or drop them here', 'pdf-interleave': 'The fronts PDF first, then the backs · or drop both', 'pdf-letterhead': 'Your PDF first, then the letterhead PDF · or drop both', 'pdf-compare': 'The old version first, then the new one · or drop both' };
 
 export const setPolishHandler = (fn) => { onPolish = fn; };
 
@@ -48,7 +48,8 @@ function fields() {
 
 function render() {
   const multi = MULTI[active?.id];
-  $('pdf-pick').textContent = items.length ? (multi ? 'Add more' : 'Choose a different file') : active?.action || 'Choose a PDF';
+  const pair = PAIR[active?.id];
+  $('pdf-pick').textContent = pair && items.length === 1 ? 'Add the ' + pair[1].toLowerCase() + ' PDF' : pair && items.length === 2 ? 'Swap in another PDF' : items.length ? (multi ? 'Add more' : 'Choose a different file') : active?.action || 'Choose a PDF';
   $('pdf-files').hidden = !items.length || active?.id === 'pdf-organize';
   $('pdf-files').replaceChildren(...items.map((item, i) => {
     const row = document.createElement('li');
@@ -156,7 +157,7 @@ async function imageBytes(file) {
 async function run() {
   if (!items.length) return;
   const version = ++generation, tool = active.id, source = items[0];
-  $('pdf-error').hidden = true; $('pdf-output').hidden = true;
+  $('pdf-error').hidden = true; $('pdf-output').hidden = true; $('pdf-compare').hidden = true;
   $('pdf-run').disabled = true; $('pdf-run').textContent = 'Working…';
   const base = source.file.name.replace(/\.[^.]+$/, '');
   const asPdf = (bytes, name) => [{ blob: new Blob([bytes], { type: 'application/pdf' }), name }];
@@ -232,6 +233,29 @@ async function run() {
       const { bytes, found } = await more.sanitize(source.bytes, { links: $('pdf-strip-links').checked, details: $('pdf-strip-details').checked });
       const parts = [found.scripts && found.scripts + (found.scripts === 1 ? ' script or action' : ' scripts and actions'), found.files && found.files + (found.files === 1 ? ' attachment' : ' attachments'), found.links && found.links + (found.links === 1 ? ' link' : ' links'), found.details && 'the details'].filter(Boolean);
       outputs = asPdf(bytes, base + '-safe.pdf'); summary = parts.length ? 'Removed ' + parts.join(', ') : 'Nothing risky found. Saved a clean copy anyway';
+    } else if (tool === 'pdf-extract-images') {
+      const { images, skipped } = await more.extractImages(source.bytes);
+      if (!images.length) throw new Error(skipped ? 'This PDF’s pictures are in a format that can’t be saved as is. Try PDF to images instead.' : 'No pictures found in this PDF.');
+      outputs = images.map((image) => ({ blob: new Blob([image.bytes], { type: image.type }), name: base + '-' + image.name }));
+      summary = 'Saved ' + images.length + (images.length === 1 ? ' picture' : ' pictures') + (skipped ? ' (' + skipped + ' in other formats skipped)' : '');
+    } else if (tool === 'pdf-greyscale') {
+      const scale = 2;
+      const { images } = await pdf.renderPages(source.bytes, { scale, type: 'image/jpeg', onPage: (n, total) => { $('pdf-run').textContent = 'Page ' + n + ' of ' + total + '…'; } });
+      const pictures = [];
+      for (const image of images) {
+        const bitmap = await createImageBitmap(image.blob);
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height), ctx = canvas.getContext('2d');
+        ctx.filter = 'grayscale(1)'; ctx.drawImage(bitmap, 0, 0);
+        const jpeg = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 })).arrayBuffer());
+        pictures.push({ bytes: jpeg, type: 'image/jpeg', width: bitmap.width / scale, height: bitmap.height / scale });
+      }
+      outputs = asPdf(await more.picturesToPdf(pictures), base + '-black-and-white.pdf'); summary = 'Made ' + pictures.length + (pictures.length === 1 ? ' page' : ' pages') + ' black and white';
+    } else if (tool === 'pdf-compare') {
+      const read = async (item, label) => (await pdf.textPages(item.bytes, (n, total) => { $('pdf-run').textContent = label + ' page ' + n + ' of ' + total + '…'; })).map((p) => p.items.map((i) => i.str).join(' '));
+      const result = more.comparePages(await read(items[0], 'Old'), await read(items[1], 'New'));
+      if (version !== generation) return;
+      drawCompare(result);
+      return;
     } else if (tool === 'pdf-protect') {
       const more = await import('./conv-pdf-more.js');
       if ($('pdf-pass').value !== $('pdf-pass2').value) throw new Error('The two passwords don’t match.');
@@ -281,6 +305,34 @@ $('pdf-run').addEventListener('click', run);
 $('pdf-download').addEventListener('click', () => { if (last) island.saveBlob(last.blob, last.name); });
 dropZone($('pdf-view'), loadPdf);
 
+
+
+// ---------- Compare ----------
+
+function drawCompare(result) {
+  const changed = result.filter((r) => r.status !== 'same');
+  const box = $('pdf-compare');
+  const head = document.createElement('h2');
+  head.textContent = changed.length ? changed.length + (changed.length === 1 ? ' page changed' : ' pages changed') + ' out of ' + result.length : 'No text changes. The words on every page match';
+  const list = changed.map((r) => {
+    const card = document.createElement('article'); card.className = 'compare-page';
+    const title = document.createElement('h3'); title.textContent = 'Page ' + r.page + (r.status === 'added' ? ' (new page)' : r.status === 'removed' ? ' (page removed)' : '');
+    const body = document.createElement('p');
+    // Long unchanged runs are shortened to their first and last few words.
+    for (const part of r.parts) {
+      const words = part.text.split(' ');
+      const text = part.op === 'same' && words.length > 16 ? words.slice(0, 6).join(' ') + ' … ' + words.slice(-6).join(' ') : part.text;
+      const span = document.createElement(part.op === 'added' ? 'ins' : part.op === 'removed' ? 'del' : 'span');
+      span.textContent = text + ' ';
+      body.append(span);
+    }
+    card.append(title, body);
+    return card;
+  });
+  const note = document.createElement('p'); note.className = 'compare-note'; note.textContent = 'Compares the words, not the layout or pictures. Green was added, red with a line through was removed.';
+  box.replaceChildren(head, ...list, note);
+  box.hidden = false;
+}
 
 // ---------- Details, forms and blank pages ----------
 

@@ -971,3 +971,13 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
 .form-fields .form-empty { margin:0; color:var(--muted); font-size:13.5px; }
 .form-fields label > input:not([type="checkbox"]), .form-fields label > select, .form-fields label > textarea { width:100%; min-width:0; box-sizing:border-box; }
 .form-fields label.check { align-self:end; min-height:40px; }
+
+/* Compare two PDFs */
+.compare { display:grid; gap:12px; padding:18px 24px 22px; border-top:1px solid var(--border); }
+.compare h2 { margin:0; font-size:18px; }
+.compare-page { padding:12px 14px; border:1px solid var(--border); border-radius:14px; background:var(--page); }
+.compare-page h3 { margin:0 0 6px; font-size:14px; }
+.compare-page p { margin:0; font-size:14px; line-height:1.6; }
+.compare ins { text-decoration:none; background:color-mix(in srgb, #16a34a 20%, transparent); border-radius:4px; padding:0 2px; }
+.compare del { background:color-mix(in srgb, #dc2626 16%, transparent); border-radius:4px; padding:0 2px; }
+.compare-note { margin:0; font-size:12.5px; color:var(--muted); }

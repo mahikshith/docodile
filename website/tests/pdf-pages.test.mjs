@@ -145,3 +145,45 @@ test('blank detection allows a little scanner noise', () => {
   assert.equal(pages.blankFromPixels(page(8)), true);
   assert.equal(pages.blankFromPixels(page(40)), false);
 });
+
+test('pictures come out of a PDF as the original JPEG and as PNG', async () => {
+  const { readFileSync } = await import('node:fs');
+  const jpg = new Uint8Array(readFileSync(new URL('./fixtures/gps.jpg', import.meta.url)));
+  const png = new Uint8Array(readFileSync(new URL('./fixtures/portrait.png', import.meta.url)));
+  const doc = await PDFDocument.create(); const page = doc.addPage([600, 800]);
+  const a = await doc.embedJpg(jpg), b = await doc.embedPng(png);
+  page.drawImage(a, { x: 10, y: 10, width: 200, height: 150 }); page.drawImage(b, { x: 250, y: 10, width: 100, height: 200 });
+  page.drawImage(a, { x: 10, y: 400, width: 100, height: 75 }); // the same picture twice comes out once
+  const { images } = await pages.extractImages(await doc.save(), { minSide: 8 }); // the fixtures are tiny
+  const jpegs = images.filter((i) => i.type === 'image/jpeg'), pngs = images.filter((i) => i.type === 'image/png');
+  assert.equal(jpegs.length, 1);
+  assert.deepEqual(Buffer.from(jpegs[0].bytes), Buffer.from(jpg), 'JPEG is byte for byte');
+  assert.equal(pngs.length, 1);
+  assert.deepEqual([...pngs[0].bytes.slice(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  const { images: none } = await pages.extractImages(await make(1));
+  assert.equal(none.length, 0);
+});
+
+test('a PNG written from raw pixels decodes back to the same pixels', async () => {
+  const { unzlibSync } = await import('../dist/vendor/fflate.mjs');
+  const pixels = new Uint8Array([255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255]);
+  const out = await pages.encodePng(2, 2, 3, pixels);
+  const idat = Buffer.from(out).indexOf('IDAT');
+  const len = new DataView(out.buffer).getUint32(idat - 4);
+  const raw = unzlibSync(out.subarray(idat + 4, idat + 4 + len));
+  assert.deepEqual([...raw], [0, 255, 0, 0, 0, 255, 0, 0, 0, 0, 255, 255, 255, 255]);
+});
+
+test('compare finds changed, added and removed pages, word by word', () => {
+  const result = pages.comparePages(['Payment due in 30 days', 'Same page'], ['Payment due in 45 days', 'Same page', 'New annex']);
+  assert.deepEqual(result.map((r) => r.status), ['changed', 'same', 'added']);
+  assert.deepEqual(result[0].parts, [{ op: 'same', text: 'Payment due in' }, { op: 'removed', text: '30' }, { op: 'added', text: '45' }, { op: 'same', text: 'days' }]);
+  assert.equal(pages.comparePages(['a', 'b'], ['a'])[1].status, 'removed');
+});
+
+test('pictures rebuild into a PDF at the original page size', async () => {
+  const { readFileSync } = await import('node:fs');
+  const jpg = new Uint8Array(readFileSync(new URL('./fixtures/gps.jpg', import.meta.url)));
+  const doc = await load(await pages.picturesToPdf([{ bytes: jpg, type: 'image/jpeg', width: 595, height: 842 }]));
+  assert.deepEqual(Object.values(doc.getPage(0).getSize()), [595, 842]);
+});
