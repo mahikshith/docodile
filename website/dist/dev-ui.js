@@ -7,6 +7,7 @@ import { dropZone } from './files.js';
 import { buildIco, manifest, snippet, fitSquare, ICON_FILES, ICO_SIZES } from './favicon.js';
 import { replaceEntry, writeZip } from './office-zip.js';
 import { audioCutPage } from './audio-cut-ui.js';
+import { morePages } from './dev-more-ui.js';
 
 const $ = (id) => document.getElementById(id);
 const base = new URL('./vendor/', import.meta.url);
@@ -427,4 +428,5 @@ const BUILD = {
   'dev-url': urlPage, 'dev-case': casePage, 'dev-count': countPage, 'dev-diff': diffPage, 'dev-regex': regexPage,
   'qr-make': qrMakePage, 'qr-read': qrReadPage, favicon: faviconPage,
   'audio-cut': () => audioCutPage({ el, button, note, pickFile, onDrop: (read) => { DROP['audio-cut'] = read; } }),
+  ...morePages({ el, button, area, note, table, row, copyButton }),
 };

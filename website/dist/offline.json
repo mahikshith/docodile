@@ -1,5 +1,5 @@
 {
- "version": "2a4eadb7cf00",
+ "version": "0888f216ab89",
  "shell": [
   "./",
   "./.nojekyll",
@@ -23,6 +23,8 @@
   "./convert-ui.js",
   "./convert.js",
   "./data-ui.js",
+  "./dev-more-ui.js",
+  "./dev-more.js",
   "./dev-tools.js",
   "./dev-ui.js",
   "./docx-read.js",
