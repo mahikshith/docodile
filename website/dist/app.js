@@ -16,6 +16,8 @@ import { initNav } from './nav.js';
 import { USE_CASES, stepLink } from './usecases.js';
 import { showData, loadData } from './data-ui.js';
 import { drawFormats } from './formats-page.js';
+import { drawAside } from './aside.js';
+import { initFormatStrip } from './format-strip.js';
 import './tips.js';
 import { showOcr, loadOcr, setOcrPolishHandler } from './ocr-ui.js';
 import { FORMATS } from './convert.js';
@@ -43,6 +45,7 @@ function notify(message) {
 
 initMenu();
 initNav();
+initFormatStrip();
 
 function counts() {
   $('input-count').textContent = wordCount($('draft').value).toLocaleString() + ' words';
@@ -73,7 +76,7 @@ function convertView(tool) {
   if (tool.id === 'convert' && FORMATS[from] && !to) return { ...tool, from };
   if (tool.id !== 'convert' || !FORMATS[from] || !FORMATS[to]) return tool;
   const note = routeNote(from, to);
-  return { ...tool, from, to, title: FORMATS[from].label + ' → ' + FORMATS[to].label, description: (note.rows[0]?.[1] || 'Convert on this device') + '. Drop a ' + FORMATS[from].label + ' file and it converts straight away.', action: 'Choose a ' + FORMATS[from].label + ' file' };
+  return { ...tool, from, to, title: FORMATS[from].label + ' → (to) ' + FORMATS[to].label, description: (note.rows[0]?.[1] || 'Convert on this device') + '. Drop a ' + FORMATS[from].label + ' file and it converts straight away.', action: 'Choose a ' + FORMATS[from].label + ' file' };
 }
 
 function route() {
@@ -122,9 +125,12 @@ function route() {
   showArchive(mode === 'archive' ? active : null);
   showOcr(mode === 'ocr' ? active : null);
   showData(mode === 'data' ? active : null);
+  const sideViews = { office: 'office-view', image: 'image-view', pdf: 'pdf-view', wipe: 'wipe-view', archive: 'archive-view', ocr: 'ocr-view' };
+  const sideView = ready ? (separate ? sideViews[mode] : 'tool-view') : null;
+  for (const id of ['tool-view', ...Object.values(sideViews)]) drawAside($(id), id === sideView ? active : null);
   $('upcoming-view').hidden = !active || ready;
   $('tools-menu').open = false;
-  document.title = active ? active.title.replace(' → ', ' to ') + ' · Whitewash' : useCases ? 'Use cases · Whitewash' : formatsPage ? 'Every conversion · Whitewash' : filter ? filter.title + ' tools · Whitewash' : 'Whitewash: every file tool, in your browser';
+  document.title = active ? active.title.replace(' → (to) ', ' to ') + ' · Whitewash' : useCases ? 'Use cases · Whitewash' : formatsPage ? 'Every conversion · Whitewash' : filter ? filter.title + ' tools · Whitewash' : 'Whitewash: every file tool, in your browser';
   if (ready && !separate) {
     $('page-title').textContent = active.title;
     $('page-description').textContent = active.description;

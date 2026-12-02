@@ -63,7 +63,7 @@ export const FORMATS = {
   xz: { label: 'XZ', name: 'XZ file', mime: 'application/x-xz' },
 };
 // "Word → PDF": how a conversion is named on screen.
-export const arrow = (from, to) => FORMATS[from].label + ' → ' + FORMATS[to].label;
+export const arrow = (from, to) => FORMATS[from].label + ' → (to) ' + FORMATS[to].label;
 
 // How formats are grouped wherever they're listed.
 export const FORMAT_GROUPS = [

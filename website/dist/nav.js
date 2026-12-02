@@ -13,7 +13,7 @@ function column({ title, items, compact, back }) {
     const link = document.createElement('a');
     // Under a "Word →" heading a link only needs the other format's name.
     link.href = item.href; link.className = 'fm-link'; link.textContent = compact ? (back ? item.back : item.short) || item.title : item.title;
-    if (compact) link.setAttribute('aria-label', item.title.replace(' → ', ' to '));
+    if (compact) link.setAttribute('aria-label', item.title.replace(' → (to) ', ' to '));
     if (item.tip) link.dataset.tip = item.tip;
     return link;
   }));

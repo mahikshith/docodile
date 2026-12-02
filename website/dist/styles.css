@@ -680,3 +680,55 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
 .fm-links.compact { flex-direction:row; flex-wrap:wrap; }
 .fm-links.compact .fm-link { padding:5px 11px; border-radius:999px; font-size:13.5px; }
 .fmt-label { text-transform:none; letter-spacing:0; font-size:13px; }
+
+/* Tool pages: the tool on the left, next steps and related tools on the right. */
+.tool-aside { display:grid; gap:18px; align-content:start; margin-top:18px; padding:18px; border:1px solid var(--border); border-radius:20px; background:var(--surface); }
+.tool-aside h2 { margin:0 0 8px; font-size:13px; font-weight:700; color:var(--muted); }
+.tool-aside ul { list-style:none; display:flex; flex-wrap:wrap; gap:6px; margin:0; padding:0; }
+.tool-aside a { display:inline-flex; align-items:center; min-height:32px; padding:5px 12px; border:1px solid var(--border); border-radius:999px; font-size:13.5px; font-weight:600; color:var(--ink); text-decoration:none; transition:border-color .15s; }
+.tool-aside a:hover, .tool-aside a:focus-visible { border-color:var(--ink); outline:none; }
+.tool-aside a:active { background:var(--ink); color:var(--page); border-color:var(--ink); }
+.aside-safe { margin:0; font-size:12.5px; color:var(--muted); }
+@media (min-width: 1000px) {
+  .tool-page.has-aside { max-width:1180px; display:grid; grid-template-columns:minmax(0, 1fr) 300px; column-gap:24px; align-items:start; }
+  .tool-page.has-aside > * { grid-column:1 / -1; }
+  .tool-page.has-aside > .panel { grid-column:1; }
+  .tool-page.has-aside > .tool-aside { grid-column:2; grid-row:3 / span 2; margin-top:0; position:sticky; top:84px; }
+  .tool-page.has-aside > .back-link { justify-self:start; }
+  .tool-page.has-aside:has(#editor:not([hidden])) { display:block; max-width:1240px; }
+  .tool-page.has-aside:has(#editor:not([hidden])) > .tool-aside { margin-top:18px; position:static; }
+}
+
+/* Converter: formats on the left; targets, notes and results stacked on the right. */
+@media (min-width: 900px) {
+  .convert-grid { grid-template-columns:270px minmax(0, 1fr); grid-template-rows:auto 1fr; }
+  .convert-grid > .from-panel { grid-row:span 2; }
+  .convert-grid > .convert-side { grid-column:2; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); align-items:start; }
+  .convert-side > .preview { grid-column:1 / -1; }
+}
+
+/* Cards of different heights pack into columns instead of leaving gaps. */
+.usecase-grid { display:block; columns:3 300px; column-gap:14px; }
+.usecase { break-inside:avoid; margin-bottom:14px; }
+.usecase-steps { margin:2px 0 0; }
+.fmt-grid { display:block; columns:3 320px; column-gap:12px; }
+.fmt-grid > .fmt { break-inside:avoid; margin-bottom:12px; }
+
+/* Home: one strip of every format, opening its conversions below. */
+.format-strip { display:flex; align-items:center; gap:10px; margin:14px 0 0; min-width:0; }
+.format-strip-label { flex:none; font-size:13px; font-weight:700; color:var(--muted); }
+.format-strip-chips { display:flex; gap:6px; overflow-x:auto; scroll-snap-type:x proximity; padding:4px 2px; min-width:0; flex:1; scrollbar-width:thin; -webkit-mask-image:linear-gradient(90deg, #000 92%, transparent); mask-image:linear-gradient(90deg, #000 92%, transparent); }
+.format-strip-chips .chip { flex:none; scroll-snap-align:start; min-height:32px; padding:4px 12px; font-size:13px; }
+.format-strip-all { flex:none; display:inline-flex; align-items:center; min-height:32px; padding:4px 12px; border:1px solid var(--border); border-radius:999px; font-size:13px; font-weight:600; color:var(--ink); text-decoration:none; background:var(--surface); }
+.format-strip-all:hover, .format-strip-all:focus-visible { border-color:var(--ink); outline:none; }
+.format-strip-panel { margin-top:10px; text-align:left; animation:rise .25s ease-out both; }
+.format-strip-panel .fmt header { flex-wrap:wrap; }
+.format-strip-close { margin-left:auto; }
+@media (max-width: 560px) { .format-strip { flex-wrap:wrap; } .format-strip-chips { order:3; flex-basis:100%; } .format-strip-all { margin-left:auto; } }
+.format-strip-chips .chip[aria-pressed="true"] { background:var(--ink); color:var(--page); border-color:var(--ink); }
+.strip-scroll { flex:none; display:grid; place-items:center; width:32px; height:32px; padding:0; border:1px solid var(--border); border-radius:50%; background:var(--surface); color:var(--ink); font-size:18px; line-height:1; cursor:pointer; }
+.strip-scroll:hover:not(:disabled) { border-color:var(--ink); }
+.strip-scroll:disabled { opacity:.35; cursor:default; }
+.format-strip-panel .fmt header > a.text-button { margin-left:auto; }
+.format-strip-panel .fmt header .format-strip-close { margin-left:0; }
+@media (max-width: 560px), (pointer: coarse) { .strip-scroll { display:none; } }
