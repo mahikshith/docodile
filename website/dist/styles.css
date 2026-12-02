@@ -1038,3 +1038,33 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
 @media (max-width:640px) { .imgedit-stage { padding-inline:18px; } }
 .offline-status { margin:0 0 14px; font-size:15px; }
 .offline-groups li span { white-space:nowrap; }
+
+/* Text and developer tools */
+.dev-panel { padding:20px 24px; display:grid; gap:16px; }
+.dev-panel textarea, .dev-panel .dev-out { width:100%; box-sizing:border-box; min-height:120px; padding:12px 14px; border:1px solid var(--border); border-radius:14px; background:var(--page); color:var(--ink); font:13.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; resize:vertical; }
+.dev-panel .dev-out { white-space:pre-wrap; word-break:break-word; margin:0; overflow:auto; max-height:60vh; }
+.dev-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; font-size:14px; }
+.dev-row label { display:flex; align-items:center; gap:6px; }
+.dev-two { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.dev-table { width:100%; border-collapse:collapse; font-size:13.5px; }
+.dev-table th, .dev-table td { text-align:left; padding:8px 10px; border-top:1px solid var(--border); vertical-align:top; }
+.dev-table th { width:1%; white-space:nowrap; color:var(--muted); font-weight:600; }
+.dev-table td code { font:13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break:break-all; }
+.dev-table td:last-child { width:1%; }
+.dev-table tr.match td code { background:var(--mark); }
+.dev-note { margin:0; color:var(--muted); font-size:13.5px; }
+.dev-bad { color:var(--removed); }
+.dev-stats { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
+.dev-stat { padding:12px 14px; border:1px solid var(--border); border-radius:14px; background:var(--page); }
+.dev-stat strong { display:block; font-size:24px; line-height:1.2; }
+.dev-stat span { color:var(--muted); font-size:13px; }
+.dev-diff { display:grid; gap:0; border:1px solid var(--border); border-radius:14px; overflow:auto; max-height:60vh; font:13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.dev-diff div { padding:1px 12px; white-space:pre-wrap; word-break:break-word; }
+.dev-diff .add { background:color-mix(in srgb, #2e9d4f 16%, transparent); }
+.dev-diff .del { background:color-mix(in srgb, var(--removed) 16%, transparent); }
+.dev-diff ins { background:color-mix(in srgb, #2e9d4f 35%, transparent); text-decoration:none; }
+.dev-diff del { background:color-mix(in srgb, var(--removed) 35%, transparent); }
+.dev-hits mark { background:var(--mark); color:inherit; border-radius:3px; }
+.dev-qr { display:grid; justify-items:center; gap:10px; }
+.dev-qr canvas { width:min(320px, 100%); height:auto; image-rendering:pixelated; border:1px solid var(--border); border-radius:12px; background:#fff; }
+@media (max-width:720px) { .dev-two { grid-template-columns:1fr; } .dev-panel { padding-inline:18px; } }
