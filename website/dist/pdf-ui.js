@@ -15,7 +15,7 @@ const MAKE = { pdf: 'Make PDF', docx: 'Make Word file', pptx: 'Make PowerPoint' 
 const MULTI = { 'pdf-merge': true, 'images-to-pdf': true, 'images-to-docx': true, 'images-to-pptx': true, 'pdf-interleave': true, 'pdf-letterhead': true, 'pdf-compare': true };
 // Tools that need exactly two PDFs, in a set order.
 const PAIR = { 'pdf-interleave': ['Fronts', 'Backs'], 'pdf-letterhead': ['Your PDF', 'Letterhead'], 'pdf-compare': ['Old', 'New'] };
-const RUN_LABEL = { 'pdf-protect': 'Add password', 'pdf-unlock': 'Unlock PDF', 'pdf-compress': 'Compress PDF', 'pdf-repair': 'Repair PDF', 'pdf-sign': 'Sign and save', 'pdf-merge': 'Merge PDFs', 'pdf-split': 'Split PDF', 'pdf-organize': 'Save PDF', 'images-to-pdf': 'Make PDF', 'pdf-to-images': 'Save pages as images', 'pdf-polish': 'Polish the text', 'pdf-watermark': 'Add watermark', 'pdf-numbers': 'Add page numbers', 'pdf-reverse': 'Reverse pages', 'pdf-insert-blank': 'Add blank pages', 'pdf-interleave': 'Mix into one PDF', 'pdf-remove-blank': 'Remove blank pages', 'pdf-crop': 'Crop PDF', 'pdf-straighten': 'Straighten pages', 'pdf-header-footer': 'Add to every page', 'pdf-bates': 'Add Bates numbers', 'pdf-letterhead': 'Add letterhead', 'pdf-nup': 'Lay out pages', 'pdf-booklet': 'Make booklet', 'pdf-page-size': 'Resize pages', 'pdf-details': 'Save details', 'pdf-bookmarks': 'Save bookmarks', 'pdf-form': 'Save filled form', 'pdf-flatten': 'Flatten PDF', 'pdf-remove-markup': 'Remove markup', 'pdf-sanitize': 'Make it safe', 'pdf-redact': 'Black out and save', 'pdf-logo': 'Add picture', 'pdf-attach': 'Attach and save', 'pdf-extract-images': 'Save pictures', 'pdf-greyscale': 'Make black and white', 'pdf-compare': 'Compare' };
+const RUN_LABEL = { 'pdf-protect': 'Add password', 'pdf-unlock': 'Unlock PDF', 'pdf-compress': 'Compress PDF', 'pdf-repair': 'Repair PDF', 'pdf-sign': 'Sign and save', 'pdf-merge': 'Merge PDFs', 'pdf-split': 'Split PDF', 'pdf-organize': 'Save PDF', 'images-to-pdf': 'Make PDF', 'pdf-to-images': 'Save pages as images', 'pdf-polish': 'Polish the text', 'pdf-watermark': 'Add watermark', 'pdf-numbers': 'Add page numbers', 'pdf-reverse': 'Reverse pages', 'pdf-insert-blank': 'Add blank pages', 'pdf-interleave': 'Mix into one PDF', 'pdf-remove-blank': 'Remove blank pages', 'pdf-crop': 'Crop PDF', 'pdf-straighten': 'Straighten pages', 'pdf-header-footer': 'Add to every page', 'pdf-bates': 'Add Bates numbers', 'pdf-letterhead': 'Add letterhead', 'pdf-nup': 'Lay out pages', 'pdf-booklet': 'Make booklet', 'pdf-page-size': 'Resize pages', 'pdf-details': 'Save details', 'pdf-bookmarks': 'Save bookmarks', 'pdf-labels': 'Save page labels', 'pdf-form': 'Save filled form', 'pdf-flatten': 'Flatten PDF', 'pdf-remove-markup': 'Remove markup', 'pdf-sanitize': 'Make it safe', 'pdf-redact': 'Black out and save', 'pdf-logo': 'Add picture', 'pdf-attach': 'Attach and save', 'pdf-extract-images': 'Save pictures', 'pdf-greyscale': 'Make black and white', 'pdf-compare': 'Compare' };
 // Jobs whose default setting is right for most people run as soon as the file
 // lands. Change a setting afterwards and press the button to run it again.
 const AUTO = new Set(['pdf-polish', 'pdf-compress', 'pdf-repair', 'pdf-to-images', 'pdf-reverse', 'pdf-remove-blank', 'pdf-flatten', 'pdf-sanitize', 'pdf-remove-markup', 'pdf-extract-images']);
@@ -102,6 +102,7 @@ export async function loadPdf(list) {
   if (active.id === 'pdf-details' && items[0]) fillDetails(items[0].bytes);
   if (active.id === 'pdf-form' && items[0]) await drawForm(items[0].bytes);
   if (active.id === 'pdf-bookmarks' && items[0]) await loadMarks(items[0].bytes, version);
+  if (active.id === 'pdf-labels' && items[0]) await loadLabels(items[0].bytes, version);
   if (active.id === 'pdf-attach' && items[0]) await loadAttachments(items[0].bytes, version);
   if (active.id === 'pdf-organize' && items[0]) await thumbnails(items[0].bytes, version);
   if (active.id === 'pdf-sign' && items[0]) { $('sign-page').replaceChildren(...Array.from({ length: items[0].pages }, (_, i) => new Option('Page ' + (i + 1), i))); $('sign-page').value = items[0].pages - 1; await signPreview(); }
@@ -237,6 +238,10 @@ async function run() {
     } else if (tool === 'pdf-booklet') { outputs = asPdf(await more.booklet(source.bytes, { sheet: $('pdf-sheet').value }), base + '-booklet.pdf'); summary = 'Booklet ready. Print double-sided, flip on the short edge, then fold';
     } else if (tool === 'pdf-page-size') { outputs = asPdf(await more.fitPageSize(source.bytes, { sheet: $('pdf-sheet').value }), base + '-' + $('pdf-sheet').value + '.pdf'); summary = 'Every page is now ' + ($('pdf-sheet').value === 'a4' ? 'A4' : 'US Letter');
     } else if (tool === 'pdf-details') { outputs = asPdf(await more.setDetails(source.bytes, { title: $('pdf-meta-title').value, author: $('pdf-meta-author').value, subject: $('pdf-meta-subject').value, keywords: $('pdf-meta-keywords').value }), source.file.name); summary = 'Details saved';
+    } else if (tool === 'pdf-labels') {
+      outputs = asPdf(await more.writeLabels(source.bytes, labels), base + '-labelled.pdf');
+      const tidy = more.tidyLabels(labels, source.pages);
+      summary = tidy.length === 1 && tidy[0].style === 'D' && !tidy[0].prefix && tidy[0].first === 1 ? 'Labels removed; pages read 1, 2, 3' : 'Pages now read ' + labelSample(source.pages);
     } else if (tool === 'pdf-bookmarks') {
       const list = marks.filter((m) => m.title.trim());
       if ($('pdf-marks-toc').checked) { outputs = asPdf(await more.contentsPage(source.bytes, list), base + '-contents.pdf'); summary = 'Contents page and ' + list.length + (list.length === 1 ? ' bookmark' : ' bookmarks') + ' added'; }
@@ -456,6 +461,61 @@ $('pdf-attach-input').addEventListener('change', async () => {
 $('pdf-attach-save').addEventListener('click', async () => {
   const saved = inside.filter((f) => f.bytes);
   await saveAll(saved.map((f) => ({ blob: new Blob([f.bytes]), name: f.name })), (items[0]?.file.name || 'pdf').replace(/\.[^.]+$/, '') + '-attachments.zip');
+});
+
+// ---------- Page labels ----------
+
+let labels = [];
+
+async function loadLabels(bytes, version) {
+  let found = [];
+  try { found = await more.readLabels(bytes); } catch (error) { showError(error.message); }
+  if (version !== generation) return;
+  labels = found.length ? found : [{ start: 0, style: 'D', prefix: '', first: 1 }];
+  drawLabels();
+}
+
+function labelSample(total) {
+  const shown = Array.from({ length: Math.min(total, 12) }, (_, i) => more.labelFor(i, more.tidyLabels(labels, total)) || '(blank)');
+  return shown.join(', ') + (total > 12 ? ' … ' + more.labelFor(total - 1, more.tidyLabels(labels, total)) : '');
+}
+
+function drawLabels() {
+  const total = items[0]?.pages || 1;
+  $('pdf-labels').replaceChildren(...labels.map((range, i) => {
+    const row = document.createElement('li'); row.className = 'mark label-range';
+    const field = (text, input) => { const l = document.createElement('label'); l.className = 'mark-page'; l.append(text, input); return l; };
+    const from = document.createElement('input'); from.type = 'number'; from.min = 1; from.max = total; from.value = range.start + 1; from.className = 'text-input'; from.disabled = i === 0;
+    from.addEventListener('change', () => { range.start = Math.max(0, Math.min(total - 1, (Number(from.value) || 1) - 1)); labels.sort((a, b) => a.start - b.start); drawLabels(); });
+    const style = document.createElement('select');
+    for (const [value, text] of Object.entries(more.LABEL_STYLES)) style.append(new Option(text, value));
+    style.value = range.style;
+    style.addEventListener('change', () => { range.style = style.value; drawLabels(); });
+    const prefix = document.createElement('input'); prefix.className = 'text-input'; prefix.value = range.prefix; prefix.maxLength = 40; prefix.placeholder = 'e.g. A-';
+    prefix.addEventListener('input', () => { range.prefix = prefix.value; preview(); });
+    const first = document.createElement('input'); first.type = 'number'; first.min = 1; first.value = range.first; first.className = 'text-input';
+    first.addEventListener('change', () => { range.first = Math.max(1, Number(first.value) || 1); first.value = range.first; preview(); });
+    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'icon-button small'; remove.textContent = '×'; remove.dataset.tip = 'Remove this range'; remove.setAttribute('aria-label', 'Remove the range from page ' + (range.start + 1)); remove.disabled = i === 0;
+    remove.addEventListener('click', () => { labels.splice(i, 1); drawLabels(); });
+    row.append(field('From page ', from), field('Style ', style), field('Prefix ', prefix), field('Start at ', first), remove);
+    return row;
+  }));
+  preview();
+}
+function preview() { $('pdf-labels-preview').textContent = items[0] ? 'Pages will read: ' + labelSample(items[0].pages) : ''; }
+
+$('pdf-labels-add').addEventListener('click', () => {
+  const total = items[0]?.pages || 1, last = labels[labels.length - 1];
+  const start = Math.min(total - 1, (last?.start || 0) + 1);
+  if (labels.some((r) => r.start === start)) return;
+  labels.push({ start, style: 'D', prefix: '', first: 1 });
+  drawLabels();
+});
+$('pdf-labels-front').addEventListener('click', () => {
+  const total = items[0]?.pages || 1, body = labels.find((r) => r.start > 0)?.start || Math.min(4, Math.max(1, total - 1));
+  labels = [{ start: 0, style: 'r', prefix: '', first: 1 }, { start: body, style: 'D', prefix: '', first: 1 }];
+  drawLabels();
+  $('pdf-labels').children[1]?.querySelector('input')?.focus();
 });
 
 // ---------- Bookmarks ----------

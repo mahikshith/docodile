@@ -178,6 +178,12 @@
         <ol id="pdf-marks" class="marks-list"></ol>
         <div class="marks-actions"><button type="button" class="text-button" id="pdf-marks-add">Add bookmark</button><button type="button" class="text-button" id="pdf-marks-find" data-tip="Use the big text in the PDF as chapters">Find headings</button><button type="button" class="text-button" id="pdf-marks-clear">Clear all</button></div>
       </div>
+      <div data-for="pdf-labels" class="marks">
+        <p class="marks-note">Each range starts on a page and numbers from there. Only the page box in PDF readers changes; nothing is printed on the pages.</p>
+        <ol id="pdf-labels" class="marks-list"></ol>
+        <div class="marks-actions"><button type="button" class="text-button" id="pdf-labels-add">Add a range</button><button type="button" class="text-button" id="pdf-labels-front" data-tip="i, ii, iii for the front pages, then 1, 2, 3">Roman front pages</button></div>
+        <p id="pdf-labels-preview" class="marks-note"></p>
+      </div>
       <label data-for="pdf-bookmarks" class="check"><input type="checkbox" id="pdf-marks-toc"> Add a contents page at the start</label>
       <div data-for="pdf-form" id="pdf-form-fields" class="form-fields"></div>
       <label data-for="pdf-form" class="check"><input type="checkbox" id="pdf-form-flatten"> Flatten it so the answers can’t be changed</label>

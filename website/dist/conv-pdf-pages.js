@@ -770,3 +770,80 @@ export async function straightenPages(bytes, angles) {
   }
   return { bytes: await save(out), turned };
 }
+
+// ---------- Page labels ----------
+// What a PDF reader shows in its page box: i, ii, iii for the front matter,
+// then 1, 2, 3, or "A-1". Stored as a number tree in the catalog (PDF 12.4.2).
+// A range is { start (0-based page), style: 'D' | 'r' | 'R' | 'a' | 'A' | '', prefix, first }.
+export const LABEL_STYLES = { D: '1, 2, 3', r: 'i, ii, iii', R: 'I, II, III', a: 'a, b, c', A: 'A, B, C', '': 'No number' };
+
+export function roman(n) {
+  if (n <= 0 || n >= 4000) return String(n);
+  let out = '';
+  for (const [v, s] of [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']]) while (n >= v) { out += s; n -= v; }
+  return out;
+}
+// a…z, then aa…zz, then aaa (the PDF rule, not spreadsheet columns).
+const letters = (n) => String.fromCharCode(97 + ((n - 1) % 26)).repeat(Math.ceil(n / 26));
+
+export function labelFor(index, ranges) {
+  const sorted = [...ranges].sort((a, b) => a.start - b.start);
+  let range = null;
+  for (const r of sorted) if (r.start <= index) range = r;
+  if (!range) return String(index + 1);
+  const n = (range.first || 1) + index - range.start;
+  const number = range.style === 'D' ? String(n) : range.style === 'r' ? roman(n) : range.style === 'R' ? roman(n).toUpperCase() : range.style === 'a' ? letters(n) : range.style === 'A' ? letters(n).toUpperCase() : '';
+  return (range.prefix || '') + number;
+}
+
+// Clean up a list from the form: whole numbers, in range, one per start page,
+// and always one starting on the first page.
+export function tidyLabels(ranges, pageCount) {
+  const byStart = new Map();
+  for (const r of ranges) {
+    const start = Math.max(0, Math.min(pageCount - 1, Math.floor(Number(r.start) || 0)));
+    byStart.set(start, { start, style: r.style in LABEL_STYLES ? r.style : 'D', prefix: String(r.prefix || '').slice(0, 40), first: Math.max(1, Math.floor(Number(r.first) || 1)) });
+  }
+  if (!byStart.has(0)) byStart.set(0, { start: 0, style: 'D', prefix: '', first: 1 });
+  return [...byStart.values()].sort((a, b) => a.start - b.start);
+}
+
+export async function readLabels(bytes) {
+  const L = await lib(), { PDFName, PDFArray, PDFDict, PDFNumber, PDFString, PDFHexString } = L;
+  const doc = await openPdf(bytes);
+  const tree = doc.catalog.lookup(PDFName.of('PageLabels'));
+  if (!(tree instanceof PDFDict)) return [];
+  const out = [];
+  const walk = (node, depth) => {
+    if (!(node instanceof PDFDict) || depth > 20) return;
+    const nums = node.lookup(PDFName.of('Nums'));
+    if (nums instanceof PDFArray) for (let i = 0; i + 1 < nums.size(); i += 2) {
+      const key = nums.lookup(i), value = nums.lookup(i + 1);
+      if (!(key instanceof PDFNumber) || !(value instanceof PDFDict)) continue;
+      const style = value.lookup(PDFName.of('S')), prefix = value.lookup(PDFName.of('P')), first = value.lookup(PDFName.of('St'));
+      out.push({ start: key.asNumber(), style: style instanceof PDFName ? style.decodeText() : '', prefix: prefix instanceof PDFString || prefix instanceof PDFHexString ? prefix.decodeText() : '', first: first instanceof PDFNumber ? first.asNumber() : 1 });
+    }
+    const kids = node.lookup(PDFName.of('Kids'));
+    if (kids instanceof PDFArray) for (let i = 0; i < kids.size(); i++) walk(kids.lookup(i), depth + 1);
+  };
+  walk(tree, 0);
+  return tidyLabels(out, doc.getPageCount());
+}
+
+// Plain 1, 2, 3 from the first page needs no labels at all, so it removes them.
+export async function writeLabels(bytes, ranges) {
+  const { PDFName, PDFHexString, PDFNumber } = await lib();
+  const doc = await openPdf(bytes);
+  const list = tidyLabels(ranges, doc.getPageCount());
+  if (list.length === 1 && list[0].style === 'D' && !list[0].prefix && list[0].first === 1) { doc.catalog.delete(PDFName.of('PageLabels')); return save(doc); }
+  const nums = [];
+  for (const r of list) {
+    const dict = doc.context.obj({});
+    if (r.style) dict.set(PDFName.of('S'), PDFName.of(r.style));
+    if (r.prefix) dict.set(PDFName.of('P'), PDFHexString.fromText(r.prefix));
+    if (r.first !== 1) dict.set(PDFName.of('St'), PDFNumber.of(r.first));
+    nums.push(PDFNumber.of(r.start), dict);
+  }
+  doc.catalog.set(PDFName.of('PageLabels'), doc.context.obj({ Nums: nums }));
+  return save(doc);
+}
