@@ -7,6 +7,7 @@ import { resumePdf, coverLetterPdf } from './resume-pdf.js';
 import { resumeDocx, coverLetterDocx } from './resume-docx.js';
 import { importResume } from './resume-import.js';
 import { atsReport, jobMatch, adNames } from './resume-ats.js';
+import { tailorPlan, applyProposal } from './resume-tailor.js';
 import { scoreResume, bulletIssues } from './resume-score.js';
 import { PHRASES } from './resume-phrases.js';
 import { toHtml, encodeShare, decodeShare } from './resume-share.js';
@@ -19,7 +20,7 @@ import * as island from './island.js';
 const $ = (id) => document.getElementById(id);
 const KEY = 'whitewash:resume:v1';
 const PDF = 'application/pdf', DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-let state = { resume: null, versions: [], letter: {}, job: '', jobIgnored: [], jobs: [] };
+let state = { resume: null, versions: [], letter: {}, job: '', jobIgnored: [], jobs: [], tailor: { ad: '', skipped: [], backup: '' } };
 let tab = 'content', visible = false, previewTimer = 0, previewGen = 0, lastPdf = null, lastMap = null, lastPages = 0, checkFile = null, thumbs = new Map();
 // Check marks on the preview: numbered pins for findings, and the entries that
 // mention the job-ad term picked last.
@@ -30,7 +31,7 @@ let pins = [], pickedTerm = null, ideaFamily = Object.keys(PHRASES)[0];
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (saved && typeof saved === 'object') state = { resume: saved.resume ? normalize(saved.resume) : null, versions: Array.isArray(saved.versions) ? saved.versions : [], letter: saved.letter || {}, job: saved.job || '', jobIgnored: Array.isArray(saved.jobIgnored) ? saved.jobIgnored : [], jobs: Array.isArray(saved.jobs) ? saved.jobs : [] };
+    if (saved && typeof saved === 'object') state = { resume: saved.resume ? normalize(saved.resume) : null, versions: Array.isArray(saved.versions) ? saved.versions : [], letter: saved.letter || {}, job: saved.job || '', jobIgnored: Array.isArray(saved.jobIgnored) ? saved.jobIgnored : [], jobs: Array.isArray(saved.jobs) ? saved.jobs : [], tailor: saved.tailor && typeof saved.tailor === 'object' ? { ad: String(saved.tailor.ad || ''), skipped: Array.isArray(saved.tailor.skipped) ? saved.tailor.skipped : [], backup: String(saved.tailor.backup || '') } : { ad: '', skipped: [], backup: '' } };
   } catch { /* private window or blocked storage: start empty */ }
 }
 let saveTimer = 0;
@@ -654,6 +655,7 @@ function jobView(text) {
     el('p', { class: 'rnote', text: 'Add a missing term only where it’s true, in the ad’s wording. × hides one that doesn’t apply to you.' }),
     m.terms.some((t) => t.ignored) ? button('Show hidden terms (' + m.terms.filter((t) => t.ignored).length + ')', () => { state.jobIgnored = []; save(); runCheck(); }, 'text-button small') : null,
     !checkFile ? el('div', { class: 'rbuttons' },
+      button('Tailor to this job', () => { tab = 'tailor'; renderTab(); }, 'primary small', { 'data-tip': 'A list of changes to accept or skip' }),
       button('Save a copy for this job', () => { const v = saveVersion(role); trackJob({ versionId: v.id }); island.done('Saved a copy', 'Tailor this one freely. Your copy for ' + role + ' is under More › Versions.'); }, 'text-button'),
       button('Track this job', () => { trackJob(); island.done('Added to Jobs', role); }, 'text-button')) : null);
   return [card];
@@ -716,6 +718,71 @@ async function download(kind) {
 
 // ---------- Versions ----------
 
+// ---------- Tailor tab ----------
+// Paste a job ad, get a list of changes, accept or skip each one. Nothing is
+// written for the person and nothing changes without a click. The resume as
+// it was before the first change is kept as a version.
+const adKey = (ad) => ad.trim().replace(/\s+/g, ' ').slice(0, 400);
+function tailorState() {
+  const key = adKey(state.job);
+  if (state.tailor.ad !== key) state.tailor = { ad: key, skipped: [], backup: '' };
+  return state.tailor;
+}
+function applyTailor(list, role) {
+  const t = tailorState();
+  if (!t.backup || !state.versions.some((v) => v.id === t.backup)) t.backup = saveVersion('Before tailoring for ' + (role || 'a job')).id;
+  for (const p of list) state.resume = applyProposal(state.resume, p);
+  changed(); renderTailor();
+}
+function renderTailor() {
+  const box = $('resume-tailor');
+  const job = el('textarea', { rows: 7, placeholder: 'Paste the whole job ad here', value: state.job, 'aria-label': 'Job ad' });
+  job.addEventListener('input', () => { state.job = job.value; save(); clearTimeout(job.timer); job.timer = setTimeout(() => { const at = job.selectionStart; renderTailor(); const again = $('resume-tailor').querySelector('textarea'); again.focus(); again.setSelectionRange(at, at); }, 600); });
+  const top = el('section', { class: 'rcard' }, el('h3', { text: 'Tailor this resume to a job' }),
+    el('p', { class: 'rnote first', text: 'You get a list of changes to accept or skip. Nothing is made up and nothing changes without your click.' }), el('label', { class: 'rf wide' }, el('span', { text: 'Job ad' }), job));
+  if (!state.job.trim() || !state.resume) { box.replaceChildren(top); return; }
+  const t = tailorState();
+  const plan = tailorPlan(state.resume, state.job, { ignored: state.jobIgnored, pages: lastPages });
+  const role = plan.role || 'this job';
+  const open = plan.proposals.filter((p) => !t.skipped.includes(p.id));
+  const safe = open.filter((p) => p.safe);
+  const skip = (p) => { t.skipped = [...t.skipped, p.id]; save(); renderTailor(); };
+  const row = (p) => el('li', { class: 'rtailor-item' },
+    el('div', {}, el('strong', { text: p.title }), el('p', { text: p.detail })),
+    el('div', { class: 'rbuttons' }, ...(p.kind === 'skill'
+      ? [button('Yes, add it', () => applyTailor([p], role), 'text-button small', { 'data-tip': 'Adds ' + p.term + ' to your skills' }),
+        button('Not true for me', () => { state.jobIgnored = [...state.jobIgnored, p.termKey]; save(); renderTailor(); }, 'text-button small', { 'data-tip': 'Leaves it out and stops counting it' })]
+      : [button('Apply', () => applyTailor([p], role), 'text-button small'), button('Skip', () => skip(p), 'text-button small')])));
+  const tone = plan.percent >= 75 ? 'good' : plan.percent >= 50 ? 'warn' : 'bad';
+  const backup = state.versions.find((v) => v.id === t.backup);
+  const head = el('section', { class: 'rcard' },
+    el('div', { class: 'rscore' },
+      el('div', { class: 'rscore-num ' + tone }, el('strong', { text: String(plan.percent) }), el('small', { text: '%' })),
+      el('div', {}, el('strong', { class: 'rscore-verdict', text: 'Match with ' + role }),
+        el('p', { text: plan.found + ' of the ' + plan.total + ' things this ad asks for are in your resume. Recruiters and their software look for these words.' }))),
+    plan.filters.length ? el('div', {}, el('span', { class: 'rlabel', text: 'Check these yourself' }),
+      el('ul', { class: 'rtailor-filters' }, ...plan.filters.map((f) => el('li', {}, el('strong', { text: f.label + ': ' }), el('span', { text: f.text }), f.yours ? el('em', { text: ' ' + f.yours }) : null)))) : null,
+    plan.stuffed.length ? el('p', { class: 'rscore-cap', text: 'Repeated a lot: ' + plan.stuffed.join(', ') + '. That reads as keyword stuffing.' }) : null);
+  const changes = el('section', { class: 'rcard' },
+    el('div', { class: 'rtailor-head' }, el('h3', { text: open.length ? 'Suggested changes (' + open.length + ')' : 'No changes left to suggest' }),
+      safe.length > 1 ? button('Apply the ' + safe.length + ' safe ones', () => applyTailor(safe, role), 'primary small', { 'data-tip': 'Reordering and rewording only. Nothing is added or removed.' }) : null),
+    open.length ? el('ul', { class: 'rtailor-list' }, ...open.map(row)) : el('p', { class: 'rnote', text: 'What’s left is writing only you can do. See below.' }),
+    t.skipped.length ? button('Bring back ' + t.skipped.length + ' skipped', () => { t.skipped = []; save(); renderTailor(); }, 'text-button small') : null,
+    state.jobIgnored.length ? button('Bring back ' + state.jobIgnored.length + ' marked not true', () => { state.jobIgnored = []; save(); renderTailor(); }, 'text-button small') : null);
+  const advice = plan.advice.length ? el('section', { class: 'rcard' }, el('h3', { text: 'Only you can write these' }),
+    el('ul', { class: 'rtailor-list' }, ...plan.advice.map((a) => el('li', { class: 'rtailor-item' },
+      el('div', {}, el('strong', { text: a.title }), el('p', { text: a.detail })),
+      el('div', { class: 'rbuttons' }, a.target ? button('Show me', () => reveal(a.target), 'text-button small') : button('Open my bullets', () => reveal({ key: 'work', index: 0 }), 'text-button small'))))),
+    el('p', { class: 'rnote', text: 'Later: an optional AI rewrite of single bullets, with your own API key. It will only reword what you wrote.' })) : null;
+  const done = el('section', { class: 'rcard' }, el('h3', { text: 'When it reads right' }),
+    backup ? el('p', { class: 'rnote first', text: 'Your resume as it was is kept as “' + backup.name + '” under More › Versions.' }) : null,
+    el('div', { class: 'rbuttons' },
+      button('Save as my resume for ' + role, () => { const v = saveVersion('Resume for ' + role); trackJob({ versionId: v.id }); island.done('Saved and added to Jobs', 'Resume for ' + role); }, 'text-button', { 'data-tip': 'Keeps this copy and tracks the job' }),
+      backup ? button('Undo all tailoring', () => { openVersion(backup); t.skipped = []; save(); tab = 'tailor'; renderTab(); }, 'text-button', { 'data-tip': 'Go back to the resume from before' }) : null,
+      button('Download PDF', () => download('pdf'), 'text-button')));
+  box.replaceChildren(top, head, changes, ...(advice ? [advice] : []), done);
+}
+
 // A copy of the resume as it is now. Each copy keeps its own bullet switches,
 // so one master resume can serve many jobs.
 function saveVersion(name) {
@@ -753,7 +820,8 @@ function renderJobs() {
         version ? button('Open the copy I sent (' + version.name + ')', () => openVersion(version), 'text-button') : null,
         state.resume ? button(version ? 'Link the resume as it is now' : 'Link a copy of my resume', () => { job.versionId = saveVersion([job.role, job.company].filter(Boolean).join(' at ')).id; save(); renderJobs(); }, 'text-button') : null));
   });
-  $('resume-jobs').replaceChildren(el('section', { class: 'rcard' }, el('h3', { text: 'Jobs' }), el('p', { class: 'rnote', text: state.jobs.length ? counts : 'Keep track of what you’ve applied for. Paste an ad on the Check tab and press “Track this job”, or add one here.' }), add), ...cards);
+  $('resume-jobs').replaceChildren(el('section', { class: 'rcard' }, el('h3', { text: 'Jobs' }), el('p', { class: 'rnote', text: state.jobs.length ? counts : 'Keep track of what you’ve applied for. Paste an ad on the Tailor tab and save your copy, or add one here.' }), add), ...cards,
+    el('section', { class: 'rcard rsoon' }, el('h3', { text: 'Coming later: apply helper' }), el('p', { class: 'rnote first', text: 'It will fill in application forms from your resume and saved answers, then stop so you can check before anything is sent. It won’t apply to jobs on its own: blind mass-applying gets accounts flagged and rarely gets replies.' })));
 }
 
 function renderVersions() {
@@ -771,10 +839,11 @@ function renderVersions() {
 
 function renderTab() {
   for (const b of document.querySelectorAll('#resume-tabs button')) { const on = b.dataset.tab === tab; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); }
-  for (const id of ['content', 'design', 'check', 'letter', 'jobs']) $('resume-' + id).hidden = id !== tab;
+  for (const id of ['content', 'design', 'check', 'tailor', 'letter', 'jobs']) $('resume-' + id).hidden = id !== tab;
   if (tab === 'content') renderContent();
   else if (tab === 'design') renderDesign();
   else if (tab === 'check') renderCheck();
+  else if (tab === 'tailor') renderTailor();
   else if (tab === 'jobs') renderJobs();
   else renderLetter();
   $('resume-app').classList.toggle('no-preview', tab === 'check' && !!checkFile);
