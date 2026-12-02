@@ -1001,3 +1001,13 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
   .marks-list .mark.level-3 { padding-left:28px; }
   .marks-list .mark.level-4 { padding-left:42px; }
 }
+
+/* Redaction */
+.image-settings label.wide { flex-basis:100%; flex-direction:column; align-items:stretch; gap:6px; }
+.image-settings label.wide textarea { width:100%; box-sizing:border-box; resize:vertical; }
+.pdf-previews { padding:16px 24px; border-top:1px solid var(--border); }
+.pdf-previews > p { margin:0 0 12px; color:var(--muted); font-size:13.5px; }
+.preview-row { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:12px; }
+.preview-row figure { margin:0; display:grid; gap:6px; }
+.preview-row img { width:100%; height:auto; border:1px solid var(--border); border-radius:8px; background:#fff; }
+.preview-row figcaption { font-size:12.5px; color:var(--muted); text-align:center; }
