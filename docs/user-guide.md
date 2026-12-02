@@ -48,6 +48,8 @@ When a job finishes, a green card says what was saved. **Use it for another job*
 
 **Preview.** On the homepage, press Preview next to a dropped file to look inside it: documents show as formatted text, PDFs as their first three pages, spreadsheets as a grid of the first 100 rows, and data files as text. After a job, Preview on the result card shows the saved file. In Convert, the preview appears by itself, first for your file and then for the result.
 
+**Resume.** Open Resume in the top bar. Import a PDF, Word, text or JSON Resume file, start from scratch, or edit the example. Content is a form for each section, Design switches between eight templates without retyping (Sidebar and Banner are two-column, so use them for people rather than upload portals), ATS check shows what hiring software reads and which words from a pasted job ad are missing, and Cover letter reuses your header. Download PDF, or Word, JSON, Markdown and text from More. Everything stays in this browser, saved between visits, and Start over deletes it.
+
 **Humanize.** Drop a document and click Humanize. Word, PowerPoint and Excel files come back as the same file with the wording cleaned.
 
 ## When something looks wrong
