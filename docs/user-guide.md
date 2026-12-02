@@ -48,6 +48,8 @@ When a job finishes, a green card says what was saved. **Use it for another job*
 
 **Crop, turn or watermark pictures.** Crop images, Rotate and flip images and Watermark images each show the first picture as a preview, and the same change goes on every picture you add. Crop: pick a shape (square, 4:5, 16:9, A4 and more) and drag the box or its corners. Rotate: quarter turns, mirror, and a Straighten slider that trims the empty corners. Watermark: your text in a corner, across the middle or all over, in white or black, as strong as you like.
 
+**Use it offline.** After your first visit the site opens with no internet, and any tool you have used once keeps working. Open "Use offline" to download every tool at once (about 40 MB), or to remove that copy. Your browser's menu can also install it as an app.
+
 **iPhone photos (HEIC).** HEIC and HEIF photos open everywhere a photo does: convert them to JPG or PNG, put them in a PDF, shrink them or read their text. The picture reader downloads about 1.5 MB the first time.
 
 **Developer data.** Open "JSON, YAML, XML and more" and paste, or open a file. It guesses the format, and the result updates as you type. JSON, YAML, TOML, XML and JSON Lines keep their nesting. XML attributes become `@name` keys and repeated elements become lists. CSV and TSV come in as a list of rows, with numbers typed. Any of them can become SQL inserts with a CREATE TABLE. Picking the same format on both sides tidies it. Big files work the same way in Convert.

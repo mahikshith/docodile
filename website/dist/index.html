@@ -9,6 +9,8 @@
 <title>Whitewash: every file tool, in your browser</title>
 <script src="./theme.js"></script>
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <link rel="preload" href="./fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="./styles.css">
 <script type="module" src="./app.js"></script>
@@ -128,6 +130,16 @@
     <p class="image-note">The same change goes on every image you add. Location and camera data are dropped.</p>
   </section>
   <input id="imgedit-input" type="file" multiple hidden accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif,.heic,.heif">
+</main>
+<main id="offline-view" class="tool-page" hidden>
+  <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
+  <div class="tool-heading"><h1 id="offline-title"></h1><p id="offline-description"></p></div>
+  <section class="panel" aria-label="Offline copy">
+    <div class="office-entry"><p id="offline-status" class="offline-status"></p><div class="pick-row"><button id="offline-get" class="primary large">Download everything</button><button id="offline-clear" class="text-button" type="button" data-tip="Free the space; tools download again when used" hidden>Remove the offline copy</button></div></div>
+    <ul id="offline-groups" class="image-results offline-groups"></ul>
+    <p id="offline-error" class="office-error" role="alert" hidden></p>
+    <p class="image-note">Tip: install it as an app from your browser’s menu (Install, or Add to Home Screen) to open it like any other app.</p>
+  </section>
 </main>
 <main id="convert-view" class="tool-page wide" hidden>
   <div class="tool-heading"><h1 id="convert-title"></h1><p id="convert-description"></p></div>
