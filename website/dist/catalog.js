@@ -8,7 +8,7 @@ import { fromHeading, toHeading } from './label.js';
 import { routeNote } from './notes.js';
 import { formatFromWords } from './search.js';
 
-const IMAGES = ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif'];
+const IMAGES = ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic'];
 const AUDIO = ['mp3', 'wav', 'flac', 'ogg', 'opus', 'm4a', 'aac', 'weba'];
 const VIDEO = ['mp4', 'mov', 'mkv', 'webm'];
 const ARCHIVES = ['zip', '7z', 'rar', 'tar', 'tgz', 'tbz2', 'txz', 'gz', 'bz2', 'xz'];
@@ -172,7 +172,7 @@ export const MENUS = {
 const ROUTE_TOOL = { 'docx>pdf': 'word-to-pdf', 'pdf>docx': 'pdf-to-word', 'md>pdf': 'markdown-to-pdf', 'jpg>pdf': 'images-to-pdf', 'pdf>jpg': 'pdf-to-images' };
 // Into-format extras that aren't converter routes.
 const INTO = { docx: ['images-to-docx'], pptx: ['images-to-pptx'] };
-const COMMON = ['pdf', 'docx', 'pptx', 'xlsx', 'csv', 'jpg', 'png', 'md', 'html', 'txt', 'odt', 'epub', 'webp', 'json', 'rtf', 'ods', 'tsv', 'svg', 'gif', 'bmp', 'avif', 'tiff', 'ico'];
+const COMMON = ['pdf', 'docx', 'pptx', 'xlsx', 'csv', 'jpg', 'png', 'md', 'html', 'txt', 'odt', 'epub', 'webp', 'json', 'rtf', 'ods', 'tsv', 'svg', 'gif', 'bmp', 'avif', 'heic', 'tiff', 'ico'];
 const rank = (f) => { const i = COMMON.indexOf(f); return i < 0 ? 99 : i; };
 // A hover tip is the first sentence, cut before any ", then …" tail.
 const tip = (text) => { const first = String(text || '').split(/(?<=\.)\s/)[0]; return first.length > 100 ? first.replace(/,? then .*$/, '') : first; };
@@ -183,7 +183,7 @@ export function routeLink(from, to) {
 }
 
 // Images have no single main format, so their menu lists the usual swaps.
-const IMAGE_ROUTES = [['jpg', 'png'], ['png', 'jpg'], ['webp', 'jpg'], ['jpg', 'webp'], ['png', 'webp'], ['avif', 'jpg'], ['gif', 'png'], ['svg', 'png'], ['png', 'ico'], ['bmp', 'jpg']];
+const IMAGE_ROUTES = [['heic', 'jpg'], ['jpg', 'png'], ['png', 'jpg'], ['webp', 'jpg'], ['jpg', 'webp'], ['png', 'webp'], ['avif', 'jpg'], ['gif', 'png'], ['svg', 'png'], ['png', 'ico'], ['bmp', 'jpg']];
 
 // The More menu: every other format, each opening its row on the Every
 // conversion page, so nothing is hidden behind the five big menus.

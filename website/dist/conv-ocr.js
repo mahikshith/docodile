@@ -57,7 +57,7 @@ export async function recognize(sources, { pdf = false, onPage } = {}) {
 // A photo's EXIF rotation is applied, the way Tesseract applies it itself.
 async function openBitmap(source) {
   if (!(source instanceof Blob)) return source?.width ? source : null;
-  try { return await createImageBitmap(source, { imageOrientation: 'from-image' }); } catch { return null; }
+  try { const { openImage } = await import('./heic.js'); return await openImage(source); } catch { return null; }
 }
 
 function enlarge(bitmap, scale) {
