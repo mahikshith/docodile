@@ -964,3 +964,10 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
 .ridea { text-align:left; padding:6px 10px; border:1px solid var(--border); border-radius:8px; background:transparent; color:var(--ink); font:inherit; font-size:13px; cursor:pointer; }
 .ridea:hover { border-color:var(--ink); }
 .rideas small { color:var(--muted); font-size:12px; }
+/* Fill in a PDF form: one input per field. */
+.form-fields { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px 14px; width:100%; flex-basis:100%; }
+.form-fields label { display:grid; gap:4px; font-size:13px; }
+.form-fields label.check { display:flex; align-items:center; gap:8px; }
+.form-fields .form-empty { margin:0; color:var(--muted); font-size:13.5px; }
+.form-fields label > input:not([type="checkbox"]), .form-fields label > select, .form-fields label > textarea { width:100%; min-width:0; box-sizing:border-box; }
+.form-fields label.check { align-self:end; min-height:40px; }

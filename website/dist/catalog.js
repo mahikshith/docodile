@@ -26,7 +26,7 @@ const ACCEPTS = {
   ebook: ['docx', 'md', 'html', 'txt', 'odt', 'srt', 'vtt', 'epub'],
   'pdf-merge': ['pdf'], 'pdf-split': ['pdf'], 'pdf-organize': ['pdf'], 'images-to-pdf': IMAGES, 'images-to-docx': IMAGES, 'images-to-pptx': IMAGES, 'pdf-to-images': ['pdf'],
   'pdf-compress': ['pdf'], 'pdf-sign': ['pdf'], 'pdf-protect': ['pdf'], 'pdf-unlock': ['pdf'], 'pdf-repair': ['pdf'],
-  ocr: ['pdf', ...IMAGES], 'pdf-watermark': ['pdf'], 'pdf-numbers': ['pdf'],
+  ocr: ['pdf', ...IMAGES], 'pdf-watermark': ['pdf'], 'pdf-numbers': ['pdf'], 'pdf-reverse': ['pdf'], 'pdf-insert-blank': ['pdf'], 'pdf-interleave': ['pdf'], 'pdf-remove-blank': ['pdf'], 'pdf-crop': ['pdf'], 'pdf-header-footer': ['pdf'], 'pdf-bates': ['pdf'], 'pdf-letterhead': ['pdf'], 'pdf-nup': ['pdf'], 'pdf-booklet': ['pdf'], 'pdf-page-size': ['pdf'], 'pdf-details': ['pdf'], 'pdf-form': ['pdf'], 'pdf-flatten': ['pdf'], 'pdf-remove-markup': ['pdf'], 'pdf-sanitize': ['pdf'],
   metadata: ['jpg', 'png', 'webp', 'gif', 'pdf', 'docx', 'pptx', 'xlsx'],
   'image-convert': IMAGES, 'image-compress': ['jpg', 'png', 'webp'], 'image-resize': IMAGES,
   resume: ['pdf', 'docx', 'txt', 'md', 'json'], 'resume-check': ['pdf', 'docx', 'txt', 'md'],
@@ -68,15 +68,15 @@ export const categories = [
   },
   {
     id: 'organize', title: 'Organize PDF', blurb: 'Merge, split and shuffle pages.',
-    cards: [T('pdf-merge'), T('pdf-split'), T('pdf-organize')],
+    cards: [T('pdf-merge'), T('pdf-split'), T('pdf-organize'), T('pdf-interleave'), T('pdf-remove-blank'), T('pdf-insert-blank'), T('pdf-reverse'), T('pdf-nup'), T('pdf-booklet'), T('pdf-page-size'), T('pdf-crop')],
   },
   {
     id: 'edit', title: 'Edit and sign PDF', blurb: 'Sign, stamp, number pages and read scans.',
-    cards: [T('pdf-sign'), T('pdf-watermark'), T('pdf-numbers'), T('ocr')],
+    cards: [T('pdf-sign'), T('pdf-form'), T('pdf-watermark'), T('pdf-numbers'), T('pdf-header-footer'), T('pdf-letterhead'), T('pdf-bates'), T('ocr'), T('pdf-flatten'), T('pdf-remove-markup')],
   },
   {
     id: 'protect', title: 'Protect and privacy', blurb: 'Lock files, unlock them, and strip what they say about you.',
-    cards: [T('pdf-protect'), T('pdf-unlock'), T('metadata')],
+    cards: [T('pdf-protect'), T('pdf-unlock'), T('metadata'), T('pdf-sanitize'), T('pdf-details')],
   },
   {
     id: 'compress', title: 'Compress and repair', blurb: 'Shrink files to email size, or rescue ones that won’t open.',

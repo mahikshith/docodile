@@ -1,0 +1,147 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { PDFDocument, StandardFonts, PDFName, PDFString, degrees } from '../dist/vendor/pdf-lib.esm.min.js';
+import { pdfPages } from './helpers/pdf-pages.mjs';
+import * as pages from '../dist/conv-pdf-pages.js';
+
+// A small PDF whose pages say "Page 1", "Page 2"… so order can be read back.
+async function make(count, { size = [595, 842], label = 'Page', rotate = 0 } = {}) {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  for (let i = 1; i <= count; i++) {
+    const page = doc.addPage(size);
+    page.drawText(label + ' ' + i, { x: 60, y: size[1] - 100, size: 24, font });
+    if (rotate) page.setRotation(degrees(rotate));
+  }
+  return doc.save();
+}
+const textOf = async (bytes) => (await pdfPages(bytes)).map((p) => p.lines.map((l) => l.spans.map((s) => s.text).join(' ')).join(' | '));
+const load = (bytes) => PDFDocument.load(bytes);
+
+test('N-up and booklets work with truly empty pages', async () => {
+  const doc = await PDFDocument.create(); doc.addPage(); doc.addPage();
+  const bytes = await doc.save();
+  assert.equal((await load(await pages.pagesPerSheet(bytes, { per: 2 }))).getPageCount(), 1);
+  assert.equal((await load(await pages.booklet(bytes))).getPageCount(), 2);
+  assert.equal((await load(await pages.fitPageSize(bytes))).getPageCount(), 2);
+});
+
+test('reverse, blank pages and fronts-and-backs keep every page in the right order', async () => {
+  assert.deepEqual(await textOf(await pages.reversePages(await make(3))), ['Page 3', 'Page 2', 'Page 1']);
+  const blanks = await textOf(await pages.insertBlankPages(await make(2), [0, 1]));
+  assert.deepEqual(blanks, ['', 'Page 1', '', 'Page 2']);
+  await assert.rejects(pages.insertBlankPages(await make(2), [9]), /blank pages go/);
+  const mixed = await textOf(await pages.interleave(await make(3, { label: 'Front' }), await make(3, { label: 'Back' })));
+  assert.deepEqual(mixed, ['Front 1', 'Back 3', 'Front 2', 'Back 2', 'Front 3', 'Back 1']);
+  const straight = await textOf(await pages.interleave(await make(2, { label: 'Front' }), await make(2, { label: 'Back' }), { reverseBacks: false }));
+  assert.deepEqual(straight, ['Front 1', 'Back 1', 'Front 2', 'Back 2']);
+});
+
+test('crop margins sets a smaller visible box', async () => {
+  const doc = await load(await pages.cropMargins(await make(1), { top: 10, right: 10, bottom: 10, left: 10 }));
+  const box = doc.getPage(0).getCropBox();
+  assert.ok(Math.abs(box.width - (595 - 2 * 10 * 72 / 25.4)) < 0.01);
+  await assert.rejects(pages.cropMargins(await make(1), { left: 200, right: 200 }), /almost nothing/);
+});
+
+test('headers, footers and Bates numbers land on every page, upright', async () => {
+  const out = await textOf(await pages.headerFooter(await make(2), 'Draft {page} of {total}', { position: 'top-right' }));
+  assert.match(out[0], /Draft 1 of 2/); assert.match(out[1], /Draft 2 of 2/);
+  const skipped = await textOf(await pages.headerFooter(await make(2), 'Confidential', { skipFirst: true }));
+  assert.doesNotMatch(skipped[0], /Confidential/); assert.match(skipped[1], /Confidential/);
+  const bates = await textOf(await pages.batesNumbers(await make(3), { prefix: 'ACME', start: 41, digits: 6 }));
+  assert.match(bates[2], /ACME000043/);
+  // On a page turned 90 degrees the stamp still reads left to right for the viewer.
+  const turned = await pdfPages(await pages.batesNumbers(await make(1, { rotate: 90 }), { prefix: 'X', start: 1 }));
+  assert.ok(turned[0].lines.some((l) => l.spans.some((s) => /X000001/.test(s.text))));
+  assert.equal(pages.fillTokens('{page}/{total} {name}', { page: 2, total: 5, name: 'a.pdf' }), '2/5 a.pdf');
+});
+
+test('a letterhead goes under the page and N-up, booklet and page size lay pages out', async () => {
+  const under = await pages.overlay(await make(2), await make(1, { label: 'Letterhead' }));
+  const text = await textOf(under);
+  assert.match(text[1], /Letterhead 1/); assert.match(text[1], /Page 2/);
+  const doc = await load(under);
+  const contents = doc.getPage(0).node.lookup(PDFName.of('Contents'));
+  assert.ok(contents.size() >= 2, 'letterhead is a separate stream');
+
+  const four = await load(await pages.pagesPerSheet(await make(5), { per: 4 }));
+  assert.equal(four.getPageCount(), 2);
+  const two = await load(await pages.pagesPerSheet(await make(4), { per: 2 }));
+  const { width, height } = two.getPage(0).getSize();
+  assert.ok(width > height, '2-up is landscape');
+  await assert.rejects(pages.pagesPerSheet(await make(1), { per: 3 }), /2, 4, 6 or 9/);
+
+  assert.deepEqual(pages.bookletOrder(4), [[3, 0], [1, 2]]);
+  assert.deepEqual(pages.bookletOrder(5), [[null, 0], [1, null], [null, 2], [3, 4]]);
+  const book = await textOf(await pages.booklet(await make(4)));
+  assert.equal(book.length, 2);
+  assert.match(book[0], /Page 4.*Page 1|Page 1.*Page 4/);
+
+  const letter = await load(await pages.fitPageSize(await make(2, { size: [400, 400] }), { sheet: 'letter' }));
+  assert.deepEqual(Object.values(letter.getPage(0).getSize()), [612, 792]);
+  const turned = await load(await pages.fitPageSize(await make(1, { rotate: 90 }), { sheet: 'a4' }));
+  const t = turned.getPage(0).getSize();
+  assert.ok(t.width > t.height, 'a page shown sideways lands on a landscape sheet');
+});
+
+test('document details can be read, changed and cleared', async () => {
+  const doc = await PDFDocument.create(); doc.addPage(); doc.setTitle('Old'); doc.setAuthor('Someone');
+  const bytes = await pages.setDetails(await doc.save(), { title: 'Quarterly report', author: '', keywords: 'q3, sales' });
+  const details = await pages.readDetails(bytes);
+  assert.equal(details.title, 'Quarterly report');
+  assert.equal(details.author, '');
+  assert.match(details.keywords, /q3/);
+});
+
+test('forms list, fill and flatten', async () => {
+  const doc = await PDFDocument.create(); const page = doc.addPage([400, 400]);
+  const form = doc.getForm();
+  form.createTextField('name').addToPage(page, { x: 20, y: 300, width: 200, height: 24 });
+  form.createCheckBox('agree').addToPage(page, { x: 20, y: 250, width: 16, height: 16 });
+  const dd = form.createDropdown('size'); dd.addOptions(['S', 'M', 'L']); dd.addToPage(page, { x: 20, y: 200, width: 100, height: 24 });
+  const bytes = await doc.save();
+  const fields = await pages.formFields(bytes);
+  assert.deepEqual(fields.map((f) => f.kind), ['TextField', 'CheckBox', 'Dropdown']);
+  assert.deepEqual(fields[2].options, ['S', 'M', 'L']);
+  const filled = await pages.fillForm(bytes, { name: 'Ada Lovelace', agree: true, size: 'M' });
+  const again = await pages.formFields(filled);
+  assert.equal(again[0].value, 'Ada Lovelace'); assert.equal(again[1].value, true); assert.equal(again[2].value, 'M');
+  const flat = await pages.fillForm(bytes, { name: 'Ada Lovelace' }, { flatten: true });
+  assert.equal((await pages.formFields(flat)).length, 0);
+  assert.match((await textOf(flat))[0], /Ada Lovelace/);
+  await assert.rejects(pages.flattenForm(await make(1)), /no form/);
+});
+
+test('markup removal keeps links; the safety clean strips scripts, files and details', async () => {
+  const doc = await PDFDocument.create(); const page = doc.addPage([300, 300]);
+  const ctx = doc.context;
+  const link = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 50, 50], A: { S: 'URI', URI: PDFString.of('https://example.com') } }));
+  const note = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Text', Rect: [60, 60, 80, 80], Contents: PDFString.of('hi') }));
+  const evil = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [100, 100, 150, 150], A: { S: 'JavaScript', JS: PDFString.of('app.alert(1)') } }));
+  page.node.set(PDFName.of('Annots'), ctx.obj([link, note, evil]));
+  doc.catalog.set(PDFName.of('OpenAction'), ctx.obj({ S: 'JavaScript', JS: PDFString.of('app.alert(2)') }));
+  doc.setAuthor('Leaky');
+  const bytes = await doc.save();
+
+  const { bytes: clean, removed } = await pages.removeMarkup(bytes);
+  assert.equal(removed, 1);
+  assert.equal((await load(clean)).getPage(0).node.lookup(PDFName.of('Annots')).size(), 2);
+
+  const { bytes: safe, found } = await pages.sanitize(bytes);
+  assert.ok(found.scripts >= 2, JSON.stringify(found));
+  const raw = Buffer.from(safe).toString('latin1');
+  assert.doesNotMatch(raw, /JavaScript|app\.alert|OpenAction/);
+  assert.match(raw, /example\.com/, 'web links stay unless asked');
+  assert.equal((await pages.readDetails(safe)).author, '');
+  const { bytes: noLinks, found: f2 } = await pages.sanitize(bytes, { links: true });
+  assert.ok(f2.links >= 1);
+  assert.doesNotMatch(Buffer.from(noLinks).toString('latin1'), /example\.com/);
+});
+
+test('blank detection allows a little scanner noise', () => {
+  const page = (dark) => { const d = new Uint8ClampedArray(100 * 100 * 4).fill(255); for (let i = 0; i < dark; i++) d.set([0, 0, 0, 255], i * 4); return d; };
+  assert.equal(pages.blankFromPixels(page(0)), true);
+  assert.equal(pages.blankFromPixels(page(8)), true);
+  assert.equal(pages.blankFromPixels(page(40)), false);
+});
