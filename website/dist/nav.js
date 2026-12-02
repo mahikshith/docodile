@@ -1,17 +1,18 @@
 // The format menus in the top bar (PDF, Word, Excel, PowerPoint, Images).
 // One shared panel opens under the header, lined up with the clicked label.
 import { formatMenu } from './catalog.js';
+import { labelWithName } from './label.js';
 
 const $ = (id) => document.getElementById(id);
 let open = null;
 
-function column({ title, items, compact, back }) {
+function column({ title, name, items, compact, back }) {
   const box = document.createElement('section');
-  const head = document.createElement('h3'); head.textContent = title;
+  const head = labelWithName(document.createElement('h3'), title, name);
   const list = document.createElement('div'); list.className = 'fm-links' + (compact ? ' compact' : '');
   list.append(...items.map((item) => {
     const link = document.createElement('a');
-    // Under a "Word →" heading a link only needs the other format's name.
+    // Under a "Convert Word to" heading a link only needs the other format's name.
     link.href = item.href; link.className = 'fm-link'; link.textContent = compact ? (back ? item.back : item.short) || item.title : item.title;
     if (compact) link.setAttribute('aria-label', item.title.replace(' → (to) ', ' to '));
     if (item.tip) link.dataset.tip = item.tip;

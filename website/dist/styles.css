@@ -732,3 +732,11 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
 .format-strip-panel .fmt header > a.text-button { margin-left:auto; }
 .format-strip-panel .fmt header .format-strip-close { margin-left:0; }
 @media (max-width: 560px), (pointer: coarse) { .strip-scroll { display:none; } }
+
+/* Direction headings ("Convert Word to"): plain words, format name stressed. */
+.fm-cols h3, .fmt-label { font-size:14px; font-weight:600; letter-spacing:0; text-transform:none; color:var(--ink); }
+.fmt-name { font-weight:800; }
+.fmt-label { margin:14px 0 8px; }
+.fmt-label + .fmt-chips + .fmt-label { padding-top:12px; border-top:1px solid var(--border); }
+.fm-cols h3 { margin:0 0 10px 2px; }
+.from-panel h2 { font-size:15px; }
