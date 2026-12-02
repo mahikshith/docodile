@@ -1,6 +1,6 @@
 // The status pill that drops in at the top of the screen while a file is worked on.
 const $ = (id) => document.getElementById(id);
-let timer;
+let timer, saved = null;
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function show(state, title, detail = '') {
@@ -12,6 +12,7 @@ function show(state, title, detail = '') {
   $('island-title').textContent = title;
   $('island-detail').textContent = detail;
   $('island-action').hidden = true;
+  $('island-next').hidden = true;
   if (wasHidden && !reduced() && box.animate) {
     box.animate([{ transform: 'translate(-50%, -24px) scale(.86)', opacity: 0 }, { transform: 'translate(-50%, 0) scale(1)', opacity: 1 }],
       { duration: 420, easing: 'cubic-bezier(.2, 1.3, .4, 1)' });
@@ -34,7 +35,10 @@ export function done(title, detail, action) {
     $('island-action').textContent = action.label;
     $('island-action').onclick = action.run;
   }
-  timer = setTimeout(hide, 7000);
+  // A file that was just saved can go straight into another tool.
+  const fresh = saved && Date.now() - saved.at < 5000;
+  $('island-next').hidden = !fresh;
+  timer = setTimeout(hide, fresh ? 10000 : 7000);
 }
 
 export function fail(title, detail) {
@@ -53,11 +57,16 @@ export function hide() {
 
 document.addEventListener('DOMContentLoaded', () => {
   $('island-close').addEventListener('click', hide);
+  $('island-next').addEventListener('click', () => { hide(); if (saved) document.dispatchEvent(new CustomEvent('whitewash:continue', { detail: saved })); });
   $('island').addEventListener('pointerenter', () => clearTimeout(timer));
   $('island').addEventListener('pointerleave', () => { if ($('island').dataset.state === 'done') timer = setTimeout(hide, 3000); });
 });
 
+// The last file this page saved, so it can be handed to another tool.
+export const lastSaved = () => saved;
+
 export function saveBlob(blob, name) {
+  saved = { blob, name, at: Date.now() };
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a'); link.href = url; link.download = name;
   document.body.append(link); link.click(); link.remove();

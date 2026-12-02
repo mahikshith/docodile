@@ -1,213 +1,253 @@
-// The homepage and the format pages (PDF, Word, Excel…). Each is a big dial
-// beside a short panel, and both always follow the same three steps: add a
-// file, pick what you want, save it. Before a file the dial's segments are
-// shortcuts. After a file is dropped they are the jobs that fit it, and the
-// same jobs are listed in plain words beside the dial.
-import { createDial } from './dial.js';
-import { tools } from './tools.js';
-import { sections, sectionDial } from './sections.js';
-import { wheelActions, PICKER_ACCEPT } from './actions.js';
+// The homepage: a search box and a drop zone on top, every tool below in
+// plain groups. Dropping a file turns the drop zone into a short list of the
+// one-click jobs for that file and narrows the grid to the tools that take it.
+// Old format pages (#pdf, #word…) open the same page, narrowed to that format.
+import { categories, popular, cardsFor, matchCards, filterFromHash, FILTERS } from './catalog.js';
+import { fileActions, PICKER_ACCEPT } from './actions.js';
 import { actionNote, renderNote } from './notes.js';
 import { dropZone, formatBytes } from './files.js';
 import { detectFormat, FORMATS } from './convert.js';
+import { searchAll } from './search.js';
+import { routeNote } from './notes.js';
+import { lastSaved } from './island.js';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
-let current = undefined, files = [], hooks = null, dial = null, pending = null, finished = false;
+let filter = null, files = [], hooks = null, pending = null, finished = false, query = '', busy = false;
 
-const HOME = {
-  title: 'Take the AI out of any document.',
-  lede: 'Drop a Word file, deck, spreadsheet, PDF or plain text. One click strips the filler, stock AI phrases and hidden characters, and hands back the same file. The same dial converts, compresses and cleans metadata.',
-};
-
-function idleNote() {
-  const section = sections.find((s) => s.id === current);
-  if (!section) return { title: 'One click on Humanize', rows: [['Before', 'Certainly! It is important to note that the launch slipped by two weeks. I hope this helps!'], ['After', 'The launch slipped by two weeks.']], foot: 'Word, PowerPoint and Excel come back as the same file, with every style and table kept.', proof: true };
-  return { title: 'How this page works', rows: [['1', 'Drop a ' + section.title + ' file on the dial, or click the middle'], ['2', 'The dial and a plain list show every job that fits it'], ['3', 'Click one. The finished file saves to your downloads']], foot: 'No file yet? Click a job on the dial to see what it does.' };
-}
-
-function icon(name) {
+export function icon(name) {
   const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('viewBox', '0 0 24 24');
   const use = document.createElementNS(SVG, 'use'); use.setAttribute('href', '#' + (name || 'file'));
   svg.append(use);
   return svg;
 }
 
-// What the hovered or focused option does, in the panel beside the dial.
-function hover(option) {
-  const box = files.length ? $('hub-note') : $('hub-info');
-  if (!option) { if (files.length) renderNote(box, null); else renderNote(box, idleNote()); return; }
-  if (option.children) { renderNote(box, { title: option.label, rows: [['Does', option.hint], ['Inside', option.children.map((c) => c.label).join(', ')]], foot: 'Click to see these options.' }); return; }
-  if (option.back) { renderNote(box, null); return; }
-  if (option.nav) {
-    const tool = option.toolId && tools.find((t) => t.id === option.toolId);
-    renderNote(box, tool ? { title: tool.title, rows: [['Does', tool.description]], foot: 'Click to open it.' } : { title: option.hint || option.label, rows: [['Does', option.description || option.hint]], foot: option.to ? 'Click, choose your file, and it converts straight away.' : 'Click to open it.' });
+function card(item) {
+  const link = document.createElement('a');
+  link.href = item.href; link.className = 'tool-card';
+  const body = document.createElement('span');
+  const title = document.createElement('strong'); title.textContent = item.title;
+  const text = document.createElement('small'); text.textContent = item.description;
+  body.append(title, text); link.append(icon(item.icon), body);
+  return link;
+}
+
+function section(title, blurb, items, id) {
+  const wrap = document.createElement('section'); wrap.className = 'tool-section';
+  if (id) wrap.id = 'group-' + id;
+  const head = document.createElement('div'); head.className = 'group-head';
+  const h = document.createElement('h2'); h.textContent = title;
+  head.append(h);
+  if (blurb) { const p = document.createElement('p'); p.textContent = blurb; head.append(p); }
+  const grid = document.createElement('div'); grid.className = 'tool-grid';
+  grid.append(...items.map(card));
+  wrap.append(head, grid);
+  return wrap;
+}
+
+// The filter pills: all tools, or tools for one kind of file.
+function renderPills() {
+  const current = filter?.id || 'all';
+  const pills = [{ id: 'all', title: 'All tools', href: '#home' }, ...Object.entries(FILTERS).map(([id, f]) => ({ id, title: f.title, href: '#' + id }))];
+  $('home-filters').replaceChildren(...pills.map((p) => {
+    const a = document.createElement('a'); a.href = p.href; a.className = 'pill'; a.textContent = p.title;
+    if (p.id === current && !files.length && !query) a.setAttribute('aria-current', 'page');
+    return a;
+  }));
+}
+
+function renderGrid() {
+  const box = $('hub-tools');
+  box.replaceChildren();
+  const q = query.trim();
+  $('home-popular').hidden = !!(q || files.length || filter);
+  if (q) {
+    // Exact conversions first ("pdf to word"), then every card that matches.
+    const routes = searchAll(q, 12).filter((r) => r.kind === 'route').map((r) => ({ href: '#convert?from=' + r.from + '&to=' + r.to, title: FORMATS[r.from].label + ' to ' + FORMATS[r.to].label, description: routeNote(r.from, r.to).rows[0]?.[1] || 'Converted on your device.', icon: 'swap' }));
+    const cards = matchCards(q);
+    const seen = new Set(cards.map((c) => c.href));
+    const list = [...routes.filter((r) => !seen.has(r.href)), ...cards];
+    if (!list.length) {
+      const none = document.createElement('p'); none.className = 'grid-empty';
+      none.textContent = 'Nothing matches “' + q + '”. Try a format like “pdf” or “mp3 to wav”, or a job like “merge”.';
+      box.append(none);
+    } else box.append(section(list.length === 1 ? '1 match' : list.length + ' matches', null, list));
     return;
   }
-  renderNote(box, actionNote(option, files));
-}
-
-const IDLE = { title: 'Drop a file', sub: 'or click to choose', icon: 'plus', state: 'idle' };
-
-function setStep(step) {
-  for (const item of $('hub-steps').children) {
-    const n = Number(item.dataset.step);
-    item.classList.toggle('current', n === step);
-    item.classList.toggle('done', n < step);
-    if (n === step) item.setAttribute('aria-current', 'step'); else item.removeAttribute('aria-current');
+  if (files.length) {
+    const formats = [...new Set(files.map(detectFormat).filter(Boolean))];
+    const groups = cardsFor(formats);
+    if (groups.length) box.append(section('Every tool for ' + (files.length === 1 ? 'this file' : 'these files'), 'These open the full tool, with all its settings.', dedupe(groups.flatMap((g) => g.cards))));
+    return;
   }
+  if (filter?.category) {
+    const c = categories.find((x) => x.id === filter.category);
+    box.append(section(c.title, c.blurb, c.cards, c.id));
+    return;
+  }
+  const groups = filter?.formats ? cardsFor(filter.formats) : categories;
+  for (const c of groups) box.append(section(c.title, c.blurb, c.cards, c.id));
 }
 
-// The same options as the dial, as a plain list.
-function renderJobs() {
+const dedupe = (list) => { const seen = new Set(); return list.filter((c) => !seen.has(c.href) && seen.add(c.href)); };
+
+function renderPopular() {
+  const row = $('home-popular');
+  const label = document.createElement('span'); label.textContent = 'Popular';
+  row.replaceChildren(label, ...popular.map((item) => { const a = document.createElement('a'); a.href = item.href; a.className = 'chip-link'; a.textContent = item.title; return a; }));
+}
+
+// One button per one-click job. Groups (like "Pages") become a labelled row.
+function jobButton(option) {
+  const button = document.createElement('button');
+  button.type = 'button'; button.className = 'job' + (option.primary ? ' primary-job' : '');
+  const text = document.createElement('span');
+  const title = document.createElement('strong'); title.textContent = option.label;
+  const hint = document.createElement('small'); hint.textContent = option.hint || '';
+  text.append(title, hint);
+  button.append(icon(option.icon || (option.to ? 'swap' : 'file')), text);
+  button.addEventListener('click', () => pick(option));
+  const show = (on) => { if (!busy) renderNote($('hub-note'), on ? actionNote(option, files) : null); };
+  button.addEventListener('pointerenter', () => show(true));
+  button.addEventListener('pointerleave', () => show(false));
+  button.addEventListener('focus', () => show(true));
+  button.addEventListener('blur', () => show(false));
+  return button;
+}
+
+function renderJobs(actions) {
   const box = $('hub-jobs');
   box.replaceChildren();
-  if (!files.length) return;
-  const parent = dial.parent;
-  $('hub-question').textContent = parent ? (parent.question || parent.hint || parent.label) : 'What do you want to do?';
-  const row = (option) => {
-    const button = document.createElement('button');
-    button.type = 'button'; button.className = 'job' + (option.primary ? ' primary-job' : '') + (option.back ? ' back-job' : '');
-    const text = document.createElement('span');
-    const title = document.createElement('strong'); title.textContent = option.label;
-    const hint = document.createElement('small'); hint.textContent = option.hint || '';
-    text.append(title, hint);
-    const go = document.createElement('span'); go.className = 'job-go'; go.setAttribute('aria-hidden', 'true'); go.textContent = option.back ? '' : option.children ? '›' : '';
-    button.append(icon(option.back ? 'back' : option.icon || (option.to ? 'swap' : 'file')), text, go);
-    button.addEventListener('click', () => { if (option.back) dial.back(); else if (option.children) dial.open(option.id); else pick(option); });
-    const light = (on) => { if (!option.back) { dial.highlight(on ? option.id : null); hover(on ? option : null); } };
-    button.addEventListener('pointerenter', () => light(true));
-    button.addEventListener('pointerleave', () => light(false));
-    button.addEventListener('focus', () => light(true));
-    button.addEventListener('blur', () => light(false));
-    return button;
-  };
-  if (parent) box.append(row({ back: true, label: 'Back', hint: 'All options for this file' }));
-  box.append(...dial.options.map(row));
+  const loose = actions.filter((a) => !a.children);
+  const groups = actions.filter((a) => a.children);
+  const grid = document.createElement('div'); grid.className = 'job-list';
+  grid.append(...loose.map(jobButton));
+  box.append(grid);
+  for (const g of groups) {
+    const h = document.createElement('h3'); h.className = 'job-group'; h.textContent = g.label;
+    const row = document.createElement('div'); row.className = 'job-list';
+    row.append(...g.children.map(jobButton));
+    box.append(h, row);
+  }
 }
 
 function refresh() {
   $('hub-error').hidden = true;
   let loaded = files.length > 0;
   if (loaded) {
-    const result = wheelActions(files);
+    const result = fileActions(files);
     if (!result.actions.length) {
       $('hub-error').textContent = result.reason; $('hub-error').hidden = false;
       files = []; loaded = false;
     } else {
       const name = files.length === 1 ? files[0].name : files.length + ' files';
-      dial.set(result.actions.map((a, i) => ({ ...a, primary: i === 0 && !!a.humanize, question: a.children ? a.hint : undefined })),
-        { title: name, sub: 'click here to change it', icon: 'check', state: 'loaded', caption: 'Pick what to do with ' + name });
       $('hub-file').textContent = name;
       $('hub-file-size').textContent = formatBytes(files.reduce((s, f) => s + f.size, 0)) + (files.length === 1 && detectFormat(files[0]) ? ' · ' + FORMATS[detectFormat(files[0])].name : '');
+      renderJobs(result.actions.map((a, i) => ({ ...a, primary: i === 0 && !!a.humanize })));
     }
   }
-  if (!loaded) {
-    const home = !sections.find((s) => s.id === current);
-    // On the homepage a segment opens that format's page; there is nothing to drill into.
-    dial.set(sectionDial(current).map((o) => home ? { ...o, direct: true } : o), { ...IDLE, caption: home ? 'Drop any file here, or pick a kind of file' : 'Drop a file here, or pick a job' });
-    finished = false;
-  }
+  if (!loaded) finished = false;
   $('hub-intro').hidden = loaded;
   $('hub-work').hidden = !loaded;
   $('hub-result').hidden = !finished;
-  setStep(!loaded ? 1 : finished ? 3 : 2);
-  renderJobs();
-  hover(null);
+  $('drop-card').classList.toggle('loaded', loaded);
+  renderNote($('hub-note'), null);
+  renderPills();
+  renderGrid();
 }
 
-function card(leaf) {
-  const link = document.createElement('a');
-  link.href = leaf.href; link.className = 'tool-card';
-  const body = document.createElement('span');
-  const title = document.createElement('strong'); title.textContent = leaf.title;
-  const text = document.createElement('small'); text.textContent = leaf.description;
-  body.append(title, text); link.append(icon(leaf.icon), body);
-  return link;
-}
-
-// The section's tools as cards, one row per job. The homepage shows none:
-// every tool lives on its own section page.
-function renderTools() {
-  const box = $('hub-tools');
-  box.replaceChildren();
-  const section = sections.find((s) => s.id === current);
-  box.hidden = !section;
-  if (!section) return;
-  const loose = section.items.filter((item) => !item.children);
-  const rows = [...(loose.length ? [{ label: section.title + ' tools', children: loose }] : []), ...section.items.filter((item) => item.children)];
-  for (const row of rows) {
-    const wrap = document.createElement('section'); wrap.className = 'tool-section';
-    const head = document.createElement('h2'); head.textContent = row.label;
-    wrap.append(head);
-    const toolsIn = row.children.filter((leaf) => leaf.toolId), routes = row.children.filter((leaf) => !leaf.toolId);
-    if (toolsIn.length) { const grid = document.createElement('div'); grid.className = 'tool-grid'; grid.append(...toolsIn.map(card)); wrap.append(grid); }
-    wrap.classList.toggle('compact', !toolsIn.length);
-    if (routes.length) {
-      const chips = document.createElement('div'); chips.className = 'route-row';
-      chips.append(...routes.map((leaf) => { const a = document.createElement('a'); a.href = leaf.href; a.className = 'route-chip'; a.textContent = leaf.title; a.title = leaf.description; return a; }));
-      wrap.append(chips);
-    }
-    box.append(wrap);
-  }
-}
-
-// sectionId: null for the homepage, a section id, or false to hide.
-export function showHub(sectionId) {
-  if (sectionId === false) { current = undefined; return; }
-  if (current !== sectionId) { current = sectionId; files = []; pending = null; finished = false; renderTools(); }
-  const section = sections.find((s) => s.id === current);
-  $('hub-title').textContent = section ? section.lede : HOME.title;
-  $('hub-lede').textContent = section ? section.blurb : HOME.lede;
-  $('hub-eyebrow').textContent = section ? section.title : 'Humanizer · Converter · PDF tools';
+// filterHash: '#home', '#pdf', '#humanize'…, or false when another page is showing.
+export function showHub(filterHash) {
+  if (filterHash === false) return;
+  const next = filterFromHash(filterHash || '');
+  if ((next?.id || null) !== (filter?.id || null)) { filter = next; files = []; pending = null; finished = false; }
+  $('hub-title').textContent = filter ? (filter.category ? 'Humanize any document.' : 'Every ' + filter.title + ' tool.') : 'Every file job, done in your browser.';
+  $('hub-lede').textContent = filter?.category
+    ? 'Drop a Word file, deck, spreadsheet, PDF or plain text. One click strips the filler, stock AI phrases and hidden characters, and hands back the same file.'
+    : filter ? 'Drop a ' + filter.title + ' file, or pick a tool below. Nothing is uploaded.'
+    : 'Convert, compress, merge, sign, humanize and more. No limits, no sign-up, no watermark, and your files never leave this tab.';
   refresh();
 }
 
 export function loadHub(list) {
-  files = list.slice(0, 100); finished = false;
+  files = list.slice(0, 100); finished = false; query = ''; $('home-search').value = '';
   refresh();
+  $('drop-card').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   // A conversion picked before the file was chosen runs as soon as it arrives.
   const wanted = pending; pending = null;
   if (wanted && files.length === 1 && detectFormat(files[0]) === wanted.from) pick({ id: 'to-' + wanted.to, label: FORMATS[wanted.to].label, to: wanted.to });
 }
 
 async function pick(option) {
-  if (option.nav && option.from && option.to) { pending = { from: option.from, to: option.to }; $('hub-input').click(); return; }
-  if (option.nav) { location.hash = option.nav; return; }
-  if (option.pick) { $('hub-input').click(); return; }
-  finished = false; $('hub-result').hidden = true; $('hub-error').hidden = true; setStep(2);
-  dial.busy(true); $('hub-work').classList.add('busy');
-  try { await hooks.run(option, files); } finally { dial.busy(false); $('hub-work').classList.remove('busy'); }
+  if (busy) return;
+  finished = false; $('hub-result').hidden = true; $('hub-error').hidden = true;
+  busy = true; $('hub-work').classList.add('busy');
+  renderNote($('hub-note'), { title: 'Working on it', rows: [['Job', option.label + (option.hint ? ': ' + option.hint : '')]], foot: 'This runs in your browser. Big files can take a minute.' });
+  try { await hooks.run(option, files); } finally { busy = false; $('hub-work').classList.remove('busy'); }
 }
 
 // The status pill reports every finished job. Keep the last one on the page
-// too, so the result doesn't vanish with the pill.
+// too, with a way to keep working on the file that just came out.
 function onDone(event) {
   if (!files.length || $('hub-view').hidden) return;
   const { title, detail, action } = event.detail;
   finished = true;
+  renderNote($('hub-note'), null);
   $('hub-result-title').textContent = title;
   $('hub-result-detail').textContent = detail || '';
   const button = $('hub-result-action');
   button.hidden = !action;
   if (action) { button.textContent = action.label; button.onclick = action.run; }
+  $('hub-continue').hidden = !lastSaved();
   $('hub-result').hidden = false;
-  setStep(3);
 }
 function onFail(event) {
   if (!files.length || $('hub-view').hidden) return;
+  renderNote($('hub-note'), null);
   $('hub-error').textContent = event.detail.detail || event.detail.title; $('hub-error').hidden = false;
 }
 
+// Arrow keys move between cards in the grid, like a spreadsheet.
+function gridKeys(event) {
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+  const cards = [...$('hub-tools').querySelectorAll('.tool-card')];
+  const at = cards.indexOf(document.activeElement);
+  if (at < 0) return;
+  event.preventDefault();
+  if (event.key === 'ArrowLeft') { cards[Math.max(0, at - 1)].focus(); return; }
+  if (event.key === 'ArrowRight') { cards[Math.min(cards.length - 1, at + 1)].focus(); return; }
+  const here = cards[at].getBoundingClientRect();
+  const down = event.key === 'ArrowDown';
+  const next = cards.map((c) => ({ c, r: c.getBoundingClientRect() }))
+    .filter(({ r }) => down ? r.top > here.top + 4 : r.top < here.top - 4)
+    .sort((a, b) => (down ? a.r.top - b.r.top : b.r.top - a.r.top) || Math.abs(a.r.left - here.left) - Math.abs(b.r.left - here.left))[0];
+  if (next) { next.c.focus(); next.c.scrollIntoView({ block: 'nearest' }); }
+}
+
+export function focusHomeSearch() { $('home-search').focus(); }
+
 export function initHub(options) {
   hooks = options;
-  dial = createDial($('hub-dial'), { onPick: pick, onHub: () => $('hub-input').click(), onHover: hover, onLevel: () => { if (dial) renderJobs(); } });
   $('hub-input').accept = PICKER_ACCEPT;
+  renderPopular();
   $('hub-pick').addEventListener('click', () => { pending = null; $('hub-input').click(); });
+  $('drop-card').addEventListener('click', (event) => { if (!files.length && !event.target.closest('button, a')) { pending = null; $('hub-input').click(); } });
   $('hub-change').addEventListener('click', () => { pending = null; $('hub-input').click(); });
   $('hub-clear').addEventListener('click', () => { files = []; finished = false; refresh(); });
+  $('hub-continue').addEventListener('click', () => {
+    const out = lastSaved();
+    if (out) loadHub([new File([out.blob], out.name, { type: out.blob.type })]);
+  });
   $('hub-input').addEventListener('change', () => { const list = [...$('hub-input').files]; $('hub-input').value = ''; if (list.length) loadHub(list); });
+  $('home-search').addEventListener('input', () => { query = $('home-search').value; renderPills(); renderGrid(); });
+  $('home-search').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') { const first = $('hub-tools').querySelector('.tool-card'); if (first) { event.preventDefault(); first.click(); } }
+    if (event.key === 'ArrowDown') { const first = $('hub-tools').querySelector('.tool-card'); if (first) { event.preventDefault(); first.focus(); } }
+    if (event.key === 'Escape' && $('home-search').value) { $('home-search').value = ''; query = ''; renderPills(); renderGrid(); }
+  });
+  $('hub-tools').addEventListener('keydown', gridKeys);
   document.addEventListener('whitewash:done', onDone);
   document.addEventListener('whitewash:fail', onFail);
   dropZone($('hub-view'), (list) => { pending = null; loadHub(list); });
 }
+

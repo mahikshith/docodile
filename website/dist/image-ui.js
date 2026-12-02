@@ -105,7 +105,7 @@ export function loadImages(files) {
   run();
 }
 
-// One-step conversion from the wheel: convert, download, report in the status pill.
+// One-step conversion from the homepage: convert, download, report in the status pill.
 export async function quickConvert(files, action) {
   const options = { type: action.convert, quality: action.convert === 'keep' ? 0.92 : 0.88, suffix: action.convert === 'keep' ? '-clean' : '' };
   const { done, failed } = await convertAll(files, options, (i, file) => island.progress(

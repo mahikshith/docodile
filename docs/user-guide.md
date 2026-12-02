@@ -2,33 +2,28 @@
 
 Everything runs in your browser tab. Files are never uploaded.
 
-## The three steps
+## The homepage
 
-Every page that takes a file works the same way, and the strip at the top of the page shows where you are.
+The homepage is every tool on one page. There are three ways in:
 
-1. **Add a file.** Drop it anywhere on the page, or click the + in the middle of the dial.
-2. **Pick what you want.** The dial and the plain list beside it show the same jobs. Use whichever you like. Pointing at a job shows what you get, what is kept and what is dropped.
-3. **Save it.** The finished file goes to your downloads. A green card says what was saved and has a "Save again" button.
+1. **Drop a file** on the big box (or anywhere on the page), or click **Choose a file**. The box turns into a list of one-click jobs for that file: the main ones first, then labelled rows such as Convert, Pages, Secure and Fix. Click one and the finished file goes to your downloads. Pointing at a job shows what you get, what is kept and what is dropped. The grid below narrows to every tool that takes that file.
+2. **Search.** Type in the search box (press `/` to jump to it, or Ctrl/⌘ K from any page). "pdf to word", "merge" and "compress" all work. Enter opens the first match; the down arrow moves into the results.
+3. **Browse.** Tools are grouped by job: Humanize and write, Convert to PDF, Convert from PDF, Organize PDF, Edit and sign PDF, Protect and privacy, Compress and repair, Images, Documents and data, Audio and video, Archives. The pills above the grid (PDF, Word, Excel…) show only the tools for that kind of file. Arrow keys move between tools.
+
+When a job finishes, a green card says what was saved. **Use it for another job** loads that new file straight back in, so you can, for example, convert a Word file to PDF and then add a password without downloading and re-dropping it. The same button is on the status pill at the top of the screen after any tool saves a file.
 
 "Change file" swaps the file. "Start over" clears it.
-
-## Reading the dial
-
-- A segment with a small arrow (›) holds more choices, for example **More** or **Pages**. Click it and the dial shows those choices. The middle turns into **Back**.
-- The line above the dial always says what the dial is asking.
-- The lit segment is the usual choice for that file (Humanize for documents).
-- Keyboard: Tab to the dial, arrow keys to move, Enter to pick, Escape to go back.
 
 ## Finding your way around
 
 | You want to | Go to |
 | --- | --- |
 | Do anything with one file | The homepage. Drop the file and pick a job |
-| See everything for one kind of file | The tabs at the top: Humanize, PDF, Word, Excel, PowerPoint, Images, Audio, Archives |
-| Convert without a file in hand yet | A format tab, then click a conversion on the dial. The file picker opens and the conversion runs as soon as you choose the file |
-| Find a tool by name | Search (Ctrl/⌘ K or `/`). Try "pdf to word" or "compress" |
-| Convert many files of one type | The Convert page (`#convert`), up to 50 files |
-| Read a scan or a photo of a page | PDF tab, then "Read text from scans" |
+| See everything for one kind of file | A pill on the homepage (PDF, Word, Excel…), or PDF and Images in the header |
+| Convert without a file in hand yet | Convert in the header. Pick the format you have, click the one you want, then choose the file. It converts as soon as you pick it |
+| Find a tool by name | Search (`/` on the homepage, Ctrl/⌘ K anywhere) |
+| Convert many files of one type | Convert (`#convert`), up to 50 files |
+| Read a scan or a photo of a page | "Read text from scans" in Edit and sign PDF |
 
 ## Common jobs
 
@@ -42,7 +37,7 @@ Every page that takes a file works the same way, and the strip at the top of the
 
 **PDF to Word.** Drop the PDF, click Word. The text is rebuilt into headings, paragraphs, lists and tables that you can edit. A scanned PDF is read with OCR automatically, which is slower.
 
-**Scan or photo to Word.** PDF tab, "Read text from scans", choose the picture. "Save as Word" and "Save as Markdown" keep the headings, columns, lists and simple tables found on the page. The text box, Copy and ".txt" give plain text you can fix first.
+**Scan or photo to Word.** Open "Read text from scans" and choose the picture. "Save as Word" and "Save as Markdown" keep the headings, columns, lists and simple tables found on the page. The text box, Copy and ".txt" give plain text you can fix first.
 
 **Humanize.** Drop a document and click Humanize. Word, PowerPoint and Excel files come back as the same file with the wording cleaned.
 

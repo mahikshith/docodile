@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Paste an AI draft and get it back without the filler. Convert documents, PDFs, spreadsheets and images, and wipe hidden metadata. Everything runs in your browser.">
+<meta name="description" content="Free file tools that run in your browser: convert, compress, merge, split, sign and protect PDFs, convert Office files, images and audio, and humanize AI text. No upload, no limits, no sign-up.">
 <meta name="theme-color" content="#17171a">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Whitewash: make AI drafts sound like you</title>
+<title>Whitewash: every file tool, in your browser</title>
 <script src="./theme.js"></script>
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
 <link rel="preload" href="./fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
@@ -17,49 +17,45 @@
 <a class="skip-link" href="#content">Skip to content</a>
 <header class="header">
   <a class="brand" href="#home" aria-label="Whitewash home"><img src="./mark.svg" width="28" height="28" alt="">whitewash</a>
-  <nav id="section-tabs" class="section-tabs" aria-label="Sections"></nav>
+  <nav id="section-tabs" class="section-tabs" aria-label="Sections"><a class="tab-link" data-nav="home" href="#home">All tools</a><a class="tab-link" data-nav="pdf" href="#pdf">PDF</a><a class="tab-link" data-nav="convert" href="#convert">Convert</a><a class="tab-link" data-nav="images" href="#images">Images</a><a class="tab-link" data-nav="humanize" href="#humanize">Humanize</a></nav>
   <details id="tools-menu" class="tools-menu"><summary aria-label="Search all tools (Ctrl K)" title="Search all tools (Ctrl K)"><svg aria-hidden="true"><use href="#search"/></svg><span>Search</span><kbd>Ctrl K</kbd></summary>
     <div class="mega" role="dialog" aria-label="All tools">
       <label class="menu-search"><svg aria-hidden="true"><use href="#search"/></svg><input id="menu-search" type="search" placeholder="Search tools or conversions, like “pdf to word”" autocomplete="off" spellcheck="false" aria-label="Search tools and conversions"><kbd>Esc</kbd></label>
-      <div id="menu-body" class="menu-body"><div id="menu-tabs" class="menu-tabs" role="tablist" aria-orientation="vertical"></div><nav id="menu-panel" class="menu-panel" role="tabpanel"></nav></div>
-      <nav id="menu-results" class="menu-results" aria-label="Search results" hidden></nav>
+            <nav id="menu-results" class="menu-results" aria-label="Search results" hidden></nav>
     </div>
   </details>
   <button id="theme-toggle" class="theme-button" aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode"><span id="theme-icon" aria-hidden="true">☾</span></button>
 </header>
 <div id="content" tabindex="-1">
-<main id="hub-view" class="hub">
-  <ol id="hub-steps" class="steps" aria-label="How it works">
-    <li data-step="1"><span>1</span>Add a file</li>
-    <li data-step="2"><span>2</span>Pick what you want</li>
-    <li data-step="3"><span>3</span>Save it</li>
-  </ol>
-  <section class="hub-top">
-    <div class="hub-copy">
-      <div id="hub-intro">
-        <p class="eyebrow" id="hub-eyebrow">Humanizer · Converter · PDF tools</p>
-        <h1 id="hub-title"></h1>
-        <p id="hub-lede" class="lede"></p>
-        <aside id="hub-info" class="dial-info" aria-live="polite"></aside>
-        <div class="hub-buttons"><button class="primary" id="hub-pick">Choose a file</button><span class="hub-or">or drop it anywhere on this page</span></div>
-        <ul class="trust" aria-label="Why it’s safe">
-          <li><svg aria-hidden="true"><use href="#lock"/></svg><span><strong>Never uploaded</strong>Runs in this tab. Nothing goes to a server. <button type="button" id="trust-check" class="link-button">Check it yourself</button></span></li>
-          <li><svg aria-hidden="true"><use href="#check"/></svg><span><strong>No account</strong>No sign-up, no email, no watermark.</span></li>
-          <li><svg aria-hidden="true"><use href="#shield"/></svg><span><strong>No tracking</strong>No analytics or ad scripts on the page.</span></li>
-        </ul>
+<main id="hub-view" class="home">
+  <section class="home-top">
+    <h1 id="hub-title"></h1>
+    <p id="hub-lede" class="lede"></p>
+    <label class="home-search"><svg aria-hidden="true"><use href="#search"/></svg><input id="home-search" type="search" placeholder="Search tools, like “pdf to word”, “merge” or “compress”" autocomplete="off" spellcheck="false" aria-label="Search tools" aria-controls="hub-tools"><kbd>/</kbd></label>
+    <div id="drop-card" class="drop-card">
+      <div id="hub-intro" class="drop-idle">
+        <svg aria-hidden="true"><use href="#arrow-up"/></svg>
+        <div><strong>Drop any file here</strong><span>PDF, Word, PowerPoint, Excel, images, audio, archives and more. We’ll show what you can do with it.</span></div>
+        <button class="primary" id="hub-pick" type="button">Choose a file</button>
       </div>
       <div id="hub-work" class="hub-work" hidden>
-        <div class="file-chip"><svg aria-hidden="true"><use href="#file"/></svg><span><strong id="hub-file"></strong><small id="hub-file-size"></small></span><button class="text-button" id="hub-change">Change file</button><button class="text-button" id="hub-clear">Start over</button></div>
-        <section id="hub-result" class="result-card" aria-live="polite" hidden><svg aria-hidden="true"><use href="#check"/></svg><div><strong id="hub-result-title"></strong><span id="hub-result-detail"></span><small>It’s in your downloads. Pick another job below, or start over.</small></div><button id="hub-result-action" class="text-button" hidden></button></section>
-        <h2 id="hub-question" class="hub-question">What do you want to do?</h2>
-        <div id="hub-jobs" class="job-list"></div>
+        <div class="file-chip"><svg aria-hidden="true"><use href="#file"/></svg><span><strong id="hub-file"></strong><small id="hub-file-size"></small></span><button class="text-button" id="hub-change" type="button">Change file</button><button class="text-button" id="hub-clear" type="button">Start over</button></div>
+        <section id="hub-result" class="result-card" aria-live="polite" hidden><svg aria-hidden="true"><use href="#check"/></svg><div><strong id="hub-result-title"></strong><span id="hub-result-detail"></span><small>It’s in your downloads.</small></div><div class="result-buttons"><button id="hub-continue" class="primary small" type="button" hidden>Use it for another job</button><button id="hub-result-action" class="text-button" type="button" hidden></button></div></section>
+        <h2 class="hub-question">One click, and the file saves to your downloads</h2>
+        <div id="hub-jobs"></div>
         <aside id="hub-note" class="dial-info job-note" aria-live="polite" hidden></aside>
       </div>
       <p id="hub-error" class="office-error" role="alert" hidden></p>
     </div>
-    <div class="dial-wrap"><div id="hub-dial"></div></div>
+    <ul class="trust" aria-label="Why it’s safe">
+      <li><svg aria-hidden="true"><use href="#lock"/></svg><span><strong>Never uploaded</strong>Runs in this tab. <button type="button" id="trust-check" class="link-button">Check it yourself</button></span></li>
+      <li><svg aria-hidden="true"><use href="#check"/></svg><span><strong>No limits, no account</strong>No daily cap, no sign-up, no watermark.</span></li>
+      <li><svg aria-hidden="true"><use href="#shield"/></svg><span><strong>No tracking</strong>No analytics or ads on the page.</span></li>
+    </ul>
   </section>
-  <section id="hub-tools" class="hub-tools" aria-label="Tools"></section>
+  <nav id="home-filters" class="filter-pills" aria-label="Show tools for"></nav>
+  <div id="home-popular" class="popular-row"></div>
+  <section id="hub-tools" class="hub-tools" aria-label="Tools" aria-live="polite"></section>
   <input id="hub-input" type="file" multiple hidden>
 </main>
 <main id="tool-view" class="tool-page" hidden>
@@ -108,7 +104,7 @@
   <div class="tool-heading"><h1 id="convert-title"></h1><p id="convert-description"></p></div>
   <section class="convert-grid" aria-label="Converter">
     <div class="from-panel"><h2>From</h2><div id="convert-from"></div></div>
-    <div class="dial-wrap"><div id="convert-dial"></div></div>
+    <div class="to-panel"><h2 id="convert-to-title">Into</h2><div id="convert-to" class="target-grid"></div><button id="convert-pick" class="primary" type="button">Choose a file</button></div>
     <div class="convert-side">
       <aside id="convert-note" class="dial-info" aria-live="polite"></aside>
       <ul id="convert-files" class="image-results file-list" hidden></ul>
@@ -208,6 +204,7 @@
   <span class="island-dot" aria-hidden="true"></span>
   <div class="island-text"><strong id="island-title"></strong><span id="island-detail"></span></div>
   <button id="island-action" class="island-button" hidden></button>
+  <button id="island-next" class="island-button" hidden>Use it for another job</button>
   <button id="island-close" class="island-close" aria-label="Dismiss">×</button>
   <span id="island-bar" class="island-bar" aria-hidden="true"></span>
 </div>

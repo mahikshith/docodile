@@ -1,5 +1,5 @@
-// Plain descriptions of what each wheel option or conversion gives you, what
-// survives and what doesn't. Shown beside the wheel and under the converter's
+// Plain descriptions of what each homepage job or conversion gives you, what
+// survives and what doesn't. Shown beside the job list and under the converter's
 // format chips, so nobody has to guess what they're about to download.
 import { FORMATS, FAMILY, detectFormat } from './convert.js';
 
@@ -86,11 +86,11 @@ const TOOL = {
   watermark: { title: 'Stamp', rows: [['You get', 'Text like DRAFT across every page']] },
   numbers: { title: 'Page numbers', rows: [['You get', 'A number on every page, where you choose']] },
   repair: { title: 'Repair', rows: [['You get', 'A rebuilt copy of a PDF that won’t open or shows errors']] },
-  'more-pdf': { title: 'Every PDF tool', rows: [['You get', 'The PDF page with this file loaded and all 15 tools on the dial']] },
+  'more-pdf': { title: 'Every PDF tool', rows: [['You get', 'The PDF page with this file loaded ready for any PDF tool']] },
   'to-pdf-images': { title: 'Images → PDF', rows: [['You get', 'One PDF, one image per page'], ['Drops', 'Camera details like location']] },
 };
 
-// For a wheel action and the files it would run on.
+// For a homepage job and the files it would run on.
 export function actionNote(action, files) {
   const from = files?.[0] ? detectFormat(files[0]) : null;
   if (action.to && from) {

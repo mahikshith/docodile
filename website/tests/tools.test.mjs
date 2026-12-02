@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tools, groups, toolFromHash, statusLabel } from '../dist/tools.js';
-import { sections, sectionFromHash, sectionOf, sectionDial, leaves } from '../dist/sections.js';
+import { categories, popular, allCards, cardsFor, filterFromHash, categoryOf, matchCards, FILTERS } from '../dist/catalog.js';
+import { targets } from '../dist/convert.js';
 
 test('root and Home show the directory; unknown tools never launch a processor', () => {
   for (const hash of ['', '#home', '#unknown', '#studio-other']) assert.equal(toolFromHash(hash), null);
@@ -21,31 +22,51 @@ test('only implemented tools have a processing action and mode', () => {
   }
 });
 
-test('no New badges, and old Studio links retain their purpose', () => {
+test('no New badges, and old links keep their purpose', () => {
   assert.ok(tools.every((tool) => !tool.isNew && statusLabel(tool) !== 'New'), 'no New badges');
   assert.equal(toolFromHash('#studio?mode=clean').id, 'clean-text');
   assert.equal(toolFromHash('#studio?inspect=1').id, 'characters');
   assert.equal(toolFromHash('#studio').id, 'light-edit');
   assert.equal(toolFromHash('#image-clean').id, 'metadata');
-  assert.equal(toolFromHash('#pdf'), null, 'PDF is a section page, not Merge');
-  assert.equal(sectionFromHash('#pdf').id, 'pdf');
+  assert.equal(toolFromHash('#pdf'), null, 'PDF is a filtered tool list, not Merge');
 });
 
-test('format tabs: every link is a real tool or conversion, and pages light the right tab', () => {
-  assert.deepEqual(sections.map((s) => s.id), ['humanize', 'pdf', 'word', 'excel', 'powerpoint', 'images', 'audio', 'archive']);
-  for (const section of sections) for (const leaf of leaves(section)) {
-    if (leaf.toolId) assert.ok(tools.find((t) => t.id === leaf.toolId && t.state === 'ready'), section.id + ' → ' + leaf.toolId);
-    else assert.match(leaf.href, /^#convert\?from=\w+&to=\w+$/);
+test('the grid lists every ready tool exactly once, and only real tools and routes', () => {
+  const cards = allCards();
+  assert.equal(new Set(cards.map((c) => c.href)).size, cards.length, 'no card appears twice');
+  const ready = tools.filter((t) => t.state === 'ready').map((t) => t.id);
+  const listed = cards.filter((c) => c.toolId).map((c) => c.toolId);
+  assert.deepEqual([...listed].sort(), [...ready].sort(), 'every ready tool has a card');
+  for (const card of cards) {
+    assert.ok(card.title && card.description && card.icon, card.key);
+    if (card.toolId) assert.equal(toolFromHash(card.href)?.id, card.toolId);
+    else { assert.match(card.href, /^#convert\?from=\w+&to=\w+$/); assert.ok(targets(card.from).includes(card.to), card.key); }
   }
-  assert.equal(sectionFromHash('#convert'), null);
-  assert.equal(sectionOf('#pdf-compress').id, 'pdf');
-  assert.equal(sectionOf('#convert?from=docx&to=md').id, 'word');
-  assert.equal(sectionDial(null).length, 8, 'homepage: one inner segment per tab');
-  assert.ok(sectionDial(null).every((o) => o.children.length >= 2), 'each opens its jobs in the outer ring');
-  for (const section of sections) {
-    const dial = sectionDial(section.id);
-    assert.ok(dial.length >= 3 && dial.length <= 9, section.id + ' has ' + dial.length + ' inner segments');
-    for (const o of dial) for (const leaf of o.children || [o]) assert.ok(leaf.nav.startsWith('#'));
-    for (const o of dial) assert.ok(!o.children || o.children.length <= 12);
-  }
+  for (const c of categories) assert.ok(c.cards.length >= 3, c.id + ' has enough tools to be a group');
+  assert.equal(popular.length, 8);
+});
+
+test('old format pages open the grid narrowed to that kind of file', () => {
+  for (const id of ['pdf', 'word', 'excel', 'powerpoint', 'images', 'audio', 'archive', 'humanize']) assert.equal(filterFromHash('#' + id)?.id, id);
+  assert.equal(filterFromHash('#home'), null);
+  assert.equal(filterFromHash('#pdf-merge'), null);
+  assert.equal(filterFromHash('#constructor'), null, 'object keys are not filters');
+  const pdf = cardsFor(FILTERS.pdf.formats).flatMap((c) => c.cards).map((c) => c.key);
+  for (const key of ['pdf-merge', 'pdf-compress', 'pdf-to-word', 'pdf-sign', 'pdf-polish', 'metadata']) assert.ok(pdf.includes(key), key);
+  assert.ok(!pdf.includes('word-to-pdf'), 'Word to PDF does not take a PDF');
+  const word = cardsFor(['docx']).flatMap((c) => c.cards).map((c) => c.key);
+  assert.ok(word.includes('word-to-pdf') && word.includes('word-humanize') && !word.includes('pdf-merge'));
+});
+
+test('back links find the group a tool or conversion lives in', () => {
+  assert.equal(categoryOf('#pdf-compress').id, 'compress');
+  assert.equal(categoryOf('#convert?from=pdf&to=pptx').id, 'from-pdf');
+  assert.equal(categoryOf('#nothing'), null);
+});
+
+test('the grid search matches every word', () => {
+  assert.ok(matchCards('merge').some((c) => c.toolId === 'pdf-merge'));
+  for (const card of matchCards('compress pdf')) assert.match((card.title + ' ' + card.description + ' ' + card.tags).toLowerCase(), /compress|shrink/);
+  assert.equal(matchCards('zzzz').length, 0);
+  assert.equal(matchCards('').length, allCards().length);
 });

@@ -1,41 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WHEEL, segmentAngles, hitTest, segmentPath, clampCentre } from '../dist/wheel-geometry.js';
-import { fileKind, wheelActions } from '../dist/actions.js';
+import { fileKind, fileActions } from '../dist/actions.js';
 import { outputType, outputName, fitWithin, uniqueNames, formatBytes } from '../dist/images.js';
-
-test('segment 0 sits at 12 o’clock and the rest go clockwise', () => {
-  const [first, second] = segmentAngles(4);
-  assert.ok(Math.abs(first.middle + Math.PI / 2) < 1e-9);
-  assert.ok(Math.abs(second.middle) < 1e-9);
-  const r = (WHEEL.inner + WHEEL.outer) / 2;
-  assert.equal(hitTest(0, -r, 4), 0);
-  assert.equal(hitTest(r, 0, 4), 1);
-  assert.equal(hitTest(0, r, 4), 2);
-  assert.equal(hitTest(-r, 0, 4), 3);
-});
-
-test('the hub, the ring and the outside are told apart', () => {
-  assert.equal(hitTest(5, 5, 5), -1);
-  assert.equal(hitTest(0, -(WHEEL.outer + WHEEL.reach - 1), 5), 0);
-  assert.equal(hitTest(0, -(WHEEL.outer + WHEEL.reach + 1), 5), null);
-});
-
-test('segment paths are closed and stay inside the ring', () => {
-  for (const count of [2, 4, 5]) for (const { start, end } of segmentAngles(count)) {
-    const path = segmentPath(170, 170, start, end);
-    assert.match(path, /^M .* Z$/);
-    const numbers = path.match(/-?\d+(\.\d+)?/g).map(Number);
-    assert.ok(numbers.every((n) => Number.isFinite(n)));
-  }
-});
-
-test('the wheel is kept on screen', () => {
-  const margin = WHEEL.outer + 16;
-  assert.deepEqual(clampCentre(0, 0, 1280, 800), { x: margin, y: margin });
-  assert.deepEqual(clampCentre(1280, 800, 1280, 800), { x: 1280 - margin, y: 800 - margin });
-  assert.deepEqual(clampCentre(600, 400, 1280, 800), { x: 600, y: 400 });
-});
 
 test('file kinds come from the name first, then the MIME type seen during a drag', () => {
   assert.equal(fileKind({ name: 'notes.MD' }), 'text');
@@ -47,13 +13,13 @@ test('file kinds come from the name first, then the MIME type seen during a drag
   assert.equal(fileKind({ name: 'mystery.xyz' }), 'unknown');
 });
 
-test('the wheel only offers what fits the files', () => {
-  const ids = (files) => wheelActions(files).actions.map((a) => a.id);
+test('the homepage only offers jobs that fit the files', () => {
+  const ids = (files) => fileActions(files).actions.map((a) => a.id);
   assert.deepEqual(ids([{ name: 'a.txt' }]).slice(0, 2), ['humanize', 'edit'], 'Humanize first, then Edit');
   assert.equal(ids([{ name: 'a.docx' }])[0], 'humanize');
-  assert.equal(wheelActions([{ name: 'a.pdf' }]).actions[0].humanize, 'polish');
+  assert.equal(fileActions([{ name: 'a.pdf' }]).actions[0].humanize, 'polish');
   assert.ok(ids([{ name: 'a.xlsx' }]).includes('wipe'));
-  const pngs = wheelActions([{ name: 'a.png', type: 'image/png' }, { name: 'b.png', type: 'image/png' }]).actions;
+  const pngs = fileActions([{ name: 'a.png', type: 'image/png' }, { name: 'b.png', type: 'image/png' }]).actions;
   assert.ok(!pngs.some((a) => a.convert === 'image/png'), 'no PNG to PNG');
   assert.ok(pngs.some((a) => a.convert === 'image/jpeg'));
   assert.ok(ids([{ name: 'a.pdf' }, { name: 'b.pdf' }]).includes('merge'));
@@ -64,9 +30,9 @@ test('the wheel only offers what fits the files', () => {
   assert.equal(ids([{ name: 'clip.mov' }])[0], 'to-mp3');
   assert.equal(ids([{ name: 'backup.rar' }])[0], 'open');
   assert.equal(fileKind({ name: 'x.7z' }), 'archive');
-  assert.match(wheelActions([{ name: 'a.xyz' }]).reason, /can’t open/);
-  assert.match(wheelActions(Array.from({ length: 51 }, () => ({ name: 'x.jpg' }))).reason, /50/);
-  for (const files of [[{ name: 'a.txt' }], [{ name: 'a.pdf' }], [{ name: 'a.jpg' }], [{ name: 'a.csv' }]]) assert.ok(wheelActions(files).actions.length <= 10);
+  assert.match(fileActions([{ name: 'a.xyz' }]).reason, /can’t open/);
+  assert.match(fileActions(Array.from({ length: 51 }, () => ({ name: 'x.jpg' }))).reason, /50/);
+  for (const files of [[{ name: 'a.txt' }], [{ name: 'a.pdf' }], [{ name: 'a.jpg' }], [{ name: 'a.csv' }]]) assert.ok(fileActions(files).actions.length <= 10);
 });
 
 test('image output names, types and sizes', () => {
@@ -81,13 +47,14 @@ test('image output names, types and sizes', () => {
   assert.equal(formatBytes(1_500_000), '1.5 MB');
 });
 
-test('a PDF gets a two-layer dial: jobs inside, options outside', () => {
-  const actions = wheelActions([{ name: 'a.pdf' }]).actions;
+test('a PDF gets its main jobs first, then labelled groups', () => {
+  const actions = fileActions([{ name: 'a.pdf' }]).actions;
   assert.deepEqual(actions.map((a) => a.id), ['humanize', 'to-docx', 'compress', 'edit', 'convert', 'pages', 'secure', 'fix', 'wipe']);
   const child = (group, id) => actions.find((a) => a.id === group).children.find((c) => c.id === id);
   assert.equal(child('secure', 'sign').tool, 'pdf-sign');
   assert.equal(child('pages', 'split').tool, 'pdf-split');
   assert.equal(child('convert', 'to-png').to, 'png');
-  assert.ok(actions.every((a) => a.icon), 'every inner segment has an icon');
-  for (const files of [[{ name: 'a.docx' }], [{ name: 'a.jpg' }], [{ name: 'a.mp3' }], [{ name: 'a.zip' }]]) assert.ok(wheelActions(files).actions.length <= 8);
+  assert.ok(actions.every((a) => a.icon), 'every job has an icon');
+  for (const group of actions.filter((a) => a.children)) assert.ok(group.children.every((c) => c.icon), group.id + ' jobs have icons');
+  for (const files of [[{ name: 'a.docx' }], [{ name: 'a.jpg' }], [{ name: 'a.mp3' }], [{ name: 'a.zip' }]]) assert.ok(fileActions(files).actions.length <= 8);
 });
