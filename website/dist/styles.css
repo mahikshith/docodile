@@ -877,3 +877,18 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
   .resume-menu { right:auto; left:0; width:min(320px, calc(100vw - 32px)); }
   .rtools .icon-btn { width:28px; height:28px; }
 }
+
+/* Resume: start screen look picker and bullet rows */
+.resume-start-wrap { display:grid; gap:18px; }
+.start-look { padding:20px 22px; border:1px solid var(--border); border-radius:22px; background:var(--surface); }
+.start-look h2, .start-step { margin:0; font-size:17px; }
+.start-look p { margin:4px 0 14px; color:var(--muted); font-size:13.5px; }
+.look-chips { display:flex; flex-wrap:wrap; gap:8px; }
+.look-chip { min-height:36px; padding:6px 14px; border:1px solid var(--border); border-radius:999px; background:var(--surface); color:var(--ink); font-size:13.5px; font-weight:600; }
+.look-chip:hover { border-color:var(--ink); }
+.look-chip[aria-pressed="true"] { background:var(--ink); color:var(--page); border-color:var(--ink); }
+.rbullets .rbullet-list { list-style:none; margin:0 0 6px; padding:0; display:grid; gap:6px; }
+.rbullets li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; align-items:start; }
+.rbullets li textarea { min-height:38px; resize:none; overflow:hidden; }
+.rbullet-tools { display:flex; gap:2px; padding-top:4px; }
+.rbullets > .text-button { align-self:flex-start; }

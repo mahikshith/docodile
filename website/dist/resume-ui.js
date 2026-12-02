@@ -75,7 +75,44 @@ function listField(label, get, set, { lines = false, wide = true, placeholder = 
   return el('label', { class: 'rf' + (wide ? ' wide' : '') }, el('span', { text: label }), input);
 }
 
-const LABELS = { position: 'Job title', name: 'Name', location: 'Location', startDate: 'Start', endDate: 'End', url: 'Link', summary: 'Description', highlights: 'Bullet points, one per line', keywords: 'Items, separated by commas', courses: 'Courses, separated by commas', date: 'Date', releaseDate: 'Date', issuer: 'Issued by', awarder: 'From', publisher: 'Published in', organization: 'Organisation', language: 'Language', fluency: 'Level', reference: 'Reference', description: 'One line about it', area: 'Subject', studyType: 'Degree', institution: 'School', score: 'Grade', title: 'Title', subtitle: 'Subtitle' };
+// One row per bullet, so each point can be rewritten, moved or dropped on
+// its own. Enter starts a new bullet; pasting several lines splits them.
+function bulletField(label, get, set) {
+  const box = el('div', { class: 'rf wide rbullets' }, el('span', { text: label }));
+  const list = el('ol', { class: 'rbullet-list' });
+  const items = () => (get() || []).slice();
+  const commit = (next, focus) => { set(next.map((b) => b.trim()).filter((b, i, all) => b || i === focus)); changed(); draw(focus); };
+  function draw(focus) {
+    const bullets = items();
+    if (!bullets.length) bullets.push('');
+    list.replaceChildren(...bullets.map((text, i) => {
+      const input = el('textarea', { rows: 1, placeholder: i === 0 ? 'Start with what you did, add a number: “Cut onboarding time by 40%”' : 'Another result', 'aria-label': 'Bullet ' + (i + 1) });
+      input.value = text;
+      const fit = () => { input.style.height = 'auto'; input.style.height = input.scrollHeight + 2 + 'px'; };
+      input.addEventListener('input', () => {
+        const lines = input.value.split(/\n/).map((l) => l.replace(/^\s*[•\-*]\s*/, ''));
+        const now = items(); now[i] = lines[0];
+        if (lines.length > 1) { now.splice(i + 1, 0, ...lines.slice(1)); commit(now, i + lines.length - 1); return; }
+        set(now.filter((b, k) => b.trim() || k === i)); changed(); fit();
+      });
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'Backspace' && !input.value && bullets.length > 1) { event.preventDefault(); const now = items(); now.splice(i, 1); commit(now, Math.max(0, i - 1)); }
+      });
+      requestAnimationFrame(fit);
+      const tools = el('span', { class: 'rbullet-tools' },
+        iconButton('Move up', '↑', () => { const now = items(); [now[i - 1], now[i]] = [now[i], now[i - 1]]; commit(now, i - 1); }, i === 0),
+        iconButton('Move down', '↓', () => { const now = items(); [now[i + 1], now[i]] = [now[i], now[i + 1]]; commit(now, i + 1); }, i >= bullets.length - 1),
+        iconButton('Remove bullet', '×', () => { const now = items(); now.splice(i, 1); commit(now, -1); }));
+      return el('li', {}, input, tools);
+    }));
+    if (focus >= 0) { const target = list.querySelectorAll('textarea')[focus]; if (target) { target.focus(); target.setSelectionRange(target.value.length, target.value.length); } }
+  }
+  draw(-1);
+  box.append(list, button('+ Add a bullet', () => { const now = items(); now.push(''); set(now); draw(now.length - 1); }));
+  return box;
+}
+
+const LABELS = { position: 'Job title', name: 'Name', location: 'Location', startDate: 'Start', endDate: 'End', url: 'Link', summary: 'Description', highlights: 'Bullet points', keywords: 'Items, separated by commas', courses: 'Courses, separated by commas', date: 'Date', releaseDate: 'Date', issuer: 'Issued by', awarder: 'From', publisher: 'Published in', organization: 'Organisation', language: 'Language', fluency: 'Level', reference: 'Reference', description: 'One line about it', area: 'Subject', studyType: 'Degree', institution: 'School', score: 'Grade', title: 'Title', subtitle: 'Subtitle' };
 const DATES = ['startDate', 'endDate', 'date', 'releaseDate'];
 const LISTS = ['highlights', 'keywords', 'courses'];
 
@@ -195,7 +232,8 @@ function entryCard(key, items, item, i, fields) {
   for (const f of fields) {
     const label = (!key.startsWith('custom:') && sectionInfo(key).labels?.[f]) || LABELS[f] || f;
     if (DATES.includes(f)) parts.push(dateField(label, () => item[f], (v) => { item[f] = v; }, { present: f === 'endDate' && key !== 'education' }));
-    else if (LISTS.includes(f)) parts.push(listField(label, () => item[f], (v) => { item[f] = v; }, { lines: f === 'highlights', placeholder: f === 'highlights' ? 'Start with what you did, add a number: “Cut onboarding time by 40%”' : '' }));
+    else if (f === 'highlights') parts.push(bulletField(label, () => item[f], (v) => { item[f] = v; }));
+    else if (LISTS.includes(f)) parts.push(listField(label, () => item[f], (v) => { item[f] = v; }));
     else parts.push(field(label, () => item[f], (v) => { item[f] = v; }, { multiline: ['summary', 'reference'].includes(f), wide: ['summary', 'reference', 'url', 'description'].includes(f) }));
   }
   const tools = el('div', { class: 'rentry-tools' },
@@ -424,8 +462,18 @@ function renderTab() {
   schedulePreview();
 }
 
-function begin(resume, note = '') {
+// The look picked on the start screen, applied to whatever comes in next.
+let startLook = 'classic';
+function drawStartLooks() {
+  $('resume-start-looks').replaceChildren(...TEMPLATES.map((t) => el('button', { type: 'button', class: 'look-chip', 'aria-pressed': String(t.id === startLook), 'data-tip': t.note, text: t.name, onclick: () => { startLook = t.id; drawStartLooks(); } })));
+}
+
+function begin(resume, note = '', { keepLook = false } = {}) {
   state.resume = normalize(resume);
+  if (!keepLook) {
+    const t = TEMPLATES.find((x) => x.id === startLook);
+    Object.assign(state.resume.meta.whitewash, { template: t.id, font: t.font, accent: t.accent, spacing: spacingFor(t.id), order: [] });
+  }
   thumbs.clear();
   save();
   $('resume-start').hidden = true; $('resume-app').hidden = false;
@@ -441,7 +489,7 @@ async function importFile(file) {
     const { resume, from } = await importResume(file, { extractPages, blocksFromDocx });
     checkFile = null;
     if (tab === 'check') tab = 'content';
-    begin(resume, from === 'json' ? '' : 'Imported from ' + file.name + '. Check each section.');
+    begin(resume, from === 'json' ? '' : 'Imported from ' + file.name + ' into the ' + TEMPLATES.find((t) => t.id === startLook).name + ' look. Check each section.', { keepLook: from === 'json' });
     island.hide();
   } catch (error) { island.fail('Couldn’t import', error.message); }
 }
@@ -470,6 +518,7 @@ export async function loadResumeFiles(files) {
 }
 
 load();
+drawStartLooks();
 $('resume-new').addEventListener('click', () => begin(emptyResume()));
 $('resume-sample').addEventListener('click', () => begin(sampleResume(), 'This is an example. Replace it with your own details.'));
 $('resume-import').addEventListener('click', () => $('resume-input').click());
