@@ -14,7 +14,7 @@ const MAKE = { pdf: 'Make PDF', docx: 'Make Word file', pptx: 'Make PowerPoint' 
 const MULTI = { 'pdf-merge': true, 'images-to-pdf': true, 'images-to-docx': true, 'images-to-pptx': true, 'pdf-interleave': true, 'pdf-letterhead': true, 'pdf-compare': true };
 // Tools that need exactly two PDFs, in a set order.
 const PAIR = { 'pdf-interleave': ['Fronts', 'Backs'], 'pdf-letterhead': ['Your PDF', 'Letterhead'], 'pdf-compare': ['Old', 'New'] };
-const RUN_LABEL = { 'pdf-protect': 'Add password', 'pdf-unlock': 'Unlock PDF', 'pdf-compress': 'Compress PDF', 'pdf-repair': 'Repair PDF', 'pdf-sign': 'Sign and save', 'pdf-merge': 'Merge PDFs', 'pdf-split': 'Split PDF', 'pdf-organize': 'Save PDF', 'images-to-pdf': 'Make PDF', 'pdf-to-images': 'Save pages as images', 'pdf-polish': 'Polish the text', 'pdf-watermark': 'Add watermark', 'pdf-numbers': 'Add page numbers', 'pdf-reverse': 'Reverse pages', 'pdf-insert-blank': 'Add blank pages', 'pdf-interleave': 'Mix into one PDF', 'pdf-remove-blank': 'Remove blank pages', 'pdf-crop': 'Crop PDF', 'pdf-header-footer': 'Add to every page', 'pdf-bates': 'Add Bates numbers', 'pdf-letterhead': 'Add letterhead', 'pdf-nup': 'Lay out pages', 'pdf-booklet': 'Make booklet', 'pdf-page-size': 'Resize pages', 'pdf-details': 'Save details', 'pdf-bookmarks': 'Save bookmarks', 'pdf-form': 'Save filled form', 'pdf-flatten': 'Flatten PDF', 'pdf-remove-markup': 'Remove markup', 'pdf-sanitize': 'Make it safe', 'pdf-redact': 'Black out and save', 'pdf-logo': 'Add picture', 'pdf-attach': 'Attach and save', 'pdf-extract-images': 'Save pictures', 'pdf-greyscale': 'Make black and white', 'pdf-compare': 'Compare' };
+const RUN_LABEL = { 'pdf-protect': 'Add password', 'pdf-unlock': 'Unlock PDF', 'pdf-compress': 'Compress PDF', 'pdf-repair': 'Repair PDF', 'pdf-sign': 'Sign and save', 'pdf-merge': 'Merge PDFs', 'pdf-split': 'Split PDF', 'pdf-organize': 'Save PDF', 'images-to-pdf': 'Make PDF', 'pdf-to-images': 'Save pages as images', 'pdf-polish': 'Polish the text', 'pdf-watermark': 'Add watermark', 'pdf-numbers': 'Add page numbers', 'pdf-reverse': 'Reverse pages', 'pdf-insert-blank': 'Add blank pages', 'pdf-interleave': 'Mix into one PDF', 'pdf-remove-blank': 'Remove blank pages', 'pdf-crop': 'Crop PDF', 'pdf-straighten': 'Straighten pages', 'pdf-header-footer': 'Add to every page', 'pdf-bates': 'Add Bates numbers', 'pdf-letterhead': 'Add letterhead', 'pdf-nup': 'Lay out pages', 'pdf-booklet': 'Make booklet', 'pdf-page-size': 'Resize pages', 'pdf-details': 'Save details', 'pdf-bookmarks': 'Save bookmarks', 'pdf-form': 'Save filled form', 'pdf-flatten': 'Flatten PDF', 'pdf-remove-markup': 'Remove markup', 'pdf-sanitize': 'Make it safe', 'pdf-redact': 'Black out and save', 'pdf-logo': 'Add picture', 'pdf-attach': 'Attach and save', 'pdf-extract-images': 'Save pictures', 'pdf-greyscale': 'Make black and white', 'pdf-compare': 'Compare' };
 // Jobs whose default setting is right for most people run as soon as the file
 // lands. Change a setting afterwards and press the button to run it again.
 const AUTO = new Set(['pdf-polish', 'pdf-compress', 'pdf-repair', 'pdf-to-images', 'pdf-reverse', 'pdf-remove-blank', 'pdf-flatten', 'pdf-sanitize', 'pdf-remove-markup', 'pdf-extract-images']);
@@ -215,6 +215,14 @@ async function run() {
       if (blank.length === source.pages) throw new Error('Every page looks blank, so nothing was removed.');
       const keep = Array.from({ length: source.pages }, (_, i) => i).filter((i) => !blank.includes(i));
       outputs = asPdf(await pdf.pickPages(source.bytes, keep), base + '-no-blanks.pdf'); summary = 'Removed ' + blank.length + ' blank ' + (blank.length === 1 ? 'page' : 'pages') + ' (' + blank.map((i) => i + 1).join(', ') + ')';
+    } else if (tool === 'pdf-straighten') {
+      let angles;
+      if ($('pdf-tilt-mode').value === 'set') angles = Array(source.pages).fill(Number($('pdf-tilt-deg').value) || 0);
+      else angles = await findTilts(source.bytes, (n, total) => { $('pdf-run').textContent = 'Measuring page ' + n + ' of ' + total + '…'; });
+      const { bytes, turned } = await more.straightenPages(source.bytes, angles);
+      if (!turned) throw new Error('Every page already looks straight.');
+      outputs = asPdf(bytes, base + '-straight.pdf');
+      summary = 'Straightened ' + turned + (turned === 1 ? ' page' : ' pages') + (turned < source.pages ? '. The rest were already level' : '');
     } else if (tool === 'pdf-crop') {
       const mm = Number($('pdf-crop-mm').value), sides = $('pdf-crop-sides').value;
       outputs = asPdf(await more.cropMargins(source.bytes, { top: sides === 'lr' ? 0 : mm, bottom: sides === 'lr' ? 0 : mm, left: sides === 'tb' ? 0 : mm, right: sides === 'tb' ? 0 : mm }), base + '-cropped.pdf'); summary = 'Trimmed ' + mm + ' mm';
@@ -508,6 +516,22 @@ $('pdf-marks-add').addEventListener('click', () => {
 $('pdf-marks-find').addEventListener('click', () => findMarks());
 $('pdf-marks-clear').addEventListener('click', () => { marks = []; drawMarks('Cleared. Save to remove every bookmark, or add new ones.'); });
 
+// Renders each page small and measures how far its lines tilt.
+async function findTilts(bytes, onPage) {
+  const angles = [];
+  await pdf.renderPages(bytes, { scale: 0.75, type: 'image/png', onPage, onImage: async (blob) => {
+    const bitmap = await createImageBitmap(blob);
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height), ctx = canvas.getContext('2d');
+    ctx.drawImage(bitmap, 0, 0);
+    const data = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data, gray = new Uint8Array(bitmap.width * bitmap.height);
+    for (let i = 0, j = 0; i < data.length; i += 4, j++) gray[j] = (data[i] * 3 + data[i + 1] * 6 + data[i + 2]) / 10;
+    // Under a fifth of a degree is noise, not a crooked scan.
+    const tilt = more.skewAngle(gray, bitmap.width, bitmap.height); angles.push(Math.abs(tilt) < 0.2 ? 0 : tilt);
+    bitmap.close();
+  } });
+  return angles;
+}
+
 // Renders each page small and looks for ink.
 async function findBlankPages(bytes, onPage) {
   const { images } = await pdf.renderPages(bytes, { scale: 0.5, type: 'image/png', onPage });
@@ -567,3 +591,4 @@ $('sign-preview').addEventListener('click', (event) => {
 });
 $('sign-page').addEventListener('change', signPreview);
 $('sign-size').addEventListener('input', updateGhost);
+$('pdf-tilt-mode').addEventListener('change', () => { $('pdf-tilt-deg').disabled = $('pdf-tilt-mode').value !== 'set'; });

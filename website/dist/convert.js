@@ -17,6 +17,7 @@ export const FORMATS = {
   rtf: { label: 'RTF', name: 'Rich text', mime: 'application/rtf' },
   epub: { label: 'EPUB', name: 'E-book', mime: 'application/epub+zip' },
   pdf: { label: 'PDF', name: 'PDF', mime: 'application/pdf' },
+  cbz: { label: 'CBZ', name: 'Comic book', mime: 'application/vnd.comicbook+zip' },
   pptx: { label: 'PowerPoint', name: 'Slide deck', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' },
   csv: { label: 'CSV', name: 'Comma-separated values', mime: 'text/csv' },
   tsv: { label: 'TSV', name: 'Tab-separated values', mime: 'text/tab-separated-values' },
@@ -67,7 +68,7 @@ export const arrow = (from, to) => FORMATS[from].label + ' → (to) ' + FORMATS[
 
 // How formats are grouped wherever they're listed.
 export const FORMAT_GROUPS = [
-  ['Documents', ['docx', 'pdf', 'md', 'txt', 'html', 'odt', 'epub', 'pptx', 'rtf']],
+  ['Documents', ['docx', 'pdf', 'md', 'txt', 'html', 'odt', 'epub', 'pptx', 'rtf', 'cbz']],
   ['Spreadsheets', ['xlsx', 'csv', 'tsv', 'ods']],
   ['Developer data', ['json', 'yaml', 'toml', 'xml', 'jsonl', 'sql']],
   ['Images', ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'svg', 'tiff', 'ico']],
@@ -102,7 +103,8 @@ export function detectFormat(file) {
 export function targets(from) {
   const out = new Set();
   if (DOC_IN.includes(from)) DOC_OUT.forEach((t) => out.add(t));
-  if (from === 'pdf') ['jpg', 'png', 'webp'].forEach((t) => out.add(t));
+  if (from === 'pdf') ['jpg', 'png', 'webp', 'tiff', 'cbz'].forEach((t) => out.add(t));
+  if (from === 'cbz') out.add('pdf');
   if (DATA_IN.includes(from) || STRUCT_IN.includes(from)) [...DATA_OUT, ...STRUCT_OUT].forEach((t) => out.add(t));
   if (from === 'html' || from === 'md') ['xlsx', 'csv', 'json'].forEach((t) => out.add(t));
   // Tables found in a PDF or Word file can come out as a spreadsheet.
@@ -255,6 +257,39 @@ function canvasFor(image, width = image.width, height = image.height, background
 }
 const toBlob = (canvas, type, quality) => new Promise((resolve, reject) => canvas.toBlob((blob) => blob && blob.type === type ? resolve(blob) : reject(new Error('This browser can’t save ' + FORMATS[Object.keys(FORMATS).find((k) => FORMATS[k].mime === type)]?.label + ' files.')), type, quality));
 
+async function pixelsOf(blob) {
+  const bitmap = await createImageBitmap(blob);
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height), context = canvas.getContext('2d');
+  context.drawImage(bitmap, 0, 0); bitmap.close();
+  return context.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+// A comic book is a ZIP of page pictures, read in name order (2 before 10).
+export function comicPages(names) {
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+  return names.filter((n) => /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(n) && !/(^|\/)(__MACOSX|\.)/.test(n)).sort(collator.compare);
+}
+
+async function comicToPdf(bytes, progress) {
+  const [{ unzipSync }, { imagesToPdf }] = await Promise.all([libs.fflate(), import('./conv-pdf.js')]);
+  let files;
+  try { files = unzipSync(bytes); } catch { throw new Error('This comic isn’t a ZIP-based CBZ file.'); }
+  const names = comicPages(Object.keys(files));
+  if (!names.length) throw new Error('No page pictures found in this comic.');
+  const images = [];
+  for (const [i, name] of names.entries()) {
+    progress?.('Adding page ' + (i + 1) + ' of ' + names.length);
+    const data = files[name];
+    if (data[0] === 0xff && data[1] === 0xd8) { images.push({ bytes: data, type: 'image/jpeg' }); continue; }
+    if (data[0] === 0x89 && data[1] === 0x50) { images.push({ bytes: data, type: 'image/png' }); continue; }
+    const bitmap = await createImageBitmap(new Blob([data]));
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    canvas.getContext('2d').drawImage(bitmap, 0, 0); bitmap.close();
+    images.push({ bytes: new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 })).arrayBuffer()), type: 'image/jpeg' });
+  }
+  return imagesToPdf(images, { size: 'fit' });
+}
+
 async function writeImage(file, from, to) {
   const image = await decodeImage(file, from);
   try {
@@ -322,6 +357,21 @@ export async function convertFile(file, to, progress) {
     const { images } = await renderPages(await bytesOf(file), { type: FORMATS[to].mime, scale: 2, onPage: (n, total) => progress?.('Drawing page ' + n + ' of ' + total) });
     return images.map((image) => ({ blob: image.blob, name: baseName(file.name) + '-page-' + String(image.page).padStart(String(images.length).length, '0') + '.' + to }));
   }
+  if (from === 'pdf' && to === 'tiff') {
+    // One TIFF with every page, the way fax and archive systems want it.
+    const [{ renderPages }, { tiffWriter }] = await Promise.all([import('./conv-pdf.js'), import('./image-codecs.js')]);
+    const writer = tiffWriter({ dpi: 144 });
+    await renderPages(await bytesOf(file), { type: 'image/png', scale: 2, onPage: (n, total) => progress?.('Drawing page ' + n + ' of ' + total), onImage: async (blob) => writer.add(await pixelsOf(blob)) });
+    return wrap(writer.finish());
+  }
+  if (from === 'pdf' && to === 'cbz') {
+    const [{ renderPages }, { zipSync }] = await Promise.all([import('./conv-pdf.js'), libs.fflate()]);
+    const { images } = await renderPages(await bytesOf(file), { type: 'image/jpeg', quality: 0.88, scale: 2, onPage: (n, total) => progress?.('Drawing page ' + n + ' of ' + total) });
+    const entries = {};
+    for (const image of images) entries[String(image.page).padStart(3, '0') + '.jpg'] = [new Uint8Array(await image.blob.arrayBuffer()), { level: 0 }];
+    return wrap(zipSync(entries));
+  }
+  if (from === 'cbz' && to === 'pdf') return wrap(await comicToPdf(await bytesOf(file), progress));
   // Two routes are about how pages look, not how text flows, so they skip the
   // block list: slides are drawn onto PDF pages, and PDF pages become slides.
   if (from === 'pptx' && to === 'pdf') {

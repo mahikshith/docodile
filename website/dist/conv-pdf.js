@@ -184,7 +184,8 @@ export async function textPages(bytes, onPage) {
   return pages;
 }
 
-export async function renderPages(bytes, { scale = 2, type = 'image/png', quality = 0.9, pages: only, onPage } = {}) {
+// With `onImage`, each page is handed over as it's drawn and not kept.
+export async function renderPages(bytes, { scale = 2, type = 'image/png', quality = 0.9, pages: only, onPage, onImage } = {}) {
   const doc = await loadForReading(bytes);
   const out = [];
   const list = only || Array.from({ length: doc.numPages }, (_, i) => i + 1);
@@ -199,7 +200,7 @@ export async function renderPages(bytes, { scale = 2, type = 'image/png', qualit
     if (type === 'image/jpeg') { context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height); }
     await page.render({ canvasContext: context, viewport, background: type === 'image/jpeg' ? '#ffffff' : undefined }).promise;
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, quality));
-    out.push({ page: n, blob, width: canvas.width, height: canvas.height });
+    if (onImage) await onImage(blob, n); else out.push({ page: n, blob, width: canvas.width, height: canvas.height });
     canvas.width = canvas.height = 0;
     page.cleanup();
   }
