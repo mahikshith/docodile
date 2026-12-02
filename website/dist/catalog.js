@@ -3,8 +3,9 @@
 // `accepts` lists the file formats a card can take, so dropping a file on the
 // homepage can narrow the grid to the cards that fit it.
 import { tools } from './tools.js';
-import { FORMATS, targets, inputFormats } from './convert.js';
+import { FORMATS, targets, inputFormats, arrow } from './convert.js';
 import { routeNote } from './notes.js';
+import { formatFromWords } from './search.js';
 
 const IMAGES = ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif'];
 const AUDIO = ['mp3', 'wav', 'flac', 'ogg', 'opus', 'm4a', 'aac', 'weba'];
@@ -41,9 +42,9 @@ const T = (id, title) => {
 // A conversion card. Only routes the converter really has are kept.
 const R = (from, to, icon = 'swap') => targets(from).includes(to) ? {
   key: from + '>' + to, href: '#convert?from=' + from + '&to=' + to,
-  title: FORMATS[from].label + ' to ' + FORMATS[to].label,
+  title: arrow(from, to),
   description: routeNote(from, to).rows[0]?.[1] || 'Converted on your device.',
-  icon, from, to, tags: '', accepts: [from],
+  icon, from, to, tags: FORMATS[from].label + ' to ' + FORMATS[to].label, accepts: [from],
 } : null;
 
 export const categories = [
@@ -136,12 +137,19 @@ export function categoryOf(hash) {
 // Simple text filter for the grid: every word must appear somewhere on the card.
 const normal = (s) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
 export function matchCards(query) {
-  const terms = normal(query).split(/\s+/).filter(Boolean);
+  // "pdf to word" and "pdf → word" both match the card "PDF → Word".
+  const terms = normal(query).split(/\s+/).filter((t) => t && !['to', 'into', '2', '->', '→'].includes(t));
   if (!terms.length) return allCards();
-  return allCards().filter((card) => {
+  const found = allCards().filter((card) => {
     const text = normal(card.title + ' ' + card.description + ' ' + card.tags);
     return terms.every((t) => text.includes(t));
   });
+  // "pdf to word": the card that goes that way comes first.
+  const pair = normal(query).trim().match(/^(.+?)\s*(?:\bto\b|\binto\b|→|->|\b2\b)\s*(.+)$/);
+  const from = pair && formatFromWords(pair[1]), to = pair && formatFromWords(pair[2]);
+  if (!from || !to) return found;
+  const way = (card) => { const tool = card.toolId && toolById(card.toolId); const f = tool ? [].concat(tool.from) : [card.from]; return f.includes(from) && (tool ? tool.to : card.to) === to; };
+  return [...found.filter(way), ...found.filter((c) => !way(c))];
 }
 
 // The format menus in the top bar: tools for that kind of file, then every
@@ -164,7 +172,7 @@ const tip = (text) => { const first = String(text || '').split(/(?<=\.)\s/)[0]; 
 
 export function routeLink(from, to) {
   const tool = ROUTE_TOOL[from + '>' + to];
-  return { href: tool ? '#' + tool : '#convert?from=' + from + '&to=' + to, title: FORMATS[from].label + ' to ' + FORMATS[to].label, tip: tip(routeNote(from, to).rows[0]?.[1] || 'Converted on your device') };
+  return { href: tool ? '#' + tool : '#convert?from=' + from + '&to=' + to, title: arrow(from, to), short: FORMATS[to].label, back: FORMATS[from].label, tip: tip(routeNote(from, to).rows[0]?.[1] || 'Converted on your device') };
 }
 
 // Images have no single main format, so their menu lists the usual swaps.
@@ -199,11 +207,11 @@ export function formatMenu(id) {
   let from, into;
   if (id === 'images') {
     from = { title: 'Convert images', items: IMAGE_ROUTES.filter(([a, b]) => targets(a).includes(b)).map(([a, b]) => routeLink(a, b)) };
-    into = { title: 'Into images', items: ['jpg', 'png'].filter((to) => targets('pdf').includes(to)).map((to) => routeLink('pdf', to)) };
+    into = { title: 'PDF → images', compact: true, items: ['jpg', 'png'].filter((to) => targets('pdf').includes(to)).map((to) => routeLink('pdf', to)) };
   } else {
-    from = { title: 'From ' + label, items: targets(menu.main).filter((to) => to !== menu.main).sort((a, b) => rank(a) - rank(b)).map((to) => routeLink(menu.main, to)) };
-    into = { title: 'Into ' + label, items: [
-      ...(INTO[menu.main] || []).map((t) => ({ href: '#' + t, title: toolById(t).title, tip: tip(toolById(t).description) })),
+    from = { title: label + ' →', compact: true, items: targets(menu.main).filter((to) => to !== menu.main).sort((a, b) => rank(a) - rank(b)).map((to) => routeLink(menu.main, to)) };
+    into = { title: '→ ' + label, compact: true, back: true, items: [
+      ...(INTO[menu.main] || []).map((t) => ({ href: '#' + t, title: toolById(t).title, back: toolById(t).title.split(' → ')[0], tip: tip(toolById(t).description) })),
       ...inputFormats().filter((f) => f !== menu.main && targets(f).includes(menu.main)).sort((a, b) => rank(a) - rank(b)).map((f) => routeLink(f, menu.main)),
     ] };
   }

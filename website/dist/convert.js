@@ -62,6 +62,9 @@ export const FORMATS = {
   bz2: { label: 'BZ2', name: 'Bzip2 file', mime: 'application/x-bzip2' },
   xz: { label: 'XZ', name: 'XZ file', mime: 'application/x-xz' },
 };
+// "Word → PDF": how a conversion is named on screen.
+export const arrow = (from, to) => FORMATS[from].label + ' → ' + FORMATS[to].label;
+
 // How formats are grouped wherever they're listed.
 export const FORMAT_GROUPS = [
   ['Documents', ['docx', 'pdf', 'md', 'txt', 'html', 'odt', 'epub', 'pptx', 'rtf']],

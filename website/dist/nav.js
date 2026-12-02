@@ -5,13 +5,15 @@ import { formatMenu } from './catalog.js';
 const $ = (id) => document.getElementById(id);
 let open = null;
 
-function column({ title, items }) {
+function column({ title, items, compact, back }) {
   const box = document.createElement('section');
   const head = document.createElement('h3'); head.textContent = title;
-  const list = document.createElement('div'); list.className = 'fm-links';
+  const list = document.createElement('div'); list.className = 'fm-links' + (compact ? ' compact' : '');
   list.append(...items.map((item) => {
     const link = document.createElement('a');
-    link.href = item.href; link.className = 'fm-link'; link.textContent = item.title;
+    // Under a "Word →" heading a link only needs the other format's name.
+    link.href = item.href; link.className = 'fm-link'; link.textContent = compact ? (back ? item.back : item.short) || item.title : item.title;
+    if (compact) link.setAttribute('aria-label', item.title.replace(' → ', ' to '));
     if (item.tip) link.dataset.tip = item.tip;
     return link;
   }));

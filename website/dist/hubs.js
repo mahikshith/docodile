@@ -65,7 +65,7 @@ function renderGrid() {
   $('home-popular').hidden = !!(q || files.length || filter);
   if (q) {
     // Exact conversions first ("pdf to word"), then every card that matches.
-    const routes = searchAll(q, 12).filter((r) => r.kind === 'route').map((r) => ({ href: '#convert?from=' + r.from + '&to=' + r.to, title: FORMATS[r.from].label + ' to ' + FORMATS[r.to].label, description: routeNote(r.from, r.to).rows[0]?.[1] || 'Converted on your device.', icon: 'swap' }));
+    const routes = searchAll(q, 12).filter((r) => r.kind === 'route').map((r) => ({ href: '#convert?from=' + r.from + '&to=' + r.to, title: FORMATS[r.from].label + ' → ' + FORMATS[r.to].label, description: routeNote(r.from, r.to).rows[0]?.[1] || 'Converted on your device.', icon: 'swap' }));
     const cards = matchCards(q);
     const seen = new Set(cards.map((c) => c.href));
     const list = [...routes.filter((r) => !seen.has(r.href)), ...cards];
