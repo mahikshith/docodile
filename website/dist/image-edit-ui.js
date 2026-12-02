@@ -8,14 +8,14 @@ import { dropZone, saveAll, formatBytes } from './files.js';
 import * as island from './island.js';
 
 const $ = (id) => document.getElementById(id);
-const KIND = { 'image-crop': 'crop', 'image-rotate': 'rotate', 'image-watermark': 'watermark' };
-const SUFFIX = { crop: '-cropped', rotate: '-turned', watermark: '-marked' };
+const KIND = { 'image-crop': 'crop', 'image-rotate': 'rotate', 'image-watermark': 'watermark', 'image-blur': 'blur' };
+const SUFFIX = { crop: '-cropped', rotate: '-turned', watermark: '-marked', blur: '-hidden' };
 const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 const PREVIEW = 900, MAX = 50;
 let kind = 'crop', files = [], first = null, output = null, generation = 0;
 // Settings shared by the preview and the saved files. The crop box is in
 // fractions of the (turned) picture so it fits pictures of any size.
-const state = { turns: 0, flipH: false, flipV: false, angle: 0, crop: { x: 0, y: 0, w: 1, h: 1 } };
+const state = { turns: 0, flipH: false, flipV: false, angle: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, boxes: [] };
 
 export function showImageEdit(tool) {
   if (!tool) { generation++; return; }
@@ -23,15 +23,15 @@ export function showImageEdit(tool) {
   if (next !== kind) {
     // Each tool starts from the untouched picture.
     kind = next; output = null; $('imgedit-output').hidden = true;
-    Object.assign(state, { turns: 0, flipH: false, flipV: false, angle: 0 });
+    Object.assign(state, { turns: 0, flipH: false, flipV: false, angle: 0, boxes: [] });
     $('imgedit-angle').value = 0; $('imgedit-angle-value').textContent = '0°';
     applyAspect();
   }
   $('imgedit-title').textContent = tool.title;
   $('imgedit-description').textContent = tool.description;
   for (const el of document.querySelectorAll('#imgedit-options [data-edit]')) el.hidden = el.dataset.edit !== kind;
-  $('imgedit-run').textContent = { crop: 'Crop and save', rotate: 'Turn and save', watermark: 'Add watermark and save' }[kind];
-  $('imgedit-canvas').classList.toggle('cropping', kind === 'crop');
+  $('imgedit-run').textContent = { crop: 'Crop and save', rotate: 'Turn and save', watermark: 'Add watermark and save', blur: 'Hide and save' }[kind];
+  $('imgedit-canvas').classList.toggle('cropping', kind === 'crop' || kind === 'blur');
   if (first) draw();
 }
 
@@ -49,7 +49,7 @@ export async function loadImageEdit(list) {
     first = { bitmap, scale: Math.min(1, PREVIEW / Math.max(bitmap.width, bitmap.height)) };
   } catch { fail('Couldn’t read ' + images[0].name + '.'); return; }
   files = images.slice(0, MAX);
-  Object.assign(state, { turns: 0, flipH: false, flipV: false, angle: 0, crop: { x: 0, y: 0, w: 1, h: 1 } });
+  Object.assign(state, { turns: 0, flipH: false, flipV: false, angle: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, boxes: [] });
   $('imgedit-angle').value = 0; $('imgedit-angle-value').textContent = '0°';
   applyAspect();
   $('imgedit-stage').hidden = $('imgedit-options').hidden = $('imgedit-run-row').hidden = false;
@@ -73,6 +73,8 @@ function oriented(bitmap, scale, fill) {
   c.rotate((state.turns * 90 + state.angle) * Math.PI / 180);
   c.scale(state.flipH ? -1 : 1, state.flipV ? -1 : 1);
   c.drawImage(bitmap, -bitmap.width * scale / 2, -bitmap.height * scale / 2, bitmap.width * scale, bitmap.height * scale);
+  // Later steps (watermark, hiding) draw in plain picture pixels.
+  c.setTransform(1, 0, 0, 1, 0, 0);
   return canvas;
 }
 const trim = () => $('imgedit-trim').checked;
@@ -107,6 +109,25 @@ function watermark(canvas) {
   return canvas;
 }
 
+// Hide the boxes: pixelate (big blocks), blur, or a solid box. Done by
+// scaling down and back up, which works in every browser.
+function hide(canvas) {
+  if (!state.boxes.length) return canvas;
+  const c = canvas.getContext('2d'), style = $('imgedit-hide').value;
+  for (const b of state.boxes) {
+    const x = Math.round(b.x * canvas.width), y = Math.round(b.y * canvas.height), w = Math.max(1, Math.round(b.w * canvas.width)), h = Math.max(1, Math.round(b.h * canvas.height));
+    if (style === 'box') { c.fillStyle = '#000'; c.fillRect(x, y, w, h); continue; }
+    const block = Math.max(4, Math.round(Math.max(w, h) / (style === 'pixel' ? 10 : 6)));
+    const small = new OffscreenCanvas(Math.max(1, Math.ceil(w / block)), Math.max(1, Math.ceil(h / block))), s = small.getContext('2d');
+    s.imageSmoothingQuality = 'high'; s.drawImage(canvas, x, y, w, h, 0, 0, small.width, small.height);
+    c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
+    c.imageSmoothingEnabled = style !== 'pixel'; c.imageSmoothingQuality = 'high';
+    c.drawImage(small, x, y, w, h);
+    c.restore(); c.imageSmoothingEnabled = true;
+  }
+  return canvas;
+}
+
 // Everything but the crop is applied in the preview; the crop shows as a box.
 function draw() {
   if (!first) return;
@@ -114,10 +135,18 @@ function draw() {
   let canvas = oriented(first.bitmap, first.scale);
   if (kind !== 'crop') canvas = cropped(canvas);
   if (kind === 'watermark') canvas = watermark(canvas);
+  if (kind === 'blur') canvas = hide(canvas);
   view.width = canvas.width; view.height = canvas.height;
   const c = view.getContext('2d');
   c.clearRect(0, 0, view.width, view.height);
   c.drawImage(canvas, 0, 0);
+  if (kind === 'blur') {
+    c.strokeStyle = '#fff'; c.lineWidth = 2; c.setLineDash([6, 4]);
+    for (const b of state.boxes) c.strokeRect(b.x * view.width, b.y * view.height, b.w * view.width, b.h * view.height);
+    c.setLineDash([]);
+    $('imgedit-blur-note').textContent = state.boxes.length ? state.boxes.length + (state.boxes.length === 1 ? ' area hidden.' : ' areas hidden.') + ' Drag again to add more.' : 'Drag over a face, number plate or text to hide it. For text, a black box is safest.';
+    return;
+  }
   if (kind !== 'crop') return;
   const { x, y, w, h } = box();
   c.fillStyle = 'rgba(0,0,0,.45)';
@@ -150,6 +179,13 @@ function applyAspect() {
 let drag = null;
 const at = (event) => { const v = $('imgedit-canvas'), r = v.getBoundingClientRect(); return [(event.clientX - r.left) * v.width / r.width, (event.clientY - r.top) * v.height / r.height]; };
 $('imgedit-canvas').addEventListener('pointerdown', (event) => {
+  if (kind === 'blur' && first) {
+    const [px, py] = at(event), v = $('imgedit-canvas');
+    state.boxes.push({ x: px / v.width, y: py / v.height, w: 0, h: 0 });
+    drag = { hide: [px / v.width, py / v.height] };
+    $('imgedit-canvas').setPointerCapture(event.pointerId); event.preventDefault();
+    return;
+  }
   if (kind !== 'crop' || !first) return;
   const [px, py] = at(event), b = box(), reach = handle() * 1.5;
   const corners = [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]];
@@ -162,6 +198,11 @@ $('imgedit-canvas').addEventListener('pointerdown', (event) => {
 $('imgedit-canvas').addEventListener('pointermove', (event) => {
   if (!drag) return;
   const v = $('imgedit-canvas'), [px, py] = at(event), b = box(), shape = ratio();
+  if (drag.hide) {
+    const [ax, ay] = drag.hide, fx = Math.max(0, Math.min(1, px / v.width)), fy = Math.max(0, Math.min(1, py / v.height));
+    state.boxes[state.boxes.length - 1] = { x: Math.min(ax, fx), y: Math.min(ay, fy), w: Math.abs(fx - ax), h: Math.abs(fy - ay) };
+    draw(); return;
+  }
   if (drag.move) setBox(clampBox({ x: px - drag.dx, y: py - drag.dy, w: b.w, h: b.h }, v.width, v.height));
   else {
     const [ax, ay] = drag.anchor;
@@ -174,7 +215,11 @@ $('imgedit-canvas').addEventListener('pointermove', (event) => {
   }
   draw();
 });
-const endDrag = () => { drag = null; };
+const endDrag = () => {
+  // A click without a drag adds nothing.
+  if (drag?.hide) { const last = state.boxes[state.boxes.length - 1]; if (last && (last.w < 0.01 || last.h < 0.01)) state.boxes.pop(); draw(); }
+  drag = null;
+};
 $('imgedit-canvas').addEventListener('pointerup', endDrag);
 $('imgedit-canvas').addEventListener('pointercancel', endDrag);
 
@@ -194,6 +239,7 @@ async function run() {
         let canvas = cropped(oriented(bitmap, 1, type === 'image/jpeg' ? '#fff' : null));
         bitmap.close();
         if (kind === 'watermark') canvas = watermark(canvas);
+        if (kind === 'blur') canvas = hide(canvas);
         const blob = await canvas.convertToBlob({ type, quality: 0.92 });
         done.push({ blob, name: editedName(file.name, SUFFIX[kind], EXT[blob.type] || 'png') });
       } catch { failed.push(file.name); }
@@ -215,6 +261,9 @@ $('imgedit-fliph').addEventListener('click', () => { state.flipH = !state.flipH;
 $('imgedit-flipv').addEventListener('click', () => { state.flipV = !state.flipV; draw(); });
 $('imgedit-angle').addEventListener('input', () => { state.angle = Number($('imgedit-angle').value); $('imgedit-angle-value').textContent = state.angle.toFixed(1).replace(/\.0$/, '') + '°'; draw(); });
 $('imgedit-trim').addEventListener('change', draw);
+$('imgedit-hide').addEventListener('change', draw);
+$('imgedit-undo').addEventListener('click', () => { state.boxes.pop(); draw(); });
+$('imgedit-clear').addEventListener('click', () => { state.boxes = []; draw(); });
 $('imgedit-aspect').addEventListener('change', () => { applyAspect(); draw(); });
 for (const id of ['imgedit-text', 'imgedit-where', 'imgedit-size', 'imgedit-colour', 'imgedit-opacity']) $(id).addEventListener('input', draw);
 $('imgedit-pick').addEventListener('click', () => $('imgedit-input').click());
