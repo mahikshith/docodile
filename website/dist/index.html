@@ -98,6 +98,7 @@
     <div class="image-settings">
       <label id="image-format-field">Save as <select id="image-format"><option value="image/jpeg">JPG</option><option value="image/png">PNG</option><option value="image/webp">WebP</option><option value="keep">Same as original</option></select></label>
       <label id="image-size-field">Longest side <input id="image-longest" type="number" min="16" max="20000" step="1" value="1600"> px</label>
+      <label id="image-target-field" data-tip="For forms with a size limit. Leave empty to just make it smaller">Aim for under <input id="image-target" type="number" min="5" max="40000" step="1" placeholder="any"> KB</label>
       <label id="image-quality-field">Quality <input id="image-quality" type="range" min="40" max="100" value="88"> <output id="image-quality-value" for="image-quality">88</output></label>
     </div>
     <section id="image-output" class="office-output" hidden aria-live="polite"><h2 id="image-summary"></h2><ul id="image-results" class="image-results"></ul><div class="image-buttons"><button class="primary" id="image-download">Download</button><button class="text-button" id="image-again" data-tip="Add more images">Choose more</button></div></section>
