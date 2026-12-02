@@ -31,7 +31,7 @@ const ACCEPTS = {
   'image-convert': IMAGES, 'image-compress': ['jpg', 'png', 'webp'], 'image-resize': IMAGES, 'image-crop': IMAGES, 'image-rotate': IMAGES, 'image-watermark': IMAGES, 'image-blur': IMAGES, 'image-adjust': IMAGES, 'image-frame': IMAGES, favicon: ['png', 'jpg', 'webp', 'svg'],
   offline: [], 'dev-count': [], 'dev-diff': [], 'dev-case': [], 'dev-base64': [], 'dev-hash': [], 'dev-jwt': [], 'dev-uuid': [], 'dev-time': [], 'dev-json': ['json'], 'dev-sql': [], 'dev-password': [], 'dev-color': [], 'dev-cron': [], 'dev-chmod': [], 'dev-base': [], 'dev-bytes': [], 'dev-lorem': [], 'dev-entities': ['html'], 'dev-url': [], 'dev-regex': [], 'qr-make': [], 'qr-read': IMAGES,
   resume: ['pdf', 'docx', 'txt', 'md', 'json'], 'resume-check': ['pdf', 'docx', 'txt', 'md'], 'resume-tailor': [],
-  'audio-convert': AUDIO, 'video-to-audio': VIDEO, 'audio-cut': AUDIO, 'audio-join': AUDIO, 'audio-volume': AUDIO, archives: ARCHIVES,
+  'audio-convert': AUDIO, 'video-to-audio': VIDEO, 'audio-cut': AUDIO, 'audio-join': AUDIO, barcode: [], 'image-join': IMAGES, 'image-split': IMAGES, 'audio-volume': AUDIO, archives: ARCHIVES,
 };
 
 const toolById = (id) => tools.find((t) => t.id === id);
@@ -88,7 +88,7 @@ export const categories = [
   },
   {
     id: 'images', title: 'Images', blurb: 'Convert, resize and clean up photos and graphics.',
-    cards: [T('image-convert'), T('image-resize'), T('image-crop'), T('image-rotate'), T('image-watermark'), T('image-blur'), T('image-adjust'), T('image-frame'), T('favicon'), T('images-to-docx'), T('images-to-pptx'), R('webp', 'jpg', 'image'), R('png', 'jpg', 'image'), R('jpg', 'png', 'image'), R('svg', 'png', 'image'), R('png', 'ico', 'image'), R('gif', 'png', 'image')],
+    cards: [T('image-convert'), T('image-resize'), T('image-crop'), T('image-rotate'), T('image-watermark'), T('image-blur'), T('image-adjust'), T('image-frame'), T('image-join'), T('image-split'), T('favicon'), T('images-to-docx'), T('images-to-pptx'), R('webp', 'jpg', 'image'), R('png', 'jpg', 'image'), R('jpg', 'png', 'image'), R('svg', 'png', 'image'), R('png', 'ico', 'image'), R('gif', 'png', 'image')],
   },
   {
     id: 'office', title: 'Documents and data', blurb: 'Word, PowerPoint, Excel, Markdown, e-books and more, into each other.',
@@ -96,7 +96,7 @@ export const categories = [
   },
   {
     id: 'developer', title: 'Text and developer tools', blurb: 'Data formats, Base64, hashes, tokens, IDs, QR codes and text helpers.',
-    cards: [T('data-convert'), T('dev-count'), T('dev-diff'), T('dev-case'), T('dev-base64'), T('dev-hash'), T('dev-jwt'), T('dev-json'), T('dev-password'), T('dev-uuid'), T('dev-time'), T('dev-url'), T('dev-regex'), T('dev-sql'), T('dev-color'), T('dev-cron'), T('dev-chmod'), T('dev-base'), T('dev-bytes'), T('dev-lorem'), T('dev-entities'), T('qr-make'), T('qr-read'), R('json', 'yaml', 'code'), R('yaml', 'json', 'code'), R('json', 'csv', 'code'), R('csv', 'json', 'code'), R('xml', 'json', 'code'), R('json', 'xml', 'code'), R('toml', 'json', 'code'), R('csv', 'sql', 'code')],
+    cards: [T('data-convert'), T('dev-count'), T('dev-diff'), T('dev-case'), T('dev-base64'), T('dev-hash'), T('dev-jwt'), T('dev-json'), T('dev-password'), T('dev-uuid'), T('dev-time'), T('dev-url'), T('dev-regex'), T('dev-sql'), T('dev-color'), T('dev-cron'), T('dev-chmod'), T('dev-base'), T('dev-bytes'), T('dev-lorem'), T('dev-entities'), T('qr-make'), T('qr-read'), T('barcode'), R('json', 'yaml', 'code'), R('yaml', 'json', 'code'), R('json', 'csv', 'code'), R('csv', 'json', 'code'), R('xml', 'json', 'code'), R('json', 'xml', 'code'), R('toml', 'json', 'code'), R('csv', 'sql', 'code')],
   },
   {
     id: 'media', title: 'Audio and video', blurb: 'Convert sound files, or pull the sound out of a video.',
