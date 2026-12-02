@@ -1,5 +1,5 @@
 {
- "version": "d3e41408079a",
+ "version": "8dd3f971127f",
  "shell": [
   "./",
   "./.nojekyll",
@@ -58,6 +58,7 @@
   "./limits.js",
   "./manifest.webmanifest",
   "./mark.svg",
+  "./media-meta.js",
   "./menu.js",
   "./nav.js",
   "./notes.js",
