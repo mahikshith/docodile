@@ -654,3 +654,74 @@ export async function contentsPage(bytes, items, { title = 'Contents' } = {}) {
   setOutline(doc, [{ title, page: 0, level: 1 }, ...list.map((i) => ({ ...i, page: Math.max(0, Math.floor(Number(i.page) || 0)) + count }))], L);
   return save(doc);
 }
+
+// ---------- A picture on every page, and attached files ----------
+
+// A logo, stamp or signature picture in one of nine spots. `width` is a share
+// of the page width; the picture keeps its shape.
+export async function stampImage(bytes, picture, { position = 'top-right', width = 0.2, opacity = 1, pages = 'all', margin = 28 } = {}) {
+  const { degrees } = await lib();
+  const doc = await openPdf(bytes);
+  const png = picture.bytes[0] === 0x89 && picture.bytes[1] === 0x50;
+  const jpg = picture.bytes[0] === 0xff && picture.bytes[1] === 0xd8;
+  if (!png && !jpg) throw new Error('Use a PNG or JPG picture.');
+  const image = png ? await doc.embedPng(picture.bytes) : await doc.embedJpg(picture.bytes);
+  const list = doc.getPages();
+  list.forEach((page, i) => {
+    if ((pages === 'first' && i > 0) || (pages === 'last' && i < list.length - 1)) return;
+    const box = page.getCropBox(), turn = page.getRotation().angle % 360;
+    const { width: W, height: H } = turn % 180 ? { width: box.height, height: box.width } : box;
+    const w = Math.max(12, Math.min(1, width) * W), h = w * image.height / image.width;
+    const [v, hz] = position === 'center' ? ['middle', 'center'] : position.split('-');
+    const x = hz === 'left' ? margin : hz === 'right' ? W - margin - w : (W - w) / 2;
+    const y = v === 'top' ? H - margin - h : v === 'bottom' ? margin : (H - h) / 2;
+    // Same trick as stampText: place it so it shows upright on a turned page.
+    const at = turn === 90 ? { x: box.x + box.width - y, y: box.y + x } : turn === 180 ? { x: box.x + box.width - x, y: box.y + box.height - y } : turn === 270 ? { x: box.x + y, y: box.y + box.height - x } : { x: box.x + x, y: box.y + y };
+    page.drawImage(image, { ...at, width: w, height: h, opacity: Math.max(0.05, Math.min(1, opacity)), rotate: degrees(turn) });
+  });
+  return save(doc);
+}
+
+// Files stored inside the PDF (its "attachments" panel).
+export async function listAttachments(bytes) {
+  const L = await lib();
+  const { PDFName, PDFDict, PDFArray, PDFRawStream } = L;
+  const { unzlibSync } = await libs.fflate();
+  const doc = await openPdf(bytes), out = [];
+  const tree = doc.catalog.lookup(PDFName.of('Names'));
+  const root = tree instanceof PDFDict ? tree.lookup(PDFName.of('EmbeddedFiles')) : null;
+  const walk = (node, depth = 0) => {
+    if (!(node instanceof PDFDict) || depth > 32) return;
+    const names = node.lookup(PDFName.of('Names'));
+    if (names instanceof PDFArray) for (let i = 0; i + 1 < names.size(); i += 2) {
+      const spec = names.lookup(i + 1);
+      if (!(spec instanceof PDFDict)) continue;
+      const ef = spec.lookup(PDFName.of('EF'));
+      const stream = ef instanceof PDFDict ? ef.lookup(PDFName.of('UF')) || ef.lookup(PDFName.of('F')) : null;
+      if (!(stream instanceof PDFRawStream)) continue;
+      const filter = String(stream.dict.get(PDFName.of('Filter')) || '');
+      let data;
+      try { data = filter === '/FlateDecode' ? unzlibSync(stream.contents) : filter ? null : stream.contents; } catch { data = null; }
+      const name = textOf(spec.lookup(PDFName.of('UF'))) || textOf(spec.lookup(PDFName.of('F'))) || textOf(names.lookup(i)) || 'attachment-' + (out.length + 1);
+      out.push({ name: name.split(/[\\/]/).pop(), description: textOf(spec.lookup(PDFName.of('Desc'))), bytes: data });
+    }
+    const kids = node.lookup(PDFName.of('Kids'));
+    if (kids instanceof PDFArray) for (let i = 0; i < kids.size(); i++) walk(kids.lookup(i), depth + 1);
+  };
+  walk(root);
+  return out;
+}
+
+const MIME = { pdf: 'application/pdf', txt: 'text/plain', csv: 'text/csv', json: 'application/json', xml: 'application/xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', zip: 'application/zip', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+
+// files: [{ name, bytes }]. They show in the reader's attachments panel.
+export async function addAttachments(bytes, files) {
+  if (!files.length) throw new Error('Add at least one file to attach.');
+  const doc = await openPdf(bytes);
+  const now = new Date();
+  for (const file of files) {
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    await doc.attach(file.bytes, file.name, { mimeType: MIME[ext] || 'application/octet-stream', creationDate: now, modificationDate: now });
+  }
+  return save(doc);
+}

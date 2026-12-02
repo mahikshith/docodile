@@ -1011,3 +1011,10 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
 .preview-row figure { margin:0; display:grid; gap:6px; }
 .preview-row img { width:100%; height:auto; border:1px solid var(--border); border-radius:8px; background:#fff; }
 .preview-row figcaption { font-size:12.5px; color:var(--muted); text-align:center; }
+
+/* Logo picture and attached files */
+.image-settings .pick-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; flex-basis:100%; justify-content:flex-start; }
+.attach-list { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+.attach-list li { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:10px; align-items:center; padding:6px 10px; border:1px solid var(--border); border-radius:10px; font-size:13.5px; }
+.attach-list li strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+.attach-list li span { color:var(--muted); font-size:12.5px; }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument, StandardFonts, PDFName, PDFString, degrees } from '../dist/vendor/pdf-lib.esm.min.js';
+import { PDFDocument, StandardFonts, PDFName, PDFString, PDFArray, decodePDFRawStream, degrees } from '../dist/vendor/pdf-lib.esm.min.js';
 import { pdfPages } from './helpers/pdf-pages.mjs';
 import * as pages from '../dist/conv-pdf-pages.js';
 
@@ -232,4 +232,30 @@ test('headings are found by size', async () => {
   }
   const found = pages.findHeadings(await pdfPages(await doc.save()));
   assert.deepEqual(found.map((h) => [h.title, h.page, h.level]), [['Chapter One', 0, 1], ['A smaller part', 0, 2], ['Chapter Two', 1, 1], ['Another part', 1, 2]]);
+});
+
+test('a logo lands in the chosen corner on the chosen pages', async () => {
+  const bytes = await make(3);
+  const logo = await pages.encodePng(4, 2, 3, new Uint8Array(24).fill(200));
+  const out = await load(await pages.stampImage(bytes, { bytes: logo }, { position: 'bottom-left', width: 0.2, pages: 'first' }));
+  const ops = (i) => {
+    const c = out.getPage(i).node.lookup(PDFName.of('Contents'));
+    const parts = c instanceof PDFArray ? c.asArray().map((r) => out.context.lookup(r)) : [c];
+    return parts.map((p) => new TextDecoder().decode(decodePDFRawStream(p).decode())).join('\n');
+  };
+  assert.match(ops(0), /\bDo\b/);
+  assert.doesNotMatch(ops(1), /\bDo\b/);
+  // 20% of 595 wide is 119; 2:1 picture is 59.5 tall; 28 from the left and bottom.
+  assert.match(ops(0), /1 0 0 1 28 28 cm[\s\S]*119 0 0 59\.5 0 0 cm/);
+  await assert.rejects(pages.stampImage(bytes, { bytes: new Uint8Array([1, 2, 3]) }), /PNG or JPG/);
+});
+
+test('files attach and read back out', async () => {
+  const bytes = await make(1);
+  const note = new TextEncoder().encode('hello attachment '.repeat(50));
+  const out = await pages.addAttachments(bytes, [{ name: 'notes.txt', bytes: note }, { name: 'data.csv', bytes: new TextEncoder().encode('a,b\n1,2') }]);
+  const list = await pages.listAttachments(out);
+  assert.deepEqual(list.map((a) => a.name), ['notes.txt', 'data.csv']);
+  assert.equal(new TextDecoder().decode(list[0].bytes), 'hello attachment '.repeat(50));
+  assert.equal((await pages.listAttachments(bytes)).length, 0);
 });
