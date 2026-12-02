@@ -12,6 +12,7 @@ import { showWipe, loadWipe, quickWipe } from './wipe-ui.js';
 import { showArchive, loadArchive } from './archive-ui.js';
 import * as island from './island.js';
 import { initMenu } from './menu.js';
+import './tips.js';
 import { showOcr, loadOcr, setOcrPolishHandler } from './ocr-ui.js';
 import { FORMATS } from './convert.js';
 import { routeNote } from './notes.js';
