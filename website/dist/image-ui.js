@@ -1,4 +1,4 @@
-import { convertImage, formatBytes, uniqueNames } from './images.js';
+import { convertImage, compressToSize, formatBytes, uniqueNames } from './images.js';
 import { replaceEntry, writeZip } from './office-zip.js';
 import * as island from './island.js';
 
@@ -8,7 +8,7 @@ const PRESETS = {
   'image-convert': { format: 'image/webp', longest: 0, fields: ['format', 'quality'] },
   'image-resize': { format: 'keep', longest: 1600, fields: ['size', 'format', 'quality'] },
   'image-clean': { format: 'keep', longest: 0, fields: ['quality'], suffix: '-clean' },
-  'image-compress': { format: 'keep', longest: 2560, quality: 72, fields: ['size', 'format', 'quality'], suffix: '-small', squeeze: true },
+  'image-compress': { format: 'keep', longest: 2560, quality: 72, fields: ['size', 'format', 'quality', 'target'], suffix: '-small', squeeze: true },
 };
 
 function settings() {
@@ -19,6 +19,7 @@ function settings() {
     longest: preset.fields.includes('size') ? Math.max(16, Math.min(20000, Number($('image-longest').value) || 0)) : 0,
     suffix: preset.suffix || '',
     squeeze: !!preset.squeeze,
+    target: preset.fields.includes('target') ? Math.round((Number($('image-target').value) || 0) * 1000) : 0,
   };
 }
 
@@ -31,7 +32,7 @@ export function showImages(tool) {
     $('image-longest').value = preset.longest || 1600;
     $('image-quality').value = preset.quality || 88; $('image-quality-value').textContent = $('image-quality').value;
     $('image-output').hidden = true; $('image-error').hidden = true;
-    for (const field of ['format', 'size', 'quality']) $('image-' + field + '-field').hidden = !preset.fields.includes(field);
+    for (const field of ['format', 'size', 'quality', 'target']) $('image-' + field + '-field').hidden = !preset.fields.includes(field);
   }
   active = tool;
   $('image-title').textContent = tool.title;
@@ -44,6 +45,11 @@ async function convertAll(files, options, onStep) {
   for (const [i, file] of files.entries()) {
     onStep?.(i, file);
     try {
+      if (options.target) {
+        const item = await compressToSize(file, options.target, { type: options.type, suffix: options.suffix });
+        if (item.missed) failed.push(file.name + ' could only get down to ' + formatBytes(item.blob.size) + '.');
+        done.push(item); continue;
+      }
       const item = await convertImage(file, options);
       if (options.squeeze) { const { squeeze } = await import('./image-squeeze.js'); item.blob = await squeeze(item.blob, options.quality); }
       done.push(item);
@@ -121,7 +127,7 @@ export async function quickConvert(files, action) {
 $('image-pick').addEventListener('click', () => $('image-input').click());
 $('image-again').addEventListener('click', () => $('image-input').click());
 $('image-input').addEventListener('change', () => { loadImages([...$('image-input').files]); $('image-input').value = ''; });
-for (const id of ['image-format', 'image-longest', 'image-quality']) $(id).addEventListener('change', run);
+for (const id of ['image-format', 'image-longest', 'image-quality', 'image-target']) $(id).addEventListener('change', run);
 $('image-quality').addEventListener('input', () => { $('image-quality-value').textContent = $('image-quality').value; });
 $('image-download').addEventListener('click', async () => {
   await running;
