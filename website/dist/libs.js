@@ -63,6 +63,13 @@ export const heif = () => once('heif', async () => {
   });
 });
 export const fflate = () => once('fflate', () => import('./vendor/fflate.mjs'));
+// TIFF reader (UTIF.js, MIT). It expects a global "pako" for squeezed files;
+// fflate does that job here.
+export const utif = () => once('utif', async () => {
+  const { decompressSync } = await fflate();
+  globalThis.pako ||= { inflate: (bytes) => decompressSync(bytes) };
+  return script('utif.js', 'UTIF');
+});
 export const tesseract = () => once('tesseract', () => import('./vendor/tesseract/tesseract.esm.min.js').then((m) => m.default || m));
 export const tesseractPaths = () => ({ workerPath: new URL('tesseract/worker.min.js', base).href, corePath: new URL('tesseract/core/', base).href, langPath: new URL('tesseract/lang/', base).href, gzip: true });
 

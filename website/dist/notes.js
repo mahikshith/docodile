@@ -26,7 +26,7 @@ export function routeNote(from, to) {
     rows.push(['Keeps', 'Every file and folder path']);
     rows.push(['Drops', 'File dates (set to 1980) and permissions']);
   } else if (IMAGES.includes(from)) {
-    rows.push(['You get', to === 'pdf' ? 'A one-page PDF the size of the image' : to === 'ico' ? 'A Windows icon with six sizes, 16 to 256 px' : 'A ' + name(to) + ' at the same size in pixels']);
+    rows.push(['You get', to === 'pdf' ? (from === 'tiff' ? 'A PDF with one page for each picture in the TIFF' : 'A one-page PDF the size of the image') : to === 'ico' ? 'A Windows icon with six sizes, 16 to 256 px' : 'A ' + name(to) + ' at the same size in pixels']);
     rows.push(['Keeps', 'The picture as you see it']);
     rows.push(['Drops', from === 'heic' ? 'Live Photo video, depth data and camera details like location' : (to === 'jpg' || to === 'bmp') && ['png', 'webp', 'gif', 'svg', 'avif'].includes(from) ? 'Transparency (filled with white), animation and camera details' : 'Animation and camera details like location']);
   } else if (from === 'pdf' && ['jpg', 'png', 'webp'].includes(to)) {
