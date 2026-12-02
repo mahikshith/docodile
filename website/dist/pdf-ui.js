@@ -255,7 +255,7 @@ async function run() {
     } else if (tool === 'pdf-bates') {
       const prefix = $('pdf-bates-prefix').value.trim(), start = Number($('pdf-bates-start').value) || 0;
       outputs = asPdf(await more.batesNumbers(source.bytes, { prefix, start, position: $('pdf-bates-pos').value }), base + '-bates.pdf'); summary = prefix + String(start).padStart(6, '0') + ' to ' + prefix + String(start + source.pages - 1).padStart(6, '0');
-    } else if (tool === 'pdf-letterhead') { outputs = asPdf(await more.overlay(items[0].bytes, items[1].bytes, { over: $('pdf-lh-over').checked }), base + '-letterhead.pdf'); summary = 'Letterhead added to ' + items[0].pages + ' pages';
+    } else if (tool === 'pdf-letterhead') { outputs = asPdf(await more.overlay(items[0].bytes, items[1].bytes, { over: $('pdf-lh-over').checked }), base + '-letterhead.pdf'); summary = 'Letterhead added to ' + items[0].pages + (items[0].pages === 1 ? ' page' : ' pages');
     } else if (tool === 'pdf-nup') { const per = Number($('pdf-nup-per').value); outputs = asPdf(await more.pagesPerSheet(source.bytes, { per, sheet: $('pdf-sheet').value }), base + '-' + per + '-up.pdf'); summary = per + ' pages per sheet, ' + Math.ceil(source.pages / per) + (Math.ceil(source.pages / per) === 1 ? ' sheet' : ' sheets');
     } else if (tool === 'pdf-booklet') { outputs = asPdf(await more.booklet(source.bytes, { sheet: $('pdf-sheet').value }), base + '-booklet.pdf'); summary = 'Booklet ready. Print double-sided, flip on the short edge, then fold';
     } else if (tool === 'pdf-page-size') { outputs = asPdf(await more.fitPageSize(source.bytes, { sheet: $('pdf-sheet').value }), base + '-' + $('pdf-sheet').value + '.pdf'); summary = 'Every page is now ' + ($('pdf-sheet').value === 'a4' ? 'A4' : 'US Letter');
@@ -303,9 +303,9 @@ async function run() {
       outputs = asPdf(bytes, base + '-safe.pdf'); summary = parts.length ? 'Removed ' + parts.join(', ') : 'Nothing risky found. Saved a clean copy anyway';
     } else if (tool === 'pdf-extract-images') {
       const { images, skipped } = await more.extractImages(source.bytes);
-      if (!images.length) throw new Error(skipped ? 'This PDF’s pictures are in a format that can’t be saved as is. Try PDF to images instead.' : 'No pictures found in this PDF.');
+      if (!images.length) throw new Error(skipped ? 'This PDF’s pictures are stored in a way that can’t be pulled out. Try PDF to images instead.' : 'No pictures found in this PDF.');
       outputs = images.map((image) => ({ blob: new Blob([image.bytes], { type: image.type }), name: base + '-' + image.name }));
-      summary = 'Saved ' + images.length + (images.length === 1 ? ' picture' : ' pictures') + (skipped ? ' (' + skipped + ' in other formats skipped)' : '');
+      summary = 'Saved ' + images.length + (images.length === 1 ? ' picture' : ' pictures') + (skipped ? ' (' + skipped + ' couldn’t be pulled out)' : '');
     } else if (tool === 'pdf-greyscale') {
       const scale = 2;
       const { images } = await pdf.renderPages(source.bytes, { scale, type: 'image/jpeg', onPage: (n, total) => { $('pdf-run').textContent = 'Page ' + n + ' of ' + total + '…'; } });
