@@ -29,6 +29,7 @@ const ACCEPTS = {
   ocr: ['pdf', ...IMAGES], 'pdf-watermark': ['pdf'], 'pdf-numbers': ['pdf'],
   metadata: ['jpg', 'png', 'webp', 'gif', 'pdf', 'docx', 'pptx', 'xlsx'],
   'image-convert': IMAGES, 'image-compress': ['jpg', 'png', 'webp'], 'image-resize': IMAGES,
+  resume: ['pdf', 'docx', 'txt', 'md', 'json'], 'resume-check': ['pdf', 'docx', 'txt', 'md'],
   'audio-convert': AUDIO, 'video-to-audio': VIDEO, archives: ARCHIVES,
 };
 
@@ -52,6 +53,10 @@ export const categories = [
   {
     id: 'humanize', title: 'Humanize and remove AI slop', blurb: 'Make AI drafts sound like you wrote them. Same file back.',
     cards: [T('light-edit', 'Remove AI slop'), T('word-humanize'), T('presentations'), T('spreadsheets'), T('pdf-polish'), T('text-file'), T('writing-check'), T('clean-text'), T('characters')],
+  },
+  {
+    id: 'resume', title: 'Resume and cover letter', blurb: 'Build it, beat the bots, send it. All in this tab.',
+    cards: [T('resume'), T('resume-templates'), T('resume-check'), T('cover-letter')],
   },
   {
     id: 'to-pdf', title: 'Convert to PDF', blurb: 'Clean PDFs with real, selectable text.',
@@ -100,7 +105,7 @@ export const categories = [
 ].map((c) => ({ ...c, cards: c.cards.filter(Boolean) }));
 
 // The row of shortcuts above the grid.
-export const popular = ['pdf-compress', 'pdf-merge', 'pdf-to-word', 'word-to-pdf', 'light-edit', 'image-compress', 'pdf>pptx', 'pdf-sign']
+export const popular = ['pdf-compress', 'pdf-merge', 'pdf-to-word', 'word-to-pdf', 'resume', 'light-edit', 'image-compress', 'pdf>pptx']
   .map((key) => categories.flatMap((c) => c.cards).find((card) => card.key === key)).filter(Boolean);
 
 export const allCards = () => categories.flatMap((c) => c.cards);
@@ -109,6 +114,7 @@ export const allCards = () => categories.flatMap((c) => c.cards);
 // the grid narrowed to tools for that kind of file.
 export const FILTERS = {
   humanize: { title: 'Humanize', category: 'humanize' },
+  resumes: { title: 'Resume', category: 'resume' },
   pdf: { title: 'PDF', formats: ['pdf'] },
   word: { title: 'Word', formats: ['docx'] },
   excel: { title: 'Excel', formats: ['xlsx', 'csv'] },

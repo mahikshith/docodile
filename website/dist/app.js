@@ -18,6 +18,7 @@ import { showData, loadData } from './data-ui.js';
 import { drawFormats } from './formats-page.js';
 import { drawAside } from './aside.js';
 import { initFormatStrip } from './format-strip.js';
+import { showResume, loadResumeFiles } from './resume-ui.js';
 import './tips.js';
 import { showOcr, loadOcr, setOcrPolishHandler } from './ocr-ui.js';
 import { FORMATS } from './convert.js';
@@ -89,14 +90,14 @@ function route() {
   const office = ready && active.mode === 'office';
   const image = ready && active.mode === 'image';
   const mode = ready ? active.mode : null;
-  const separate = ['office', 'image', 'convert', 'pdf', 'wipe', 'archive', 'ocr', 'data'].includes(mode);
+  const separate = ['office', 'image', 'convert', 'pdf', 'wipe', 'archive', 'ocr', 'data', 'resume'].includes(mode);
   $('hub-view').hidden = !!active || useCases || formatsPage;
   $('usecases-view').hidden = !useCases;
   $('formats-view').hidden = !formatsPage;
   if (useCases) drawUseCases();
   if (formatsPage) drawFormats();
   showHub(active || useCases || formatsPage ? false : location.hash);
-  const nav = active ? (active.mode === 'convert' && !active.to && active.id === 'convert' ? 'convert' : null) : useCases ? 'use-cases' : formatsPage ? 'convert' : filter ? filter.id : 'home';
+  const nav = active ? (active.mode === 'convert' && !active.to && active.id === 'convert' ? 'convert' : active.mode === 'resume' ? 'resume' : null) : useCases ? 'use-cases' : formatsPage ? 'convert' : filter ? filter.id : 'home';
   for (const link of document.querySelectorAll('.tab-link')) {
     const on = link.dataset.nav === nav;
     link.classList.toggle('current', on);
@@ -117,6 +118,7 @@ function route() {
   $('archive-view').hidden = mode !== 'archive';
   $('ocr-view').hidden = mode !== 'ocr';
   $('data-view').hidden = mode !== 'data';
+  $('resume-view').hidden = mode !== 'resume';
   showOffice(office ? active : null);
   showImages(image ? active : null);
   showConvert(mode === 'convert' ? convertView(active) : null);
@@ -125,6 +127,7 @@ function route() {
   showArchive(mode === 'archive' ? active : null);
   showOcr(mode === 'ocr' ? active : null);
   showData(mode === 'data' ? active : null);
+  showResume(mode === 'resume' ? active : null);
   const sideViews = { office: 'office-view', image: 'image-view', pdf: 'pdf-view', wipe: 'wipe-view', archive: 'archive-view', ocr: 'ocr-view' };
   const sideView = ready ? (separate ? sideViews[mode] : 'tool-view') : null;
   for (const id of ['tool-view', ...Object.values(sideViews)]) drawAside($(id), id === sideView ? active : null);
@@ -420,6 +423,7 @@ async function runAction(action, files) {
   else if (tool.mode === 'wipe') loadWipe(files);
   else if (tool.mode === 'archive') loadArchive(files);
   else if (tool.mode === 'ocr') loadOcr(files);
+  else if (tool.mode === 'resume') loadResumeFiles(files);
   else loadFile(files[0]);
 }
 // From the homepage: pack the dropped files into one ZIP and save it.
