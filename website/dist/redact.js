@@ -88,7 +88,7 @@ function measure(text, item) {
 export async function redact(bytes, options, { scale = 2.5, onPage } = {}) {
   const { PDFDocument } = await libs.pdfLib();
   const doc = await loadForReading(bytes);
-  const out = await PDFDocument.create();
+  const out = await PDFDocument.create({ updateMetadata: false });
   const source = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
   const pages = [], previews = [];
   let found = 0;

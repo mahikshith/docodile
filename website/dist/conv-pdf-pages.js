@@ -363,58 +363,146 @@ export function blankFromPixels(data, { threshold = 0.001 } = {}) {
 // A small PNG writer, so raw pixel images can be saved without a canvas.
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 function crc32(bytes) { let c = 0xffffffff; for (const b of bytes) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
-export async function encodePng(width, height, channels, pixels) {
-  const { zlibSync } = await libs.fflate();
-  const type = { 1: 0, 3: 2, 4: 6 }[channels];
-  if (type === undefined) throw new Error('Unsupported image.');
-  const row = width * channels, raw = new Uint8Array((row + 1) * height);
-  for (let y = 0; y < height; y++) raw.set(pixels.subarray(y * row, y * row + row), y * (row + 1) + 1);
-  const chunk = (name, data) => {
-    const out = new Uint8Array(12 + data.length), view = new DataView(out.buffer);
-    view.setUint32(0, data.length); out.set(new TextEncoder().encode(name), 4); out.set(data, 8);
-    view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
-    return out;
-  };
+const pngChunk = (name, data) => {
+  const out = new Uint8Array(12 + data.length), view = new DataView(out.buffer);
+  view.setUint32(0, data.length); out.set(new TextEncoder().encode(name), 4); out.set(data, 8);
+  view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
+  return out;
+};
+// type: 0 grey, 2 colour, 3 palette, 6 colour with see-through. idat is the
+// already-squeezed pixel rows, each starting with a PNG filter byte.
+function pngFile(width, height, type, idat, { bits = 8, palette } = {}) {
   const head = new Uint8Array(13), hv = new DataView(head.buffer);
-  hv.setUint32(0, width); hv.setUint32(4, height); head[8] = 8; head[9] = type;
-  const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlibSync(raw)), chunk('IEND', new Uint8Array())];
+  hv.setUint32(0, width); hv.setUint32(4, height); head[8] = bits; head[9] = type;
+  const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), pngChunk('IHDR', head), ...(palette ? [pngChunk('PLTE', palette)] : []), pngChunk('IDAT', idat), pngChunk('IEND', new Uint8Array())];
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0; for (const p of parts) { out.set(p, at); at += p.length; }
   return out;
 }
+export async function encodePng(width, height, channels, pixels, { bits = 8, palette } = {}) {
+  const { zlibSync } = await libs.fflate();
+  const type = palette ? 3 : { 1: 0, 3: 2, 4: 6 }[channels];
+  if (type === undefined) throw new Error('Unsupported image.');
+  const row = Math.ceil(width * channels * bits / 8), raw = new Uint8Array((row + 1) * height);
+  for (let y = 0; y < height; y++) raw.set(pixels.subarray(y * row, y * row + row), y * (row + 1) + 1);
+  return pngFile(width, height, type, zlibSync(raw), { bits, palette });
+}
 
-// The original pictures, not screenshots: JPEGs come out byte for byte, and
-// plain 8-bit RGB or grey images become PNGs. Tiny images (icons, rules) and
-// formats a browser can't decode are skipped and counted.
-export async function extractImages(bytes, { minSide = 24 } = {}) {
-  const { PDFName, PDFRawStream, PDFArray } = await lib();
+// The original pictures, not screenshots. JPEGs come out byte for byte. Plain
+// colour, grey and palette images become PNGs with every pixel intact.
+// Anything stored another way (fax, JPEG 2000, CMYK, masks) is drawn by the
+// PDF reader and saved as a PNG. Tiny images (icons, rules) are left out.
+export async function extractImages(bytes, { minSide = 24, fallback = true } = {}) {
+  const { PDFName, PDFRawStream, PDFArray, PDFDict, PDFString, PDFHexString } = await lib();
   const { unzlibSync } = await libs.fflate();
+  const { unwrapText } = await import('./conv-pdf-more.js');
   const doc = await openPdf(bytes), context = doc.context;
-  const out = [], seen = new Set();
-  let skipped = 0;
+  const out = [], seen = new Set(), missed = [];
+  const num = (dict, key) => dict.get(PDFName.of(key))?.asNumber?.();
+  const channelsOf = (space) => {
+    if (space && !(space instanceof PDFName) && !(space instanceof PDFArray)) space = context.lookup(space);
+    const name = space instanceof PDFName ? space.toString() : space instanceof PDFArray ? space.get(0).toString() : '';
+    return name === '/DeviceRGB' || name === '/CalRGB' ? 3 : name === '/DeviceGray' || name === '/CalGray' ? 1 : name === '/DeviceCMYK' ? 4 : name === '/ICCBased' ? context.lookup(space.get(1))?.dict?.get(PDFName.of('N'))?.asNumber?.() : null;
+  };
   for (const [ref, obj] of context.enumerateIndirectObjects()) {
     if (!(obj instanceof PDFRawStream) || obj.dict.get(PDFName.of('Subtype'))?.toString() !== '/Image') continue;
     const dict = obj.dict;
-    const width = dict.get(PDFName.of('Width'))?.asNumber?.() || 0, height = dict.get(PDFName.of('Height'))?.asNumber?.() || 0;
+    const width = num(dict, 'Width') || 0, height = num(dict, 'Height') || 0;
     if (dict.has(PDFName.of('ImageMask')) || Math.min(width, height) < minSide) continue;
     const key = ref.toString();
     if (seen.has(key)) continue; seen.add(key);
-    const filterObj = dict.get(PDFName.of('Filter'));
-    const filters = filterObj instanceof PDFArray ? filterObj.asArray().map(String) : filterObj ? [String(filterObj)] : [];
-    let space = dict.get(PDFName.of('ColorSpace'));
-    if (space && !(space instanceof PDFName)) space = context.lookup(space);
-    const spaceName = space instanceof PDFName ? space.toString() : space instanceof PDFArray ? space.get(0).toString() : '';
-    const channels = spaceName === '/DeviceRGB' ? 3 : spaceName === '/DeviceGray' ? 1 : spaceName === '/ICCBased' ? context.lookup(space.get(1))?.dict?.get(PDFName.of('N'))?.asNumber?.() : null;
+    // A see-through mask is its own image object; it isn't a picture to save.
+    const filterObj = context.lookup(dict.get(PDFName.of('Filter')));
+    const filters = filterObj instanceof PDFArray ? filterObj.asArray().map((f) => String(context.lookup(f))) : filterObj ? [String(filterObj)] : [];
+    const text = filters.filter((f) => f === '/ASCII85Decode' || f === '/ASCIIHexDecode');
+    const rest = filters.filter((f) => !text.includes(f));
+    let space = context.lookup(dict.get(PDFName.of('ColorSpace')));
+    const indexed = space instanceof PDFArray && space.get(0).toString() === '/Indexed';
+    const channels = indexed ? 1 : channelsOf(space);
+    const bits = num(dict, 'BitsPerComponent') || 8;
+    let parms = context.lookup(dict.get(PDFName.of('DecodeParms')));
+    if (parms instanceof PDFArray) parms = context.lookup(parms.get(parms.size() - 1));
+    const name = (ext) => 'image-' + (out.length + 1) + '.' + ext;
     try {
-      if (filters.length === 1 && filters[0] === '/DCTDecode' && channels !== 4) out.push({ name: 'image-' + (out.length + 1) + '.jpg', type: 'image/jpeg', bytes: obj.contents, width, height });
-      else if (filters.length <= 1 && (filters[0] === '/FlateDecode' || !filters.length) && dict.get(PDFName.of('BitsPerComponent'))?.asNumber?.() === 8 && (channels === 3 || channels === 1) && !dict.has(PDFName.of('DecodeParms'))) {
-        const raw = filters.length ? unzlibSync(obj.contents) : obj.contents;
-        if (raw.length < width * height * channels) { skipped++; continue; }
-        out.push({ name: 'image-' + (out.length + 1) + '.png', type: 'image/png', bytes: await encodePng(width, height, channels, raw.subarray(0, width * height * channels)), width, height });
-      } else skipped++;
-    } catch { skipped++; }
+      // The filters must be in the usual order: text wrappers first.
+      if (filters.slice(0, text.length).join() !== text.join() || rest.length > 1) { missed.push({ width, height }); continue; }
+      const data = text.length ? unwrapText(obj.contents, text) : obj.contents;
+      if (rest[0] === '/DCTDecode' && channels !== 4 && !dict.has(PDFName.of('Decode'))) { out.push({ name: name('jpg'), type: 'image/jpeg', bytes: data, width, height }); continue; }
+      const flat = rest[0] === '/FlateDecode' || !rest.length;
+      const depthOk = indexed ? [1, 2, 4, 8].includes(bits) : channels === 1 ? [1, 2, 4, 8].includes(bits) : channels === 3 && bits === 8;
+      if (!flat || !depthOk || dict.has(PDFName.of('Decode'))) { missed.push({ width, height }); continue; }
+      let palette;
+      if (indexed) {
+        if (channelsOf(space.get(1)) !== 3) { missed.push({ width, height }); continue; }
+        const table = context.lookup(space.get(3));
+        const colours = table instanceof PDFString || table instanceof PDFHexString ? table.asBytes() : table instanceof PDFRawStream ? (String(context.lookup(table.dict.get(PDFName.of('Filter'))) || '') === '/FlateDecode' ? unzlibSync(table.contents) : table.contents) : null;
+        if (!colours || colours.length < 3) { missed.push({ width, height }); continue; }
+        palette = colours.subarray(0, Math.min(256, Math.floor(colours.length / 3)) * 3);
+      }
+      const row = Math.ceil(width * channels * bits / 8);
+      const predictor = parms instanceof PDFDict ? num(parms, 'Predictor') || 1 : 1;
+      const type = palette ? 3 : channels === 3 ? 2 : 0;
+      if (predictor >= 10 && rest.length) {
+        // The rows are already stored the way a PNG stores them: reuse them as they are.
+        const columns = num(parms, 'Columns') || 1, colors = num(parms, 'Colors') || 1, depth = num(parms, 'BitsPerComponent') || 8;
+        if (columns !== width || colors !== channels || depth !== bits || unzlibSync(data).length < (row + 1) * height) { missed.push({ width, height }); continue; }
+        out.push({ name: name('png'), type: 'image/png', bytes: pngFile(width, height, type, data, { bits, palette }), width, height });
+        continue;
+      }
+      if (predictor !== 1) { missed.push({ width, height }); continue; }
+      const raw = rest.length ? unzlibSync(data) : data;
+      if (raw.length < row * height) { missed.push({ width, height }); continue; }
+      out.push({ name: name('png'), type: 'image/png', bytes: await encodePng(width, height, channels, raw.subarray(0, row * height), { bits, palette }), width, height });
+    } catch { missed.push({ width, height }); }
+  }
+  let skipped = missed.length;
+  if (missed.length && fallback && typeof document !== 'undefined') {
+    const drawn = await drawnImages(bytes, missed, minSide).catch(() => []);
+    for (const image of drawn) out.push({ ...image, name: 'image-' + (out.length + 1) + '.png' });
+    skipped = Math.max(0, missed.length - drawn.length);
   }
   return { images: out, skipped };
+}
+
+// Pictures the PDF reader has to decode for us, matched by size to the ones
+// that couldn't be saved directly.
+async function drawnImages(bytes, wanted, minSide) {
+  const pdfjs = await libs.pdfjs();
+  const need = new Map();
+  for (const { width, height } of wanted) need.set(width + 'x' + height, (need.get(width + 'x' + height) || 0) + 1);
+  const task = pdfjs.getDocument({ data: bytes.slice(), ...libs.pdfjsOptions() });
+  const pdf = await task.promise, out = [], done = new Set();
+  try {
+    for (let n = 1; n <= pdf.numPages && need.size; n++) {
+      const page = await pdf.getPage(n);
+      const ops = await page.getOperatorList();
+      for (let i = 0; i < ops.fnArray.length; i++) {
+        if (ops.fnArray[i] !== pdfjs.OPS.paintImageXObject) continue;
+        const id = ops.argsArray[i][0];
+        if (done.has(id)) continue; done.add(id);
+        const image = await new Promise((resolve) => { const store = id.startsWith('g_') ? page.commonObjs : page.objs; try { store.get(id, resolve); } catch { resolve(null); } setTimeout(() => resolve(null), 4000); });
+        if (!image || Math.min(image.width, image.height) < minSide) continue;
+        const key = image.width + 'x' + image.height;
+        if (!need.get(key)) continue;
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width; canvas.height = image.height;
+        const context = canvas.getContext('2d');
+        if (image.bitmap) context.drawImage(image.bitmap, 0, 0);
+        else if (image.data) {
+          const pixels = image.width * image.height, rgba = new Uint8ClampedArray(pixels * 4), d = image.data;
+          const step = d.length >= pixels * 4 ? 4 : d.length >= pixels * 3 ? 3 : 0;
+          if (!step) continue;
+          for (let p = 0, j = 0; p < pixels; p++, j += step) { rgba[p * 4] = d[j]; rgba[p * 4 + 1] = d[j + 1]; rgba[p * 4 + 2] = d[j + 2]; rgba[p * 4 + 3] = step === 4 ? d[j + 3] : 255; }
+          context.putImageData(new ImageData(rgba, image.width, image.height), 0, 0);
+        } else continue;
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+        out.push({ type: 'image/png', bytes: new Uint8Array(await blob.arrayBuffer()), width: image.width, height: image.height });
+        if (need.get(key) === 1) need.delete(key); else need.set(key, need.get(key) - 1);
+      }
+      page.cleanup();
+    }
+  } finally { task.destroy().catch(() => {}); }
+  return out;
 }
 
 // Rebuilds a PDF from page pictures, each page keeping its original size.

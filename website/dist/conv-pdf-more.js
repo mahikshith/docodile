@@ -108,6 +108,8 @@ function asciiHex(bytes) {
 const UNWRAP = { '/ASCII85Decode': ascii85, '/ASCIIHexDecode': asciiHex, '/FlateDecode': inflate };
 async function unwrap(bytes, wrappers) { for (const f of wrappers) bytes = await UNWRAP[f](bytes); return bytes; }
 export const _test = { ascii85, asciiHex };
+// Undoes only the text wrappers (no unzipping), so the bytes inside stay exact.
+export const unwrapText = (bytes, wrappers) => wrappers.reduce((data, f) => (f === '/ASCII85Decode' ? ascii85 : asciiHex)(data), bytes);
 
 // Shrinks photos inside the PDF. Text, vector drawings and fonts are untouched.
 // Returns { bytes, before, after, images } and never makes the file bigger.
