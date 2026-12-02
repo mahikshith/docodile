@@ -1068,3 +1068,8 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
 .dev-qr { display:grid; justify-items:center; gap:10px; }
 .dev-qr canvas { width:min(320px, 100%); height:auto; image-rendering:pixelated; border:1px solid var(--border); border-radius:12px; background:#fff; }
 @media (max-width:720px) { .dev-two { grid-template-columns:1fr; } .dev-panel { padding-inline:18px; } }
+.dev-icons { display:flex; flex-wrap:wrap; align-items:flex-end; gap:18px; }
+.dev-icons:empty { display:none; }
+.dev-icons figure { margin:0; display:grid; justify-items:center; gap:6px; font-size:12px; color:var(--muted); }
+.dev-icons canvas { border:1px solid var(--border); border-radius:6px; background:repeating-conic-gradient(#e6e6e6 0 25%, #fff 0 50%) 0 0 / 12px 12px; }
+.dev-icons figure:last-child canvas { width:90px; height:90px; border-radius:20px; }

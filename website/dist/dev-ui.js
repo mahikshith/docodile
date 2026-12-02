@@ -4,6 +4,8 @@ import * as dev from './dev-tools.js';
 import { saveBlob } from './island.js';
 import { openImage } from './heic.js';
 import { dropZone } from './files.js';
+import { buildIco, manifest, snippet, fitSquare, ICON_FILES, ICO_SIZES } from './favicon.js';
+import { replaceEntry, writeZip } from './office-zip.js';
 
 const $ = (id) => document.getElementById(id);
 const base = new URL('./vendor/', import.meta.url);
@@ -343,10 +345,84 @@ function qrReadPage() {
   return [el('div', { class: 'dev-row' }, button('Choose a picture', () => file.click(), { primary: true }), file), status, output, el('div', { class: 'dev-row' }, copyButton(() => output.value), open)];
 }
 
+// ---------- Favicon set ----------
+async function loadPicture(file) {
+  const svg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name);
+  if (!svg) { const bitmap = await openImage(file); return { source: bitmap, width: bitmap.width, height: bitmap.height, svg: null, close: () => bitmap.close() }; }
+  const text = await file.text(), url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
+  try {
+    const image = new Image(); image.src = url; await image.decode();
+    // An SVG with no size of its own still needs a shape: assume square.
+    const width = image.naturalWidth || 512, height = image.naturalHeight || 512;
+    return { source: image, width, height, svg: text, close: () => URL.revokeObjectURL(url) };
+  } catch { URL.revokeObjectURL(url); throw new Error('Couldn’t read that SVG.'); }
+}
+
+function iconCanvas(picture, size, { pad = 0, fill = null } = {}) {
+  const canvas = el('canvas', { width: size, height: size }), c = canvas.getContext('2d');
+  if (fill) { c.fillStyle = fill; c.fillRect(0, 0, size, size); }
+  c.imageSmoothingQuality = 'high';
+  const box = fitSquare(picture.width, picture.height, size, pad);
+  c.drawImage(picture.source, box.x, box.y, box.w, box.h);
+  return canvas;
+}
+const pngBytes = (canvas) => new Promise((resolve, reject) => canvas.toBlob(async (b) => b ? resolve(new Uint8Array(await b.arrayBuffer())) : reject(new Error('Couldn’t draw the icon.')), 'image/png'));
+
+function faviconPage() {
+  let picture = null, name = 'favicon';
+  const status = note('Choose a square logo or picture, at least 512 pixels across. SVG gives the sharpest small icons.');
+  const pad = el('select', {}, new Option('None', '0'), new Option('Small', '0.06'), new Option('Medium', '0.12'));
+  const fill = el('input', { type: 'color', value: '#ffffff', 'aria-label': 'Background colour' });
+  const app = el('input', { class: 'text-input', placeholder: 'Site name (optional)', 'aria-label': 'Site name' });
+  const previews = el('div', { class: 'dev-icons' });
+  const code = area({ rows: 7, readOnly: true, 'aria-label': 'HTML to paste' });
+  const save = button('Save icons (ZIP)', () => build(), { primary: true }); save.disabled = true;
+  const options = () => ({ pad: Number(pad.value), color: fill.value });
+  const draw = () => {
+    code.value = snippet({ svg: !!picture?.svg, color: fill.value });
+    if (!picture) return;
+    const { pad: p, color } = options();
+    previews.replaceChildren(...[16, 32, 180].map((size) => el('figure', {}, iconCanvas(picture, size, { pad: p, fill: size === 180 ? color : null }), el('figcaption', {}, size === 180 ? 'iPhone' : size + ' px'))));
+  };
+  const read = async (file) => {
+    status.textContent = 'Reading…'; status.classList.remove('dev-bad');
+    try {
+      const next = await loadPicture(file);
+      picture?.close(); picture = next; name = file.name;
+      const small = Math.min(picture.width, picture.height);
+      status.textContent = picture.svg ? 'Using ' + file.name + '.' : small < 512 ? file.name + ' is ' + picture.width + ' × ' + picture.height + '. The big icons may look soft.' : 'Using ' + file.name + '.';
+      if (!picture.svg && picture.width !== picture.height) status.textContent += ' It isn’t square, so it’s centred with empty sides.';
+      save.disabled = false; draw();
+    } catch (error) { status.textContent = error.message || 'Couldn’t read that picture.'; status.classList.add('dev-bad'); }
+  };
+  const build = async () => {
+    if (!picture) return;
+    const { pad: p, color } = options(), entries = new Map(), ico = [];
+    for (const file of ICON_FILES) {
+      const bytes = await pngBytes(iconCanvas(picture, file.size, { pad: p, fill: file.solid ? color : null }));
+      replaceEntry(entries, file.name, bytes);
+      if (ICO_SIZES.includes(file.size)) ico.push({ size: file.size, bytes });
+    }
+    replaceEntry(entries, 'favicon.ico', buildIco(ico));
+    if (picture.svg) replaceEntry(entries, 'favicon.svg', new TextEncoder().encode(picture.svg));
+    replaceEntry(entries, 'site.webmanifest', new TextEncoder().encode(manifest({ name: app.value, color })));
+    replaceEntry(entries, 'add-to-head.html', new TextEncoder().encode(code.value));
+    saveBlob(new Blob([writeZip(entries)], { type: 'application/zip' }), name.replace(/\.[^.]+$/, '') + '-favicons.zip');
+  };
+  DROP.favicon = read;
+  for (const input of [pad, fill]) input.addEventListener('input', draw);
+  const file = pickFile('image/png,image/jpeg,image/webp,image/svg+xml,.svg,.heic,.heif', read);
+  draw();
+  return [el('div', { class: 'dev-row' }, button('Choose a picture', () => file.click(), { primary: true }), file), status, previews,
+    el('div', { class: 'dev-row' }, el('label', { 'data-tip': 'Space around the picture' }, 'Margin ', pad), el('label', { 'data-tip': 'iPhones fill see-through parts with black, so pick a colour' }, 'Background ', fill), app),
+    el('div', { class: 'dev-row' }, save),
+    el('p', { class: 'dev-note' }, 'Put the files in your site’s top folder, then paste this into the page’s <head>:'), code, el('div', { class: 'dev-row' }, copyButton(() => code.value))];
+}
+
 dropZone($('dev-view'), loadDev);
 
 const BUILD = {
   'dev-base64': base64Page, 'dev-hash': hashPage, 'dev-jwt': jwtPage, 'dev-uuid': idPage, 'dev-time': timePage,
   'dev-url': urlPage, 'dev-case': casePage, 'dev-count': countPage, 'dev-diff': diffPage, 'dev-regex': regexPage,
-  'qr-make': qrMakePage, 'qr-read': qrReadPage,
+  'qr-make': qrMakePage, 'qr-read': qrReadPage, favicon: faviconPage,
 };

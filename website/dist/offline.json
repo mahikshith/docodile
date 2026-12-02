@@ -1,5 +1,5 @@
 {
- "version": "72fc62d6f527",
+ "version": "e61a47c553cb",
  "shell": [
   "./",
   "./.nojekyll",
@@ -26,6 +26,7 @@
   "./docx-read.js",
   "./docx-write.js",
   "./engine.js",
+  "./favicon.js",
   "./files.js",
   "./font-trim.js",
   "./fonts/OFL.txt",
