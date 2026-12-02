@@ -33,6 +33,8 @@ function choose(id) {
   if (from !== id) { files = []; last = null; }
   from = id; pending = null;
   render();
+  // On narrow screens step 2 is below the fold: bring it into view.
+  if (matchMedia('(max-width: 900px)').matches) document.querySelector('.to-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 export function showConvert(tool) {
@@ -52,7 +54,7 @@ export function showConvert(tool) {
 function note(option) {
   if (option?.from) { renderNote($('convert-note'), { title: FORMATS[option.from].name, rows: [['Turns into', targets(option.from).map((t) => FORMATS[t].label).join(', ')]], foot: 'Click to pick it.' }); return; }
   if (option?.to) { renderNote($('convert-note'), routeNote(option.preFrom || from, option.to)); return; }
-  if (!from) { renderNote($('convert-note'), { title: 'How it works', rows: [['1', 'Drop a file, or pick its format on the left'], ['2', 'Every format it can become shows up here'], ['3', 'Click one. The new file saves to your downloads']], foot: 'Documents keep their headings, lists, tables and links.' }); return; }
+  if (!from) { renderNote($('convert-note'), { title: 'How it works', rows: [['1', 'Drop a file, or pick its kind above'], ['2', 'Every format it can become shows up here'], ['3', 'Click one. The new file saves to your downloads']], foot: 'Documents keep their headings, lists, tables and links.' }); return; }
   const target = pending && targets(from).includes(pending) ? pending : null;
   if (target) { renderNote($('convert-note'), routeNote(from, target)); return; }
   renderNote($('convert-note'), { title: files.length ? 'Pick a format' : FORMATS[from].name, rows: [[files.length ? 'File' : 'Next', files.length ? files.map((f) => f.name).slice(0, 3).join(', ') + (files.length > 3 ? '…' : '') : 'Drop a ' + FORMATS[from].label + ' file, or click a format and choose the file after']], foot: 'Point at a format to see what you get.' });
@@ -83,10 +85,10 @@ function render() {
   $('convert-files').hidden = !files.length;
   $('convert-files').replaceChildren(...files.slice(0, 6).map((file) => listRow(file.name, formatBytes(file.size))));
   const name = files.length === 1 ? files[0].name : files.length + ' files';
-  labelWithName($('convert-to-title'), files.length ? fromHeading(name) : from ? fromHeading(FORMATS[from].label) : 'Start here', files.length ? name : from ? FORMATS[from].label : '');
+  labelWithName($('convert-to-title'), '2. ' + (files.length ? fromHeading(name) : from ? fromHeading(FORMATS[from].label) : 'Pick what it becomes'), files.length ? name : from ? FORMATS[from].label : '');
   if (!from) {
     const hint = document.createElement('p'); hint.className = 'target-hint';
-    hint.textContent = 'Drop a file anywhere on this page, or pick what you have on the left.';
+    hint.textContent = 'Drop a file anywhere on this page, or pick its kind above.';
     $('convert-to').replaceChildren(hint);
   } else $('convert-to').replaceChildren(...targets(from).map(targetButton));
   $('convert-pick').textContent = files.length ? 'Choose another file' : from ? 'Choose a ' + FORMATS[from].label + ' file' : 'Choose a file';
