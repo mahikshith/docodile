@@ -4,6 +4,7 @@
 // homepage can narrow the grid to the cards that fit it.
 import { tools } from './tools.js';
 import { FORMATS, targets, inputFormats, arrow } from './convert.js';
+import { fromHeading, toHeading } from './label.js';
 import { routeNote } from './notes.js';
 import { formatFromWords } from './search.js';
 
@@ -209,8 +210,8 @@ export function formatMenu(id) {
     from = { title: 'Convert images', items: IMAGE_ROUTES.filter(([a, b]) => targets(a).includes(b)).map(([a, b]) => routeLink(a, b)) };
     into = { title: 'PDF → (to) images', compact: true, items: ['jpg', 'png'].filter((to) => targets('pdf').includes(to)).map((to) => routeLink('pdf', to)) };
   } else {
-    from = { title: label + ' → (to)', compact: true, items: targets(menu.main).filter((to) => to !== menu.main).sort((a, b) => rank(a) - rank(b)).map((to) => routeLink(menu.main, to)) };
-    into = { title: '→ (to) ' + label, compact: true, back: true, items: [
+    from = { title: fromHeading(label), name: label, compact: true, items: targets(menu.main).filter((to) => to !== menu.main).sort((a, b) => rank(a) - rank(b)).map((to) => routeLink(menu.main, to)) };
+    into = { title: toHeading(label), name: label, compact: true, back: true, items: [
       ...(INTO[menu.main] || []).map((t) => ({ href: '#' + t, title: toolById(t).title, back: toolById(t).title.split(' → (to) ')[0], tip: tip(toolById(t).description) })),
       ...inputFormats().filter((f) => f !== menu.main && targets(f).includes(menu.main)).sort((a, b) => rank(a) - rank(b)).map((f) => routeLink(f, menu.main)),
     ] };

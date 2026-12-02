@@ -6,6 +6,7 @@ import { saveAll, listRow, dropZone, formatBytes } from './files.js';
 import { showPreview, hidePreview } from './preview.js';
 import * as island from './island.js';
 import { routeNote, renderNote } from './notes.js';
+import { labelWithName, fromHeading } from './label.js';
 
 const $ = (id) => document.getElementById(id);
 let active = null, files = [], from = null, pending = null, last = null, generation = 0;
@@ -82,7 +83,7 @@ function render() {
   $('convert-files').hidden = !files.length;
   $('convert-files').replaceChildren(...files.slice(0, 6).map((file) => listRow(file.name, formatBytes(file.size))));
   const name = files.length === 1 ? files[0].name : files.length + ' files';
-  $('convert-to-title').textContent = files.length ? name + ' → (to)' : from ? FORMATS[from].label + ' → (to)' : 'Start here';
+  labelWithName($('convert-to-title'), files.length ? fromHeading(name) : from ? fromHeading(FORMATS[from].label) : 'Start here', files.length ? name : from ? FORMATS[from].label : '');
   if (!from) {
     const hint = document.createElement('p'); hint.className = 'target-hint';
     hint.textContent = 'Drop a file anywhere on this page, or pick what you have on the left.';
