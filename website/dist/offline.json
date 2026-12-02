@@ -1,5 +1,5 @@
 {
- "version": "a57862fbd859",
+ "version": "4af367a56697",
  "shell": [
   "./",
   "./.nojekyll",
@@ -10,6 +10,8 @@
   "./aside.js",
   "./audio-cut-ui.js",
   "./audio-cut.js",
+  "./audio-join-ui.js",
+  "./audio-join.js",
   "./catalog.js",
   "./conv-archive.js",
   "./conv-audio.js",

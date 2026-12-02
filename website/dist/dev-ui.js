@@ -8,6 +8,7 @@ import { buildIco, manifest, snippet, fitSquare, ICON_FILES, ICO_SIZES } from '.
 import { replaceEntry, writeZip } from './office-zip.js';
 import { audioCutPage } from './audio-cut-ui.js';
 import { morePages } from './dev-more-ui.js';
+import { audioJoinPage, audioVolumePage } from './audio-join-ui.js';
 
 const $ = (id) => document.getElementById(id);
 const base = new URL('./vendor/', import.meta.url);
@@ -50,7 +51,7 @@ export function showDev(tool) {
 }
 
 // A file dropped on a tool page: Base64, hash and QR reading take one.
-export function loadDev(files) { DROP[current]?.(files[0]); }
+export function loadDev(files) { DROP[current]?.(files[0], files); }
 const DROP = {};
 
 // ---------- Base64 ----------
@@ -429,4 +430,6 @@ const BUILD = {
   'qr-make': qrMakePage, 'qr-read': qrReadPage, favicon: faviconPage,
   'audio-cut': () => audioCutPage({ el, button, note, pickFile, onDrop: (read) => { DROP['audio-cut'] = read; } }),
   ...morePages({ el, button, area, note, table, row, copyButton }),
+  'audio-join': () => audioJoinPage({ el, button, note, onDrop: (read) => { DROP['audio-join'] = read; } }),
+  'audio-volume': () => audioVolumePage({ el, button, note, onDrop: (read) => { DROP['audio-volume'] = read; } }),
 };

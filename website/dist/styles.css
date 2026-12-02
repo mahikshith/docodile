@@ -1079,6 +1079,12 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
 .dev-qr { display:grid; justify-items:center; gap:10px; }
 .dev-qr canvas { width:min(320px, 100%); height:auto; image-rendering:pixelated; border:1px solid var(--border); border-radius:12px; background:#fff; }
 @media (max-width:720px) { .dev-two { grid-template-columns:1fr; } .dev-panel { padding-inline:18px; } }
+.join-list { margin:0; padding:0; list-style:none; display:grid; gap:8px; counter-reset:join; }
+.join-list:empty { display:none; }
+.join-list li { counter-increment:join; display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding:10px 14px; border:1px solid var(--border); border-radius:14px; background:var(--page); }
+.join-list li::before { content:counter(join); flex:none; width:24px; height:24px; display:grid; place-items:center; border-radius:50%; background:var(--soft); font-size:12.5px; font-weight:650; }
+.join-name { flex:1 1 160px; min-width:0; font-weight:600; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.join-buttons { display:flex; gap:6px; margin-left:auto; }
 .dev-wide { flex:1 1 320px; min-width:0; }
 .dev-panel>input.dev-wide { width:100%; max-width:560px; box-sizing:border-box; }
 .dev-mono { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
