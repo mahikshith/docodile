@@ -1,6 +1,25 @@
 // The status pill that drops in at the top of the screen while a file is worked on.
 const $ = (id) => document.getElementById(id);
 let timer, saved = null;
+
+// The button that started the work shows it too: a spinner while it runs,
+// a tick when it's done, a shake if it failed.
+let lastClicked = null, clickedAt = 0;
+document.addEventListener('click', (event) => {
+  const b = event.target instanceof Element ? event.target.closest('button,.job,.tool-card') : null;
+  if (b && !b.closest('#island')) { lastClicked = b; clickedAt = Date.now(); }
+}, true);
+function mark(state) {
+  const b = lastClicked;
+  if (!b || !b.isConnected || Date.now() - clickedAt > 120000) return;
+  b.classList.remove('is-working', 'is-done', 'is-failed');
+  if (state === 'working') { b.classList.add('is-working'); b.setAttribute('aria-busy', 'true'); return; }
+  b.removeAttribute('aria-busy');
+  void b.offsetWidth; // restart the animation
+  b.classList.add(state === 'done' ? 'is-done' : 'is-failed');
+  setTimeout(() => b.classList.remove('is-done', 'is-failed'), 1400);
+  lastClicked = null;
+}
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function show(state, title, detail = '') {
@@ -21,12 +40,14 @@ function show(state, title, detail = '') {
 
 export function progress(title, detail, fraction = null) {
   show('working', title, detail);
+  mark('working');
   $('island-bar').style.setProperty('--progress', fraction === null ? '35%' : Math.round(fraction * 100) + '%');
   $('island-bar').classList.toggle('indeterminate', fraction === null);
 }
 
 export function done(title, detail, action) {
   show('done', title, detail);
+  mark('done');
   document.dispatchEvent(new CustomEvent('whitewash:done', { detail: { title, detail, action } }));
   $('island-bar').style.setProperty('--progress', '100%');
   $('island-bar').classList.remove('indeterminate');
@@ -43,6 +64,7 @@ export function done(title, detail, action) {
 
 export function fail(title, detail) {
   show('failed', title, detail);
+  mark('failed');
   document.dispatchEvent(new CustomEvent('whitewash:fail', { detail: { title, detail } }));
 }
 
@@ -66,6 +88,7 @@ document.addEventListener('DOMContentLoaded', () => {
 export const lastSaved = () => saved;
 
 export function saveBlob(blob, name) {
+  if (lastClicked?.classList.contains('is-working')) mark('done');
   saved = { blob, name, at: Date.now() };
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a'); link.href = url; link.download = name;

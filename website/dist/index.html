@@ -39,8 +39,8 @@
         <button class="primary" id="hub-pick" type="button">Choose a file</button>
       </div>
       <div id="hub-work" class="hub-work" hidden>
-        <div class="file-chip"><svg aria-hidden="true"><use href="#file"/></svg><span><strong id="hub-file"></strong><small id="hub-file-size"></small></span><button class="text-button" id="hub-change" type="button">Change file</button><button class="text-button" id="hub-clear" type="button">Start over</button></div>
-        <section id="hub-result" class="result-card" aria-live="polite" hidden><svg aria-hidden="true"><use href="#check"/></svg><div><strong id="hub-result-title"></strong><span id="hub-result-detail"></span><small>It’s in your downloads.</small></div><div class="result-buttons"><button id="hub-continue" class="primary small" type="button" hidden>Use it for another job</button><button id="hub-result-action" class="text-button" type="button" hidden></button></div></section>
+        <div class="file-chip"><svg aria-hidden="true"><use href="#file"/></svg><span><strong id="hub-file"></strong><small id="hub-file-size"></small></span><button class="text-button" id="hub-change" data-tip="Pick a different file" type="button">Change file</button><button class="text-button" id="hub-clear" data-tip="Clear the file and go back" type="button">Start over</button></div>
+        <section id="hub-result" class="result-card" aria-live="polite" hidden><svg aria-hidden="true"><use href="#check"/></svg><div><strong id="hub-result-title"></strong><span id="hub-result-detail"></span><small>It’s in your downloads.</small></div><div class="result-buttons"><button id="hub-continue" data-tip="Load the new file and pick another job" class="primary small" type="button" hidden>Use it for another job</button><button id="hub-result-action" class="text-button" type="button" hidden></button></div></section>
         <h2 class="hub-question">One click, and the file saves to your downloads</h2>
         <div id="hub-jobs"></div>
         <aside id="hub-note" class="dial-info job-note" aria-live="polite" hidden></aside>
@@ -48,7 +48,7 @@
       <p id="hub-error" class="office-error" role="alert" hidden></p>
     </div>
     <ul class="trust" aria-label="Why it’s safe">
-      <li><svg aria-hidden="true"><use href="#lock"/></svg><span><strong>Never uploaded</strong>Runs in this tab. <button type="button" id="trust-check" class="link-button">Check it yourself</button></span></li>
+      <li><svg aria-hidden="true"><use href="#lock"/></svg><span><strong>Never uploaded</strong>Runs in this tab. <button type="button" id="trust-check" data-tip="See how to confirm nothing is uploaded" class="link-button">Check it yourself</button></span></li>
       <li><svg aria-hidden="true"><use href="#check"/></svg><span><strong>No limits, no account</strong>No daily cap, no sign-up, no watermark.</span></li>
       <li><svg aria-hidden="true"><use href="#shield"/></svg><span><strong>No tracking</strong>No analytics or ads on the page.</span></li>
     </ul>
@@ -63,12 +63,12 @@
   <div class="tool-heading"><h1 id="page-title"></h1><p id="page-description"></p></div>
   <section id="file-entry" class="panel file-entry" hidden><button class="primary large" id="select-file">Choose a text file</button><p>.txt or .md · up to 400 KB · or drop it here</p></section>
   <section id="editor" class="panel editor" aria-label="Text workspace">
-    <div class="input-toolbar"><label for="draft">Your text</label><span id="document-name"></span><button id="upload" class="text-button">Open a file</button></div>
+    <div class="input-toolbar"><label for="draft">Your text</label><span id="document-name"></span><button id="upload" data-tip="Open a .txt or .md file" class="text-button">Open a file</button></div>
     <textarea id="draft" placeholder="Paste your draft here…" spellcheck="false" maxlength="100000" aria-describedby="input-count"></textarea>
-    <div class="input-bottom"><span id="input-count">0 words</span><button id="undo-replace" class="text-button" hidden>Undo</button><button id="clear" class="text-button">Clear</button></div>
+    <div class="input-bottom"><span id="input-count">0 words</span><button id="undo-replace" data-tip="Put your last text back" class="text-button" hidden>Undo</button><button id="clear" data-tip="Empty the text box" class="text-button">Clear</button></div>
     <div class="primary-row"><button id="run" class="primary" disabled>Polish it</button></div>
     <details id="options" class="options"><summary>Options</summary><div class="options-content"><label>Format <select id="format"><option value="txt">Plain text</option><option value="md">Markdown</option></select></label><div id="cleanup-settings" class="options-content"><label><input type="checkbox" id="spaces" checked> Turn non-breaking spaces into normal ones</label><label><input type="checkbox" id="soft-hyphens" checked> Remove hidden hyphens</label><label><input type="checkbox" id="zero-width"> Remove zero-width spaces <small>Can join words in some languages.</small></label><label><input type="checkbox" id="punctuation"> Plain punctuation <small>Swaps em dashes, curly quotes and … for keyboard versions.</small></label></div><label for="locks">Never change these phrases</label><textarea id="locks" rows="2" maxlength="2000" placeholder="One per line"></textarea><small>Up to 50. Case matters.</small></div></details>
-    <section id="output" class="output" aria-labelledby="output-title" hidden><div class="output-header"><h2 id="output-title">Result</h2><span id="edit-count"></span><button id="copy" class="text-button">Copy</button><button id="download" class="text-button">Download</button></div><div id="result" class="result" tabindex="0"></div><div id="character-report" class="character-report" hidden></div><details id="changes-panel" class="changes-panel"><summary id="changes-title">See changes</summary><div class="review-actions"><button id="keep-all" class="text-button">Keep all</button><button id="reject-all" class="text-button">Undo all</button></div><div id="changes"></div></details></section>
+    <section id="output" class="output" aria-labelledby="output-title" hidden><div class="output-header"><h2 id="output-title">Result</h2><span id="edit-count"></span><button id="copy" data-tip="Copy the result" class="text-button">Copy</button><button id="download" data-tip="Save the result as a file" class="text-button">Download</button></div><div id="result" class="result" tabindex="0"></div><div id="character-report" class="character-report" hidden></div><details id="changes-panel" class="changes-panel"><summary id="changes-title">See changes</summary><div class="review-actions"><button id="keep-all" data-tip="Accept every change" class="text-button">Keep all</button><button id="reject-all" data-tip="Undo every change" class="text-button">Undo all</button></div><div id="changes"></div></details></section>
     <div class="output-empty"><svg aria-hidden="true"><use href="#sparkle"/></svg><p>Paste or open a draft, then press Humanize it. The cleaned version shows up here with every change marked.</p></div>
   </section>
   <input id="file-input" type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" hidden>
@@ -77,7 +77,7 @@
   <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
   <div class="tool-heading"><h1 id="office-title"></h1><p id="office-description"></p></div>
   <section class="panel office-workspace" aria-label="Document workspace">
-    <div class="office-entry"><p id="office-filename" hidden></p><button id="office-action" class="primary large">Choose a file</button><p id="office-limits"></p><button id="office-another" class="text-button" hidden>Choose another file</button></div>
+    <div class="office-entry"><p id="office-filename" hidden></p><button id="office-action" class="primary large">Choose a file</button><p id="office-limits"></p><button id="office-another" data-tip="Start again with a new file" class="text-button" hidden>Choose another file</button></div>
     <details id="office-options" class="options"><summary>Options</summary><div class="options-content"><label>Edits <select id="office-mode"><option value="humanize">Humanize (filler, AI phrases, hidden characters)</option><option value="polish">Only cut wordy phrases</option><option value="clean">Only fix odd characters</option></select></label><label><input type="checkbox" id="office-punctuation"> Plain punctuation</label><label for="office-locks">Never change these phrases</label><textarea id="office-locks" rows="2" maxlength="2000" placeholder="One per line"></textarea></div></details>
     <section id="office-output" class="office-output" hidden><h2 id="office-summary" tabindex="-1"></h2><p id="office-scope"></p><details id="office-review"><summary id="office-review-title">See changes</summary><div id="office-changes"></div></details></section>
     <p id="office-error" class="office-error" role="alert" hidden></p>
@@ -94,7 +94,7 @@
       <label id="image-size-field">Longest side <input id="image-longest" type="number" min="16" max="20000" step="1" value="1600"> px</label>
       <label id="image-quality-field">Quality <input id="image-quality" type="range" min="40" max="100" value="88"> <output id="image-quality-value" for="image-quality">88</output></label>
     </div>
-    <section id="image-output" class="office-output" hidden aria-live="polite"><h2 id="image-summary"></h2><ul id="image-results" class="image-results"></ul><div class="image-buttons"><button class="primary" id="image-download">Download</button><button class="text-button" id="image-again">Choose more</button></div></section>
+    <section id="image-output" class="office-output" hidden aria-live="polite"><h2 id="image-summary"></h2><ul id="image-results" class="image-results"></ul><div class="image-buttons"><button class="primary" id="image-download">Download</button><button class="text-button" id="image-again" data-tip="Add more images">Choose more</button></div></section>
     <p id="image-error" class="office-error" role="alert" hidden></p>
     <p class="image-note">Location, camera and date data are dropped. GIFs keep their first frame.</p>
   </section>
@@ -108,7 +108,7 @@
     <div class="convert-side">
       <aside id="convert-note" class="dial-info" aria-live="polite"></aside>
       <ul id="convert-files" class="image-results file-list" hidden></ul>
-      <section id="convert-output" class="office-output" hidden aria-live="polite"><h2 id="convert-summary"></h2><ul id="convert-results" class="image-results"></ul><div class="image-buttons"><button class="primary" id="convert-download">Save again</button><button class="text-button" id="convert-again">Another file</button></div></section>
+      <section id="convert-output" class="office-output" hidden aria-live="polite"><h2 id="convert-summary"></h2><ul id="convert-results" class="image-results"></ul><div class="image-buttons"><button class="primary" id="convert-download">Save again</button><button class="text-button" id="convert-again" data-tip="Convert a different file">Another file</button></div></section>
       <p id="convert-error" class="office-error" role="alert" hidden></p>
     </div>
   </section>
@@ -136,7 +136,7 @@
       <label data-for="pdf-protect" class="check"><input type="checkbox" id="pdf-allow-copy"> Allow copying text</label>
       <label data-for="pdf-unlock">Password <input id="pdf-unlock-pass" class="text-input" type="password" autocomplete="current-password"></label>
       <label data-for="pdf-compress">Strength <select id="pdf-level"><option value="light">Light · photos stay sharp</option><option value="balanced" selected>Balanced · good for email</option><option value="strong">Strong · smallest, softer photos</option></select></label>
-      <div data-for="pdf-sign" class="sign-pad-wrap"><span>Draw your signature</span><canvas id="sign-pad" width="560" height="180" aria-label="Signature pad: draw with a mouse, finger or pen"></canvas><button type="button" class="text-button" id="sign-clear">Clear</button></div>
+      <div data-for="pdf-sign" class="sign-pad-wrap"><span>Draw your signature</span><canvas id="sign-pad" width="560" height="180" aria-label="Signature pad: draw with a mouse, finger or pen"></canvas><button type="button" class="text-button" id="sign-clear" data-tip="Erase the signature">Clear</button></div>
       <label data-for="pdf-sign">Page <select id="sign-page"></select></label>
       <label data-for="pdf-sign">Size <input id="sign-size" type="range" min="10" max="60" value="28"></label>
       <div data-for="pdf-sign" class="sign-preview-wrap"><span>Click the page to move the signature</span><div id="sign-preview" class="sign-preview"><img id="sign-page-img" alt="Page preview"><img id="sign-ghost" class="sign-ghost" alt="" hidden></div></div>
@@ -154,7 +154,7 @@
   <section class="panel" aria-label="Metadata wiper">
     <div class="office-entry"><button id="wipe-pick" class="primary large">Choose files</button><p>Photos (JPG, PNG, WebP, GIF), PDFs, and Word, PowerPoint or Excel files · up to 100 at once · or drop them here</p></div>
     <div class="image-settings"><label><input type="checkbox" id="wipe-keep-color" checked> Keep colour profiles so photos look the same</label><label><input type="checkbox" id="wipe-neutral"> Rename to file-1, file-2…</label></div>
-    <section id="wipe-output" class="office-output" hidden aria-live="polite"><h2 id="wipe-summary"></h2><div id="wipe-results" class="wipe-results"></div><div class="image-buttons"><button class="primary" id="wipe-download">Save again</button><button class="text-button" id="wipe-again">Wipe more files</button></div></section>
+    <section id="wipe-output" class="office-output" hidden aria-live="polite"><h2 id="wipe-summary"></h2><div id="wipe-results" class="wipe-results"></div><div class="image-buttons"><button class="primary" id="wipe-download">Save again</button><button class="text-button" id="wipe-again" data-tip="Clean more files">Wipe more files</button></div></section>
     <p id="wipe-error" class="office-error" role="alert" hidden></p>
     <p class="image-note">Photos keep their quality. Not removed: what’s visible in the file, pixel watermarks like SynthID, and the file name.</p>
   </section>
@@ -169,7 +169,7 @@
       <h2 id="archive-summary"></h2>
       <ul id="archive-list" class="image-results file-list"></ul>
       <div id="archive-targets" class="target-chips"><p id="archive-targets-label">Save as</p><div id="archive-chips"></div></div>
-      <div class="image-buttons"><button class="text-button" id="archive-again">Choose other files</button></div>
+      <div class="image-buttons"><button class="text-button" id="archive-again" data-tip="Start again with other files">Choose other files</button></div>
     </section>
     <p id="archive-error" class="office-error" role="alert" hidden></p>
     <p class="image-note">RAR opens but can’t be made. Password-protected archives aren’t supported yet.</p>
@@ -184,7 +184,7 @@
     <section id="ocr-output" class="office-output" hidden aria-live="polite">
       <h2 id="ocr-summary"></h2>
       <textarea id="ocr-text" class="ocr-text" rows="12" spellcheck="false" aria-label="Text found"></textarea>
-      <div class="image-buttons"><button class="primary" id="ocr-docx">Save as Word</button><button class="text-button" id="ocr-md">Save as Markdown</button><button class="text-button" id="ocr-save">Save as .txt</button><button class="text-button" id="ocr-copy">Copy</button><button class="text-button" id="ocr-pdf">Save searchable PDF</button><button class="text-button" id="ocr-polish">Polish this text</button></div>
+      <div class="image-buttons"><button class="primary" id="ocr-docx" data-tip="Editable Word file with the layout kept">Save as Word</button><button class="text-button" id="ocr-md" data-tip="Headings and lists as Markdown">Save as Markdown</button><button class="text-button" id="ocr-save" data-tip="Just the text, as a .txt file">Save as .txt</button><button class="text-button" id="ocr-copy" data-tip="Copy the text">Copy</button><button class="text-button" id="ocr-pdf" data-tip="The scan with selectable text">Save searchable PDF</button><button class="text-button" id="ocr-polish" data-tip="Clean the text in the editor">Polish this text</button></div>
       <p>Word and Markdown keep the headings, lists and tables from the scan. Copy and .txt use the text above, with any edits you made.</p>
     </section>
     <p id="ocr-error" class="office-error" role="alert" hidden></p>
