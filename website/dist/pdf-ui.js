@@ -4,6 +4,7 @@ import { fileKind } from './actions.js';
 import * as island from './island.js';
 import { jpegOrientation } from './image-meta.js';
 import * as more from './conv-pdf-pages.js';
+import { termsFrom } from './redact.js';
 
 const $ = (id) => document.getElementById(id);
 let active = null, items = [], pages = [], last = null, generation = 0, onPolish = null;
@@ -13,7 +14,7 @@ const MAKE = { pdf: 'Make PDF', docx: 'Make Word file', pptx: 'Make PowerPoint' 
 const MULTI = { 'pdf-merge': true, 'images-to-pdf': true, 'images-to-docx': true, 'images-to-pptx': true, 'pdf-interleave': true, 'pdf-letterhead': true, 'pdf-compare': true };
 // Tools that need exactly two PDFs, in a set order.
 const PAIR = { 'pdf-interleave': ['Fronts', 'Backs'], 'pdf-letterhead': ['Your PDF', 'Letterhead'], 'pdf-compare': ['Old', 'New'] };
-const RUN_LABEL = { 'pdf-protect': 'Add password', 'pdf-unlock': 'Unlock PDF', 'pdf-compress': 'Compress PDF', 'pdf-repair': 'Repair PDF', 'pdf-sign': 'Sign and save', 'pdf-merge': 'Merge PDFs', 'pdf-split': 'Split PDF', 'pdf-organize': 'Save PDF', 'images-to-pdf': 'Make PDF', 'pdf-to-images': 'Save pages as images', 'pdf-polish': 'Polish the text', 'pdf-watermark': 'Add watermark', 'pdf-numbers': 'Add page numbers', 'pdf-reverse': 'Reverse pages', 'pdf-insert-blank': 'Add blank pages', 'pdf-interleave': 'Mix into one PDF', 'pdf-remove-blank': 'Remove blank pages', 'pdf-crop': 'Crop PDF', 'pdf-header-footer': 'Add to every page', 'pdf-bates': 'Add Bates numbers', 'pdf-letterhead': 'Add letterhead', 'pdf-nup': 'Lay out pages', 'pdf-booklet': 'Make booklet', 'pdf-page-size': 'Resize pages', 'pdf-details': 'Save details', 'pdf-bookmarks': 'Save bookmarks', 'pdf-form': 'Save filled form', 'pdf-flatten': 'Flatten PDF', 'pdf-remove-markup': 'Remove markup', 'pdf-sanitize': 'Make it safe', 'pdf-extract-images': 'Save pictures', 'pdf-greyscale': 'Make black and white', 'pdf-compare': 'Compare' };
+const RUN_LABEL = { 'pdf-protect': 'Add password', 'pdf-unlock': 'Unlock PDF', 'pdf-compress': 'Compress PDF', 'pdf-repair': 'Repair PDF', 'pdf-sign': 'Sign and save', 'pdf-merge': 'Merge PDFs', 'pdf-split': 'Split PDF', 'pdf-organize': 'Save PDF', 'images-to-pdf': 'Make PDF', 'pdf-to-images': 'Save pages as images', 'pdf-polish': 'Polish the text', 'pdf-watermark': 'Add watermark', 'pdf-numbers': 'Add page numbers', 'pdf-reverse': 'Reverse pages', 'pdf-insert-blank': 'Add blank pages', 'pdf-interleave': 'Mix into one PDF', 'pdf-remove-blank': 'Remove blank pages', 'pdf-crop': 'Crop PDF', 'pdf-header-footer': 'Add to every page', 'pdf-bates': 'Add Bates numbers', 'pdf-letterhead': 'Add letterhead', 'pdf-nup': 'Lay out pages', 'pdf-booklet': 'Make booklet', 'pdf-page-size': 'Resize pages', 'pdf-details': 'Save details', 'pdf-bookmarks': 'Save bookmarks', 'pdf-form': 'Save filled form', 'pdf-flatten': 'Flatten PDF', 'pdf-remove-markup': 'Remove markup', 'pdf-sanitize': 'Make it safe', 'pdf-redact': 'Black out and save', 'pdf-extract-images': 'Save pictures', 'pdf-greyscale': 'Make black and white', 'pdf-compare': 'Compare' };
 // Jobs whose default setting is right for most people run as soon as the file
 // lands. Change a setting afterwards and press the button to run it again.
 const AUTO = new Set(['pdf-polish', 'pdf-compress', 'pdf-repair', 'pdf-to-images', 'pdf-reverse', 'pdf-remove-blank', 'pdf-flatten', 'pdf-sanitize', 'pdf-remove-markup', 'pdf-extract-images']);
@@ -158,7 +159,7 @@ async function imageBytes(file) {
 async function run() {
   if (!items.length) return;
   const version = ++generation, tool = active.id, source = items[0];
-  $('pdf-error').hidden = true; $('pdf-output').hidden = true; $('pdf-compare').hidden = true;
+  $('pdf-error').hidden = true; $('pdf-output').hidden = true; $('pdf-compare').hidden = true; $('pdf-previews').hidden = true;
   $('pdf-run').disabled = true; $('pdf-run').textContent = 'Working…';
   const base = source.file.name.replace(/\.[^.]+$/, '');
   const asPdf = (bytes, name) => [{ blob: new Blob([bytes], { type: 'application/pdf' }), name }];
@@ -239,6 +240,15 @@ async function run() {
       const result = await more.removeMarkup(source.bytes, { keepLinks: $('pdf-keep-links').checked });
       if (!result.removed) throw new Error('No comments, highlights or drawings found.');
       outputs = asPdf(result.bytes, base + '-clean.pdf'); summary = 'Removed ' + result.removed + (result.removed === 1 ? ' mark' : ' marks');
+    } else if (tool === 'pdf-redact') {
+      const options = { terms: termsFrom($('pdf-redact-terms').value), emails: $('pdf-redact-emails').checked, phones: $('pdf-redact-phones').checked, numbers: $('pdf-redact-numbers').checked };
+      if (!options.terms.length && !options.emails && !options.phones && !options.numbers) throw new Error('Type the words to hide, or tick what to look for.');
+      const { redact } = await import('./redact.js');
+      const result = await redact(source.bytes, options, { onPage: (n, total) => { $('pdf-run').textContent = 'Checking page ' + n + ' of ' + total + '…'; } });
+      if (!result.found) throw new Error('Nothing matched, so nothing was hidden. Scanned pages need Make PDF searchable first.');
+      outputs = asPdf(result.bytes, base + '-redacted.pdf');
+      summary = 'Blacked out ' + result.found + (result.found === 1 ? ' match' : ' matches') + ' on ' + (result.pages.length === 1 ? 'page ' : 'pages ') + result.pages.join(', ');
+      drawPreviews(result.previews, 'Those pages are now pictures, so the hidden words can’t be copied or searched.');
     } else if (tool === 'pdf-sanitize') {
       const { bytes, found } = await more.sanitize(source.bytes, { links: $('pdf-strip-links').checked, details: $('pdf-strip-details').checked });
       const parts = [found.scripts && found.scripts + (found.scripts === 1 ? ' script or action' : ' scripts and actions'), found.files && found.files + (found.files === 1 ? ' attachment' : ' attachments'), found.links && found.links + (found.links === 1 ? ' link' : ' links'), found.details && 'the details'].filter(Boolean);
@@ -370,6 +380,14 @@ async function drawForm(bytes) {
     if (field.kind === 'CheckBox') label.append(input, name); else label.append(name, input);
     return label;
   }));
+}
+
+function drawPreviews(list, note) {
+  const box = $('pdf-previews');
+  const p = document.createElement('p'); p.textContent = note;
+  const row = document.createElement('div'); row.className = 'preview-row';
+  row.append(...list.map((item) => { const fig = document.createElement('figure'); const img = document.createElement('img'); img.src = URL.createObjectURL(item.blob); img.alt = 'Page ' + item.page + ' after redaction'; const cap = document.createElement('figcaption'); cap.textContent = 'Page ' + item.page; fig.append(img, cap); return fig; }));
+  box.replaceChildren(p, row); box.hidden = false;
 }
 
 // ---------- Bookmarks ----------
