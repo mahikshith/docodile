@@ -1030,3 +1030,9 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
 @media (max-width:640px) { .scan-grid { grid-template-columns:1fr; padding-inline:18px; } }
 .marks-list .mark.label-range { display:flex; flex-wrap:wrap; gap:8px 14px; padding:8px 10px; border:1px solid var(--border); border-radius:12px; }
 .marks-list .mark.label-range .text-input { width:84px; }
+
+/* Picture editor: one preview, the crop box drawn on it */
+.imgedit-stage { padding:18px 24px; border-top:1px solid var(--border); display:grid; justify-items:center; gap:8px; }
+.imgedit-stage canvas { display:block; max-width:100%; max-height:62vh; width:auto; height:auto; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,.14); background:repeating-conic-gradient(#e8e6e0 0 25%, #fff 0 50%) 0 0 / 16px 16px; touch-action:none; }
+.imgedit-stage canvas.cropping { cursor:move; }
+@media (max-width:640px) { .imgedit-stage { padding-inline:18px; } }
