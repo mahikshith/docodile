@@ -149,6 +149,8 @@
       <div data-for="pdf-sign" class="sign-preview-wrap"><span>Click the page to move the signature</span><div id="sign-preview" class="sign-preview"><img id="sign-page-img" alt="Page preview"><img id="sign-ghost" class="sign-ghost" alt="" hidden></div></div>
       <label data-for="pdf-insert-blank">After pages <input id="pdf-blank-after" class="text-input" placeholder="0 = before page 1 · e.g. 0, 3, 5"></label>
       <label data-for="pdf-interleave" class="check"><input type="checkbox" id="pdf-mix-reverse" checked> Backs were scanned last page first</label>
+      <label data-for="pdf-straighten">Tilt <select id="pdf-tilt-mode"><option value="auto" selected>Find it on each page</option><option value="set">Same angle on every page</option></select></label>
+      <label data-for="pdf-straighten">Degrees <input id="pdf-tilt-deg" class="text-input" type="number" min="-45" max="45" step="0.1" value="0" data-tip="Plus turns pages clockwise" disabled></label>
       <label data-for="pdf-crop">Margin to trim <select id="pdf-crop-mm"><option value="5">5 mm</option><option value="10" selected>10 mm</option><option value="15">15 mm</option><option value="20">20 mm</option><option value="30">30 mm</option></select></label>
       <label data-for="pdf-crop">From <select id="pdf-crop-sides"><option value="all">Every side</option><option value="tb">Top and bottom</option><option value="lr">Left and right</option></select></label>
       <div data-for="pdf-logo" class="pick-row"><button type="button" class="text-button" id="pdf-logo-pick">Choose a picture</button><span id="pdf-logo-name" class="marks-note">PNG or JPG. A PNG with a see-through background looks best.</span><input type="file" id="pdf-logo-input" accept="image/png,image/jpeg" hidden></div>

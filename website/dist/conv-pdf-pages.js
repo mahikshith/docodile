@@ -725,3 +725,48 @@ export async function addAttachments(bytes, files) {
   }
   return save(doc);
 }
+
+// ---------- Straighten scanned pages ----------
+
+// How far a scan's lines tilt, in degrees, counter-clockwise as you look at
+// it. Dark pixels are slid along each test angle; at the right one, text
+// lines pile up into sharp bands. A coarse pass, then a fine one.
+export function skewAngle(gray, width, height, { range = 6, threshold = 140 } = {}) {
+  const xs = [], ys = [];
+  const stride = Math.max(1, Math.round(Math.sqrt((width * height) / 400000)));
+  for (let y = 0; y < height; y += stride) for (let x = 0; x < width; x += stride) if (gray[y * width + x] < threshold) { xs.push(x); ys.push(y); }
+  if (xs.length < 50) return 0;
+  const bins = new Float64Array(height + width * 2 + 4);
+  const score = (deg) => {
+    const t = Math.tan(deg * Math.PI / 180), off = width;
+    bins.fill(0);
+    for (let i = 0; i < xs.length; i++) bins[Math.round(ys[i] + xs[i] * t + off)]++;
+    let s = 0; for (let i = 0; i < bins.length; i++) s += bins[i] * bins[i];
+    return s;
+  };
+  const best = (from, to, step) => { let top = from, high = -1; for (let a = from; a <= to + 1e-9; a += step) { const s = score(a); if (s > high) { high = s; top = a; } } return top; };
+  const rough = best(-range, range, 0.5);
+  const fine = best(rough - 0.5, rough + 0.5, 0.05);
+  return Math.round(fine * 100) / 100;
+}
+
+// Turns each page's content by minus its tilt, around the page centre.
+// angles[i] is page i's tilt; 0 (or close) leaves the page untouched.
+export async function straightenPages(bytes, angles) {
+  const { degrees } = await lib();
+  const src = await openPdf(bytes), out = await fresh();
+  await embeddable(src);
+  let turned = 0;
+  for (const [i, page] of src.getPages().entries()) {
+    const tilt = Number(angles[i]) || 0;
+    if (Math.abs(tilt) < 0.05) { const [copy] = await out.copyPages(src, [i]); out.addPage(copy); continue; }
+    const box = page.getCropBox();
+    const art = await out.embedPage(page, { left: box.x, bottom: box.y, right: box.x + box.width, top: box.y + box.height });
+    const fresh = out.addPage([box.width, box.height]);
+    const r = -tilt * Math.PI / 180, cx = box.width / 2, cy = box.height / 2;
+    fresh.drawPage(art, { x: cx - (cx * Math.cos(r) - cy * Math.sin(r)), y: cy - (cx * Math.sin(r) + cy * Math.cos(r)), width: box.width, height: box.height, rotate: degrees(-tilt) });
+    fresh.setRotation(page.getRotation());
+    turned++;
+  }
+  return { bytes: await save(out), turned };
+}

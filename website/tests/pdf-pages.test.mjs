@@ -259,3 +259,25 @@ test('files attach and read back out', async () => {
   assert.equal(new TextDecoder().decode(list[0].bytes), 'hello attachment '.repeat(50));
   assert.equal((await pages.listAttachments(bytes)).length, 0);
 });
+
+test('a scan’s tilt is measured and turned level', async () => {
+  // Text-like dark bands, tilted 2.4° counter-clockwise on screen (y grows down).
+  const w = 800, h = 600, gray = new Uint8Array(w * h).fill(255), tilt = 2.4 * Math.PI / 180;
+  for (let x = 40; x < 760; x++) for (let line = 0; line < 12; line++) {
+    if ((x >> 3) % 4 === 3) continue; // gaps between words
+    const y0 = 60 + line * 40 - (x - 400) * Math.tan(tilt);
+    for (let d = 0; d < 6; d++) { const y = Math.round(y0 + d); if (y >= 0 && y < h) gray[y * w + x] = 20; }
+  }
+  assert.ok(Math.abs(pages.skewAngle(gray, w, h) - 2.4) <= 0.1, 'found ' + pages.skewAngle(gray, w, h));
+  const flipped = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) flipped[y * w + x] = gray[y * w + (w - 1 - x)];
+  assert.ok(Math.abs(pages.skewAngle(flipped, w, h) + 2.4) <= 0.1, 'the other way');
+  assert.equal(pages.skewAngle(new Uint8Array(w * h).fill(255), w, h), 0, 'a blank page has no tilt');
+
+  const { bytes, turned } = await pages.straightenPages(await make(2), [2.4, 0]);
+  assert.equal(turned, 1);
+  const doc = await load(bytes);
+  assert.equal(doc.getPageCount(), 2);
+  assert.deepEqual(doc.getPage(0).getSize(), { width: 595, height: 842 });
+  assert.match((await textOf(bytes))[1], /Page 2/);
+});
