@@ -42,7 +42,7 @@ The comparison protocol is in [the benchmark plan](../docs/research/benchmark-pl
 
 ## UI structure
 
-The homepage, the Tools menu and every page heading read from the shared catalog in `dist/tools.js`, and the grid's groups and cards in `dist/catalog.js`. Planned tools stay in the catalog with `state: 'soon'` or `'research'` and appear only under "Coming next". Hash URLs such as `#light-edit`, `#word` and `#image-resize` keep the draft in memory, and old `#studio` links still resolve. `dist/styles.css` is the single stylesheet; `dist/theme.js` applies appearance before paint.
+The homepage, the Tools menu and every page heading read from the shared catalog in `dist/tools.js`, and the grid's groups and cards in `dist/catalog.js`. Planned tools stay in the catalog with `state: 'soon'` or `'research'` and appear only under "Coming next". Hash URLs such as `#light-edit`, `#word` and `#image-resize` keep the draft in memory, and old `#studio` links still resolve. `dist/styles.css` is the single stylesheet; `dist/theme.js` applies the chosen colour theme before paint.
 
 Audio is `conv-audio.js` (Mediabunny); archives are `conv-archive.js` (libarchive.js to read, fflate and our TAR writer to write) with their page in `archive-ui.js`. Conversions route through `dist/convert.js` (formats, routes, `convertFile`) to the engines listed in [conversions.md](../docs/conversions.md). Vendored libraries load on first use through `dist/libs.js`; their licences are in `dist/vendor/licenses/`. Photo metadata and the BMP/TIFF/ICO encoders are `image-meta.js` and `image-codecs.js`. The pages are `convert-ui.js`, `pdf-ui.js` and `wipe-ui.js`, sharing `files.js`.
 

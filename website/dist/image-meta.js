@@ -459,3 +459,17 @@ export function wipeImage(bytes, { keepColorProfile = true } = {}) {
 export function verifyWiped(bytes) {
   return scanImage(bytes).items.filter((i) => i.risk !== 'low');
 }
+
+// The EXIF rotation of a JPEG (1 = upright). PDF, Word and PowerPoint ignore
+// it, so a phone photo with 6 or 8 would land sideways unless redrawn.
+export function jpegOrientation(bytes) {
+  if (!(bytes[0] === 0xff && bytes[1] === 0xd8)) return 1;
+  let p = 2;
+  while (p + 4 <= bytes.length && bytes[p] === 0xff) {
+    const m = bytes[p + 1], len = (bytes[p + 2] << 8) | bytes[p + 3];
+    if (m === 0xda || m === 0xd9) break;
+    if (m === 0xe1 && has(bytes.subarray(p + 4, p + 2 + len), 0, 'Exif\0')) return readTiff(bytes.subarray(p + 10, p + 2 + len))?.orientation || 1;
+    p += 2 + len;
+  }
+  return 1;
+}

@@ -19,7 +19,9 @@ When a job finishes, a green card says what was saved. **Use it for another job*
 | You want to | Go to |
 | --- | --- |
 | Do anything with one file | The homepage. Drop the file and pick a job |
-| See everything for one kind of file | A pill on the homepage (PDF, Word, Excel…), or PDF and Images in the header |
+| See everything for one kind of file | The PDF, Word, Excel, PowerPoint and Images menus in the header: that format's tools, conversions out of it and into it. "All … tools" opens the full list |
+| Start from a real job (a visa form, expenses, a lease) | Use cases in the header. Each card's numbered buttons open the tools in order |
+| Change the colours | The round button at the top right: Auto (follows your device), Light, Dark, Terminal, Amber, Midnight, Sepia or High contrast. The choice is kept in this browser |
 | Convert without a file in hand yet | Convert in the header. Pick the format you have, click the one you want, then choose the file. It converts as soon as you pick it |
 | Find a tool by name | Search (`/` on the homepage, Ctrl/⌘ K anywhere) |
 | Convert many files of one type | Convert (`#convert`), up to 50 files |
@@ -38,6 +40,8 @@ When a job finishes, a green card says what was saved. **Use it for another job*
 **PDF to Word.** Drop the PDF, click Word. The text is rebuilt into headings, paragraphs, lists and tables that you can edit. A scanned PDF is read with OCR automatically, which is slower.
 
 **Scan or photo to Word.** Open "Read text from scans" and choose the picture. "Save as Word" and "Save as Markdown" keep the headings, columns, lists and simple tables found on the page. The text box, Copy and ".txt" give plain text you can fix first.
+
+**Photos into one PDF, Word file or deck.** Open Images to PDF, Images to Word or Images to PowerPoint. Choose several photos at once, or on a phone tap "Take a photo" for each shot, and mix both. Use the arrows to reorder, then pick what to make: one PDF (one photo per page), one Word file (one photo per page) or one PowerPoint (one photo per slide, wide or shaped like the first photo). Phone photos stored sideways come out upright, and location and camera details are removed.
 
 **Humanize.** Drop a document and click Humanize. Word, PowerPoint and Excel files come back as the same file with the wording cleaned.
 
