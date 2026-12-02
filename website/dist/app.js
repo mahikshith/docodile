@@ -14,6 +14,7 @@ import * as island from './island.js';
 import { initMenu } from './menu.js';
 import { initNav } from './nav.js';
 import { USE_CASES, stepLink } from './usecases.js';
+import { showData, loadData } from './data-ui.js';
 import './tips.js';
 import { showOcr, loadOcr, setOcrPolishHandler } from './ocr-ui.js';
 import { FORMATS } from './convert.js';
@@ -82,7 +83,7 @@ function route() {
   const office = ready && active.mode === 'office';
   const image = ready && active.mode === 'image';
   const mode = ready ? active.mode : null;
-  const separate = ['office', 'image', 'convert', 'pdf', 'wipe', 'archive', 'ocr'].includes(mode);
+  const separate = ['office', 'image', 'convert', 'pdf', 'wipe', 'archive', 'ocr', 'data'].includes(mode);
   $('hub-view').hidden = !!active || useCases;
   $('usecases-view').hidden = !useCases;
   if (useCases) drawUseCases();
@@ -107,6 +108,7 @@ function route() {
   $('wipe-view').hidden = mode !== 'wipe';
   $('archive-view').hidden = mode !== 'archive';
   $('ocr-view').hidden = mode !== 'ocr';
+  $('data-view').hidden = mode !== 'data';
   showOffice(office ? active : null);
   showImages(image ? active : null);
   showConvert(mode === 'convert' ? convertView(active) : null);
@@ -114,6 +116,7 @@ function route() {
   showWipe(mode === 'wipe' ? active : null);
   showArchive(mode === 'archive' ? active : null);
   showOcr(mode === 'ocr' ? active : null);
+  showData(mode === 'data' ? active : null);
   $('upcoming-view').hidden = !active || ready;
   $('tools-menu').open = false;
   document.title = active ? active.title + ' · Whitewash' : useCases ? 'Use cases · Whitewash' : filter ? filter.title + ' tools · Whitewash' : 'Whitewash: every file tool, in your browser';
@@ -401,6 +404,7 @@ async function runAction(action, files) {
   if (tool.mode === 'office') loadOfficeFile(files[0]);
   else if (tool.mode === 'image') loadImages(files);
   else if (tool.mode === 'convert') loadConvert(files);
+  else if (tool.mode === 'data') loadData(files);
   else if (tool.mode === 'pdf') loadPdf(files);
   else if (tool.mode === 'wipe') loadWipe(files);
   else if (tool.mode === 'archive') loadArchive(files);

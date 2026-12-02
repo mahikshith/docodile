@@ -20,6 +20,7 @@ const ACCEPTS = {
   'light-edit': TEXT, 'writing-check': TEXT, 'clean-text': TEXT, characters: TEXT, 'text-file': TEXT,
   'word-humanize': ['docx'], presentations: ['pptx'], spreadsheets: ['xlsx'], 'pdf-polish': ['pdf'],
   'word-to-pdf': ['docx'], 'pdf-to-word': ['pdf'], 'markdown-to-pdf': ['md'], 'excel-to-csv': ['xlsx', 'csv', 'tsv', 'json', 'ods'],
+  'data-convert': ['json', 'yaml', 'toml', 'xml', 'jsonl', 'csv', 'tsv'],
   ebook: ['docx', 'md', 'html', 'txt', 'odt', 'srt', 'vtt', 'epub'],
   'pdf-merge': ['pdf'], 'pdf-split': ['pdf'], 'pdf-organize': ['pdf'], 'images-to-pdf': IMAGES, 'images-to-docx': IMAGES, 'images-to-pptx': IMAGES, 'pdf-to-images': ['pdf'],
   'pdf-compress': ['pdf'], 'pdf-sign': ['pdf'], 'pdf-protect': ['pdf'], 'pdf-unlock': ['pdf'], 'pdf-repair': ['pdf'],
@@ -83,6 +84,10 @@ export const categories = [
     cards: [T('convert', 'Convert any file'), R('docx', 'md'), R('md', 'docx'), R('pptx', 'docx'), R('docx', 'pptx'), T('excel-to-csv'), R('csv', 'xlsx'), R('json', 'xlsx'), T('ebook')],
   },
   {
+    id: 'developer', title: 'Developer data', blurb: 'JSON, YAML, TOML, XML, CSV and SQL, into each other.',
+    cards: [T('data-convert'), R('json', 'yaml', 'code'), R('yaml', 'json', 'code'), R('json', 'csv', 'code'), R('csv', 'json', 'code'), R('xml', 'json', 'code'), R('json', 'xml', 'code'), R('toml', 'json', 'code'), R('csv', 'sql', 'code')],
+  },
+  {
     id: 'media', title: 'Audio and video', blurb: 'Convert sound files, or pull the sound out of a video.',
     cards: [T('audio-convert'), T('video-to-audio'), R('wav', 'mp3', 'audio'), R('flac', 'mp3', 'audio'), R('m4a', 'mp3', 'audio'), R('mp4', 'mp3', 'audio')],
   },
@@ -109,6 +114,7 @@ export const FILTERS = {
   images: { title: 'Images', formats: IMAGES },
   audio: { title: 'Audio and video', formats: [...AUDIO, ...VIDEO] },
   archive: { title: 'Archives', formats: ARCHIVES },
+  data: { title: 'Developer data', formats: ['json', 'yaml', 'toml', 'xml', 'jsonl'] },
 };
 export const filterFromHash = (hash) => {
   const id = hash.replace(/^#/, '').split('?')[0];

@@ -196,6 +196,25 @@
   </section>
   <input id="ocr-input" type="file" multiple hidden accept="image/jpeg,image/png,image/webp,image/bmp,image/gif,.pdf,application/pdf">
 </main>
+<main id="data-view" class="tool-page wide" hidden>
+  <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
+  <div class="tool-heading"><h1 id="data-title"></h1><p id="data-description"></p></div>
+  <section class="panel data-panel" aria-label="Data converter">
+    <div class="data-bar">
+      <label>From <select id="data-from"><option value="auto">Auto</option><option value="json">JSON</option><option value="yaml">YAML</option><option value="toml">TOML</option><option value="xml">XML</option><option value="jsonl">JSON Lines</option><option value="csv">CSV</option><option value="tsv">TSV</option></select></label>
+      <button id="data-swap" class="icon-button" type="button" aria-label="Swap sides" data-tip="Swap input and output">⇄</button>
+      <label>To <select id="data-to"><option value="json">JSON</option><option value="yaml">YAML</option><option value="toml">TOML</option><option value="xml">XML</option><option value="jsonl">JSON Lines</option><option value="csv">CSV</option><option value="tsv">TSV</option><option value="sql">SQL inserts</option></select></label>
+      <span id="data-guess" class="data-guess" aria-live="polite"></span>
+      <span class="data-actions"><button id="data-open" class="text-button" type="button" data-tip="Open a file from this device">Open file</button><button id="data-copy" class="text-button" type="button" data-tip="Copy the result" disabled>Copy</button><button id="data-save" class="primary small" type="button" data-tip="Save the result as a file" disabled>Download</button></span>
+    </div>
+    <div class="data-panes">
+      <textarea id="data-in" spellcheck="false" autocomplete="off" aria-label="Input" placeholder='Paste JSON, YAML, TOML, XML, CSV… or drop a file here'></textarea>
+      <textarea id="data-out" spellcheck="false" readonly aria-label="Result" placeholder="The result shows here"></textarea>
+    </div>
+    <p id="data-error" class="office-error" role="alert" hidden></p>
+  </section>
+  <input id="data-input" type="file" accept=".json,.yaml,.yml,.toml,.xml,.jsonl,.ndjson,.csv,.tsv,.txt" hidden>
+</main>
 <main id="usecases-view" class="usecases-page" hidden>
   <div class="tool-heading"><h1>Use cases</h1><p>Pick the job. Each button opens the tool for that step.</p></div>
   <div id="usecases-list" class="usecase-grid"></div>
@@ -229,6 +248,7 @@
 <symbol id="resize" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
 <symbol id="pin" viewBox="0 0 24 24"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><path d="m4 4 16 16"/></symbol>
 <symbol id="swap" viewBox="0 0 24 24"><path d="M4 8h13l-4-4M20 16H7l4 4"/></symbol>
+<symbol id="code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></symbol>
 <symbol id="table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></symbol>
 <symbol id="book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5M8 7h7"/></symbol>
 <symbol id="merge" viewBox="0 0 24 24"><path d="M6 3v6a6 6 0 0 0 6 6h0a6 6 0 0 1 6 6M18 3v6a6 6 0 0 1-3 5.2"/></symbol>

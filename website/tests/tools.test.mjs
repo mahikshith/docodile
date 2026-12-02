@@ -14,10 +14,10 @@ test('every directory entry has a unique, directly addressable task page', () =>
 });
 
 test('only implemented tools have a processing action and mode', () => {
-  assert.equal(tools.filter((tool) => tool.state === 'ready').length, 37);
+  assert.equal(tools.filter((tool) => tool.state === 'ready').length, 38);
   for (const tool of tools) {
     assert.ok(groups.some((group) => group.id === tool.group), tool.id + ' belongs to a group');
-    if (tool.state === 'ready') { assert.ok(tool.action); assert.ok(['clean', 'polish', 'humanize', 'inspect', 'writing', 'office', 'image', 'convert', 'pdf', 'wipe', 'archive', 'ocr'].includes(tool.mode)); }
+    if (tool.state === 'ready') { assert.ok(tool.action); assert.ok(['clean', 'polish', 'humanize', 'inspect', 'writing', 'office', 'image', 'convert', 'pdf', 'wipe', 'archive', 'ocr', 'data'].includes(tool.mode)); }
     else { assert.equal(tool.action, undefined); assert.ok(['Soon', 'Research'].includes(statusLabel(tool))); }
   }
 });
