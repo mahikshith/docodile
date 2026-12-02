@@ -96,7 +96,7 @@
     </div>
     <section id="image-output" class="office-output" hidden aria-live="polite"><h2 id="image-summary"></h2><ul id="image-results" class="image-results"></ul><div class="image-buttons"><button class="primary" id="image-download">Download</button><button class="text-button" id="image-again">Choose more</button></div></section>
     <p id="image-error" class="office-error" role="alert" hidden></p>
-    <p class="image-note">Every saved copy is fresh pixels only, so location, camera and date data never come along. GIFs keep their first frame.</p>
+    <p class="image-note">Location, camera and date data are dropped. GIFs keep their first frame.</p>
   </section>
   <input id="image-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif" multiple hidden>
 </main>
@@ -156,7 +156,7 @@
     <div class="image-settings"><label><input type="checkbox" id="wipe-keep-color" checked> Keep colour profiles so photos look the same</label><label><input type="checkbox" id="wipe-neutral"> Rename to file-1, file-2…</label></div>
     <section id="wipe-output" class="office-output" hidden aria-live="polite"><h2 id="wipe-summary"></h2><div id="wipe-results" class="wipe-results"></div><div class="image-buttons"><button class="primary" id="wipe-download">Save again</button><button class="text-button" id="wipe-again">Wipe more files</button></div></section>
     <p id="wipe-error" class="office-error" role="alert" hidden></p>
-    <p class="image-note">Photos aren’t re-compressed, so quality stays the same. What wiping can’t do: anything visible in a photo or written in a document can still identify you, invisible pixel watermarks such as Google’s SynthID live in the picture itself, and your file name travels separately, so rename it if it gives something away.</p>
+    <p class="image-note">Photos keep their quality. Not removed: what’s visible in the file, pixel watermarks like SynthID, and the file name.</p>
   </section>
   <input id="wipe-input" type="file" multiple hidden accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.docx,.pptx,.xlsx,.txt,.md">
 </main>
@@ -172,7 +172,7 @@
       <div class="image-buttons"><button class="text-button" id="archive-again">Choose other files</button></div>
     </section>
     <p id="archive-error" class="office-error" role="alert" hidden></p>
-    <p class="image-note">Everything is unpacked and packed in this tab. RAR files can be opened but not made, because the format is closed. Password-protected archives aren’t supported yet. New archives record every file date as 1 January 1980, so they don’t show when you made them.</p>
+    <p class="image-note">RAR opens but can’t be made. Password-protected archives aren’t supported yet.</p>
   </section>
   <input id="archive-input" type="file" multiple hidden>
 </main>
@@ -188,7 +188,7 @@
       <p>Word and Markdown keep the headings, lists and tables from the scan. Copy and .txt use the text above, with any edits you made.</p>
     </section>
     <p id="ocr-error" class="office-error" role="alert" hidden></p>
-    <p class="image-note">The text reader downloads once (about 7 MB) and then runs in this tab. Clear, straight scans at a normal size work best. It reads English print: handwriting and other languages mostly won’t work. Headings, lists, columns and simple tables are kept; tables with merged or multi-line cells may come out as plain text. Check names and numbers before you rely on them.</p>
+    <p class="image-note">English print only, not handwriting. Downloads about 7 MB once. Check names and numbers.</p>
   </section>
   <input id="ocr-input" type="file" multiple hidden accept="image/jpeg,image/png,image/webp,image/bmp,image/gif,.pdf,application/pdf">
 </main>
