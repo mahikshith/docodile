@@ -33,3 +33,23 @@ test('watermarks sit inside the picture and tile all over', () => {
   assert.ok(watermarkSize(1000, 800, 'large') > watermarkSize(1000, 800, 'small'));
   assert.equal(editedName('IMG_1.HEIC', '-marked', 'jpg'), 'IMG_1-marked.jpg');
 });
+
+test('looks change colours as named and leave see-through alone', async () => {
+  const { applyLook, frameShape } = await import('../dist/image-edit.js');
+  const px = (r, g, b, a = 255) => new Uint8ClampedArray([r, g, b, a]);
+  assert.deepEqual([...applyLook(px(200, 100, 50), {})], [200, 100, 50, 255]);
+  const grey = applyLook(px(200, 100, 50, 128), { look: 'bw' });
+  assert.equal(grey[0], grey[1]); assert.equal(grey[1], grey[2]); assert.equal(grey[3], 128);
+  assert.deepEqual([...applyLook(px(0, 255, 10), { look: 'negative' })], [255, 0, 245, 255]);
+  const sepia = applyLook(px(120, 120, 120), { look: 'sepia' });
+  assert.ok(sepia[0] > sepia[1] && sepia[1] > sepia[2], 'sepia is warm: red over green over blue');
+  assert.ok(applyLook(px(100, 100, 100), { brightness: 50 })[0] === 150);
+  assert.ok(applyLook(px(200, 100, 100), { contrast: 50 })[0] > 200);
+  assert.ok(applyLook(px(60, 100, 100), { contrast: 50 })[0] < 60);
+  const flat = applyLook(px(200, 100, 50), { saturation: -100 });
+  assert.equal(flat[0], flat[2]);
+  assert.deepEqual([...applyLook(px(250, 250, 250), { brightness: 100 })].slice(0, 3), [255, 255, 255], 'never past white');
+  assert.deepEqual(frameShape(1000, 500, { border: 'medium', corners: 'round' }), { inner: { width: 1000, height: 500 }, pad: 25, width: 1050, height: 550, radius: 66 });
+  const circle = frameShape(1000, 500, { corners: 'circle' });
+  assert.deepEqual([circle.width, circle.height, circle.radius], [500, 500, 250]);
+});

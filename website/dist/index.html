@@ -125,6 +125,14 @@
       <label data-edit="watermark">Size <select id="imgedit-size"><option value="small">Small</option><option value="medium" selected>Medium</option><option value="large">Large</option></select></label>
       <label data-edit="watermark">Colour <select id="imgedit-colour"><option value="#ffffff">White</option><option value="#000000">Black</option></select></label>
       <label data-edit="watermark">Strength <input type="range" id="imgedit-opacity" min="10" max="100" value="55"></label>
+      <label data-edit="adjust">Look <select id="imgedit-look"><option value="none">Original colours</option><option value="bw">Black and white</option><option value="sepia">Sepia</option><option value="vivid">Vivid</option><option value="faded">Faded</option><option value="negative">Negative</option></select></label>
+      <label data-edit="adjust">Brightness <input type="range" id="imgedit-bright" min="-60" max="60" value="0"></label>
+      <label data-edit="adjust">Contrast <input type="range" id="imgedit-contrast" min="-60" max="60" value="0"></label>
+      <label data-edit="adjust">Colour <input type="range" id="imgedit-colourful" min="-100" max="100" value="0"></label>
+      <div data-edit="adjust" class="pick-row"><button type="button" class="text-button" id="imgedit-reset" data-tip="Back to the picture as it was">Reset</button></div>
+      <label data-edit="frame">Border <select id="imgedit-border"><option value="none">None</option><option value="thin">Thin</option><option value="medium" selected>Medium</option><option value="thick">Thick</option></select></label>
+      <label data-edit="frame">Border colour <input type="color" id="imgedit-border-colour" value="#ffffff" class="dev-swatch"></label>
+      <label data-edit="frame">Corners <select id="imgedit-corners"><option value="square">Square</option><option value="soft">Slightly round</option><option value="round">Round</option><option value="circle">Circle (profile photo)</option></select></label>
       <label>Save as <select id="imgedit-format"><option value="keep">Same as original</option><option value="image/jpeg">JPG</option><option value="image/png">PNG</option><option value="image/webp">WebP</option></select></label>
     </div>
     <div class="primary-row" id="imgedit-run-row" hidden><button id="imgedit-run" class="primary">Save</button></div>
