@@ -104,6 +104,31 @@
   </section>
   <input id="image-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif,.heic,.heif" multiple hidden>
 </main>
+<main id="imgedit-view" class="tool-page" hidden>
+  <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
+  <div class="tool-heading"><h1 id="imgedit-title"></h1><p id="imgedit-description"></p></div>
+  <section class="panel" aria-label="Picture editor">
+    <div class="office-entry"><button id="imgedit-pick" class="primary large">Choose images</button><p>JPG, PNG, WebP, GIF, BMP, AVIF or HEIC · up to 50 at once · or drop them here</p></div>
+    <div id="imgedit-stage" class="imgedit-stage" hidden><canvas id="imgedit-canvas" aria-label="Preview of the first image"></canvas><p id="imgedit-count" class="marks-note"></p></div>
+    <div id="imgedit-options" class="image-settings" hidden>
+      <label data-edit="crop">Shape <select id="imgedit-aspect"><option value="free">Any shape</option><option value="1:1">Square</option><option value="4:5">4:5 portrait post</option><option value="4:3">4:3</option><option value="3:2">3:2 photo</option><option value="16:9">16:9 wide</option><option value="9:16">9:16 story</option><option value="a4">A4 page</option></select></label>
+      <div data-edit="rotate" class="pick-row"><button type="button" class="text-button" id="imgedit-left" data-tip="A quarter turn to the left">↺ Turn left</button><button type="button" class="text-button" id="imgedit-right" data-tip="A quarter turn to the right">↻ Turn right</button><button type="button" class="text-button" id="imgedit-fliph" data-tip="Mirror left and right">Flip sideways</button><button type="button" class="text-button" id="imgedit-flipv" data-tip="Mirror top and bottom">Flip upside down</button></div>
+      <label data-edit="rotate">Straighten <input type="range" id="imgedit-angle" min="-15" max="15" step="0.1" value="0"> <output id="imgedit-angle-value" for="imgedit-angle">0°</output></label>
+      <label data-edit="rotate" class="check"><input type="checkbox" id="imgedit-trim" checked> Trim the empty corners</label>
+      <label data-edit="watermark">Text <input id="imgedit-text" class="text-input" value="© Your name" maxlength="80"></label>
+      <label data-edit="watermark">Where <select id="imgedit-where"><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option><option value="top-right">Top right</option><option value="top-left">Top left</option><option value="center">Middle</option><option value="diagonal">Across the middle</option><option value="tiled">All over</option></select></label>
+      <label data-edit="watermark">Size <select id="imgedit-size"><option value="small">Small</option><option value="medium" selected>Medium</option><option value="large">Large</option></select></label>
+      <label data-edit="watermark">Colour <select id="imgedit-colour"><option value="#ffffff">White</option><option value="#000000">Black</option></select></label>
+      <label data-edit="watermark">Strength <input type="range" id="imgedit-opacity" min="10" max="100" value="55"></label>
+      <label>Save as <select id="imgedit-format"><option value="keep">Same as original</option><option value="image/jpeg">JPG</option><option value="image/png">PNG</option><option value="image/webp">WebP</option></select></label>
+    </div>
+    <div class="primary-row" id="imgedit-run-row" hidden><button id="imgedit-run" class="primary">Save</button></div>
+    <section id="imgedit-output" class="office-output" hidden aria-live="polite"><h2 id="imgedit-summary"></h2><div class="image-buttons"><button class="primary" id="imgedit-download">Save again</button></div></section>
+    <p id="imgedit-error" class="office-error" role="alert" hidden></p>
+    <p class="image-note">The same change goes on every image you add. Location and camera data are dropped.</p>
+  </section>
+  <input id="imgedit-input" type="file" multiple hidden accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif,.heic,.heif">
+</main>
 <main id="convert-view" class="tool-page wide" hidden>
   <div class="tool-heading"><h1 id="convert-title"></h1><p id="convert-description"></p></div>
   <section class="convert-grid" aria-label="Converter">
