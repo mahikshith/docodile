@@ -1,11 +1,12 @@
-// Pages for the text and developer tools and the QR maker and reader. Each
-// tool builds its own small form in #dev-body and updates as you type.
+// Single-page tools: text and developer tools, QR codes, favicons and the
+// audio cutter. Each builds its own small form in #dev-body.
 import * as dev from './dev-tools.js';
 import { saveBlob } from './island.js';
 import { openImage } from './heic.js';
 import { dropZone } from './files.js';
 import { buildIco, manifest, snippet, fitSquare, ICON_FILES, ICO_SIZES } from './favicon.js';
 import { replaceEntry, writeZip } from './office-zip.js';
+import { audioCutPage } from './audio-cut-ui.js';
 
 const $ = (id) => document.getElementById(id);
 const base = new URL('./vendor/', import.meta.url);
@@ -425,4 +426,5 @@ const BUILD = {
   'dev-base64': base64Page, 'dev-hash': hashPage, 'dev-jwt': jwtPage, 'dev-uuid': idPage, 'dev-time': timePage,
   'dev-url': urlPage, 'dev-case': casePage, 'dev-count': countPage, 'dev-diff': diffPage, 'dev-regex': regexPage,
   'qr-make': qrMakePage, 'qr-read': qrReadPage, favicon: faviconPage,
+  'audio-cut': () => audioCutPage({ el, button, note, pickFile, onDrop: (read) => { DROP['audio-cut'] = read; } }),
 };

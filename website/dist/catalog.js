@@ -31,7 +31,7 @@ const ACCEPTS = {
   'image-convert': IMAGES, 'image-compress': ['jpg', 'png', 'webp'], 'image-resize': IMAGES, 'image-crop': IMAGES, 'image-rotate': IMAGES, 'image-watermark': IMAGES, 'image-blur': IMAGES, favicon: ['png', 'jpg', 'webp', 'svg'],
   offline: [], 'dev-count': [], 'dev-diff': [], 'dev-case': [], 'dev-base64': [], 'dev-hash': [], 'dev-jwt': [], 'dev-uuid': [], 'dev-time': [], 'dev-url': [], 'dev-regex': [], 'qr-make': [], 'qr-read': IMAGES,
   resume: ['pdf', 'docx', 'txt', 'md', 'json'], 'resume-check': ['pdf', 'docx', 'txt', 'md'],
-  'audio-convert': AUDIO, 'video-to-audio': VIDEO, archives: ARCHIVES,
+  'audio-convert': AUDIO, 'video-to-audio': VIDEO, 'audio-cut': AUDIO, archives: ARCHIVES,
 };
 
 const toolById = (id) => tools.find((t) => t.id === id);
@@ -97,7 +97,7 @@ export const categories = [
   },
   {
     id: 'media', title: 'Audio and video', blurb: 'Convert sound files, or pull the sound out of a video.',
-    cards: [T('audio-convert'), T('video-to-audio'), R('wav', 'mp3', 'audio'), R('flac', 'mp3', 'audio'), R('m4a', 'mp3', 'audio'), R('mp4', 'mp3', 'audio')],
+    cards: [T('audio-convert'), T('audio-cut'), T('video-to-audio'), R('wav', 'mp3', 'audio'), R('flac', 'mp3', 'audio'), R('m4a', 'mp3', 'audio'), R('mp4', 'mp3', 'audio')],
   },
   {
     id: 'archives', title: 'Archives', blurb: 'Open ZIP, 7Z, RAR and TAR files, or pack files into one.',

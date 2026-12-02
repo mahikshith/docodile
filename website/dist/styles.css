@@ -1073,3 +1073,6 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
 .dev-icons figure { margin:0; display:grid; justify-items:center; gap:6px; font-size:12px; color:var(--muted); }
 .dev-icons canvas { border:1px solid var(--border); border-radius:6px; background:repeating-conic-gradient(#e6e6e6 0 25%, #fff 0 50%) 0 0 / 12px 12px; }
 .dev-icons figure:last-child canvas { width:90px; height:90px; border-radius:20px; }
+.audio-wave { width:100%; height:140px; color:var(--ink); border:1px solid var(--border); border-radius:12px; background:var(--surface); cursor:ew-resize; touch-action:none; }
+.audio-controls { display:grid; gap:14px; }
+.time-input { width:7.5em; font-variant-numeric:tabular-nums; }
