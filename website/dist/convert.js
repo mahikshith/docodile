@@ -105,6 +105,8 @@ export function targets(from) {
   if (from === 'pdf') ['jpg', 'png', 'webp'].forEach((t) => out.add(t));
   if (DATA_IN.includes(from) || STRUCT_IN.includes(from)) [...DATA_OUT, ...STRUCT_OUT].forEach((t) => out.add(t));
   if (from === 'html' || from === 'md') ['xlsx', 'csv', 'json'].forEach((t) => out.add(t));
+  // Tables found in a PDF or Word file can come out as a spreadsheet.
+  if (from === 'pdf' || from === 'docx') ['xlsx', 'csv'].forEach((t) => out.add(t));
   if (SUBS.includes(from)) [...SUBS, 'txt'].forEach((t) => out.add(t));
   if (IMAGE_IN.includes(from)) IMAGE_OUT.forEach((t) => out.add(t));
   if (AUDIO_IN.includes(from)) AUDIO_OUT.forEach((t) => out.add(t));
@@ -185,7 +187,20 @@ export async function readTable(file, from) {
   if (from === 'ods') return data.readOds(await bytesOf(file));
   if (from === 'html') return data.tableFromHtml(docs.inertHtml(await text(file)));
   if (from === 'md') return data.tableFromMarkdown(await text(file));
+  if (from === 'pdf' || from === 'docx') return tablesOf(await readDoc(file, from), file.name);
   throw new Error('Can’t read a table from ' + from + '.');
+}
+
+// Every table in a document, one sheet each. Numbers stay numbers.
+export function tablesOf(doc, name = 'file') {
+  const tables = doc.blocks.filter((b) => b.t === 'table');
+  if (!tables.length) throw new Error('No tables found in this file. Tables drawn as pictures need Read text from scans first.');
+  const cell = (c) => {
+    const t = docs.plain(c).replace(/\s*\n\s*/g, ' ').trim();
+    if (/^-?(\d{1,3}(,\d{3})+|[1-9]\d{0,14}|0)(\.\d+)?$/.test(t)) return Number(t.replace(/,/g, ''));
+    return t;
+  };
+  return { sheets: tables.map((t, i) => ({ name: tables.length === 1 ? baseName(name).slice(0, 31) : 'Table ' + (i + 1), rows: t.rows.map((row) => row.filter((c) => !c.merged).map(cell)) })) };
 }
 
 async function writeDoc(doc, to) {

@@ -64,7 +64,7 @@ export const categories = [
   },
   {
     id: 'from-pdf', title: 'Convert from PDF', blurb: 'Get your words, pages and pictures back out.',
-    cards: [T('pdf-to-word'), R('pdf', 'pptx'), T('pdf-to-images'), T('pdf-extract-images'), R('pdf', 'md'), R('pdf', 'txt'), R('pdf', 'html'), R('pdf', 'epub')],
+    cards: [T('pdf-to-word'), R('pdf', 'pptx'), T('pdf-to-images'), T('pdf-extract-images'), R('pdf', 'xlsx', 'table'), R('pdf', 'md'), R('pdf', 'txt'), R('pdf', 'html'), R('pdf', 'epub')],
   },
   {
     id: 'organize', title: 'Organize PDF', blurb: 'Merge, split and shuffle pages.',
