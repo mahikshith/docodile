@@ -139,8 +139,10 @@
       <label data-for="pdf-numbers">Where <select id="pdf-num-pos"><option value="bottom-center">Bottom middle</option><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option><option value="top-center">Top middle</option><option value="top-right">Top right</option></select></label>
       <label data-for="pdf-protect">Password <input id="pdf-pass" class="text-input" type="password" autocomplete="new-password" minlength="4"></label>
       <label data-for="pdf-protect">Type it again <input id="pdf-pass2" class="text-input" type="password" autocomplete="new-password"></label>
-      <label data-for="pdf-protect" class="check"><input type="checkbox" id="pdf-allow-print" checked> Allow printing</label>
-      <label data-for="pdf-protect" class="check"><input type="checkbox" id="pdf-allow-copy"> Allow copying text</label>
+      <label data-for="pdf-protect pdf-permissions" class="check"><input type="checkbox" id="pdf-allow-print" checked> Allow printing</label>
+      <label data-for="pdf-protect pdf-permissions" class="check"><input type="checkbox" id="pdf-allow-copy"> Allow copying text</label>
+      <label data-for="pdf-permissions" class="check"><input type="checkbox" id="pdf-allow-edit"> Allow changes</label>
+      <p data-for="pdf-permissions" class="marks-note">Anyone can open it. Most readers then block what you untick, but these limits can be removed by other tools. For real protection, add a password.</p>
       <label data-for="pdf-unlock">Password <input id="pdf-unlock-pass" class="text-input" type="password" autocomplete="current-password"></label>
       <label data-for="pdf-compress">Strength <select id="pdf-level"><option value="light">Light · photos stay sharp</option><option value="balanced" selected>Balanced · good for email</option><option value="strong">Strong · smallest, softer photos</option></select></label>
       <div data-for="pdf-sign" class="sign-pad-wrap"><span>Draw your signature</span><canvas id="sign-pad" width="560" height="180" aria-label="Signature pad: draw with a mouse, finger or pen"></canvas><button type="button" class="text-button" id="sign-clear" data-tip="Erase the signature">Clear</button></div>
