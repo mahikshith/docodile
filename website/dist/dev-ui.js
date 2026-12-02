@@ -9,6 +9,7 @@ import { replaceEntry, writeZip } from './office-zip.js';
 import { audioCutPage } from './audio-cut-ui.js';
 import { morePages } from './dev-more-ui.js';
 import { audioJoinPage, audioVolumePage } from './audio-join-ui.js';
+import { barcodePage, imageJoinPage, imageSplitPage } from './picture-tools-ui.js';
 
 const $ = (id) => document.getElementById(id);
 const base = new URL('./vendor/', import.meta.url);
@@ -432,4 +433,7 @@ const BUILD = {
   ...morePages({ el, button, area, note, table, row, copyButton }),
   'audio-join': () => audioJoinPage({ el, button, note, onDrop: (read) => { DROP['audio-join'] = read; } }),
   'audio-volume': () => audioVolumePage({ el, button, note, onDrop: (read) => { DROP['audio-volume'] = read; } }),
+  barcode: () => barcodePage({ el, button, note }),
+  'image-join': () => imageJoinPage({ el, button, note, onDrop: (read) => { DROP['image-join'] = read; } }),
+  'image-split': () => imageSplitPage({ el, button, note, onDrop: (read) => { DROP['image-split'] = read; } }),
 };

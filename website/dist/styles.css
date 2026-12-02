@@ -1086,6 +1086,10 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
 .join-name { flex:1 1 160px; min-width:0; font-weight:600; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .join-buttons { display:flex; gap:6px; margin-left:auto; }
 .dev-wide { flex:1 1 320px; min-width:0; }
+.dev-num { width:76px; }
+.pic-preview { display:block; max-width:100%; max-height:70vh; width:auto; height:auto; margin:0 auto; border:1px solid var(--border); border-radius:12px; background:var(--soft); }
+.pic-preview[hidden] { display:none; }
+.dev-barcode canvas { width:min(420px, 100%); image-rendering:auto; }
 .dev-panel>input.dev-wide { width:100%; max-width:560px; box-sizing:border-box; }
 .dev-mono { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .dev-big { margin:0; font-size:20px; font-weight:650; line-height:1.3; }

@@ -1,5 +1,5 @@
 {
- "version": "ebb6e1105913",
+ "version": "27bbd0bbd2ad",
  "shell": [
   "./",
   "./.nojekyll",
@@ -12,6 +12,7 @@
   "./audio-cut.js",
   "./audio-join-ui.js",
   "./audio-join.js",
+  "./barcode.js",
   "./catalog.js",
   "./conv-archive.js",
   "./conv-audio.js",
@@ -47,6 +48,7 @@
   "./image-codecs.js",
   "./image-edit-ui.js",
   "./image-edit.js",
+  "./image-layout.js",
   "./image-meta.js",
   "./image-squeeze.js",
   "./image-ui.js",
@@ -73,6 +75,7 @@
   "./pdf-ui.js",
   "./pdf-write.js",
   "./photos.js",
+  "./picture-tools-ui.js",
   "./pptx-read.js",
   "./pptx-render.js",
   "./pptx-write.js",
