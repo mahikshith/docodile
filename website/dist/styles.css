@@ -1079,6 +1079,15 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
 .dev-qr { display:grid; justify-items:center; gap:10px; }
 .dev-qr canvas { width:min(320px, 100%); height:auto; image-rendering:pixelated; border:1px solid var(--border); border-radius:12px; background:#fff; }
 @media (max-width:720px) { .dev-two { grid-template-columns:1fr; } .dev-panel { padding-inline:18px; } }
+.dev-wide { flex:1 1 320px; min-width:0; }
+.dev-panel>input.dev-wide { width:100%; max-width:560px; box-sizing:border-box; }
+.dev-mono { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.dev-big { margin:0; font-size:20px; font-weight:650; line-height:1.3; }
+.dev-big:empty { display:none; }
+.dev-swatch { width:46px; height:40px; padding:2px; border:1px solid var(--border); border-radius:10px; background:var(--surface); cursor:pointer; }
+.dev-list { margin:0; padding-left:20px; color:var(--muted); font-size:14px; line-height:1.6; }
+.dev-perm { width:auto; } .dev-perm th, .dev-perm td { padding:8px 18px 8px 10px; } .dev-perm thead th { color:var(--muted); font-weight:600; }
+.dev-perm input { width:18px; height:18px; }
 .dev-icons { display:flex; flex-wrap:wrap; align-items:flex-end; gap:18px; }
 .dev-icons:empty { display:none; }
 .dev-icons figure { margin:0; display:grid; justify-items:center; gap:6px; font-size:12px; color:var(--muted); }
