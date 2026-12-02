@@ -14,7 +14,7 @@ const MAKE = { pdf: 'Make PDF', docx: 'Make Word file', pptx: 'Make PowerPoint' 
 const MULTI = { 'pdf-merge': true, 'images-to-pdf': true, 'images-to-docx': true, 'images-to-pptx': true, 'pdf-interleave': true, 'pdf-letterhead': true, 'pdf-compare': true };
 // Tools that need exactly two PDFs, in a set order.
 const PAIR = { 'pdf-interleave': ['Fronts', 'Backs'], 'pdf-letterhead': ['Your PDF', 'Letterhead'], 'pdf-compare': ['Old', 'New'] };
-const RUN_LABEL = { 'pdf-protect': 'Add password', 'pdf-unlock': 'Unlock PDF', 'pdf-compress': 'Compress PDF', 'pdf-repair': 'Repair PDF', 'pdf-sign': 'Sign and save', 'pdf-merge': 'Merge PDFs', 'pdf-split': 'Split PDF', 'pdf-organize': 'Save PDF', 'images-to-pdf': 'Make PDF', 'pdf-to-images': 'Save pages as images', 'pdf-polish': 'Polish the text', 'pdf-watermark': 'Add watermark', 'pdf-numbers': 'Add page numbers', 'pdf-reverse': 'Reverse pages', 'pdf-insert-blank': 'Add blank pages', 'pdf-interleave': 'Mix into one PDF', 'pdf-remove-blank': 'Remove blank pages', 'pdf-crop': 'Crop PDF', 'pdf-header-footer': 'Add to every page', 'pdf-bates': 'Add Bates numbers', 'pdf-letterhead': 'Add letterhead', 'pdf-nup': 'Lay out pages', 'pdf-booklet': 'Make booklet', 'pdf-page-size': 'Resize pages', 'pdf-details': 'Save details', 'pdf-bookmarks': 'Save bookmarks', 'pdf-form': 'Save filled form', 'pdf-flatten': 'Flatten PDF', 'pdf-remove-markup': 'Remove markup', 'pdf-sanitize': 'Make it safe', 'pdf-redact': 'Black out and save', 'pdf-extract-images': 'Save pictures', 'pdf-greyscale': 'Make black and white', 'pdf-compare': 'Compare' };
+const RUN_LABEL = { 'pdf-protect': 'Add password', 'pdf-unlock': 'Unlock PDF', 'pdf-compress': 'Compress PDF', 'pdf-repair': 'Repair PDF', 'pdf-sign': 'Sign and save', 'pdf-merge': 'Merge PDFs', 'pdf-split': 'Split PDF', 'pdf-organize': 'Save PDF', 'images-to-pdf': 'Make PDF', 'pdf-to-images': 'Save pages as images', 'pdf-polish': 'Polish the text', 'pdf-watermark': 'Add watermark', 'pdf-numbers': 'Add page numbers', 'pdf-reverse': 'Reverse pages', 'pdf-insert-blank': 'Add blank pages', 'pdf-interleave': 'Mix into one PDF', 'pdf-remove-blank': 'Remove blank pages', 'pdf-crop': 'Crop PDF', 'pdf-header-footer': 'Add to every page', 'pdf-bates': 'Add Bates numbers', 'pdf-letterhead': 'Add letterhead', 'pdf-nup': 'Lay out pages', 'pdf-booklet': 'Make booklet', 'pdf-page-size': 'Resize pages', 'pdf-details': 'Save details', 'pdf-bookmarks': 'Save bookmarks', 'pdf-form': 'Save filled form', 'pdf-flatten': 'Flatten PDF', 'pdf-remove-markup': 'Remove markup', 'pdf-sanitize': 'Make it safe', 'pdf-redact': 'Black out and save', 'pdf-logo': 'Add picture', 'pdf-attach': 'Attach and save', 'pdf-extract-images': 'Save pictures', 'pdf-greyscale': 'Make black and white', 'pdf-compare': 'Compare' };
 // Jobs whose default setting is right for most people run as soon as the file
 // lands. Change a setting afterwards and press the button to run it again.
 const AUTO = new Set(['pdf-polish', 'pdf-compress', 'pdf-repair', 'pdf-to-images', 'pdf-reverse', 'pdf-remove-blank', 'pdf-flatten', 'pdf-sanitize', 'pdf-remove-markup', 'pdf-extract-images']);
@@ -25,7 +25,7 @@ export const setPolishHandler = (fn) => { onPolish = fn; };
 
 export function showPdf(tool) {
   if (!tool) { generation++; return; }
-  if (active?.id !== tool.id) { items = []; pages = []; last = null; $('pdf-output').hidden = true; $('pdf-error').hidden = true; }
+  if (active?.id !== tool.id) { items = []; pages = []; last = null; attachments = []; inside = []; $('pdf-output').hidden = true; $('pdf-error').hidden = true; }
   active = tool;
   $('pdf-title').textContent = tool.title;
   $('pdf-description').textContent = tool.description;
@@ -101,6 +101,7 @@ export async function loadPdf(list) {
   if (active.id === 'pdf-details' && items[0]) fillDetails(items[0].bytes);
   if (active.id === 'pdf-form' && items[0]) await drawForm(items[0].bytes);
   if (active.id === 'pdf-bookmarks' && items[0]) await loadMarks(items[0].bytes, version);
+  if (active.id === 'pdf-attach' && items[0]) await loadAttachments(items[0].bytes, version);
   if (active.id === 'pdf-organize' && items[0]) await thumbnails(items[0].bytes, version);
   if (active.id === 'pdf-sign' && items[0]) { $('sign-page').replaceChildren(...Array.from({ length: items[0].pages }, (_, i) => new Option('Page ' + (i + 1), i))); $('sign-page').value = items[0].pages - 1; await signPreview(); }
   render();
@@ -240,6 +241,16 @@ async function run() {
       const result = await more.removeMarkup(source.bytes, { keepLinks: $('pdf-keep-links').checked });
       if (!result.removed) throw new Error('No comments, highlights or drawings found.');
       outputs = asPdf(result.bytes, base + '-clean.pdf'); summary = 'Removed ' + result.removed + (result.removed === 1 ? ' mark' : ' marks');
+    } else if (tool === 'pdf-logo') {
+      if (!logo) throw new Error('Choose the picture to put on the pages.');
+      const where = $('pdf-logo-pages').value;
+      outputs = asPdf(await more.stampImage(source.bytes, logo, { position: $('pdf-logo-pos').value, width: Number($('pdf-logo-size').value), opacity: Number($('pdf-logo-opacity').value) / 100, pages: where }), base + '-stamped.pdf');
+      summary = where === 'all' ? 'Picture added to every page' : 'Picture added to the ' + where + ' page';
+    } else if (tool === 'pdf-attach') {
+      if (!attachments.length) throw new Error('Add the files to tuck inside first.');
+      outputs = asPdf(await more.addAttachments(source.bytes, attachments), base + '-with-files.pdf');
+      summary = 'Attached ' + attachments.length + (attachments.length === 1 ? ' file' : ' files') + '. Open the attachments panel in your PDF reader to see them';
+      inside = inside.concat(attachments); attachments = []; drawAttachments();
     } else if (tool === 'pdf-redact') {
       const options = { terms: termsFrom($('pdf-redact-terms').value), emails: $('pdf-redact-emails').checked, phones: $('pdf-redact-phones').checked, numbers: $('pdf-redact-numbers').checked };
       if (!options.terms.length && !options.emails && !options.phones && !options.numbers) throw new Error('Type the words to hide, or tick what to look for.');
@@ -389,6 +400,53 @@ function drawPreviews(list, note) {
   row.append(...list.map((item) => { const fig = document.createElement('figure'); const img = document.createElement('img'); img.src = URL.createObjectURL(item.blob); img.alt = 'Page ' + item.page + ' after redaction'; const cap = document.createElement('figcaption'); cap.textContent = 'Page ' + item.page; fig.append(img, cap); return fig; }));
   box.replaceChildren(p, row); box.hidden = false;
 }
+
+// ---------- Logo and attachments ----------
+
+let logo = null, attachments = [], inside = [];
+
+$('pdf-logo-pick').addEventListener('click', () => $('pdf-logo-input').click());
+$('pdf-logo-input').addEventListener('change', async () => {
+  const file = $('pdf-logo-input').files[0]; $('pdf-logo-input').value = '';
+  if (!file) return;
+  logo = { bytes: await readBytes(file), name: file.name };
+  $('pdf-logo-name').textContent = file.name;
+  $('pdf-logo-pick').textContent = 'Choose a different picture';
+});
+
+async function loadAttachments(bytes, version) {
+  inside = [];
+  try { inside = await more.listAttachments(bytes); } catch (error) { showError(error.message); }
+  if (version !== generation) return;
+  drawAttachments();
+}
+
+function drawAttachments() {
+  const saved = inside.filter((f) => f.bytes);
+  $('pdf-attach-note').textContent = inside.length ? 'Already inside: ' + inside.map((f) => f.name).join(', ') + '.' : 'Nothing attached yet. Add files to tuck inside.';
+  $('pdf-attach-save').hidden = !saved.length;
+  $('pdf-attach-save').textContent = saved.length === 1 ? 'Save ' + saved[0].name : 'Save the ' + saved.length + ' files inside';
+  $('pdf-attach-list').replaceChildren(...attachments.map((file, i) => {
+    const row = document.createElement('li');
+    const name = document.createElement('strong'); name.textContent = file.name;
+    const info = document.createElement('span'); info.textContent = formatBytes(file.bytes.length);
+    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'icon-button small'; remove.textContent = '×'; remove.setAttribute('aria-label', 'Remove ' + file.name);
+    remove.addEventListener('click', () => { attachments.splice(i, 1); drawAttachments(); });
+    row.append(name, info, remove);
+    return row;
+  }));
+}
+
+$('pdf-attach-pick').addEventListener('click', () => $('pdf-attach-input').click());
+$('pdf-attach-input').addEventListener('change', async () => {
+  const list = [...$('pdf-attach-input').files]; $('pdf-attach-input').value = '';
+  for (const file of list) { if (file.size > 50_000_000) { showError(file.name + ' is over 50 MB.'); continue; } attachments.push({ name: file.name, bytes: await readBytes(file) }); }
+  drawAttachments();
+});
+$('pdf-attach-save').addEventListener('click', async () => {
+  const saved = inside.filter((f) => f.bytes);
+  await saveAll(saved.map((f) => ({ blob: new Blob([f.bytes]), name: f.name })), (items[0]?.file.name || 'pdf').replace(/\.[^.]+$/, '') + '-attachments.zip');
+});
 
 // ---------- Bookmarks ----------
 
