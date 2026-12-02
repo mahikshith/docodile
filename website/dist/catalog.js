@@ -26,7 +26,7 @@ const ACCEPTS = {
   ebook: ['docx', 'md', 'html', 'txt', 'odt', 'srt', 'vtt', 'epub'],
   'pdf-merge': ['pdf'], 'pdf-split': ['pdf'], 'pdf-organize': ['pdf'], 'images-to-pdf': IMAGES, 'scan-pages': IMAGES, 'images-to-docx': IMAGES, 'images-to-pptx': IMAGES, 'pdf-to-images': ['pdf'],
   'pdf-compress': ['pdf'], 'pdf-sign': ['pdf'], 'pdf-protect': ['pdf'], 'pdf-unlock': ['pdf'], 'pdf-repair': ['pdf'], 'pdf-permissions': ['pdf'], 'pdf-web': ['pdf'],
-  ocr: ['pdf', ...IMAGES], 'pdf-watermark': ['pdf'], 'pdf-numbers': ['pdf'], 'pdf-labels': ['pdf'], 'pdf-reverse': ['pdf'], 'pdf-insert-blank': ['pdf'], 'pdf-interleave': ['pdf'], 'pdf-remove-blank': ['pdf'], 'pdf-crop': ['pdf'], 'pdf-straighten': ['pdf'], 'pdf-header-footer': ['pdf'], 'pdf-bates': ['pdf'], 'pdf-letterhead': ['pdf'], 'pdf-nup': ['pdf'], 'pdf-booklet': ['pdf'], 'pdf-page-size': ['pdf'], 'pdf-details': ['pdf'], 'pdf-bookmarks': ['pdf'], 'pdf-form': ['pdf'], 'pdf-flatten': ['pdf'], 'pdf-remove-markup': ['pdf'], 'pdf-sanitize': ['pdf'], 'pdf-redact': ['pdf'], 'pdf-logo': ['pdf'], 'pdf-attach': ['pdf'], 'pdf-extract-images': ['pdf'], 'pdf-greyscale': ['pdf'], 'pdf-compare': ['pdf'],
+  ocr: ['pdf', ...IMAGES], 'pdf-watermark': ['pdf'], 'pdf-stamp': ['pdf'], 'pdf-halve': ['pdf'], 'pdf-invert': ['pdf'], 'pdf-numbers': ['pdf'], 'pdf-labels': ['pdf'], 'pdf-reverse': ['pdf'], 'pdf-insert-blank': ['pdf'], 'pdf-interleave': ['pdf'], 'pdf-remove-blank': ['pdf'], 'pdf-crop': ['pdf'], 'pdf-straighten': ['pdf'], 'pdf-header-footer': ['pdf'], 'pdf-bates': ['pdf'], 'pdf-letterhead': ['pdf'], 'pdf-nup': ['pdf'], 'pdf-booklet': ['pdf'], 'pdf-page-size': ['pdf'], 'pdf-details': ['pdf'], 'pdf-bookmarks': ['pdf'], 'pdf-form': ['pdf'], 'pdf-flatten': ['pdf'], 'pdf-remove-markup': ['pdf'], 'pdf-sanitize': ['pdf'], 'pdf-redact': ['pdf'], 'pdf-logo': ['pdf'], 'pdf-attach': ['pdf'], 'pdf-extract-images': ['pdf'], 'pdf-greyscale': ['pdf'], 'pdf-compare': ['pdf'],
   metadata: ['jpg', 'png', 'webp', 'gif', 'pdf', 'docx', 'pptx', 'xlsx'],
   'image-convert': IMAGES, 'image-compress': ['jpg', 'png', 'webp'], 'image-resize': IMAGES, 'image-crop': IMAGES, 'image-rotate': IMAGES, 'image-watermark': IMAGES, 'image-blur': IMAGES, favicon: ['png', 'jpg', 'webp', 'svg'],
   offline: [], 'dev-count': [], 'dev-diff': [], 'dev-case': [], 'dev-base64': [], 'dev-hash': [], 'dev-jwt': [], 'dev-uuid': [], 'dev-time': [], 'dev-json': ['json'], 'dev-sql': [], 'dev-password': [], 'dev-color': [], 'dev-cron': [], 'dev-chmod': [], 'dev-base': [], 'dev-bytes': [], 'dev-lorem': [], 'dev-entities': ['html'], 'dev-url': [], 'dev-regex': [], 'qr-make': [], 'qr-read': IMAGES,
@@ -72,11 +72,11 @@ export const categories = [
   },
   {
     id: 'organize', title: 'Organize PDF', blurb: 'Merge, split and shuffle pages.',
-    cards: [T('pdf-merge'), T('pdf-split'), T('pdf-organize'), T('pdf-interleave'), T('pdf-remove-blank'), T('pdf-insert-blank'), T('pdf-reverse'), T('pdf-nup'), T('pdf-booklet'), T('pdf-page-size'), T('pdf-crop'), T('pdf-straighten'), T('pdf-greyscale'), T('pdf-compare'), T('pdf-attach')],
+    cards: [T('pdf-merge'), T('pdf-split'), T('pdf-organize'), T('pdf-interleave'), T('pdf-remove-blank'), T('pdf-insert-blank'), T('pdf-reverse'), T('pdf-nup'), T('pdf-booklet'), T('pdf-page-size'), T('pdf-crop'), T('pdf-straighten'), T('pdf-halve'), T('pdf-greyscale'), T('pdf-invert'), T('pdf-compare'), T('pdf-attach')],
   },
   {
     id: 'edit', title: 'Edit and sign PDF', blurb: 'Sign, stamp, number pages and read scans.',
-    cards: [T('pdf-sign'), T('pdf-form'), T('pdf-watermark'), T('pdf-logo'), T('pdf-numbers'), T('pdf-bookmarks'), T('pdf-labels'), T('pdf-header-footer'), T('pdf-letterhead'), T('pdf-bates'), T('ocr'), T('pdf-flatten'), T('pdf-remove-markup')],
+    cards: [T('pdf-sign'), T('pdf-form'), T('pdf-stamp'), T('pdf-watermark'), T('pdf-logo'), T('pdf-numbers'), T('pdf-bookmarks'), T('pdf-labels'), T('pdf-header-footer'), T('pdf-letterhead'), T('pdf-bates'), T('ocr'), T('pdf-flatten'), T('pdf-remove-markup')],
   },
   {
     id: 'protect', title: 'Protect and privacy', blurb: 'Lock files, unlock them, and strip what they say about you.',

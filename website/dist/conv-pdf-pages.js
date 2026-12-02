@@ -935,3 +935,170 @@ export async function writeLabels(bytes, ranges) {
   doc.catalog.set(PDFName.of('PageLabels'), doc.context.obj({ Nums: nums }));
   return save(doc);
 }
+
+// ---------- More ways to split ----------
+
+// "1-3, 5, 8-" → one list of page indexes per comma-separated part.
+export function rangeGroups(text, count) {
+  const groups = [];
+  for (const part of String(text).split(/[,;\s]+/).filter(Boolean)) {
+    const match = part.match(/^(\d*)\s*-\s*(\d*)$|^(\d+)$/);
+    if (!match) throw new Error('Use page numbers like 1-3, 5, 8-.');
+    const [start, end] = match[3] ? [Number(match[3]), Number(match[3])] : [Number(match[1] || 1), Number(match[2] || count)];
+    if (start < 1 || end > count || start > end) throw new Error('This PDF has ' + count + (count === 1 ? ' page' : ' pages') + '. Check the page numbers.');
+    groups.push(Array.from({ length: end - start + 1 }, (_, i) => start - 1 + i));
+  }
+  if (!groups.length) throw new Error('Type the pages for each file, like 1-3, 4-10.');
+  return groups;
+}
+
+async function pagesOf(src, indices) {
+  const out = await fresh();
+  for (const page of await out.copyPages(src, indices)) out.addPage(page);
+  return save(out);
+}
+
+// Each group of pages becomes its own PDF: [{ bytes, from, to }], pages from 1.
+export async function splitGroups(bytes, groups) {
+  const src = await openPdf(bytes), parts = [];
+  for (const group of groups) parts.push({ bytes: await pagesOf(src, group), from: group[0] + 1, to: group[group.length - 1] + 1 });
+  return parts;
+}
+
+export async function splitChunks(bytes, every) {
+  const size = Math.floor(Number(every));
+  if (!(size >= 1)) throw new Error('Type how many pages go in each file.');
+  const count = (await openPdf(bytes)).getPageCount(), groups = [];
+  for (let start = 0; start < count; start += size) groups.push(Array.from({ length: Math.min(size, count - start) }, (_, i) => start + i));
+  return splitGroups(bytes, groups);
+}
+
+export async function splitOddEven(bytes) {
+  const count = (await openPdf(bytes)).getPageCount();
+  if (count < 2) throw new Error('This PDF has one page, so there’s nothing to separate.');
+  const all = Array.from({ length: count }, (_, i) => i);
+  const [odd, even] = await splitGroups(bytes, [all.filter((i) => i % 2 === 0), all.filter((i) => i % 2 === 1)]);
+  return [{ ...odd, name: 'odd-pages' }, { ...even, name: 'even-pages' }];
+}
+
+// One file per top-level bookmark (chapter): [{ bytes, title, from, to }].
+export async function splitAtBookmarks(bytes) {
+  const src = await openPdf(bytes), count = src.getPageCount();
+  const marks = (await outlineOf(src, await lib())).filter((item) => item.level === 1);
+  const starts = [...new Set(marks.map((m) => Math.max(0, Math.min(count - 1, m.page))))].sort((a, b) => a - b);
+  if (starts.length < 2 && !(starts.length === 1 && starts[0] > 0)) throw new Error(marks.length ? 'This PDF has only one bookmark, so there’s nowhere to cut.' : 'This PDF has no bookmarks. Add some with Add bookmarks, or split by page numbers.');
+  if (starts[0] !== 0) starts.unshift(0);
+  const parts = [];
+  for (let i = 0; i < starts.length; i++) {
+    const from = starts[i], to = (starts[i + 1] ?? count) - 1;
+    const title = marks.find((m) => Math.max(0, Math.min(count - 1, m.page)) === from)?.title || 'Front pages';
+    parts.push({ bytes: await pagesOf(src, Array.from({ length: to - from + 1 }, (_, k) => from + k)), title, from: from + 1, to: to + 1 });
+  }
+  return parts;
+}
+
+// Files no bigger than the limit, as few as possible. A single page that is
+// bigger than the limit on its own still gets a file (marked over: true).
+export async function splitBySize(bytes, limit, onStep) {
+  const max = Number(limit);
+  if (!(max >= 20_000)) throw new Error('Pick a size of at least 0.02 MB.');
+  const src = await openPdf(bytes), count = src.getPageCount();
+  const parts = [];
+  let from = 0;
+  while (from < count) {
+    // Grow the file a page at a time, in bigger steps while there's room.
+    let good = null, size = 1, step = 1;
+    for (;;) {
+      const to = Math.min(count, from + size);
+      const made = await pagesOf(src, Array.from({ length: to - from }, (_, k) => from + k));
+      onStep?.(to, count);
+      if (made.length <= max || to - from === 1) {
+        if (made.length <= max || !good) good = { bytes: made, from: from + 1, to, over: made.length > max };
+        if (made.length > max || to === count) break;
+        // Guess how many pages fit from the size so far, then creep up to it.
+        const fit = Math.floor((to - from) * max / made.length);
+        step = Math.max(1, Math.min(step * 2, fit - (to - from)));
+        size += step;
+      } else {
+        if (step === 1) break;
+        size -= step; step = 1; size += 1;
+        if (good && from + size <= good.to) break;
+      }
+    }
+    parts.push(good);
+    from = good.to;
+  }
+  return parts;
+}
+
+// Cuts every page down the middle: a scanned book spread becomes two pages.
+export async function halvePages(bytes, { direction = 'side', rightFirst = false } = {}) {
+  const { PDFName } = await lib();
+  const src = await openPdf(bytes), out = await fresh();
+  const indices = src.getPageIndices();
+  const first = await out.copyPages(src, indices), second = await out.copyPages(src, indices);
+  indices.forEach((_, i) => {
+    const box = first[i].getCropBox(), turn = ((first[i].getRotation().angle % 360) + 360) % 360;
+    // Which way the cut runs on the stored page depends on how the page is turned.
+    const sideways = turn === 90 || turn === 270;
+    const cutX = (direction === 'side') !== sideways;
+    const a = cutX ? { x: box.x, y: box.y, width: box.width / 2, height: box.height } : { x: box.x, y: box.y + box.height / 2, width: box.width, height: box.height / 2 };
+    const b = cutX ? { x: box.x + box.width / 2, y: box.y, width: box.width / 2, height: box.height } : { x: box.x, y: box.y, width: box.width, height: box.height / 2 };
+    // a is the left or top half as stored; turned pages show them the other way round.
+    const flipped = direction === 'side' ? turn === 180 || turn === 90 : turn === 180 || turn === 270;
+    let halves = flipped ? [b, a] : [a, b];
+    if (rightFirst && direction === 'side') halves = halves.reverse();
+    [first[i], second[i]].forEach((page, k) => {
+      const half = halves[k];
+      page.setMediaBox(half.x, half.y, half.width, half.height); page.setCropBox(half.x, half.y, half.width, half.height);
+      for (const name of ['TrimBox', 'BleedBox', 'ArtBox']) page.node.delete(PDFName.of(name));
+      out.addPage(page);
+    });
+  });
+  return save(out);
+}
+
+// ---------- Rubber stamps ----------
+export const STAMP_COLOURS = { red: [0.78, 0.12, 0.1], green: [0.09, 0.5, 0.22], blue: [0.1, 0.3, 0.72], black: [0.15, 0.15, 0.15] };
+// A boxed word like APPROVED or PAID, tilted a little, with an optional small
+// second line (a date or a name). Drawn as text and lines, so it stays sharp.
+export async function rubberStamp(bytes, text, { sub = '', colour = 'red', position = 'top-right', pages = 'all', scale = 1, tilt = 12, opacity = 0.85 } = {}) {
+  const { StandardFonts, rgb, degrees } = await lib();
+  const doc = await openPdf(bytes);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold), plain = await doc.embedFont(StandardFonts.Helvetica);
+  const safe = (font, value) => Array.from(String(value)).map((ch) => { try { font.encodeText(ch); return ch; } catch { return '?'; } }).join('');
+  const main = safe(bold, String(text).trim().toUpperCase()), small = safe(plain, String(sub).trim());
+  if (!main) throw new Error('Type the word for the stamp first.');
+  const ink = rgb(...(STAMP_COLOURS[colour] || STAMP_COLOURS.red));
+  const list = doc.getPages();
+  let done = 0;
+  list.forEach((page, i) => {
+    if ((pages === 'first' && i > 0) || (pages === 'last' && i < list.length - 1)) return;
+    const box = page.getCropBox(), turn = ((page.getRotation().angle % 360) + 360) % 360;
+    const { width: W, height: H } = turn % 180 ? { width: box.height, height: box.width } : box;
+    let size = Math.max(10, Math.min(W, H) * 0.055 * scale);
+    // A long word shrinks to stay inside the page.
+    size = Math.min(size, (W * 0.8) * size / (bold.widthOfTextAtSize(main, size) + size * 1.6));
+    const subSize = size * 0.4, pad = size * 0.5, gap = small ? subSize * 0.5 : 0;
+    const textW = bold.widthOfTextAtSize(main, size), subW = small ? plain.widthOfTextAtSize(small, subSize) : 0;
+    const w = Math.max(textW, subW) + pad * 2, h = size * 0.72 + (small ? gap + subSize * 0.72 : 0) + pad * 1.6;
+    const angle = position === 'center' ? tilt : tilt * 0.6, rad = angle * Math.PI / 180;
+    // Room for the tilted box, so its corners never leave the page.
+    const reach = (Math.abs(w * Math.cos(rad)) + Math.abs(h * Math.sin(rad))) / 2, rise = (Math.abs(w * Math.sin(rad)) + Math.abs(h * Math.cos(rad))) / 2, margin = Math.min(W, H) * 0.045;
+    const [v, hz] = position === 'center' ? ['middle', 'center'] : position.split('-');
+    const cx = hz === 'left' ? margin + reach : hz === 'right' ? W - margin - reach : W / 2;
+    const cy = v === 'top' ? H - margin - rise : v === 'bottom' ? margin + rise : H / 2;
+    // Work in the page as it is seen, then turn the result for a rotated page.
+    const total = (angle + turn) * Math.PI / 180;
+    const centre = turn === 90 ? { x: box.x + box.width - cy, y: box.y + cx } : turn === 180 ? { x: box.x + box.width - cx, y: box.y + box.height - cy } : turn === 270 ? { x: box.x + cy, y: box.y + box.height - cx } : { x: box.x + cx, y: box.y + cy };
+    const at = (dx, dy) => ({ x: centre.x + dx * Math.cos(total) - dy * Math.sin(total), y: centre.y + dx * Math.sin(total) + dy * Math.cos(total) });
+    const rotate = degrees(angle + turn), line = Math.max(1, size * 0.09);
+    page.drawRectangle({ ...at(-w / 2, -h / 2), width: w, height: h, borderColor: ink, borderWidth: line, borderOpacity: opacity, opacity: 0, rotate });
+    page.drawRectangle({ ...at(-w / 2 + line * 1.8, -h / 2 + line * 1.8), width: w - line * 3.6, height: h - line * 3.6, borderColor: ink, borderWidth: line * 0.4, borderOpacity: opacity, opacity: 0, rotate });
+    const top = h / 2 - pad * 0.8 - size * 0.72;
+    page.drawText(main, { ...at(-textW / 2, top), size, font: bold, color: ink, opacity, rotate });
+    if (small) page.drawText(small, { ...at(-subW / 2, top - gap - subSize * 0.72), size: subSize, font: plain, color: ink, opacity, rotate });
+    done++;
+  });
+  return { bytes: await save(doc), pages: done };
+}

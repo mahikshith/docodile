@@ -16,7 +16,7 @@ const MAKE = { pdf: 'Make PDF', docx: 'Make Word file', pptx: 'Make PowerPoint' 
 const MULTI = { 'pdf-merge': true, 'images-to-pdf': true, 'images-to-docx': true, 'images-to-pptx': true, 'pdf-interleave': true, 'pdf-letterhead': true, 'pdf-compare': true };
 // Tools that need exactly two PDFs, in a set order.
 const PAIR = { 'pdf-interleave': ['Fronts', 'Backs'], 'pdf-letterhead': ['Your PDF', 'Letterhead'], 'pdf-compare': ['Old', 'New'] };
-const RUN_LABEL = { 'pdf-protect': 'Add password', 'pdf-unlock': 'Unlock PDF', 'pdf-compress': 'Compress PDF', 'pdf-repair': 'Repair PDF', 'pdf-permissions': 'Save with limits', 'pdf-web': 'Optimise for web', 'pdf-sign': 'Sign and save', 'pdf-merge': 'Merge PDFs', 'pdf-split': 'Split PDF', 'pdf-organize': 'Save PDF', 'images-to-pdf': 'Make PDF', 'pdf-to-images': 'Save pages as images', 'pdf-polish': 'Polish the text', 'pdf-watermark': 'Add watermark', 'pdf-numbers': 'Add page numbers', 'pdf-reverse': 'Reverse pages', 'pdf-insert-blank': 'Add blank pages', 'pdf-interleave': 'Mix into one PDF', 'pdf-remove-blank': 'Remove blank pages', 'pdf-crop': 'Crop PDF', 'pdf-straighten': 'Straighten pages', 'pdf-header-footer': 'Add to every page', 'pdf-bates': 'Add Bates numbers', 'pdf-letterhead': 'Add letterhead', 'pdf-nup': 'Lay out pages', 'pdf-booklet': 'Make booklet', 'pdf-page-size': 'Resize pages', 'pdf-details': 'Save details', 'pdf-bookmarks': 'Save bookmarks', 'pdf-labels': 'Save page labels', 'pdf-form': 'Save filled form', 'pdf-flatten': 'Flatten PDF', 'pdf-remove-markup': 'Remove markup', 'pdf-sanitize': 'Make it safe', 'pdf-redact': 'Black out and save', 'pdf-logo': 'Add picture', 'pdf-attach': 'Attach and save', 'pdf-extract-images': 'Save pictures', 'pdf-greyscale': 'Make black and white', 'pdf-compare': 'Compare' };
+const RUN_LABEL = { 'pdf-protect': 'Add password', 'pdf-unlock': 'Unlock PDF', 'pdf-compress': 'Compress PDF', 'pdf-repair': 'Repair PDF', 'pdf-permissions': 'Save with limits', 'pdf-web': 'Optimise for web', 'pdf-sign': 'Sign and save', 'pdf-merge': 'Merge PDFs', 'pdf-split': 'Split PDF', 'pdf-organize': 'Save PDF', 'images-to-pdf': 'Make PDF', 'pdf-to-images': 'Save pages as images', 'pdf-polish': 'Polish the text', 'pdf-watermark': 'Add watermark', 'pdf-numbers': 'Add page numbers', 'pdf-reverse': 'Reverse pages', 'pdf-insert-blank': 'Add blank pages', 'pdf-interleave': 'Mix into one PDF', 'pdf-remove-blank': 'Remove blank pages', 'pdf-crop': 'Crop PDF', 'pdf-straighten': 'Straighten pages', 'pdf-header-footer': 'Add to every page', 'pdf-bates': 'Add Bates numbers', 'pdf-letterhead': 'Add letterhead', 'pdf-nup': 'Lay out pages', 'pdf-booklet': 'Make booklet', 'pdf-page-size': 'Resize pages', 'pdf-details': 'Save details', 'pdf-bookmarks': 'Save bookmarks', 'pdf-labels': 'Save page labels', 'pdf-form': 'Save filled form', 'pdf-flatten': 'Flatten PDF', 'pdf-remove-markup': 'Remove markup', 'pdf-sanitize': 'Make it safe', 'pdf-redact': 'Black out and save', 'pdf-logo': 'Add picture', 'pdf-attach': 'Attach and save', 'pdf-extract-images': 'Save pictures', 'pdf-greyscale': 'Make black and white', 'pdf-stamp': 'Stamp the PDF', 'pdf-halve': 'Cut pages in half', 'pdf-invert': 'Make dark version', 'pdf-compare': 'Compare' };
 // Jobs whose default setting is right for most people run as soon as the file
 // lands. Change a setting afterwards and press the button to run it again.
 const AUTO = new Set(['pdf-polish', 'pdf-compress', 'pdf-repair', 'pdf-web', 'pdf-to-images', 'pdf-reverse', 'pdf-remove-blank', 'pdf-flatten', 'pdf-sanitize', 'pdf-remove-markup', 'pdf-extract-images']);
@@ -44,7 +44,8 @@ export function showPdf(tool) {
 // Which options show depends on the tool and, for photos, on what gets made.
 function fields() {
   const make = PHOTOS[active.id] ? $('pdf-make').value : null;
-  for (const field of document.querySelectorAll('#pdf-options [data-for]')) field.hidden = !field.dataset.for.split(' ').includes(active.id) || (!!field.dataset.make && field.dataset.make !== make);
+  for (const field of document.querySelectorAll('#pdf-options [data-for]')) field.hidden = !field.dataset.for.split(' ').includes(active.id) || (!!field.dataset.make && field.dataset.make !== make) || (!!field.dataset.split && !field.dataset.split.split(' ').includes($('pdf-split-how').value)) || (field.id === 'pdf-stamp-own' && $('pdf-stamp-word').value !== '');
+  $('pdf-ranges').placeholder = $('pdf-split-how').value === 'ranges' ? 'e.g. 1-3, 4-10 · one file for each' : 'e.g. 1-3, 5 · leave empty for every page';
   $('pdf-options').hidden = ![...document.querySelectorAll('#pdf-options [data-for]')].some((f) => !f.hidden);
   $('pdf-run').textContent = make ? MAKE[make] : RUN_LABEL[active.id];
 }
@@ -191,6 +192,45 @@ async function run() {
       // One bookmark per file, so the joined PDF is easy to find your way around.
       if ($('pdf-merge-marks').checked) { let at = 0; merged = await more.writeOutline(merged, items.map((i) => { const mark = { title: i.file.name.replace(/\.pdf$/i, ''), page: at, level: 1 }; at += i.pages; return mark; })); }
       outputs = asPdf(merged, 'merged.pdf'); summary = 'Merged ' + items.length + ' PDFs';
+    }
+    else if (tool === 'pdf-split' && $('pdf-split-how').value !== 'pick') {
+      const how = $('pdf-split-how').value, wide = String(source.pages).length;
+      const span = (part) => part.from === part.to ? 'page-' + String(part.from).padStart(wide, '0') : 'pages-' + String(part.from).padStart(wide, '0') + '-' + String(part.to).padStart(wide, '0');
+      let parts;
+      if (how === 'ranges') parts = await more.splitGroups(source.bytes, more.rangeGroups($('pdf-ranges').value, source.pages));
+      else if (how === 'chunks') parts = await more.splitChunks(source.bytes, $('pdf-split-n').value);
+      else if (how === 'size') parts = await more.splitBySize(source.bytes, Number($('pdf-split-mb').value) * 1_000_000, (n, total) => { $('pdf-run').textContent = 'Page ' + n + ' of ' + total + '…'; });
+      else if (how === 'marks') parts = await more.splitAtBookmarks(source.bytes);
+      else parts = await more.splitOddEven(source.bytes);
+      const clean = (title) => title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+      outputs = parts.map((part, i) => ({ blob: new Blob([part.bytes], { type: 'application/pdf' }), name: base + '-' + (part.name || (part.title ? String(i + 1).padStart(2, '0') + '-' + (clean(part.title) || 'part') : span(part))) + '.pdf' }));
+      const over = parts.filter((part) => part.over).length;
+      summary = 'Split into ' + outputs.length + (outputs.length === 1 ? ' file' : ' files') + (over ? ' · ' + over + (over === 1 ? ' page is' : ' pages are') + ' bigger than the limit on their own. Compress the PDF first' : '');
+    }
+    else if (tool === 'pdf-stamp') {
+      const word = $('pdf-stamp-word').value || $('pdf-stamp-text').value;
+      const today = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+      const made = await more.rubberStamp(source.bytes, word, { sub: $('pdf-stamp-date').checked ? today : '', colour: $('pdf-stamp-colour').value, position: $('pdf-stamp-pos').value, pages: $('pdf-stamp-pages').value, scale: Number($('pdf-stamp-size').value) });
+      outputs = asPdf(made.bytes, base + '-stamped.pdf'); summary = 'Stamped ' + made.pages + (made.pages === 1 ? ' page' : ' pages');
+    }
+    else if (tool === 'pdf-halve') {
+      outputs = asPdf(await more.halvePages(source.bytes, { direction: $('pdf-halve-way').value, rightFirst: $('pdf-halve-rtl').checked }), base + '-halves.pdf');
+      summary = source.pages + (source.pages === 1 ? ' page' : ' pages') + ' became ' + source.pages * 2;
+    }
+    else if (tool === 'pdf-invert') {
+      const scale = 2, look = $('pdf-invert-look').value;
+      const filter = look === 'negative' ? 'invert(1)' : look === 'sepia' ? 'sepia(0.55) brightness(0.97)' : 'invert(1) hue-rotate(180deg)';
+      const { images } = await pdf.renderPages(source.bytes, { scale, type: 'image/jpeg', onPage: (n, total) => { $('pdf-run').textContent = 'Page ' + n + ' of ' + total + '…'; } });
+      const pictures = [];
+      for (const image of images) {
+        const bitmap = await createImageBitmap(image.blob);
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height), ctx = canvas.getContext('2d');
+        ctx.filter = filter; ctx.drawImage(bitmap, 0, 0);
+        const jpeg = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 })).arrayBuffer());
+        pictures.push({ bytes: jpeg, type: 'image/jpeg', width: bitmap.width / scale, height: bitmap.height / scale });
+        bitmap.close();
+      }
+      outputs = asPdf(await more.picturesToPdf(pictures), base + (look === 'sepia' ? '-warm.pdf' : '-dark.pdf')); summary = 'Made ' + pictures.length + (pictures.length === 1 ? ' page' : ' pages') + (look === 'sepia' ? ' warm' : ' dark');
     }
     else if (tool === 'pdf-split') {
       const ranges = $('pdf-ranges').value.trim();
@@ -377,6 +417,7 @@ $('pdf-input').addEventListener('change', () => { const list = [...$('pdf-input'
 $('pdf-camera').addEventListener('click', () => $('pdf-camera-input').click());
 $('pdf-camera-input').addEventListener('change', () => { const list = [...$('pdf-camera-input').files]; $('pdf-camera-input').value = ''; if (list.length) loadPdf(list); });
 $('pdf-make').addEventListener('change', () => { $('pdf-output').hidden = true; fields(); render(); });
+for (const id of ['pdf-split-how', 'pdf-stamp-word']) $(id).addEventListener('change', () => { if (active) fields(); });
 $('pdf-run').addEventListener('click', run);
 $('pdf-download').addEventListener('click', () => { if (last) island.saveBlob(last.blob, last.name); });
 dropZone($('pdf-view'), loadPdf);
