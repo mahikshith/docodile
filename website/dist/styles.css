@@ -1036,3 +1036,5 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
 .imgedit-stage canvas { display:block; max-width:100%; max-height:62vh; width:auto; height:auto; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,.14); background:repeating-conic-gradient(#e8e6e0 0 25%, #fff 0 50%) 0 0 / 16px 16px; touch-action:none; }
 .imgedit-stage canvas.cropping { cursor:move; }
 @media (max-width:640px) { .imgedit-stage { padding-inline:18px; } }
+.offline-status { margin:0 0 14px; font-size:15px; }
+.offline-groups li span { white-space:nowrap; }
