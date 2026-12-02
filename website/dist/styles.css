@@ -316,8 +316,15 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
 .tool-card:hover { transform:translateY(-2px); border-color:color-mix(in srgb, var(--ink) 30%, var(--border)); box-shadow:var(--shadow); }
 .tool-card>svg { flex:none; width:38px; height:38px; padding:9px; border-radius:12px; background:var(--soft); fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 .tool-card:active>svg { background:var(--ink); color:var(--page); }
+.tool-card[data-tone]>svg { color:color-mix(in srgb, var(--tone) 82%, var(--ink)); }
+.tool-card[data-tone="lime"] { --tone:#5f7a00; } .tool-card[data-tone="teal"] { --tone:#0f766e; } .tool-card[data-tone="red"] { --tone:#c2331f; } .tool-card[data-tone="blue"] { --tone:#2952cc; }
+.tool-card[data-tone="violet"] { --tone:#7140d6; } .tool-card[data-tone="pink"] { --tone:#c02672; } .tool-card[data-tone="green"] { --tone:#1c8043; } .tool-card[data-tone="slate"] { --tone:#52607a; }
+.tool-card[data-tone="amber"] { --tone:#b45f09; } .tool-card[data-tone="brown"] { --tone:#8a5a2b; }
+:root[data-theme="dark"] .tool-card[data-tone]>svg { color:color-mix(in srgb, var(--tone) 55%, var(--ink)); }
+.tool-card[data-tone]:active>svg { color:var(--page); }
+.group-more { margin-top:12px; }
 .tool-card strong { display:block; font-size:15px; font-weight:650; }
-.tool-card small { display:block; color:var(--muted); font-size:12.5px; line-height:1.45; }
+.tool-card small { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; color:var(--muted); font-size:12.5px; line-height:1.45; }
 
 /* Converter: formats | targets | info */
 .tool-page.wide { max-width:1240px; }

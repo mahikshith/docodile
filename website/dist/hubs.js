@@ -27,14 +27,21 @@ export function icon(name) {
 function card(item) {
   const link = document.createElement('a');
   link.href = item.href; link.className = 'tool-card';
+  if (item.tone) link.dataset.tone = item.tone;
   const body = document.createElement('span');
   const title = document.createElement('strong'); title.textContent = item.title;
   const text = document.createElement('small'); text.textContent = item.description;
+  // Long blurbs are cut to two lines in the grid; hovering shows the rest.
+  if ((item.description || '').length > 70) link.title = item.description;
   body.append(title, text); link.append(icon(item.icon), body);
   return link;
 }
 
-function section(title, blurb, items, id) {
+// On the full list, long groups show their first two rows and a button for
+// the rest, so the page stays short enough to scan.
+const opened = new Set();
+const shown = () => (globalThis.innerWidth || 1200) < 700 ? 6 : 8;
+function section(title, blurb, items, id, { fold = false } = {}) {
   const wrap = document.createElement('section'); wrap.className = 'tool-section';
   if (id) wrap.id = 'group-' + id;
   const head = document.createElement('div'); head.className = 'group-head';
@@ -42,8 +49,22 @@ function section(title, blurb, items, id) {
   head.append(h);
   if (blurb) { const p = document.createElement('p'); p.textContent = blurb; head.append(p); }
   const grid = document.createElement('div'); grid.className = 'tool-grid';
-  grid.append(...items.map(card));
+  const SHOWN = shown();
+  const folded = fold && items.length > SHOWN + 2 && !opened.has(id);
+  grid.append(...(folded ? items.slice(0, SHOWN) : items).map(card));
   wrap.append(head, grid);
+  if (folded) {
+    const more = document.createElement('button');
+    more.type = 'button'; more.className = 'text-button group-more';
+    more.textContent = 'Show all ' + items.length;
+    more.setAttribute('aria-label', 'Show all ' + items.length + ' in ' + title);
+    more.addEventListener('click', () => {
+      opened.add(id);
+      const rest = items.slice(SHOWN).map(card);
+      grid.append(...rest); more.remove(); rest[0]?.focus();
+    });
+    wrap.append(more);
+  }
   return wrap;
 }
 
@@ -88,7 +109,7 @@ function renderGrid() {
     return;
   }
   const groups = filter?.formats ? cardsFor(filter.formats) : categories;
-  for (const c of groups) box.append(section(c.title, c.blurb, c.cards, c.id));
+  for (const c of groups) box.append(section(c.title, c.blurb, c.cards, c.id, { fold: !filter }));
 }
 
 const dedupe = (list) => { const seen = new Set(); return list.filter((c) => !seen.has(c.href) && seen.add(c.href)); };
