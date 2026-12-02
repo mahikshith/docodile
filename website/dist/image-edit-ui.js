@@ -1,15 +1,15 @@
 // Crop, turn and watermark pictures. Three tools share this page; each shows
 // its own options. The first picture is the preview, and the same change is
 // applied to every picture added. Geometry lives in image-edit.js.
-import { ASPECTS, aspectBox, clampBox, turnedSize, rotatedSize, innerSize, watermarkSpots, watermarkSize, editedName } from './image-edit.js';
+import { ASPECTS, aspectBox, clampBox, turnedSize, rotatedSize, innerSize, watermarkSpots, watermarkSize, editedName, applyLook, frameShape } from './image-edit.js';
 import { openImage, isHeic } from './heic.js';
 import { outputType } from './images.js';
 import { dropZone, saveAll, formatBytes } from './files.js';
 import * as island from './island.js';
 
 const $ = (id) => document.getElementById(id);
-const KIND = { 'image-crop': 'crop', 'image-rotate': 'rotate', 'image-watermark': 'watermark', 'image-blur': 'blur' };
-const SUFFIX = { crop: '-cropped', rotate: '-turned', watermark: '-marked', blur: '-hidden' };
+const KIND = { 'image-crop': 'crop', 'image-rotate': 'rotate', 'image-watermark': 'watermark', 'image-blur': 'blur', 'image-adjust': 'adjust', 'image-frame': 'frame' };
+const SUFFIX = { crop: '-cropped', rotate: '-turned', watermark: '-marked', blur: '-hidden', adjust: '-edited', frame: '-framed' };
 const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 const PREVIEW = 900, MAX = 50;
 let kind = 'crop', files = [], first = null, output = null, generation = 0;
@@ -30,7 +30,7 @@ export function showImageEdit(tool) {
   $('imgedit-title').textContent = tool.title;
   $('imgedit-description').textContent = tool.description;
   for (const el of document.querySelectorAll('#imgedit-options [data-edit]')) el.hidden = el.dataset.edit !== kind;
-  $('imgedit-run').textContent = { crop: 'Crop and save', rotate: 'Turn and save', watermark: 'Add watermark and save', blur: 'Hide and save' }[kind];
+  $('imgedit-run').textContent = { crop: 'Crop and save', rotate: 'Turn and save', watermark: 'Add watermark and save', blur: 'Hide and save', adjust: 'Save with this look', frame: 'Add frame and save' }[kind];
   $('imgedit-canvas').classList.toggle('cropping', kind === 'crop' || kind === 'blur');
   if (first) draw();
 }
@@ -128,6 +128,33 @@ function hide(canvas) {
   return canvas;
 }
 
+// A look (black and white, sepia…) plus the three sliders, on a new canvas.
+function adjust(canvas) {
+  const out = new OffscreenCanvas(canvas.width, canvas.height), c = out.getContext('2d', { willReadFrequently: true });
+  c.drawImage(canvas, 0, 0);
+  const pixels = c.getImageData(0, 0, out.width, out.height);
+  applyLook(pixels.data, { look: $('imgedit-look').value, brightness: Number($('imgedit-bright').value), contrast: Number($('imgedit-contrast').value), saturation: Number($('imgedit-colourful').value) });
+  c.putImageData(pixels, 0, 0);
+  return out;
+}
+
+// A border and round corners. Outside the corners is see-through, or white
+// when the file is a JPG, which can't be see-through.
+function frame(canvas, solid) {
+  const shape = frameShape(canvas.width, canvas.height, { border: $('imgedit-border').value, corners: $('imgedit-corners').value });
+  const out = new OffscreenCanvas(shape.width, shape.height), c = out.getContext('2d');
+  if (solid) { c.fillStyle = '#fff'; c.fillRect(0, 0, out.width, out.height); }
+  c.save();
+  c.beginPath(); c.roundRect(0, 0, shape.width, shape.height, shape.radius); c.clip();
+  c.fillStyle = $('imgedit-border-colour').value; c.fillRect(0, 0, shape.width, shape.height);
+  // The picture's own corners follow the frame's, a little tighter.
+  const inner = Math.max(0, shape.radius - shape.pad);
+  c.beginPath(); c.roundRect(shape.pad, shape.pad, shape.inner.width, shape.inner.height, inner); c.clip();
+  c.drawImage(canvas, (canvas.width - shape.inner.width) / 2, (canvas.height - shape.inner.height) / 2, shape.inner.width, shape.inner.height, shape.pad, shape.pad, shape.inner.width, shape.inner.height);
+  c.restore();
+  return out;
+}
+
 // Everything but the crop is applied in the preview; the crop shows as a box.
 function draw() {
   if (!first) return;
@@ -136,6 +163,8 @@ function draw() {
   if (kind !== 'crop') canvas = cropped(canvas);
   if (kind === 'watermark') canvas = watermark(canvas);
   if (kind === 'blur') canvas = hide(canvas);
+  if (kind === 'adjust') canvas = adjust(canvas);
+  if (kind === 'frame') canvas = frame(canvas, false);
   view.width = canvas.width; view.height = canvas.height;
   const c = view.getContext('2d');
   c.clearRect(0, 0, view.width, view.height);
@@ -240,6 +269,8 @@ async function run() {
         bitmap.close();
         if (kind === 'watermark') canvas = watermark(canvas);
         if (kind === 'blur') canvas = hide(canvas);
+        if (kind === 'adjust') canvas = adjust(canvas);
+        if (kind === 'frame') canvas = frame(canvas, type === 'image/jpeg');
         const blob = await canvas.convertToBlob({ type, quality: 0.92 });
         done.push({ blob, name: editedName(file.name, SUFFIX[kind], EXT[blob.type] || 'png') });
       } catch { failed.push(file.name); }
@@ -266,6 +297,8 @@ $('imgedit-undo').addEventListener('click', () => { state.boxes.pop(); draw(); }
 $('imgedit-clear').addEventListener('click', () => { state.boxes = []; draw(); });
 $('imgedit-aspect').addEventListener('change', () => { applyAspect(); draw(); });
 for (const id of ['imgedit-text', 'imgedit-where', 'imgedit-size', 'imgedit-colour', 'imgedit-opacity']) $(id).addEventListener('input', draw);
+for (const id of ['imgedit-look', 'imgedit-bright', 'imgedit-contrast', 'imgedit-colourful', 'imgedit-border', 'imgedit-corners', 'imgedit-border-colour']) $(id).addEventListener('input', draw);
+$('imgedit-reset').addEventListener('click', () => { $('imgedit-look').value = 'none'; for (const id of ['imgedit-bright', 'imgedit-contrast', 'imgedit-colourful']) $(id).value = 0; draw(); });
 $('imgedit-pick').addEventListener('click', () => $('imgedit-input').click());
 $('imgedit-input').addEventListener('change', () => { const list = [...$('imgedit-input').files]; $('imgedit-input').value = ''; if (list.length) loadImageEdit(list); });
 $('imgedit-run').addEventListener('click', run);

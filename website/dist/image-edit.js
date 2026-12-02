@@ -70,3 +70,44 @@ export function watermarkSize(w, h, size = 'medium', where = 'bottom-right') {
 }
 
 export const editedName = (name, suffix, ext) => (name.replace(/\.[^.]+$/, '') || 'image') + suffix + '.' + ext;
+
+// ---------- Looks: black and white, sepia, brightness and friends ----------
+export const LOOKS = { none: {}, bw: { grey: true }, sepia: { sepia: true }, negative: { invert: true }, faded: { contrast: -18, brightness: 8, saturation: -30 }, vivid: { saturation: 35, contrast: 10 } };
+// Changes the pixels in place. brightness, contrast and saturation run from
+// -100 to 100, with 0 leaving the picture alone. See-through stays as it is.
+export function applyLook(data, { look = 'none', brightness = 0, contrast = 0, saturation = 0 } = {}) {
+  const preset = LOOKS[look] || {};
+  const b = 1 + Math.max(-100, Math.min(100, brightness + (preset.brightness || 0))) / 100;
+  const c = Math.max(-100, Math.min(100, contrast + (preset.contrast || 0))) * 2.55;
+  const cf = (259 * (c + 255)) / (255 * (259 - c));
+  const s = 1 + Math.max(-100, Math.min(100, saturation + (preset.saturation || 0))) / 100;
+  const plain = b === 1 && c === 0 && s === 1;
+  if (plain && !preset.grey && !preset.sepia && !preset.invert) return data;
+  for (let i = 0; i < data.length; i += 4) {
+    let r = data[i], g = data[i + 1], bl = data[i + 2];
+    if (preset.invert) { r = 255 - r; g = 255 - g; bl = 255 - bl; }
+    if (preset.grey) { r = g = bl = 0.299 * r + 0.587 * g + 0.114 * bl; }
+    else if (preset.sepia) { const R = 0.393 * r + 0.769 * g + 0.189 * bl, G = 0.349 * r + 0.686 * g + 0.168 * bl, B = 0.272 * r + 0.534 * g + 0.131 * bl; r = R; g = G; bl = B; }
+    if (!plain) {
+      if (s !== 1) { const grey = 0.299 * r + 0.587 * g + 0.114 * bl; r = grey + (r - grey) * s; g = grey + (g - grey) * s; bl = grey + (bl - grey) * s; }
+      if (c !== 0) { r = cf * (r - 128) + 128; g = cf * (g - 128) + 128; bl = cf * (bl - 128) + 128; }
+      if (b !== 1) { r *= b; g *= b; bl *= b; }
+    }
+    data[i] = r; data[i + 1] = g; data[i + 2] = bl; // a clamped array rounds and limits for us
+  }
+  return data;
+}
+
+// ---------- Borders and round corners ----------
+export const BORDERS = { none: 0, thin: 0.02, medium: 0.05, thick: 0.1 };
+export const CORNERS = { square: 0, soft: 0.04, round: 0.12, circle: 0.5 };
+// The framed picture's size, the border width and the corner radius in
+// pixels. A circle crops to the middle square first.
+export function frameShape(width, height, { border = 'none', corners = 'square' } = {}) {
+  const circle = corners === 'circle';
+  const inner = circle ? { width: Math.min(width, height), height: Math.min(width, height) } : { width, height };
+  const side = Math.min(inner.width, inner.height);
+  const pad = Math.round(side * (BORDERS[border] ?? 0));
+  const outer = { width: inner.width + pad * 2, height: inner.height + pad * 2 };
+  return { inner, pad, width: outer.width, height: outer.height, radius: circle ? Math.min(outer.width, outer.height) / 2 : Math.round(Math.min(outer.width, outer.height) * (CORNERS[corners] ?? 0)) };
+}
