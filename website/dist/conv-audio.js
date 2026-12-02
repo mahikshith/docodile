@@ -3,6 +3,7 @@
 // browser lacks its own.
 // Video files are read only for their sound: nothing here encodes video.
 import * as libs from './libs.js';
+import { fadeGain } from './audio-cut.js';
 
 export const AUDIO_IN = ['mp3', 'wav', 'flac', 'ogg', 'opus', 'm4a', 'aac', 'weba', 'mp4', 'mov', 'mkv', 'webm'];
 export const AUDIO_OUT = ['mp3', 'wav', 'flac', 'ogg', 'opus', 'm4a'];
@@ -20,8 +21,9 @@ function outputFormat(mb, to) {
   throw new Error('Can’t write ' + to + ' audio.');
 }
 
-// options: { quality: 'low'|'medium'|'high', keepTags: true }
-export async function convertAudio(file, to, { quality = 'high', keepTags = true, onProgress } = {}) {
+// options: { quality: 'low'|'medium'|'high', keepTags: true,
+//   cut: { start, end, fadeIn, fadeOut } in seconds, to keep only part of it }
+export async function convertAudio(file, to, { quality = 'high', keepTags = true, onProgress, cut } = {}) {
   if (file.size > MAX_AUDIO) throw new Error('Audio files up to 1 GB only.');
   if (!globalThis.AudioDecoder) throw new Error('This browser can’t convert audio. Try a current Chrome, Edge, Firefox or Safari.');
   const mb = await libs.media();
@@ -41,7 +43,8 @@ export async function convertAudio(file, to, { quality = 'high', keepTags = true
     const conversion = await mb.Conversion.init({
       input, output,
       video: { discard: true },
-      audio: { codec, ...(lossy ? { bitrate: QUALITY[quality] || QUALITY.high } : {}), ...(codec === 'opus' ? { sampleRate: 48000 } : {}) },
+      audio: { codec, ...(lossy ? { bitrate: QUALITY[quality] || QUALITY.high } : {}), ...(codec === 'opus' ? { sampleRate: 48000 } : {}), ...(cut ? { forceTranscode: true, process: fader(mb, cut) } : {}) },
+      ...(cut ? { trim: { start: cut.start, end: cut.end } } : {}),
       // MP4/M4A only stores a front cover, so a picture tagged "other" (what
       // ffmpeg writes by default) would be dropped. Treat the first one as the cover.
       tags: !keepTags ? {} : to === 'm4a' ? (tags) => ({ ...tags, images: tags.images?.length && !tags.images.some((i) => i.kind === 'coverFront') ? [{ ...tags.images[0], kind: 'coverFront' }, ...tags.images.slice(1)] : tags.images }) : undefined,
@@ -55,6 +58,25 @@ export async function convertAudio(file, to, { quality = 'high', keepTags = true
     await conversion.execute();
     return new Blob([target.buffer], { type: output.format.mimeType });
   } finally { input.dispose?.(); }
+}
+
+// Fades for a cut: samples come in order, so the first one marks the clip's start.
+function fader(mb, { start, end, fadeIn = 0, fadeOut = 0 }) {
+  if (!(fadeIn > 0 || fadeOut > 0)) return undefined;
+  const length = end - start;
+  let origin = null;
+  return (sample) => {
+    if (origin === null) origin = sample.timestamp;
+    const frames = sample.numberOfFrames, channels = sample.numberOfChannels, rate = sample.sampleRate, from = sample.timestamp - origin;
+    if (from > fadeIn && from + frames / rate < length - fadeOut) return sample.clone();
+    const data = new Float32Array(frames * channels);
+    for (let c = 0; c < channels; c++) sample.copyTo(data.subarray(c * frames, (c + 1) * frames), { planeIndex: c, format: 'f32-planar' });
+    for (let i = 0; i < frames; i++) {
+      const gain = fadeGain(from + i / rate, length, fadeIn, fadeOut);
+      if (gain !== 1) for (let c = 0; c < channels; c++) data[c * frames + i] *= gain;
+    }
+    return new mb.AudioSample({ data, format: 'f32-planar', numberOfChannels: channels, sampleRate: rate, timestamp: sample.timestamp });
+  };
 }
 
 // Duration, codec, channels and sample rate, for the file list.
