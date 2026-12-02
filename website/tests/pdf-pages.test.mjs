@@ -187,3 +187,49 @@ test('pictures rebuild into a PDF at the original page size', async () => {
   const doc = await load(await pages.picturesToPdf([{ bytes: jpg, type: 'image/jpeg', width: 595, height: 842 }]));
   assert.deepEqual(Object.values(doc.getPage(0).getSize()), [595, 842]);
 });
+
+test('bookmarks save, read back as a tree and survive a contents page', async () => {
+  const bytes = await make(5);
+  const items = [{ title: 'Intro', page: 0, level: 1 }, { title: 'Ünïcode part', page: 1, level: 2 }, { title: 'Deep', page: 2, level: 3 }, { title: 'Skip ahead', page: 3, level: 5 }, { title: 'End', page: 4, level: 1 }];
+  const saved = await pages.writeOutline(bytes, items);
+  const back = await pages.readOutline(saved);
+  assert.deepEqual(back.map((b) => [b.title, b.page, b.level]), [['Intro', 0, 1], ['Ünïcode part', 1, 2], ['Deep', 2, 3], ['Skip ahead', 3, 4], ['End', 4, 1]]);
+  assert.equal((await pages.readOutline(await pages.writeOutline(saved, []))).length, 0, 'an empty list removes them');
+  const withToc = await pages.contentsPage(bytes, items);
+  const doc = await load(withToc);
+  assert.equal(doc.getPageCount(), 6);
+  const text = await textOf(withToc);
+  assert.match(text[0], /Contents/);
+  assert.match(text[0], /Intro/);
+  assert.match(text[1], /Page 1/);
+  assert.equal(doc.getPage(0).node.lookup(PDFName.of('Annots')).size(), 5, 'each line is a link');
+  const moved = await pages.readOutline(withToc);
+  assert.deepEqual(moved.map((b) => b.page), [0, 1, 2, 3, 4, 5]);
+});
+
+test('bookmarks that use named destinations are read', async () => {
+  const doc = await PDFDocument.create();
+  for (let i = 0; i < 3; i++) doc.addPage();
+  const ctx = doc.context, p = doc.getPages();
+  const tree = ctx.obj({ Names: [PDFString.of('chap2'), ctx.obj([p[2].ref, PDFName.of('Fit')])] });
+  doc.catalog.set(PDFName.of('Names'), ctx.obj({ Dests: ctx.register(tree) }));
+  const rootRef = ctx.nextRef(), itemRef = ctx.nextRef();
+  ctx.assign(itemRef, ctx.obj({ Title: PDFString.of('Chapter 2'), Parent: rootRef, Dest: PDFString.of('chap2') }));
+  ctx.assign(rootRef, ctx.obj({ Type: 'Outlines', First: itemRef, Last: itemRef, Count: 1 }));
+  doc.catalog.set(PDFName.of('Outlines'), rootRef);
+  assert.deepEqual(await pages.readOutline(await doc.save()), [{ title: 'Chapter 2', page: 2, level: 1 }]);
+});
+
+test('headings are found by size', async () => {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const body = 'Plain body text that runs along the line at the usual size.';
+  for (const [big, mid] of [['Chapter One', 'A smaller part'], ['Chapter Two', 'Another part']]) {
+    const page = doc.addPage([595, 842]);
+    page.drawText(big, { x: 60, y: 760, size: 24, font });
+    page.drawText(mid, { x: 60, y: 720, size: 16, font });
+    for (let i = 0; i < 12; i++) page.drawText(body, { x: 60, y: 680 - i * 16, size: 10, font });
+  }
+  const found = pages.findHeadings(await pdfPages(await doc.save()));
+  assert.deepEqual(found.map((h) => [h.title, h.page, h.level]), [['Chapter One', 0, 1], ['A smaller part', 0, 2], ['Chapter Two', 1, 1], ['Another part', 1, 2]]);
+});

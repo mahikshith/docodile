@@ -13,7 +13,7 @@ const MAKE = { pdf: 'Make PDF', docx: 'Make Word file', pptx: 'Make PowerPoint' 
 const MULTI = { 'pdf-merge': true, 'images-to-pdf': true, 'images-to-docx': true, 'images-to-pptx': true, 'pdf-interleave': true, 'pdf-letterhead': true, 'pdf-compare': true };
 // Tools that need exactly two PDFs, in a set order.
 const PAIR = { 'pdf-interleave': ['Fronts', 'Backs'], 'pdf-letterhead': ['Your PDF', 'Letterhead'], 'pdf-compare': ['Old', 'New'] };
-const RUN_LABEL = { 'pdf-protect': 'Add password', 'pdf-unlock': 'Unlock PDF', 'pdf-compress': 'Compress PDF', 'pdf-repair': 'Repair PDF', 'pdf-sign': 'Sign and save', 'pdf-merge': 'Merge PDFs', 'pdf-split': 'Split PDF', 'pdf-organize': 'Save PDF', 'images-to-pdf': 'Make PDF', 'pdf-to-images': 'Save pages as images', 'pdf-polish': 'Polish the text', 'pdf-watermark': 'Add watermark', 'pdf-numbers': 'Add page numbers', 'pdf-reverse': 'Reverse pages', 'pdf-insert-blank': 'Add blank pages', 'pdf-interleave': 'Mix into one PDF', 'pdf-remove-blank': 'Remove blank pages', 'pdf-crop': 'Crop PDF', 'pdf-header-footer': 'Add to every page', 'pdf-bates': 'Add Bates numbers', 'pdf-letterhead': 'Add letterhead', 'pdf-nup': 'Lay out pages', 'pdf-booklet': 'Make booklet', 'pdf-page-size': 'Resize pages', 'pdf-details': 'Save details', 'pdf-form': 'Save filled form', 'pdf-flatten': 'Flatten PDF', 'pdf-remove-markup': 'Remove markup', 'pdf-sanitize': 'Make it safe', 'pdf-extract-images': 'Save pictures', 'pdf-greyscale': 'Make black and white', 'pdf-compare': 'Compare' };
+const RUN_LABEL = { 'pdf-protect': 'Add password', 'pdf-unlock': 'Unlock PDF', 'pdf-compress': 'Compress PDF', 'pdf-repair': 'Repair PDF', 'pdf-sign': 'Sign and save', 'pdf-merge': 'Merge PDFs', 'pdf-split': 'Split PDF', 'pdf-organize': 'Save PDF', 'images-to-pdf': 'Make PDF', 'pdf-to-images': 'Save pages as images', 'pdf-polish': 'Polish the text', 'pdf-watermark': 'Add watermark', 'pdf-numbers': 'Add page numbers', 'pdf-reverse': 'Reverse pages', 'pdf-insert-blank': 'Add blank pages', 'pdf-interleave': 'Mix into one PDF', 'pdf-remove-blank': 'Remove blank pages', 'pdf-crop': 'Crop PDF', 'pdf-header-footer': 'Add to every page', 'pdf-bates': 'Add Bates numbers', 'pdf-letterhead': 'Add letterhead', 'pdf-nup': 'Lay out pages', 'pdf-booklet': 'Make booklet', 'pdf-page-size': 'Resize pages', 'pdf-details': 'Save details', 'pdf-bookmarks': 'Save bookmarks', 'pdf-form': 'Save filled form', 'pdf-flatten': 'Flatten PDF', 'pdf-remove-markup': 'Remove markup', 'pdf-sanitize': 'Make it safe', 'pdf-extract-images': 'Save pictures', 'pdf-greyscale': 'Make black and white', 'pdf-compare': 'Compare' };
 // Jobs whose default setting is right for most people run as soon as the file
 // lands. Change a setting afterwards and press the button to run it again.
 const AUTO = new Set(['pdf-polish', 'pdf-compress', 'pdf-repair', 'pdf-to-images', 'pdf-reverse', 'pdf-remove-blank', 'pdf-flatten', 'pdf-sanitize', 'pdf-remove-markup', 'pdf-extract-images']);
@@ -99,6 +99,7 @@ export async function loadPdf(list) {
   if (PAIR[active.id]) items = items.slice(-2);
   if (active.id === 'pdf-details' && items[0]) fillDetails(items[0].bytes);
   if (active.id === 'pdf-form' && items[0]) await drawForm(items[0].bytes);
+  if (active.id === 'pdf-bookmarks' && items[0]) await loadMarks(items[0].bytes, version);
   if (active.id === 'pdf-organize' && items[0]) await thumbnails(items[0].bytes, version);
   if (active.id === 'pdf-sign' && items[0]) { $('sign-page').replaceChildren(...Array.from({ length: items[0].pages }, (_, i) => new Option('Page ' + (i + 1), i))); $('sign-page').value = items[0].pages - 1; await signPreview(); }
   render();
@@ -163,7 +164,12 @@ async function run() {
   const asPdf = (bytes, name) => [{ blob: new Blob([bytes], { type: 'application/pdf' }), name }];
   try {
     let outputs, summary;
-    if (tool === 'pdf-merge') { outputs = asPdf(await pdf.merge(items.map((i) => i.bytes)), 'merged.pdf'); summary = 'Merged ' + items.length + ' PDFs'; }
+    if (tool === 'pdf-merge') {
+      let merged = await pdf.merge(items.map((i) => i.bytes));
+      // One bookmark per file, so the joined PDF is easy to find your way around.
+      if ($('pdf-merge-marks').checked) { let at = 0; merged = await more.writeOutline(merged, items.map((i) => { const mark = { title: i.file.name.replace(/\.pdf$/i, ''), page: at, level: 1 }; at += i.pages; return mark; })); }
+      outputs = asPdf(merged, 'merged.pdf'); summary = 'Merged ' + items.length + ' PDFs';
+    }
     else if (tool === 'pdf-split') {
       const ranges = $('pdf-ranges').value.trim();
       if (ranges) { const picked = pdf.parseRanges(ranges, source.pages); outputs = asPdf(await pdf.pickPages(source.bytes, picked), base + '-pages.pdf'); summary = 'Saved ' + picked.length + (picked.length === 1 ? ' page' : ' pages'); }
@@ -219,6 +225,10 @@ async function run() {
     } else if (tool === 'pdf-booklet') { outputs = asPdf(await more.booklet(source.bytes, { sheet: $('pdf-sheet').value }), base + '-booklet.pdf'); summary = 'Booklet ready. Print double-sided, flip on the short edge, then fold';
     } else if (tool === 'pdf-page-size') { outputs = asPdf(await more.fitPageSize(source.bytes, { sheet: $('pdf-sheet').value }), base + '-' + $('pdf-sheet').value + '.pdf'); summary = 'Every page is now ' + ($('pdf-sheet').value === 'a4' ? 'A4' : 'US Letter');
     } else if (tool === 'pdf-details') { outputs = asPdf(await more.setDetails(source.bytes, { title: $('pdf-meta-title').value, author: $('pdf-meta-author').value, subject: $('pdf-meta-subject').value, keywords: $('pdf-meta-keywords').value }), source.file.name); summary = 'Details saved';
+    } else if (tool === 'pdf-bookmarks') {
+      const list = marks.filter((m) => m.title.trim());
+      if ($('pdf-marks-toc').checked) { outputs = asPdf(await more.contentsPage(source.bytes, list), base + '-contents.pdf'); summary = 'Contents page and ' + list.length + (list.length === 1 ? ' bookmark' : ' bookmarks') + ' added'; }
+      else { outputs = asPdf(await more.writeOutline(source.bytes, list), base + '-bookmarks.pdf'); summary = list.length ? 'Saved ' + list.length + (list.length === 1 ? ' bookmark' : ' bookmarks') : 'Bookmarks removed'; }
     } else if (tool === 'pdf-form') {
       const values = {};
       for (const input of document.querySelectorAll('#pdf-form-fields [data-field]')) values[input.dataset.field] = input.type === 'checkbox' ? input.checked : input.value;
@@ -361,6 +371,66 @@ async function drawForm(bytes) {
     return label;
   }));
 }
+
+// ---------- Bookmarks ----------
+
+let marks = [];
+
+async function loadMarks(bytes, version) {
+  marks = [];
+  try { marks = await more.readOutline(bytes); } catch (error) { showError(error.message); }
+  if (version !== generation) return;
+  if (marks.length) { drawMarks(marks.length + (marks.length === 1 ? ' bookmark' : ' bookmarks') + ' in this PDF. Change them, then save.'); return; }
+  drawMarks('No bookmarks yet. Looking for headings…');
+  await findMarks(version, 'No bookmarks yet. These come from the headings. Check them, then save.');
+}
+
+async function findMarks(version = generation, note) {
+  const button = $('pdf-marks-find'); button.disabled = true;
+  try {
+    const { extractPages } = await import('./pdf-extract.js');
+    const pages = await extractPages(items[0].bytes, { images: false });
+    if (version !== generation) return;
+    const found = more.findHeadings(pages);
+    if (found.length) { marks = found; drawMarks(note || 'Found ' + found.length + (found.length === 1 ? ' heading' : ' headings') + '. Check them, then save.'); }
+    else drawMarks(marks.length ? 'No clear headings found. Your list is unchanged.' : 'No clear headings found. Add bookmarks by hand.');
+  } catch (error) { showError(error.message); }
+  finally { button.disabled = false; }
+}
+
+function drawMarks(note) {
+  if (note !== undefined) $('pdf-marks-note').textContent = note;
+  const total = items[0]?.pages || 1;
+  $('pdf-marks-clear').hidden = !marks.length;
+  $('pdf-marks').replaceChildren(...marks.map((mark, i) => {
+    const row = document.createElement('li'); row.className = 'mark level-' + Math.min(4, mark.level);
+    const title = document.createElement('input'); title.className = 'text-input'; title.value = mark.title; title.maxLength = 300; title.setAttribute('aria-label', 'Bookmark ' + (i + 1) + ' title');
+    title.addEventListener('input', () => { mark.title = title.value; });
+    const page = document.createElement('label'); page.className = 'mark-page';
+    const number = document.createElement('input'); number.type = 'number'; number.min = 1; number.max = total; number.value = mark.page + 1; number.className = 'text-input';
+    number.addEventListener('change', () => { mark.page = Math.max(0, Math.min(total - 1, (Number(number.value) || 1) - 1)); number.value = mark.page + 1; });
+    page.append('Page ', number);
+    const controls = document.createElement('span'); controls.className = 'row-controls';
+    for (const [label, text, fn, off] of [
+      ['Move out', '←', () => { mark.level = Math.max(1, mark.level - 1); }, mark.level === 1],
+      ['Move in', '→', () => { mark.level = Math.min(mark.level + 1, 4); }, i === 0 || mark.level > marks[i - 1].level],
+      ['Move up', '↑', () => { [marks[i - 1], marks[i]] = [marks[i], marks[i - 1]]; }, i === 0],
+      ['Move down', '↓', () => { [marks[i + 1], marks[i]] = [marks[i], marks[i + 1]]; }, i === marks.length - 1],
+      ['Remove', '×', () => { marks.splice(i, 1); }, false],
+    ]) { const b = document.createElement('button'); b.type = 'button'; b.className = 'icon-button small'; b.textContent = text; b.disabled = off; b.dataset.tip = label; b.setAttribute('aria-label', label + ': ' + (mark.title || 'bookmark ' + (i + 1))); b.addEventListener('click', () => { fn(); drawMarks(); }); controls.append(b); }
+    row.append(title, page, controls);
+    return row;
+  }));
+}
+
+$('pdf-marks-add').addEventListener('click', () => {
+  const lastMark = marks[marks.length - 1];
+  marks.push({ title: '', page: lastMark ? Math.min((items[0]?.pages || 1) - 1, lastMark.page + 1) : 0, level: lastMark?.level || 1 });
+  drawMarks();
+  $('pdf-marks').lastElementChild?.querySelector('input')?.focus();
+});
+$('pdf-marks-find').addEventListener('click', () => findMarks());
+$('pdf-marks-clear').addEventListener('click', () => { marks = []; drawMarks('Cleared. Save to remove every bookmark, or add new ones.'); });
 
 // Renders each page small and looks for ink.
 async function findBlankPages(bytes, onPage) {
