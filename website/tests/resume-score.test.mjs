@@ -131,3 +131,32 @@ test('labels in other languages, heading capitals and page numbers', async () =>
   const doc = new TextDecoder().decode(await unpack(parts.get('word/styles.xml')));
   assert.match(doc, /es-ES/);
 });
+
+test('example bullets: placeholders are flagged until filled', async () => {
+  const { PHRASES } = await import('../dist/resume-phrases.js');
+  const all = Object.values(PHRASES).flat();
+  assert.ok(all.length >= 60);
+  assert.ok(all.every((t) => bulletIssues(t)[0]?.id === 'blank'));
+  const r = sampleResume(); r.work[0].highlights.push(all[0]);
+  assert.ok(scoreResume(r).findings.some((f) => f.code === 'UNFILLED'));
+  assert.deepEqual(bulletIssues('Built [the site](https://x.com) in 3 weeks for 40 clinics').map((i) => i.id), []);
+});
+
+test('web page and share link', async () => {
+  const { toHtml, encodeShare, decodeShare } = await import('../dist/resume-share.js');
+  const r = sampleResume();
+  r.basics.summary = 'Hi **there** <script>alert(1)</script> [x](javascript:alert(1))';
+  r.basics.image = 'data:image/jpeg;base64,' + 'A'.repeat(5000);
+  const html = toHtml(r);
+  assert.ok(html.startsWith('<!doctype html>'));
+  assert.ok(!/<script/i.test(html) && !/href="javascript/i.test(html));
+  assert.ok(html.includes('<strong>there</strong>') && html.includes('<h1>Alex Morgan</h1>'));
+  const link = await encodeShare(r);
+  assert.match(link, /^[\w-]+$/);
+  assert.ok(link.length < 4000, 'photo left out: ' + link.length);
+  const back = await decodeShare(link);
+  assert.equal(back.basics.name, 'Alex Morgan');
+  assert.equal(back.basics.image, '');
+  assert.deepEqual(back.work[0].highlights, r.work[0].highlights);
+  await assert.rejects(decodeShare('not-a-link'), /damaged/);
+});

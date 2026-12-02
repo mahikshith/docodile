@@ -87,6 +87,7 @@ export function bulletIssues(text, { ended = false } = {}) {
   const out = [];
   if (!t) return out;
   const n = wordsOf(t).length;
+  if (/\[[^\]]*\](?!\()/.test(t)) out.push({ id: 'blank', note: 'Fill in the [ ] parts', fix: 'Put your own facts in, or delete them' });
   const weak = WEAK.find(([re]) => re.test(t));
   const verb = verbOf(t);
   if (weak) out.push({ id: 'weak', note: 'Weak start', fix: 'Try ' + weak[1].join(', ') });
@@ -130,7 +131,7 @@ const RULES = {
   NOTHING_TO_READ: ['sections', 'blocker', 0, 49], NO_EXPERIENCE: ['sections', 'warning', 30], NO_EDUCATION: ['sections', 'warning', 15], NO_SKILLS: ['sections', 'warning', 25],
   LONG_SKILLS: ['sections', 'tip'], NO_SUMMARY: ['sections', 'tip'], LONG_SUMMARY: ['sections', 'tip'],
   // Bullets and wording
-  NO_BULLETS: ['content', 'warning', 35], FEW_NUMBERS: ['content', 'warning', 25], WEAK_START: ['content', 'warning', 20], NO_VERB: ['content', 'warning', 10],
+  NO_BULLETS: ['content', 'warning', 35], UNFILLED: ['content', 'warning', 20], FEW_NUMBERS: ['content', 'warning', 25], WEAK_START: ['content', 'warning', 20], NO_VERB: ['content', 'warning', 10],
   WRONG_TENSE: ['content', 'warning', 10], JOB_AD_WORDING: ['content', 'warning', 5], THIN_ROLE: ['content', 'warning', 15],
   PRONOUN: ['content', 'tip'], PASSIVE: ['content', 'tip'], LONG_BULLET: ['content', 'tip'], BUZZWORD: ['content', 'tip'], FILLER: ['content', 'tip'],
   REPEATED_VERB: ['content', 'tip'], MIXED_PUNCTUATION: ['content', 'tip'], NO_TIMEFRAME: ['content', 'tip'], HEAVY_ROLE: ['content', 'tip'],
@@ -220,6 +221,7 @@ export function scoreResume(input, { pages = 0, now = new Date() } = {}) {
       const hits = bullets.filter((x) => x.issues.some((i) => i.id === id));
       if (hits.length) fail(code, title(hits.length), detail, { examples: ex(hits), target: firstOf(hits), targets: hits.map((x) => x.target) });
     };
+    rule('blank', 'UNFILLED', (n) => plural(n, 'bullet') + ' with [ ] still to fill in', 'Example bullets need your own facts before you send this.');
     rule('weak', 'WEAK_START', (n) => plural(n, 'bullet') + ' start weak', '“Responsible for” and “Helped with” describe the job, not what you did. Each bullet shows better verbs to start with.');
     rule('verb', 'NO_VERB', (n) => plural(n, 'bullet') + ' don’t start with a verb', 'Lead with the action: “Built”, “Cut”, “Led”.');
     rule('tense', 'WRONG_TENSE', (n) => plural(n, 'bullet') + ' in the present tense for a past job', 'Jobs you’ve left read in the past tense: “Led”, not “Lead”.');

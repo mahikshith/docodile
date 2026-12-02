@@ -8,6 +8,8 @@ import { resumeDocx, coverLetterDocx } from './resume-docx.js';
 import { importResume } from './resume-import.js';
 import { atsReport, jobMatch, adNames } from './resume-ats.js';
 import { scoreResume, bulletIssues } from './resume-score.js';
+import { PHRASES } from './resume-phrases.js';
+import { toHtml, encodeShare, decodeShare } from './resume-share.js';
 import { extractPages } from './pdf-extract.js';
 import { blocksFromDocx } from './docx-read.js';
 import { readZip, unpack } from './office-zip.js';
@@ -21,7 +23,7 @@ let state = { resume: null, versions: [], letter: {}, job: '', jobIgnored: [], j
 let tab = 'content', visible = false, previewTimer = 0, previewGen = 0, lastPdf = null, lastMap = null, lastPages = 0, checkFile = null, thumbs = new Map();
 // Check marks on the preview: numbered pins for findings, and the entries that
 // mention the job-ad term picked last.
-let pins = [], pickedTerm = null;
+let pins = [], pickedTerm = null, ideaFamily = Object.keys(PHRASES)[0];
 
 // ---------- Storage ----------
 
@@ -167,8 +169,18 @@ function formatBar(box) {
 // several lines splits them. Each row shows what could be better about it.
 function bulletField(label, get, set, { ended = () => false } = {}) {
   const box = el('div', { class: 'rf wide rbullets' });
-  box.append(el('div', { class: 'rf-head' }, el('span', { text: label }), formatBar(box)));
+  const ideas = el('div', { class: 'rideas', hidden: true });
+  box.append(el('div', { class: 'rf-head' }, el('span', { text: label }), el('span', { class: 'fmt-bar' }, formatBar(box), el('button', { type: 'button', class: 'fmt-btn', text: 'Ideas', 'data-tip': 'Example bullets to adapt', 'aria-expanded': 'false', onclick: (e) => { ideas.hidden = !ideas.hidden; e.target.setAttribute('aria-expanded', String(!ideas.hidden)); if (!ideas.hidden) drawIdeas(); } }))), ideas);
   const list = el('ol', { class: 'rbullet-list' });
+  // Example bullets: one click adds it, with the first [ ] picked to type over.
+  function drawIdeas() {
+    const pick = el('select', { 'aria-label': 'Kind of job', onchange: (e) => { ideaFamily = e.target.value; drawIdeas(); } }, ...Object.keys(PHRASES).map((k) => el('option', { value: k, text: k, selected: k === ideaFamily || undefined })));
+    ideas.replaceChildren(pick, el('div', { class: 'rideas-list' }, ...PHRASES[ideaFamily].map((text) => el('button', { type: 'button', class: 'ridea', text, onclick: () => {
+      const now = items().filter((b) => b.trim()); now.push(text); set(now); changed(); draw(now.length - 1);
+      const input = list.querySelectorAll('textarea')[now.length - 1], at = text.indexOf('[');
+      if (input && at >= 0) input.setSelectionRange(at, text.indexOf(']', at) + 1);
+    } }))), el('small', { text: 'Swap each [ ] for your own facts. The score flags any you miss.' }));
+  }
   const items = () => (get() || []).slice();
   const commit = (next, focus) => { set(next.map((b) => b.trim()).filter((b, i, all) => b || i === focus)); changed(); draw(focus); };
   const isOff = (text) => S().off.includes(bulletKey(text));
@@ -695,6 +707,7 @@ async function download(kind) {
     else if (kind === 'docx') island.saveBlob(new Blob([await resumeDocx(state.resume)], { type: DOCX }), name + '.docx');
     else if (kind === 'md') island.saveBlob(new Blob([toMarkdown(state.resume)], { type: 'text/markdown;charset=utf-8' }), name + '.md');
     else if (kind === 'txt') island.saveBlob(new Blob([toPlainText(state.resume)], { type: 'text/plain;charset=utf-8' }), name + '.txt');
+    else if (kind === 'html') island.saveBlob(new Blob([toHtml(state.resume)], { type: 'text/html;charset=utf-8' }), name + '.html');
     else if (kind === 'json') island.saveBlob(new Blob([JSON.stringify(toJsonResume(state.resume), null, 2)], { type: 'application/json' }), name + '.json');
     else if (kind === 'letter-pdf') island.saveBlob(new Blob([(await coverLetterPdf(state.resume, letterData(), libs)).bytes], { type: PDF }), name.replace(/Resume$/, 'Cover-Letter') + '.pdf');
     else if (kind === 'letter-docx') island.saveBlob(new Blob([await coverLetterDocx(state.resume, letterData())], { type: DOCX }), name.replace(/Resume$/, 'Cover-Letter') + '.docx');
@@ -801,9 +814,24 @@ async function importFile(file) {
   } catch (error) { island.fail('Couldn’t import', error.message); }
 }
 
+// A link made with "Copy a share link": open its resume, keeping the one
+// already here as a version, then tidy the data out of the address bar.
+async function openShared() {
+  const data = new URLSearchParams((location.hash.split('?')[1] || '')).get('r');
+  if (!data) return false;
+  history.replaceState(null, '', location.pathname + location.search + '#resume');
+  try {
+    const shared = await decodeShare(data);
+    if (state.resume) saveVersion('Before opening a shared link');
+    begin(shared, 'Opened a shared resume.' + (state.versions[0]?.name === 'Before opening a shared link' ? ' Yours is saved under More › Versions.' : ''), { keepLook: true });
+  } catch (error) { island.fail('Couldn’t open that link', error.message); }
+  return true;
+}
+
 export function showResume(tool) {
   visible = !!tool;
   if (!tool) return;
+  if (location.hash.includes('?r=')) { openShared(); }
   $('resume-title').textContent = tool.title;
   $('resume-description').textContent = tool.description;
   tab = tool.tab || 'content';
@@ -854,6 +882,15 @@ $('resume-download').addEventListener('click', () => download('pdf'));
 for (const b of document.querySelectorAll('#resume-tabs button')) b.addEventListener('click', () => { tab = b.dataset.tab; if (tab !== 'check') checkFile = null; renderTab(); });
 for (const b of document.querySelectorAll('[data-resume-save]')) b.addEventListener('click', () => { $('resume-more').open = false; download(b.dataset.resumeSave); });
 $('resume-more-import').addEventListener('click', () => { $('resume-more').open = false; $('resume-input').click(); });
+$('resume-share').addEventListener('click', async () => {
+  $('resume-more').open = false;
+  if (!state.resume) return;
+  try {
+    const url = location.origin + location.pathname + '#resume?r=' + await encodeShare(state.resume);
+    await navigator.clipboard.writeText(url);
+    island.done('Share link copied', 'The resume is inside the link' + (url.length > 6000 ? ' (a long one)' : '') + '. Anyone who opens it gets a copy; nothing is uploaded. Your photo is left out.');
+  } catch (error) { island.fail('Couldn’t copy the link', error.message || 'Your browser blocked the clipboard.'); }
+});
 $('resume-more').addEventListener('toggle', () => { if ($('resume-more').open) renderVersions(); });
 // Clearing takes two clicks, so one slip doesn't lose a resume.
 $('resume-clear').addEventListener('click', () => {
