@@ -12,6 +12,8 @@ import { showWipe, loadWipe, quickWipe } from './wipe-ui.js';
 import { showArchive, loadArchive } from './archive-ui.js';
 import * as island from './island.js';
 import { initMenu } from './menu.js';
+import { initNav } from './nav.js';
+import { USE_CASES, stepLink } from './usecases.js';
 import './tips.js';
 import { showOcr, loadOcr, setOcrPolishHandler } from './ocr-ui.js';
 import { FORMATS } from './convert.js';
@@ -38,6 +40,7 @@ function notify(message) {
 }
 
 initMenu();
+initNav();
 
 function counts() {
   $('input-count').textContent = wordCount($('draft').value).toLocaleString() + ' words';
@@ -73,15 +76,18 @@ function convertView(tool) {
 function route() {
   if (location.hash === '#content') { $('content').focus(); return; }
   const filter = filterFromHash(location.hash);
-  active = filter ? null : toolFromHash(location.hash);
+  const useCases = location.hash.split('?')[0] === '#use-cases';
+  active = filter || useCases ? null : toolFromHash(location.hash);
   const ready = active?.state === 'ready';
   const office = ready && active.mode === 'office';
   const image = ready && active.mode === 'image';
   const mode = ready ? active.mode : null;
   const separate = ['office', 'image', 'convert', 'pdf', 'wipe', 'archive', 'ocr'].includes(mode);
-  $('hub-view').hidden = !!active;
-  showHub(active ? false : location.hash);
-  const nav = active ? (active.mode === 'convert' && !active.to && active.id === 'convert' ? 'convert' : null) : filter ? filter.id : 'home';
+  $('hub-view').hidden = !!active || useCases;
+  $('usecases-view').hidden = !useCases;
+  if (useCases) drawUseCases();
+  showHub(active || useCases ? false : location.hash);
+  const nav = active ? (active.mode === 'convert' && !active.to && active.id === 'convert' ? 'convert' : null) : useCases ? 'use-cases' : filter ? filter.id : 'home';
   for (const link of document.querySelectorAll('.tab-link')) {
     const on = link.dataset.nav === nav;
     link.classList.toggle('current', on);
@@ -110,7 +116,7 @@ function route() {
   showOcr(mode === 'ocr' ? active : null);
   $('upcoming-view').hidden = !active || ready;
   $('tools-menu').open = false;
-  document.title = active ? active.title + ' · Whitewash' : filter ? filter.title + ' tools · Whitewash' : 'Whitewash: every file tool, in your browser';
+  document.title = active ? active.title + ' · Whitewash' : useCases ? 'Use cases · Whitewash' : filter ? filter.title + ' tools · Whitewash' : 'Whitewash: every file tool, in your browser';
   if (ready && !separate) {
     $('page-title').textContent = active.title;
     $('page-description').textContent = active.description;
@@ -129,6 +135,28 @@ function route() {
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
+
+function drawUseCases() {
+  if ($('usecases-list').childElementCount) return;
+  $('usecases-list').replaceChildren(...USE_CASES.map((item, i) => {
+    const card = document.createElement('article'); card.className = 'usecase';
+    card.style.animationDelay = Math.min(i, 12) * 30 + 'ms';
+    const head = document.createElement('div'); head.className = 'usecase-head';
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use'); use.setAttribute('href', '#' + item.icon); svg.append(use);
+    const title = document.createElement('h2'); title.textContent = item.title;
+    head.append(svg, title);
+    const line = document.createElement('p'); line.textContent = item.line;
+    const steps = document.createElement('ol'); steps.className = 'usecase-steps'; steps.setAttribute('aria-label', 'Steps');
+    steps.append(...item.steps.map(stepLink).filter(Boolean).map((step) => {
+      const li = document.createElement('li'); const a = document.createElement('a');
+      a.href = step.href; a.textContent = step.title; a.dataset.tip = step.tip;
+      li.append(a); return li;
+    }));
+    card.append(head, line, steps);
+    return card;
+  }));
+}
 document.addEventListener('click', (event) => {
   const link = event.target.closest('a[href^="#"]');
   if (link && link.hash === location.hash) { event.preventDefault(); route(); }

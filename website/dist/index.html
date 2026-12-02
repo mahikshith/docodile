@@ -17,14 +17,15 @@
 <a class="skip-link" href="#content">Skip to content</a>
 <header class="header">
   <a class="brand" href="#home" aria-label="Whitewash home"><img src="./mark.svg" width="28" height="28" alt="">whitewash</a>
-  <nav id="section-tabs" class="section-tabs" aria-label="Sections"><a class="tab-link" data-nav="home" href="#home">All tools</a><a class="tab-link" data-nav="pdf" href="#pdf">PDF</a><a class="tab-link" data-nav="convert" href="#convert">Convert</a><a class="tab-link" data-nav="images" href="#images">Images</a><a class="tab-link" data-nav="humanize" href="#humanize">Humanize</a></nav>
+  <nav id="section-tabs" class="section-tabs" aria-label="Sections"><a class="tab-link" data-nav="home" href="#home">All tools</a><button type="button" class="tab-link" data-menu="pdf" data-nav="pdf" aria-expanded="false" aria-controls="format-menu">PDF</button><button type="button" class="tab-link" data-menu="word" data-nav="word" aria-expanded="false" aria-controls="format-menu">Word</button><button type="button" class="tab-link" data-menu="excel" data-nav="excel" aria-expanded="false" aria-controls="format-menu">Excel</button><button type="button" class="tab-link" data-menu="powerpoint" data-nav="powerpoint" aria-expanded="false" aria-controls="format-menu">PowerPoint</button><button type="button" class="tab-link" data-menu="images" data-nav="images" aria-expanded="false" aria-controls="format-menu">Images</button><a class="tab-link" data-nav="convert" href="#convert">Convert</a><a class="tab-link" data-nav="humanize" href="#humanize">Humanize</a><a class="tab-link" data-nav="use-cases" href="#use-cases">Use cases</a></nav>
   <details id="tools-menu" class="tools-menu"><summary aria-label="Search all tools (Ctrl K)" title="Search all tools (Ctrl K)"><svg aria-hidden="true"><use href="#search"/></svg><span>Search</span><kbd>Ctrl K</kbd></summary>
     <div class="mega" role="dialog" aria-label="All tools">
       <label class="menu-search"><svg aria-hidden="true"><use href="#search"/></svg><input id="menu-search" type="search" placeholder="Search tools or conversions, like “pdf to word”" autocomplete="off" spellcheck="false" aria-label="Search tools and conversions"><kbd>Esc</kbd></label>
             <nav id="menu-results" class="menu-results" aria-label="Search results" hidden></nav>
     </div>
   </details>
-  <button id="theme-toggle" class="theme-button" aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode"><span id="theme-icon" aria-hidden="true">☾</span></button>
+  <div class="theme-menu"><button id="theme-toggle" class="theme-button" type="button" aria-label="Colour theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z"/></svg></button><div id="theme-list" class="theme-list" role="group" aria-label="Colour theme" hidden></div></div>
+  <div id="format-menu" class="format-menu" role="region" aria-label="File type menu" hidden></div>
 </header>
 <div id="content" tabindex="-1">
 <main id="hub-view" class="home">
@@ -118,13 +119,15 @@
   <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
   <div class="tool-heading"><h1 id="pdf-title"></h1><p id="pdf-description"></p></div>
   <section class="panel" aria-label="PDF workspace">
-    <div class="office-entry"><button id="pdf-pick" class="primary large">Choose a PDF</button><p id="pdf-hint"></p></div>
+    <div class="office-entry"><div class="pick-row"><button id="pdf-pick" class="primary large">Choose a PDF</button><button id="pdf-camera" class="text-button" type="button" data-tip="Take a photo and add it" hidden>Take a photo</button></div><p id="pdf-hint"></p></div>
     <ol id="pdf-files" class="image-results file-list" hidden></ol>
     <div id="pdf-pages" class="page-grid" hidden></div>
     <div id="pdf-options" class="image-settings">
       <label data-for="pdf-split">Pages <input id="pdf-ranges" class="text-input" placeholder="e.g. 1-3, 5 · leave empty for every page"></label>
-      <label data-for="images-to-pdf">Page size <select id="pdf-size"><option value="fit">Same as each image</option><option value="a4">A4</option><option value="letter">US Letter</option></select></label>
-      <label data-for="images-to-pdf">Margin <select id="pdf-margin"><option value="0">None</option><option value="24">Small</option><option value="48">Large</option></select></label>
+      <label data-for="images-to-pdf images-to-docx images-to-pptx">Make <select id="pdf-make"><option value="pdf">One PDF</option><option value="docx">One Word file</option><option value="pptx">One PowerPoint</option></select></label>
+      <label data-for="images-to-pdf images-to-docx images-to-pptx" data-make="pptx">Slides <select id="pdf-slide"><option value="wide">Wide (16:9)</option><option value="fit">Shaped like the first photo</option></select></label>
+      <label data-for="images-to-pdf images-to-docx images-to-pptx" data-make="pdf">Page size <select id="pdf-size"><option value="fit">Same as each image</option><option value="a4">A4</option><option value="letter">US Letter</option></select></label>
+      <label data-for="images-to-pdf images-to-docx images-to-pptx" data-make="pdf">Margin <select id="pdf-margin"><option value="0">None</option><option value="24">Small</option><option value="48">Large</option></select></label>
       <label data-for="pdf-to-images">Save as <select id="pdf-image-type"><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select></label>
       <label data-for="pdf-to-images">Sharpness <select id="pdf-image-scale"><option value="2">High</option><option value="1">Normal</option><option value="3">Print</option></select></label>
       <label data-for="pdf-watermark">Text <input id="pdf-wm-text" class="text-input" value="DRAFT" maxlength="60"></label>
@@ -147,6 +150,7 @@
     <p id="pdf-error" class="office-error" role="alert" hidden></p>
   </section>
   <input id="pdf-input" type="file" hidden>
+  <input id="pdf-camera-input" type="file" accept="image/*" capture="environment" hidden>
 </main>
 <main id="wipe-view" class="tool-page" hidden>
   <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
@@ -191,6 +195,10 @@
     <p class="image-note">English print only, not handwriting. Downloads about 7 MB once. Check names and numbers.</p>
   </section>
   <input id="ocr-input" type="file" multiple hidden accept="image/jpeg,image/png,image/webp,image/bmp,image/gif,.pdf,application/pdf">
+</main>
+<main id="usecases-view" class="usecases-page" hidden>
+  <div class="tool-heading"><h1>Use cases</h1><p>Pick the job. Each button opens the tool for that step.</p></div>
+  <div id="usecases-list" class="usecase-grid"></div>
 </main>
 <main id="upcoming-view" class="upcoming-page" hidden><a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a><div class="upcoming-content"><span id="upcoming-status" class="status">Coming soon</span><h1 id="upcoming-title"></h1><p id="upcoming-description"></p><a class="primary" href="#light-edit">Polish a draft instead</a></div></main>
 </div>

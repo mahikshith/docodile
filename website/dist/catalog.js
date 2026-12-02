@@ -21,7 +21,7 @@ const ACCEPTS = {
   'word-humanize': ['docx'], presentations: ['pptx'], spreadsheets: ['xlsx'], 'pdf-polish': ['pdf'],
   'word-to-pdf': ['docx'], 'pdf-to-word': ['pdf'], 'markdown-to-pdf': ['md'], 'excel-to-csv': ['xlsx', 'csv', 'tsv', 'json', 'ods'],
   ebook: ['docx', 'md', 'html', 'txt', 'odt', 'srt', 'vtt', 'epub'],
-  'pdf-merge': ['pdf'], 'pdf-split': ['pdf'], 'pdf-organize': ['pdf'], 'images-to-pdf': IMAGES, 'pdf-to-images': ['pdf'],
+  'pdf-merge': ['pdf'], 'pdf-split': ['pdf'], 'pdf-organize': ['pdf'], 'images-to-pdf': IMAGES, 'images-to-docx': IMAGES, 'images-to-pptx': IMAGES, 'pdf-to-images': ['pdf'],
   'pdf-compress': ['pdf'], 'pdf-sign': ['pdf'], 'pdf-protect': ['pdf'], 'pdf-unlock': ['pdf'], 'pdf-repair': ['pdf'],
   ocr: ['pdf', ...IMAGES], 'pdf-watermark': ['pdf'], 'pdf-numbers': ['pdf'],
   metadata: ['jpg', 'png', 'webp', 'gif', 'pdf', 'docx', 'pptx', 'xlsx'],
@@ -76,7 +76,7 @@ export const categories = [
   },
   {
     id: 'images', title: 'Images', blurb: 'Convert, resize and clean up photos and graphics.',
-    cards: [T('image-convert'), T('image-resize'), R('webp', 'jpg', 'image'), R('png', 'jpg', 'image'), R('jpg', 'png', 'image'), R('svg', 'png', 'image'), R('png', 'ico', 'image'), R('gif', 'png', 'image')],
+    cards: [T('image-convert'), T('image-resize'), T('images-to-docx'), T('images-to-pptx'), R('webp', 'jpg', 'image'), R('png', 'jpg', 'image'), R('jpg', 'png', 'image'), R('svg', 'png', 'image'), R('png', 'ico', 'image'), R('gif', 'png', 'image')],
   },
   {
     id: 'office', title: 'Documents and data', blurb: 'Word, PowerPoint, Excel, Markdown, e-books and more, into each other.',
@@ -136,4 +136,57 @@ export function matchCards(query) {
     const text = normal(card.title + ' ' + card.description + ' ' + card.tags);
     return terms.every((t) => text.includes(t));
   });
+}
+
+// The format menus in the top bar: tools for that kind of file, then every
+// conversion out of it and the common ones into it.
+export const MENUS = {
+  pdf: { title: 'PDF', main: 'pdf', formats: ['pdf'] },
+  word: { title: 'Word', main: 'docx', formats: ['docx'] },
+  excel: { title: 'Excel', main: 'xlsx', formats: ['xlsx', 'csv'] },
+  powerpoint: { title: 'PowerPoint', main: 'pptx', formats: ['pptx'] },
+  images: { title: 'Images', main: 'jpg', formats: IMAGES, first: ['image-convert', 'image-compress', 'image-resize'] },
+};
+// Routes with a page of their own go there instead of the plain converter.
+const ROUTE_TOOL = { 'docx>pdf': 'word-to-pdf', 'pdf>docx': 'pdf-to-word', 'md>pdf': 'markdown-to-pdf', 'jpg>pdf': 'images-to-pdf', 'pdf>jpg': 'pdf-to-images' };
+// Into-format extras that aren't converter routes.
+const INTO = { docx: ['images-to-docx'], pptx: ['images-to-pptx'] };
+const COMMON = ['pdf', 'docx', 'pptx', 'xlsx', 'csv', 'jpg', 'png', 'md', 'html', 'txt', 'odt', 'epub', 'webp', 'json', 'rtf', 'ods', 'tsv', 'svg', 'gif', 'bmp', 'avif', 'tiff', 'ico'];
+const rank = (f) => { const i = COMMON.indexOf(f); return i < 0 ? 99 : i; };
+// A hover tip is the first sentence, cut before any ", then …" tail.
+const tip = (text) => { const first = String(text || '').split(/(?<=\.)\s/)[0]; return first.length > 100 ? first.replace(/,? then .*$/, '') : first; };
+
+function routeLink(from, to) {
+  const tool = ROUTE_TOOL[from + '>' + to];
+  return { href: tool ? '#' + tool : '#convert?from=' + from + '&to=' + to, title: FORMATS[from].label + ' to ' + FORMATS[to].label, tip: tip(routeNote(from, to).rows[0]?.[1] || 'Converted on your device') };
+}
+
+// Images have no single main format, so their menu lists the usual swaps.
+const IMAGE_ROUTES = [['jpg', 'png'], ['png', 'jpg'], ['webp', 'jpg'], ['jpg', 'webp'], ['png', 'webp'], ['avif', 'jpg'], ['gif', 'png'], ['svg', 'png'], ['png', 'ico'], ['bmp', 'jpg']];
+
+export function formatMenu(id) {
+  const menu = MENUS[id];
+  if (!menu) return null;
+  const set = new Set(menu.formats), label = FORMATS[menu.main].label;
+  let from, into;
+  if (id === 'images') {
+    from = { title: 'Convert images', items: IMAGE_ROUTES.filter(([a, b]) => targets(a).includes(b)).map(([a, b]) => routeLink(a, b)) };
+    into = { title: 'Into images', items: ['jpg', 'png'].filter((to) => targets('pdf').includes(to)).map((to) => routeLink('pdf', to)) };
+  } else {
+    from = { title: 'From ' + label, items: targets(menu.main).filter((to) => to !== menu.main).sort((a, b) => rank(a) - rank(b)).map((to) => routeLink(menu.main, to)) };
+    into = { title: 'Into ' + label, items: [
+      ...(INTO[menu.main] || []).map((t) => ({ href: '#' + t, title: toolById(t).title, tip: tip(toolById(t).description) })),
+      ...inputFormats().filter((f) => f !== menu.main && targets(f).includes(menu.main)).sort((a, b) => rank(a) - rank(b)).slice(0, 10).map((f) => routeLink(f, menu.main)),
+    ] };
+  }
+  // Tools that take this kind of file, minus the ones already listed as
+  // conversions. Humanize tools go last: they're not what a format menu is for.
+  const listed = new Set([...from.items, ...into.items].map((i) => i.href));
+  const humanize = new Set(categories[0].cards.map((c) => c.key));
+  const first = (card) => { const i = (menu.first || []).indexOf(card.toolId); return i < 0 ? 99 : i; };
+  const tools = allCards().filter((card) => card.toolId && card.toolId !== 'convert' && !toolById(card.toolId).to && !listed.has(card.href) && card.accepts.some((f) => set.has(f)))
+    .filter((card, i, all) => all.findIndex((c) => c.toolId === card.toolId) === i)
+    .sort((a, b) => humanize.has(a.key) - humanize.has(b.key) || first(a) - first(b))
+    .map((card) => ({ href: card.href, title: card.title, tip: tip(card.description) }));
+  return { id, title: menu.title, all: '#' + id, tools: { title: menu.title + ' tools', items: tools }, from, into };
 }

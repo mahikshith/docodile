@@ -14,7 +14,7 @@ test('every directory entry has a unique, directly addressable task page', () =>
 });
 
 test('only implemented tools have a processing action and mode', () => {
-  assert.equal(tools.filter((tool) => tool.state === 'ready').length, 35);
+  assert.equal(tools.filter((tool) => tool.state === 'ready').length, 37);
   for (const tool of tools) {
     assert.ok(groups.some((group) => group.id === tool.group), tool.id + ' belongs to a group');
     if (tool.state === 'ready') { assert.ok(tool.action); assert.ok(['clean', 'polish', 'humanize', 'inspect', 'writing', 'office', 'image', 'convert', 'pdf', 'wipe', 'archive', 'ocr'].includes(tool.mode)); }
@@ -69,4 +69,34 @@ test('the grid search matches every word', () => {
   for (const card of matchCards('compress pdf')) assert.match((card.title + ' ' + card.description + ' ' + card.tags).toLowerCase(), /compress|shrink/);
   assert.equal(matchCards('zzzz').length, 0);
   assert.equal(matchCards('').length, allCards().length);
+});
+
+test('format menus list real tools and routes, each once', async () => {
+  const { formatMenu, MENUS } = await import('../dist/catalog.js');
+  const { targets } = await import('../dist/convert.js');
+  for (const id of Object.keys(MENUS)) {
+    const menu = formatMenu(id);
+    const items = [menu.tools, menu.from, menu.into].flatMap((c) => c.items);
+    assert.ok(menu.tools.items.length && menu.from.items.length && menu.into.items.length, id + ' has all three columns');
+    assert.equal(new Set(items.map((i) => i.href)).size, items.length, id + ' lists nothing twice');
+    for (const item of items) {
+      const route = /^#convert\?from=(\w+)&to=(\w+)$/.exec(item.href);
+      if (route) assert.ok(targets(route[1]).includes(route[2]), item.href);
+      else assert.equal(tools.find((t) => '#' + t.id === item.href)?.state, 'ready', item.href);
+      assert.ok(item.tip && item.tip.length <= 120, item.href + ' has a short tip');
+    }
+  }
+  assert.ok(formatMenu('word').into.items.some((i) => i.href === '#images-to-docx'));
+  assert.ok(formatMenu('powerpoint').into.items.some((i) => i.href === '#images-to-pptx'));
+  assert.equal(formatMenu('nope'), null);
+});
+
+test('every use case step opens a ready tool or a real conversion', async () => {
+  const { USE_CASES, stepLink } = await import('../dist/usecases.js');
+  assert.ok(USE_CASES.length >= 12);
+  assert.equal(new Set(USE_CASES.map((u) => u.id)).size, USE_CASES.length);
+  for (const item of USE_CASES) {
+    assert.ok(item.title && item.line.length <= 60, item.id + ' copy is short');
+    for (const step of item.steps) assert.ok(stepLink(step), item.id + ': ' + step);
+  }
 });
