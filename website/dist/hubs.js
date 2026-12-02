@@ -13,6 +13,8 @@ import { lastSaved } from './island.js';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
+import { showPreview, hidePreview } from './preview.js';
+
 let filter = null, files = [], hooks = null, pending = null, finished = false, query = '', busy = false;
 
 export function icon(name) {
@@ -144,9 +146,11 @@ function refresh() {
       $('hub-file').textContent = name;
       $('hub-file-size').textContent = formatBytes(files.reduce((s, f) => s + f.size, 0)) + (files.length === 1 && detectFormat(files[0]) ? ' · ' + FORMATS[detectFormat(files[0])].name : '');
       renderJobs(result.actions.map((a, i) => ({ ...a, primary: i === 0 && !!a.humanize })));
+      $('hub-preview').hidden = files.length !== 1;
     }
   }
   if (!loaded) finished = false;
+  if (!loaded || !finished) hidePreview($('hub-preview-box'));
   $('hub-intro').hidden = loaded;
   $('hub-work').hidden = !loaded;
   $('hub-result').hidden = !finished;
@@ -199,6 +203,8 @@ function onDone(event) {
   button.hidden = !action;
   if (action) { button.textContent = action.label; button.onclick = action.run; }
   $('hub-continue').hidden = !lastSaved();
+  $('hub-result-preview').hidden = !lastSaved();
+  hidePreview($('hub-preview-box'));
   $('hub-result').hidden = false;
 }
 function onFail(event) {
@@ -233,6 +239,11 @@ export function initHub(options) {
   $('hub-pick').addEventListener('click', () => { pending = null; $('hub-input').click(); });
   $('drop-card').addEventListener('click', (event) => { if (!files.length && !event.target.closest('button, a')) { pending = null; $('hub-input').click(); } });
   $('hub-change').addEventListener('click', () => { pending = null; $('hub-input').click(); });
+  $('hub-preview').addEventListener('click', () => {
+    if (!$('hub-preview-box').hidden) { hidePreview($('hub-preview-box')); return; }
+    if (files.length === 1) showPreview($('hub-preview-box'), files[0]);
+  });
+  $('hub-result-preview').addEventListener('click', () => { const saved = lastSaved(); if (saved) showPreview($('hub-preview-box'), new File([saved.blob], saved.name, { type: saved.blob.type }), { title: 'Result' }); });
   $('hub-clear').addEventListener('click', () => { files = []; finished = false; refresh(); });
   $('hub-continue').addEventListener('click', () => {
     const out = lastSaved();

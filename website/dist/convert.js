@@ -348,3 +348,7 @@ export async function extractText(file, progress) {
   if (!DOC_IN.includes(from)) throw new Error('Can’t pull text out of this file.');
   return docs.toText(await readDoc(file, from, progress));
 }
+
+// For previews: the document as blocks, or the table, without converting.
+export const readDocument = (file) => readDoc(file, detectFormat(file));
+export { readTable as readTableOf, text as readText, DOC_IN as DOCUMENT_FORMATS, IMAGE_IN as IMAGE_FORMATS, DATA_IN as TABLE_FORMATS };

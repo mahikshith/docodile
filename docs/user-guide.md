@@ -45,6 +45,8 @@ When a job finishes, a green card says what was saved. **Use it for another job*
 
 **Developer data.** Open "JSON, YAML, XML and more" and paste, or open a file. It guesses the format, and the result updates as you type. JSON, YAML, TOML, XML and JSON Lines keep their nesting. XML attributes become `@name` keys and repeated elements become lists. CSV and TSV come in as a list of rows, with numbers typed. Any of them can become SQL inserts with a CREATE TABLE. Picking the same format on both sides tidies it. Big files work the same way in Convert.
 
+**Preview.** On the homepage, press Preview next to a dropped file to look inside it: documents show as formatted text, PDFs as their first three pages, spreadsheets as a grid of the first 100 rows, and data files as text. After a job, Preview on the result card shows the saved file. In Convert, the preview appears by itself, first for your file and then for the result.
+
 **Humanize.** Drop a document and click Humanize. Word, PowerPoint and Excel files come back as the same file with the wording cleaned.
 
 ## When something looks wrong

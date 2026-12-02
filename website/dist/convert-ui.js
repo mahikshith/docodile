@@ -3,6 +3,7 @@
 // converted file downloads straight away.
 import { FORMATS, detectFormat, targets, convertFile, acceptList, conversionCount, inputFormats } from './convert.js';
 import { saveAll, listRow, dropZone, formatBytes } from './files.js';
+import { showPreview, hidePreview } from './preview.js';
 import * as island from './island.js';
 import { routeNote, renderNote } from './notes.js';
 
@@ -113,11 +114,12 @@ export function loadConvert(list) {
   if (pending && !targets(format).includes(pending)) pending = null;
   files = chosen; from = format;
   render();
+  if (files.length === 1) showPreview($('convert-preview'), files[0]); else hidePreview($('convert-preview'));
   if (pending) run(pending);
 }
 
 function fail(message) {
-  files = []; render();
+  files = []; render(); hidePreview($('convert-preview'));
   $('convert-error').textContent = message; $('convert-error').hidden = false;
 }
 
@@ -158,6 +160,8 @@ async function run(to) {
   $('convert-results').replaceChildren(...outputs.slice(0, 8).map((item) => listRow(item.name, formatBytes(item.blob.size))));
   if (outputs.length > 8) $('convert-results').append(listRow('…and ' + (outputs.length - 8) + ' more', 'in the zip'));
   $('convert-download').hidden = false;
+  // Show what came out, so a Markdown or Word result can be checked at a glance.
+  showPreview($('convert-preview'), new File([outputs[0].blob], outputs[0].name, { type: outputs[0].blob.type }), { title: 'Result' });
   if (failed.length) { $('convert-error').textContent = failed.join(' '); $('convert-error').hidden = false; }
 }
 
