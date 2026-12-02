@@ -699,12 +699,24 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
   .tool-page.has-aside:has(#editor:not([hidden])) > .tool-aside { margin-top:18px; position:static; }
 }
 
-/* Converter: formats on the left; targets, notes and results stacked on the right. */
+/* Converter: step 1 is a roomy full-width format picker; step 2 (targets)
+   and the notes and results sit side by side underneath. */
+.convert-grid { grid-template-columns:minmax(0, 1fr); gap:20px; }
+.convert-grid > .from-panel { max-height:none; overflow:visible; padding:22px 24px; }
+.from-panel h2, .to-panel h2 { font-size:17px; }
+#convert-from { display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:18px 28px; margin-top:6px; }
+.from-group h3 { margin:6px 0 10px; font-size:12.5px; }
+.from-chips { gap:8px; }
+.from-chips .chip { min-height:38px; padding:6px 15px; font-size:14px; }
 @media (min-width: 900px) {
-  .convert-grid { grid-template-columns:270px minmax(0, 1fr); grid-template-rows:auto 1fr; }
-  .convert-grid > .from-panel { grid-row:span 2; }
-  .convert-grid > .convert-side { grid-column:2; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); align-items:start; }
+  .convert-grid > .convert-side { grid-column:auto; }
+  .convert-grid { grid-template-columns:minmax(0, 1fr) 360px; }
+  .convert-grid > .from-panel { grid-column:1 / -1; }
   .convert-side > .preview { grid-column:1 / -1; }
+}
+@media (max-width: 560px) {
+  #convert-from { grid-template-columns:1fr; gap:12px; }
+  .convert-grid > .from-panel { padding:16px; }
 }
 
 /* Cards of different heights pack into columns instead of leaving gaps. */
@@ -739,4 +751,3 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
 .fmt-label { margin:14px 0 8px; }
 .fmt-label + .fmt-chips + .fmt-label { padding-top:12px; border-top:1px solid var(--border); }
 .fm-cols h3 { margin:0 0 10px 2px; }
-.from-panel h2 { font-size:15px; }
