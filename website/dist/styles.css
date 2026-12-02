@@ -154,6 +154,8 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
 .island-text { flex:1; min-width:0; display:flex; flex-direction:column; }
 .island-text strong { font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .island-text span { font-size:12.5px; opacity:.7; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.island:has(#island-next:not([hidden])) { width:min(560px, calc(100% - 32px)); }
+#island-next { background:transparent; color:#f4f1ea; box-shadow:inset 0 0 0 1.5px rgba(244,241,234,.4); }
 .island-button { flex:none; padding:7px 14px; border:0; border-radius:999px; background:var(--accent); color:var(--accent-ink); font-weight:700; font-size:13px; }
 .island-close { flex:none; width:30px; height:30px; border:0; border-radius:50%; background:rgba(255,255,255,.08); color:inherit; font-size:18px; line-height:1; }
 .island-bar { position:absolute; left:0; bottom:0; height:3px; width:var(--progress, 0%); background:var(--accent); transition:width .3s ease; }
@@ -272,38 +274,20 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
 
 .ocr-text { width:100%; margin:12px 0; padding:14px 16px; border:1px solid var(--border); border-radius:16px; background:var(--surface); color:var(--ink); font:14px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; resize:vertical; }
 
-/* ---------- Phase 4: dial-first layout ---------- */
+/* ---------- Header ---------- */
 .header { gap:6px; padding:0 max(24px, calc((100% - 1240px) / 2)); }
 .brand { margin-right:18px; }
 .section-tabs { display:flex; align-items:center; gap:2px; margin-right:auto; height:100%; }
-.tab { position:relative; height:100%; display:flex; align-items:center; }
 .tab-link { padding:8px 13px; border-radius:999px; font-size:14.5px; font-weight:600; color:var(--muted); text-decoration:none; white-space:nowrap; }
-.tab:hover .tab-link,.tab:focus-within .tab-link { color:var(--ink); background:var(--soft); }
+.tab-link:hover { color:var(--ink); background:var(--soft); }
 .tab-link.current { color:var(--ink); background:var(--soft); box-shadow:inset 0 -2px 0 var(--accent); }
-.tab-menu { position:absolute; top:calc(100% - 6px); left:-8px; z-index:20; width:360px; padding:12px; border:1px solid var(--border); border-radius:22px; background:var(--surface); box-shadow:0 22px 60px rgba(0,0,0,.16); opacity:0; visibility:hidden; transform:translateY(-6px); transition:opacity .15s, transform .15s, visibility 0s .15s; }
-.tab-menu.two { width:620px; }
-.tab-menu.two .tab-items { grid-template-columns:1fr 1fr; }
-.tab:hover .tab-menu,.tab:focus-within .tab-menu { opacity:1; visibility:visible; transform:none; transition:opacity .15s, transform .15s; }
-.tab.closed .tab-menu { opacity:0!important; visibility:hidden!important; }
-.tab-items { display:grid; gap:2px; }
-.tab-menu .menu-blurb { margin:2px 10px 8px; }
 .tools-menu summary { gap:8px; padding:7px 12px; border:1px solid var(--border); background:var(--surface); color:var(--muted); font-weight:550; }
 .tools-menu summary span { font-size:13.5px; }
 .tools-menu summary kbd { font:600 11px ui-sans-serif, system-ui; padding:2px 6px; border-radius:6px; background:var(--soft); color:var(--muted); }
 .tools-menu .mega { left:auto; right:0; }
 .theme-button { margin-left:8px; }
 
-/* Hub: copy + info on the left, the big dial on the right */
-.hub { max-width:1240px; margin:auto; padding:0 24px 32px; }
-.hub-top { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:48px; align-items:center; padding:28px 0 36px; }
-.hub-copy { max-width:520px; }
-.eyebrow { margin:0 0 14px; font-size:12.5px; font-weight:650; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); }
-.hub h1 { font-size:clamp(36px, 4.2vw, 54px); line-height:1.02; font-weight:760; letter-spacing:-.045em; margin:0 0 16px; }
-.lede { margin:0 0 22px; font-size:17px; line-height:1.55; color:var(--muted); max-width:500px; }
-.hub-buttons { display:flex; align-items:center; gap:18px; margin-top:18px; }
-.hub .office-error { padding:0; margin:12px 0 0; }
-
-/* The info card next to a dial */
+/* Info card: what a job or conversion gives you */
 .dial-info { padding:16px 18px; border-radius:20px; background:var(--surface); border:1px solid var(--border); box-shadow:var(--shadow); font-size:13.5px; min-height:150px; }
 .dial-info strong { display:block; margin-bottom:8px; font:700 16px/1.25 var(--display); }
 .dial-info dl { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; margin:0; line-height:1.45; }
@@ -311,65 +295,10 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
 .dial-info dd { margin:0; }
 .dial-info small { display:block; margin-top:10px; color:var(--muted); font-size:12px; }
 
-/* The dial */
-.dial-wrap { display:grid; place-items:center; }
-.dial { position:relative; width:var(--dial-size); height:var(--dial-size); max-width:min(92vw, 560px); max-height:min(92vw, 560px); aspect-ratio:1; user-select:none; -webkit-user-select:none; }
-.dial::before { content:""; position:absolute; inset:4px; border-radius:50%; background:radial-gradient(circle, color-mix(in srgb, var(--surface) 80%, transparent) 40%, color-mix(in srgb, var(--soft) 55%, var(--surface)) 72%); border:1px solid var(--border); box-shadow:var(--shadow), inset 0 1px 0 rgba(255,255,255,.5); }
-.dial-svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
-.dial-seg { cursor:pointer; outline:none; transition:transform .22s cubic-bezier(.3, 1.4, .5, 1); }
-.dial-body { transform-box:fill-box; transform-origin:center; }
-.dial-seg path { fill:var(--segment); stroke:var(--segment); stroke-linejoin:round; transition:fill .15s, stroke .15s; }
-.dial-seg text { fill:#f4f1ea; font:650 14.5px/1 ui-sans-serif, system-ui, sans-serif; text-anchor:middle; dominant-baseline:middle; pointer-events:none; }
-.dial-seg text.small { font-size:12.5px; }
-.dial-icon { fill:none; stroke:#f4f1ea; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; pointer-events:none; opacity:.85; }
-.dial-seg.primary path { fill:#2f3a14; stroke:#2f3a14; }
-.dial-seg.active,.dial-seg:focus-visible { transform:translate(var(--dx), var(--dy)); }
-.dial-seg.active path,.dial-seg:focus-visible path { fill:var(--accent); stroke:var(--accent); }
-.dial-seg.active text,.dial-seg:focus-visible text { fill:var(--accent-ink); }
-.dial-seg.active .dial-icon,.dial-seg:focus-visible .dial-icon { stroke:var(--accent-ink); opacity:1; }
-.dial-seg.fired path { animation:fired .45s ease-out; }
-@keyframes fired { 30% { fill:#fff; stroke:#fff; } }
-.dial-hub { position:absolute; left:50%; top:50%; width:var(--hub); height:var(--hub); transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; padding:16px; border-radius:50%; border:2px dashed color-mix(in srgb, var(--ink) 25%, transparent); background:var(--surface); text-align:center; transition:transform .2s cubic-bezier(.3, 1.4, .5, 1), border-color .2s, background .2s; }
-.dial-hub:hover { transform:translate(-50%, -50%) scale(1.04); border-color:var(--ink); }
-.dial-hub strong { max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:700 15px/1.2 var(--display); }
-.dial-hub span:last-child { max-width:140px; font-size:11.5px; color:var(--muted); line-height:1.3; }
-.dial-hub-icon { display:grid; place-items:center; width:34px; height:34px; margin-bottom:2px; color:var(--ink); }
-.dial-hub-icon svg { width:30px; height:30px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-.dial[data-state="loaded"] .dial-hub { border-style:solid; border-color:color-mix(in srgb, var(--ink) 45%, transparent); }
-.dial.busy .dial-svg { opacity:.55; pointer-events:none; }
-.dial.busy .dial-hub-icon { animation:spin 1s linear infinite; }
-@keyframes spin { to { transform:rotate(360deg); } }
-.drop-active .dial::before { border:2px dashed var(--ink); background:color-mix(in srgb, var(--accent) 22%, var(--surface)); }
-.drop-active .dial-hub { border-color:var(--ink); transform:translate(-50%, -50%) scale(1.06); }
-
-/* Two-layer dial */
-.dial-track { fill:none; stroke:color-mix(in srgb, var(--ink) 4%, transparent); pointer-events:none; opacity:0; transition:opacity .2s; }
-.dial.nested .dial-track { opacity:1; }
-.dial-more { fill:#f4f1ea; opacity:.6; pointer-events:none; }
-.dial-seg.active .dial-more,.dial-seg.open .dial-more { fill:var(--accent-ink); opacity:1; }
-.dial-seg.parent.open:not(.active) path { fill:color-mix(in srgb, var(--segment) 78%, var(--accent)); stroke:color-mix(in srgb, var(--segment) 78%, var(--accent)); }
-.dial-seg.child path { fill:color-mix(in srgb, var(--segment) 88%, var(--surface)); stroke:color-mix(in srgb, var(--segment) 88%, var(--surface)); }
-.dial-seg.child text { font-size:12.5px; }
-.dial-ring.outer .dial-seg.active path { fill:var(--accent); stroke:var(--accent); }
-
-/* Header drop-downs: one column per job */
-.tab-menu { width:max-content; max-width:calc(100vw - 48px); min-width:260px; display:grid; grid-template-columns:repeat(var(--cols, 2), minmax(150px, auto)); gap:4px 18px; padding:16px 18px 12px; }
-.drop-col { display:flex; flex-direction:column; gap:1px; min-width:0; }
-.drop-col h4 { margin:2px 8px 6px; font:650 11px/1.2 ui-sans-serif, system-ui, sans-serif; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
-.drop-link { padding:6px 8px; border-radius:10px; font-size:13.5px; color:var(--ink); text-decoration:none; white-space:nowrap; }
-.drop-link:hover,.drop-link:focus-visible { background:var(--soft); }
-.drop-all { grid-column:1 / -1; margin-top:8px; padding:10px 8px 2px; border-top:1px solid var(--border); font-size:13px; font-weight:650; color:var(--muted); text-decoration:none; }
-.drop-all:hover { color:var(--ink); }
 .menu-suggest { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:6px 4px; }
 .menu-suggest .menu-blurb { margin:0 6px 0 4px; }
 
-/* Conversion links under a dial: compact chips, not cards */
-.route-row { display:flex; flex-wrap:wrap; gap:8px; }
-.route-chip { display:inline-flex; align-items:center; min-height:36px; padding:6px 14px; border:1px solid var(--border); border-radius:999px; background:var(--surface); font-size:13.5px; font-weight:600; text-decoration:none; transition:border-color .15s, background .15s; }
-.route-chip:hover { border-color:var(--ink); background:var(--accent); color:var(--accent-ink); }
-.tool-section .tool-grid + .route-row { margin-top:10px; }
-
-/* Tool lists under a dial */
+/* Tool grid */
 .hub-tools { display:flex; flex-wrap:wrap; gap:28px 40px; padding-top:8px; }
 .hub-tools .tool-section { flex:1 1 100%; min-width:0; }
 .hub-tools .tool-section.compact { flex:1 1 460px; }
@@ -384,7 +313,7 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
 .tool-card strong { display:block; font-size:15px; font-weight:650; }
 .tool-card small { display:block; color:var(--muted); font-size:12.5px; line-height:1.45; }
 
-/* Converter: formats | dial | info */
+/* Converter: formats | targets | info */
 .tool-page.wide { max-width:1240px; }
 .tool-page.wide .tool-heading { padding:8px 0 14px; }
 .convert-grid { display:grid; grid-template-columns:270px minmax(0, 1fr) 300px; gap:28px; align-items:start; }
@@ -419,17 +348,12 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
   .tools-menu summary span,.tools-menu summary kbd { display:none; }
 }
 @media (max-width:900px) {
-  .hub-top { grid-template-columns:1fr; min-height:0; max-height:none; }
-  .hub-copy { max-width:none; }
   .section-tabs { overflow-x:auto; scrollbar-width:none; }
-  .tab-menu { display:none; }
   .convert-grid { grid-template-columns:1fr; }
   .editor { display:block; }
   .editor>#output,.editor>.output-empty { border-left:0; border-top:1px solid var(--border); max-height:none; }
   .editor>#draft { max-height:none; min-height:200px; }
 }
-.tab:nth-child(n+5) .tab-menu { left:auto; right:-8px; }
-:root[data-theme="dark"] .dial-seg.child path { fill:#45454d; stroke:#45454d; }
 
 /* Trust row under the homepage buttons */
 .trust { list-style:none; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px; margin:28px 0 0; padding:20px 0 0; border-top:1px solid var(--border); }
@@ -439,12 +363,6 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
 
 .link-button { border:0; padding:0; background:none; font:inherit; color:var(--ink); text-decoration:underline; text-underline-offset:2px; text-decoration-color:color-mix(in srgb, var(--ink) 35%, transparent); }
 .link-button:hover { text-decoration-color:var(--ink); }
-
-/* Before/after card on the homepage */
-.dial-info.proof dd { font-size:14.5px; line-height:1.5; }
-.dial-info.proof dd:nth-of-type(1) { color:var(--muted); text-decoration:line-through; text-decoration-color:color-mix(in srgb, var(--removed) 70%, transparent); text-decoration-thickness:1.5px; }
-.dial-info.proof dd:nth-of-type(2) { font-weight:600; }
-.dial-info.proof dd:nth-of-type(2)::before { content:""; display:inline-block; width:8px; height:8px; margin-right:8px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 2px color-mix(in srgb, var(--ink) 80%, transparent); vertical-align:1px; }
 
 /* Single-tool pages: the entry reads as a drop zone, not a lone button */
 .panel>.office-entry,.file-entry { margin:16px; padding:36px 24px; border:2px dashed color-mix(in srgb, var(--ink) 16%, transparent); border-radius:20px; background:color-mix(in srgb, var(--page) 55%, var(--surface)); transition:border-color .2s, background .2s; }
@@ -460,35 +378,13 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
   .header .brand { margin-right:auto; }
   .section-tabs { order:3; flex:1 0 100%; height:46px; margin:0 -16px; padding:0 12px; overflow-x:auto; scrollbar-width:none; mask-image:linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 28px), transparent); -webkit-mask-image:linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 28px), transparent); }
   .section-tabs::-webkit-scrollbar { display:none; }
-  .dial-hub-icon { width:24px; height:24px; margin:0; }
-  .dial-hub-icon svg { width:22px; height:22px; }
-  .dial-hub strong { font-size:13px; }
-  .dial-hub span:last-child { display:none; }
   .footer { flex-direction:column; gap:16px; margin:24px 0 0; padding:24px 16px 32px; }
-  /* Phone homepage: the dial comes straight after the headline */
-  .hub-top { gap:0; padding-top:20px; }
-  .hub-copy { display:contents; }
-  .hub-top .eyebrow,.hub-top h1 { order:-2; }
-  .hub-top .dial-wrap { order:-1; margin:4px 0 24px; }
   .panel>.office-entry,.file-entry { margin:12px; padding:28px 16px; }
 }
 /* Read text from scans: the row of save buttons wraps on narrow screens. */
 #ocr-output .image-buttons { flex-wrap:wrap; row-gap:10px; }
 
-/* ---------- Simple flow: steps, one-ring dial, plain job list ---------- */
-.steps { list-style:none; display:flex; flex-wrap:wrap; gap:8px 10px; margin:0; padding:22px 0 0; font-size:13.5px; font-weight:600; color:var(--muted); }
-.steps li { display:flex; align-items:center; gap:8px; padding:6px 14px 6px 6px; border:1px solid var(--border); border-radius:999px; background:var(--surface); }
-.steps li span { display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background:var(--soft); font-size:12.5px; }
-.steps li.current { color:var(--ink); border-color:var(--ink); }
-.steps li.current span { background:var(--accent); color:var(--accent-ink); }
-.steps li.done span { background:var(--ink); color:var(--page); }
-.hub-top { align-items:start; padding-top:22px; }
-.hub-or { font-size:13.5px; color:var(--muted); }
-.dial-wrap { align-content:start; gap:10px; }
-.dial-caption { min-height:24px; margin:0; max-width:520px; text-align:center; font:650 16px/1.4 var(--display); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.dial-seg text { font-size:15.5px; }
-.dial-seg text.small { font-size:13px; }
-.dial.drilled .dial-hub { border-style:solid; border-color:var(--ink); background:var(--surface); }
+/* ---------- File panel on the homepage: one-click jobs ---------- */
 .hub-work { display:grid; gap:14px; }
 .hub-work.busy .job-list { opacity:.5; pointer-events:none; }
 .file-chip { display:flex; align-items:center; gap:12px; padding:12px 14px; border:1px solid var(--border); border-radius:18px; background:var(--surface); }
@@ -504,23 +400,96 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
 .job>span:nth-of-type(1) { flex:1; min-width:0; }
 .job strong { display:block; font-size:14.5px; font-weight:650; line-height:1.25; }
 .job small { display:block; color:var(--muted); font-size:12px; line-height:1.3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.job-go { font-size:20px; color:var(--muted); }
 .job.primary-job { border-color:var(--ink); background:var(--ink); color:var(--page); }
 .job.primary-job small { color:color-mix(in srgb, var(--page) 70%, transparent); }
 .job.primary-job:hover,.job.primary-job:focus-visible { background:var(--accent); color:var(--accent-ink); }
 .job.primary-job:hover small,.job.primary-job:focus-visible small { color:var(--accent-ink); }
-.job.back-job { grid-column:1 / -1; min-height:44px; background:transparent; border-style:dashed; }
 .job-note { min-height:0; box-shadow:none; }
 .result-card { display:flex; align-items:center; gap:12px; padding:12px 14px; border:1px solid var(--ink); border-radius:18px; background:color-mix(in srgb, var(--accent) 28%, var(--surface)); }
 .result-card>svg { flex:none; width:32px; height:32px; padding:7px; border-radius:50%; background:var(--ink); color:var(--page); fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
 .result-card div { flex:1; min-width:0; }
 .result-card strong { display:block; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .result-card span,.result-card small { display:block; font-size:12.5px; color:var(--muted); line-height:1.4; }
-@media (max-width:980px) { .hub-top { padding-top:16px; } }
 @media (max-width:640px) {
-  .steps { padding-top:14px; font-size:12.5px; }
-  .steps li { padding:4px 10px 4px 4px; }
   .job-list { grid-template-columns:1fr; }
-  .dial-caption { font-size:14.5px; white-space:normal; }
-  .hub-top .hub-work { order:1; }
+}
+
+/* ---------- Homepage: search, drop zone, grouped tool grid ---------- */
+.home { max-width:1240px; margin:auto; padding:0 24px 40px; }
+.home-top { max-width:860px; margin:0 auto; padding:34px 0 10px; text-align:center; }
+.home h1 { font-size:clamp(32px, 4.4vw, 52px); line-height:1.02; font-weight:760; letter-spacing:-.045em; margin:0 0 14px; }
+.lede { margin:0 auto 26px; font-size:17px; line-height:1.55; color:var(--muted); max-width:620px; }
+.home-search { display:flex; align-items:center; gap:12px; height:58px; padding:0 18px; border:1px solid var(--border); border-radius:18px; background:var(--surface); box-shadow:var(--shadow); text-align:left; }
+.home-search:focus-within { border-color:var(--ink); }
+.home-search svg { width:20px; height:20px; flex:none; fill:none; stroke:var(--muted); stroke-width:2; }
+.home-search input { flex:1; min-width:0; border:0; background:transparent; font-size:16.5px; color:var(--ink); outline:none; }
+.home-search input::placeholder { color:var(--faint); }
+.home-search kbd { font:600 12px/1 ui-monospace, monospace; padding:4px 7px; border-radius:6px; border:1px solid var(--border); color:var(--faint); }
+.drop-card { margin-top:14px; padding:14px; border:2px dashed color-mix(in srgb, var(--ink) 18%, transparent); border-radius:22px; background:color-mix(in srgb, var(--page) 40%, var(--surface)); text-align:left; transition:border-color .2s, background .2s; }
+.drop-card:not(.loaded) { cursor:pointer; }
+.drop-card:not(.loaded):hover { border-color:color-mix(in srgb, var(--ink) 40%, transparent); }
+.drop-card.loaded { border-style:solid; border-color:var(--border); background:var(--surface); box-shadow:var(--shadow); }
+.drop-active .drop-card { border-color:var(--ink); background:color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+.drop-idle { display:flex; align-items:center; gap:16px; padding:14px 10px; }
+.drop-idle>svg { flex:none; width:48px; height:48px; padding:11px; border-radius:14px; background:var(--accent); color:var(--accent-ink); fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+.drop-idle>div { flex:1; min-width:0; }
+.drop-idle strong { display:block; font:700 19px/1.25 var(--display); }
+.drop-idle span { display:block; color:var(--muted); font-size:13.5px; line-height:1.45; }
+.drop-card .office-error { padding:10px 6px 0; border:0; }
+.home-top .trust { text-align:left; margin-top:18px; padding-top:16px; }
+.hub-question { margin:8px 0 0; font-size:17px; line-height:1.3; }
+.job-group { margin:6px 0 0; font:650 11.5px/1.2 ui-sans-serif, system-ui, sans-serif; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+#hub-jobs { display:grid; gap:8px; }
+.job-list { grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); }
+.result-buttons { display:flex; align-items:center; gap:12px; flex:none; }
+.primary.small { min-height:38px; min-width:0; padding:8px 16px; font-size:13.5px; }
+
+.filter-pills { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; margin:22px 0 8px; }
+.pill { padding:8px 15px; border:1px solid var(--border); border-radius:999px; background:var(--surface); font-size:14px; font-weight:600; color:var(--muted); text-decoration:none; transition:border-color .15s, color .15s; }
+.pill:hover { color:var(--ink); border-color:color-mix(in srgb, var(--ink) 35%, var(--border)); }
+.pill[aria-current="page"] { color:var(--page); background:var(--ink); border-color:var(--ink); }
+.popular-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px 14px; margin:8px 0 6px; font-size:13.5px; }
+.popular-row>span { color:var(--faint); font-weight:600; }
+.chip-link { color:var(--ink); text-decoration:underline; text-decoration-color:color-mix(in srgb, var(--ink) 25%, transparent); text-underline-offset:3px; }
+.chip-link:hover { text-decoration-color:var(--ink); }
+.hub-tools { display:grid; gap:34px; padding-top:22px; }
+.group-head { display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; margin-bottom:12px; }
+.group-head h2 { margin:0; font-size:22px; font-weight:720; }
+.group-head p { margin:0; color:var(--muted); font-size:14px; }
+.tool-card:focus-visible { outline-offset:2px; }
+.grid-empty { text-align:center; color:var(--muted); padding:30px 0; }
+
+/* Converter targets */
+.to-panel { padding:16px; border:1px solid var(--border); border-radius:22px; background:var(--surface); display:grid; gap:14px; align-content:start; }
+.to-panel h2 { margin:0; font-size:17px; overflow-wrap:anywhere; }
+.target-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(118px, 1fr)); gap:8px; }
+.target { display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding:10px 12px; text-align:left; border:1px solid var(--border); border-radius:14px; background:var(--page); transition:border-color .15s, background .15s; }
+.target strong { font-size:15px; }
+.target small { font-size:11.5px; color:var(--muted); line-height:1.3; }
+.target:hover:not(:disabled),.target:focus-visible,.target.active { border-color:var(--ink); background:color-mix(in srgb, var(--accent) 30%, var(--surface)); }
+.target-hint { grid-column:1 / -1; margin:0; color:var(--muted); font-size:14px; }
+.to-panel .primary { justify-self:start; }
+.from-chips .chip.active { background:var(--ink); color:var(--page); border-color:var(--ink); }
+
+@media (max-width:640px) {
+  .island:has(#island-next:not([hidden])) { flex-wrap:wrap; }
+  .island:has(#island-next:not([hidden])) .island-text { flex-basis:calc(100% - 70px); }
+  .home { padding:0 16px 32px; }
+  .home-top { padding-top:22px; }
+  .drop-idle { flex-wrap:wrap; }
+  .drop-idle .primary { width:100%; }
+  .home-search kbd { display:none; }
+  .filter-pills { flex-wrap:nowrap; justify-content:flex-start; overflow-x:auto; margin:18px -16px 6px; padding:0 16px; scrollbar-width:none; }
+  .filter-pills::-webkit-scrollbar { display:none; }
+  .pill { white-space:nowrap; }
+  .group-head { display:block; }
+  .group-head p { font-size:13px; }
+  .hub-tools { gap:26px; }
+  /* Phone grid: two compact columns, names only, so every group fits in a few swipes. */
+  .tool-grid { grid-template-columns:1fr 1fr; gap:8px; }
+  .tool-card { flex-direction:column; gap:8px; padding:12px; border-radius:14px; }
+  .tool-card>svg { width:32px; height:32px; padding:7px; border-radius:10px; }
+  .tool-card strong { font-size:14px; line-height:1.25; }
+  .tool-card small { display:none; }
+  .result-card { flex-wrap:wrap; }
 }

@@ -96,7 +96,7 @@ export async function loadWipe(list) {
   $('wipe-download').hidden = false;
 }
 
-// From the wheel: wipe straight away and report in the status pill.
+// From the homepage: wipe straight away and report in the status pill.
 export async function quickWipe(files) {
   island.progress('Wiping metadata', files.length > 1 ? files.length + ' files' : files[0].name, null);
   const done = [], issues = [];

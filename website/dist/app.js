@@ -1,6 +1,6 @@
 import { proposeEdits, applyEdits, inspectCharacters, inspectWriting, wordCount, MAX_CHARACTERS } from './engine.js';
 import { toolFromHash } from './tools.js';
-import { sectionFromHash, sectionOf } from './sections.js';
+import { filterFromHash, categoryOf } from './catalog.js';
 import { readTextFile } from './uploads.js';
 import { showOffice, loadOfficeFile } from './office-ui.js';
 import { showImages, loadImages, quickConvert } from './image-ui.js';
@@ -11,7 +11,7 @@ import { showPdf, loadPdf, setPolishHandler } from './pdf-ui.js';
 import { showWipe, loadWipe, quickWipe } from './wipe-ui.js';
 import { showArchive, loadArchive } from './archive-ui.js';
 import * as island from './island.js';
-import { initMenu, initTabs } from './menu.js';
+import { initMenu } from './menu.js';
 import { showOcr, loadOcr, setOcrPolishHandler } from './ocr-ui.js';
 import { FORMATS } from './convert.js';
 import { routeNote } from './notes.js';
@@ -37,7 +37,6 @@ function notify(message) {
 }
 
 initMenu();
-initTabs();
 
 function counts() {
   $('input-count').textContent = wordCount($('draft').value).toLocaleString() + ' words';
@@ -72,21 +71,26 @@ function convertView(tool) {
 
 function route() {
   if (location.hash === '#content') { $('content').focus(); return; }
-  const section = sectionFromHash(location.hash);
-  active = section ? null : toolFromHash(location.hash);
+  const filter = filterFromHash(location.hash);
+  active = filter ? null : toolFromHash(location.hash);
   const ready = active?.state === 'ready';
   const office = ready && active.mode === 'office';
   const image = ready && active.mode === 'image';
   const mode = ready ? active.mode : null;
   const separate = ['office', 'image', 'convert', 'pdf', 'wipe', 'archive', 'ocr'].includes(mode);
   $('hub-view').hidden = !!active;
-  showHub(active ? false : section ? section.id : null);
-  const owner = sectionOf(location.hash);
-  for (const link of document.querySelectorAll('.tab-link')) link.classList.toggle('current', link.dataset.section === owner?.id);
-  // Back links return to the format page the tool lives on, not the homepage.
+  showHub(active ? false : location.hash);
+  const nav = active ? (active.mode === 'convert' && !active.to && active.id === 'convert' ? 'convert' : null) : filter ? filter.id : 'home';
+  for (const link of document.querySelectorAll('.tab-link')) {
+    const on = link.dataset.nav === nav;
+    link.classList.toggle('current', on);
+    if (on) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+  }
+  // Back links go to the full tool list, at the group the tool lives in.
+  const owner = categoryOf(location.hash);
   for (const back of document.querySelectorAll('.back-link')) {
-    back.href = owner ? '#' + owner.id : '#home';
-    back.lastChild.textContent = owner ? ' Back to ' + owner.title : ' Home';
+    back.href = '#home';
+    back.lastChild.textContent = owner ? ' All tools · ' + owner.title : ' All tools';
   }
   $('tool-view').hidden = !ready || separate;
   $('office-view').hidden = !office;
@@ -105,7 +109,7 @@ function route() {
   showOcr(mode === 'ocr' ? active : null);
   $('upcoming-view').hidden = !active || ready;
   $('tools-menu').open = false;
-  document.title = active ? active.title + ' · Whitewash' : section ? section.title + ' · Whitewash' : 'Whitewash: humanize, convert and clean any file';
+  document.title = active ? active.title + ' · Whitewash' : filter ? filter.title + ' tools · Whitewash' : 'Whitewash: every file tool, in your browser';
   if (ready && !separate) {
     $('page-title').textContent = active.title;
     $('page-description').textContent = active.description;
@@ -331,7 +335,7 @@ async function openTool(id) {
   }
 }
 
-// One click from a dial: the finished file downloads and the status pill says what changed.
+// One click on the homepage: the finished file downloads and the status pill says what changed.
 async function quickHumanize(file, kind) {
   island.progress(kind === 'clean' ? 'Cleaning' : 'Humanizing', file.name, null);
   try {
@@ -354,7 +358,7 @@ async function openText(file, toolId) {
   } catch (error) { island.fail('Couldn’t open the text', error.message); }
 }
 
-// Files from the wheel go straight to the right tool.
+// Files dropped on the homepage go straight to the right tool.
 async function runAction(action, files) {
   if (action.humanize) { for (const file of files) await quickHumanize(file, action.humanize); return; }
   if (action.text) { await openText(files[0], action.text); return; }
@@ -374,7 +378,7 @@ async function runAction(action, files) {
   else if (tool.mode === 'ocr') loadOcr(files);
   else loadFile(files[0]);
 }
-// From the wheel: pack the dropped files into one ZIP and save it.
+// From the homepage: pack the dropped files into one ZIP and save it.
 async function quickZip(files) {
   island.progress('Packing a ZIP', files.length + (files.length === 1 ? ' file' : ' files'), null);
   try {
@@ -395,6 +399,12 @@ async function polishExtracted(text, name) {
 setPolishHandler(polishExtracted);
 setOcrPolishHandler(polishExtracted);
 initHub({ run: runAction });
+// "Use for another job": the file that was just saved goes back to the homepage.
+document.addEventListener('whitewash:continue', async (event) => {
+  const { blob, name } = event.detail;
+  await openTool('home');
+  loadHub([new File([blob], name, { type: blob.type })]);
+});
 // A file dropped outside a drop area should never replace the page.
 document.addEventListener('dragover', (event) => { if (!event.defaultPrevented && [...(event.dataTransfer?.types || [])].includes('Files')) event.preventDefault(); });
 document.addEventListener('drop', (event) => { if (!event.defaultPrevented) event.preventDefault(); });
