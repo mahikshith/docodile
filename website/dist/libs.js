@@ -46,6 +46,22 @@ export const archive = () => once('archive', async () => {
   lib.Archive.init({ workerUrl: new URL('libarchive/worker-bundle.js', base) });
   return lib;
 });
+// HEIC/HEIF photos (iPhone camera). libheif, LGPL-3.0, shipped unmodified.
+export const heif = () => once('heif', async () => {
+  // This build wants its WASM ready the moment it starts, so compile it first
+  // (async, the page keeps working) and hand it over already built.
+  const [factory, module] = await Promise.all([
+    script('heif/libheif.js', 'libheif'),
+    WebAssembly.compileStreaming(fetch(new URL('heif/libheif.wasm', base))).catch(() => { throw new Error('Couldn’t load the HEIC reader. Check your connection and try again.'); }),
+  ]);
+  return new Promise((resolve, reject) => {
+    factory({
+      instantiateWasm: (imports, receive) => receive(new WebAssembly.Instance(module, imports), module),
+      onRuntimeInitialized() { resolve(this); },
+      onAbort: () => reject(new Error('Couldn’t start the HEIC reader.')),
+    });
+  });
+});
 export const fflate = () => once('fflate', () => import('./vendor/fflate.mjs'));
 export const tesseract = () => once('tesseract', () => import('./vendor/tesseract/tesseract.esm.min.js').then((m) => m.default || m));
 export const tesseractPaths = () => ({ workerPath: new URL('tesseract/worker.min.js', base).href, corePath: new URL('tesseract/core/', base).href, langPath: new URL('tesseract/lang/', base).href, gzip: true });

@@ -1,6 +1,7 @@
 // Image conversion with the browser's own canvas. Re-encoding writes fresh pixels
 // only, so EXIF data (location, camera, dates) never reaches the copy.
 import { fileKind } from './actions.js';
+import { isHeic, openImage } from './heic.js';
 
 export const MAX_IMAGE_BYTES = 40_000_000;
 export const MAX_PIXELS = 100_000_000;
@@ -10,6 +11,8 @@ const ENCODABLE = Object.keys(EXTENSION);
 // Canvas can save JPG, PNG and WebP. Anything else becomes PNG when "keep" is asked.
 export function outputType(inputType, requested) {
   if (requested !== 'keep') return requested;
+  // iPhone photos stay photos: HEIC becomes JPG, which opens everywhere.
+  if (/^image\/hei[cf]/.test(inputType)) return 'image/jpeg';
   return ENCODABLE.includes(inputType) ? inputType : 'image/png';
 }
 
@@ -25,15 +28,15 @@ export function fitWithin(width, height, longest) {
 }
 
 export function checkImage(file) {
-  if (fileKind(file) !== 'image') throw new Error(file.name + ': use JPG, PNG, WebP, GIF, BMP or AVIF.');
+  if (fileKind(file) !== 'image') throw new Error(file.name + ': use JPG, PNG, WebP, GIF, BMP, AVIF or HEIC.');
   if (file.size > MAX_IMAGE_BYTES) throw new Error(file.name + ' is over 40 MB.');
 }
 
 export async function convertImage(file, { type = 'keep', quality = 0.9, longest = 0, suffix = '' } = {}) {
   checkImage(file);
-  const target = outputType(file.type, type);
+  const target = outputType(isHeic(file) ? 'image/heic' : file.type, type);
   let bitmap;
-  try { bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  try { bitmap = await openImage(file); }
   catch { throw new Error('Couldn’t read ' + file.name + '. The file may be damaged.'); }
   if (bitmap.width * bitmap.height > MAX_PIXELS) { bitmap.close(); throw new Error(file.name + ' is over 100 megapixels.'); }
   const size = fitWithin(bitmap.width, bitmap.height, longest);

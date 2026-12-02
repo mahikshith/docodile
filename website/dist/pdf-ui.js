@@ -3,6 +3,7 @@ import { saveAll, readBytes, formatBytes, dropZone } from './files.js';
 import { fileKind } from './actions.js';
 import * as island from './island.js';
 import { jpegOrientation } from './image-meta.js';
+import { isHeic, openImage } from './heic.js';
 import * as more from './conv-pdf-pages.js';
 import { termsFrom } from './redact.js';
 
@@ -31,7 +32,7 @@ export function showPdf(tool) {
   $('pdf-description').textContent = tool.description;
   $('pdf-hint').textContent = HINT[tool.id] || 'One PDF · up to 100 MB · or drop it here';
   $('pdf-input').multiple = !!MULTI[tool.id];
-  $('pdf-input').accept = PHOTOS[tool.id] ? 'image/jpeg,image/png,image/webp,image/gif,image/bmp' : '.pdf,application/pdf';
+  $('pdf-input').accept = PHOTOS[tool.id] ? 'image/jpeg,image/png,image/webp,image/gif,image/bmp,.heic,.heif' : '.pdf,application/pdf';
   // Phones get a camera button; each shot is added to the list.
   $('pdf-camera').hidden = !PHOTOS[tool.id] || !matchMedia('(pointer: coarse)').matches;
   if (PHOTOS[tool.id]) $('pdf-make').value = PHOTOS[tool.id];
@@ -148,10 +149,11 @@ async function imageBytes(file) {
   const upright = !jpeg || jpegOrientation(bytes) === 1;
   const sniffed = jpeg ? 'image/jpeg' : bytes[0] === 0x89 && bytes[1] === 0x50 ? 'image/png' : null;
   if (sniffed && upright) return { bytes, type: sniffed };
-  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const heic = isHeic(file);
+  const bitmap = await openImage(file);
   const canvas = document.createElement('canvas'); canvas.width = bitmap.width; canvas.height = bitmap.height;
   canvas.getContext('2d').drawImage(bitmap, 0, 0); bitmap.close();
-  const type = jpeg ? 'image/jpeg' : 'image/png';
+  const type = jpeg || heic ? 'image/jpeg' : 'image/png';
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.92));
   canvas.width = canvas.height = 0;
   return { bytes: new Uint8Array(await blob.arrayBuffer()), type };

@@ -5,7 +5,7 @@ import { FORMATS, FAMILY, detectFormat } from './convert.js';
 
 const DOCS = ['txt', 'md', 'html', 'docx', 'odt', 'epub', 'pptx', 'rtf'];
 const DATA = ['csv', 'tsv', 'json', 'xlsx', 'ods'];
-const IMAGES = ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'svg', 'tiff', 'ico'];
+const IMAGES = ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic', 'svg', 'tiff', 'ico'];
 const LOSSLESS_AUDIO = ['wav', 'flac'];
 const name = (id) => FORMATS[id]?.name || (id || '').toUpperCase();
 
@@ -28,7 +28,7 @@ export function routeNote(from, to) {
   } else if (IMAGES.includes(from)) {
     rows.push(['You get', to === 'pdf' ? 'A one-page PDF the size of the image' : to === 'ico' ? 'A Windows icon with six sizes, 16 to 256 px' : 'A ' + name(to) + ' at the same size in pixels']);
     rows.push(['Keeps', 'The picture as you see it']);
-    rows.push(['Drops', (to === 'jpg' || to === 'bmp') && ['png', 'webp', 'gif', 'svg', 'avif'].includes(from) ? 'Transparency (filled with white), animation and camera details' : 'Animation and camera details like location']);
+    rows.push(['Drops', from === 'heic' ? 'Live Photo video, depth data and camera details like location' : (to === 'jpg' || to === 'bmp') && ['png', 'webp', 'gif', 'svg', 'avif'].includes(from) ? 'Transparency (filled with white), animation and camera details' : 'Animation and camera details like location']);
   } else if (from === 'pdf' && ['jpg', 'png', 'webp'].includes(to)) {
     rows.push(['You get', 'One ' + FORMATS[to].label + ' per page at double resolution, zipped if there’s more than one']);
     rows.push(['Keeps', 'Exactly how each page looks']);

@@ -37,6 +37,7 @@ export const FORMATS = {
   gif: { label: 'GIF', name: 'GIF image', mime: 'image/gif' },
   bmp: { label: 'BMP', name: 'Bitmap image', mime: 'image/bmp' },
   avif: { label: 'AVIF', name: 'AVIF image', mime: 'image/avif' },
+  heic: { label: 'HEIC', name: 'HEIC photo (iPhone)', mime: 'image/heic' },
   svg: { label: 'SVG', name: 'SVG image', mime: 'image/svg+xml' },
   tiff: { label: 'TIFF', name: 'TIFF image', mime: 'image/tiff' },
   ico: { label: 'ICO', name: 'Icon', mime: 'image/x-icon' },
@@ -71,16 +72,16 @@ export const FORMAT_GROUPS = [
   ['Documents', ['docx', 'pdf', 'md', 'txt', 'html', 'odt', 'epub', 'pptx', 'rtf', 'cbz']],
   ['Spreadsheets', ['xlsx', 'csv', 'tsv', 'ods']],
   ['Developer data', ['json', 'yaml', 'toml', 'xml', 'jsonl', 'sql']],
-  ['Images', ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'svg', 'tiff', 'ico']],
+  ['Images', ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic', 'svg', 'tiff', 'ico']],
   ['Audio', ['mp3', 'wav', 'flac', 'ogg', 'opus', 'm4a', 'aac', 'weba']],
   ['Video (sound only)', ['mp4', 'mov', 'mkv', 'webm']],
   ['Subtitles', ['srt', 'vtt']],
   ['Archives', ['zip', '7z', 'rar', 'tar', 'tgz', 'tbz2', 'txz', 'gz', 'bz2', 'xz']],
 ];
 export const FAMILY = (id) => AUDIO_IN.includes(id) ? 'audio' : ARCHIVE_IN.includes(id) ? 'archive' : null;
-const ALIASES = { yml: 'yaml', ndjson: 'jsonl', htm: 'html', xhtml: 'html', markdown: 'md', jpeg: 'jpg', text: 'txt', tif: 'tiff', m4v: 'mp4', oga: 'ogg', wave: 'wav' };
+const ALIASES = { yml: 'yaml', ndjson: 'jsonl', htm: 'html', xhtml: 'html', markdown: 'md', jpeg: 'jpg', heif: 'heic', text: 'txt', tif: 'tiff', m4v: 'mp4', oga: 'ogg', wave: 'wav' };
 // MIME types browsers report that differ from the ones above.
-const MIME_ALIASES = { 'text/xml': 'xml', 'text/yaml': 'yaml', 'application/x-yaml': 'yaml', 'application/x-ndjson': 'jsonl', 'audio/mp3': 'mp3', 'audio/x-wav': 'wav', 'audio/wave': 'wav', 'audio/x-flac': 'flac', 'audio/x-m4a': 'm4a', 'audio/m4a': 'm4a', 'application/x-zip-compressed': 'zip', 'application/x-rar-compressed': 'rar', 'application/x-gzip': 'gz', 'application/x-tar': 'tar' };
+const MIME_ALIASES = { 'image/heif': 'heic', 'image/heic-sequence': 'heic', 'image/heif-sequence': 'heic', 'text/xml': 'xml', 'text/yaml': 'yaml', 'application/x-yaml': 'yaml', 'application/x-ndjson': 'jsonl', 'audio/mp3': 'mp3', 'audio/x-wav': 'wav', 'audio/wave': 'wav', 'audio/x-flac': 'flac', 'audio/x-m4a': 'm4a', 'audio/m4a': 'm4a', 'application/x-zip-compressed': 'zip', 'application/x-rar-compressed': 'rar', 'application/x-gzip': 'gz', 'application/x-tar': 'tar' };
 
 const DOC_IN = ['txt', 'md', 'html', 'docx', 'odt', 'epub', 'pdf', 'pptx'];
 const DOC_OUT = ['pdf', 'docx', 'md', 'html', 'txt', 'odt', 'rtf', 'epub', 'pptx'];
@@ -88,7 +89,7 @@ const DATA_IN = ['csv', 'tsv', 'json', 'xlsx', 'ods'];
 const DATA_OUT = ['xlsx', 'csv', 'tsv', 'json', 'ods', 'md', 'html', 'pdf', 'docx'];
 const TABLE_ONLY = ['csv', 'tsv', 'json', 'xlsx', 'ods'];
 const SUBS = ['srt', 'vtt'];
-const IMAGE_IN = ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'svg'];
+const IMAGE_IN = ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic', 'svg'];
 const IMAGE_OUT = ['jpg', 'png', 'webp', 'pdf', 'bmp', 'tiff', 'ico'];
 
 export function detectFormat(file) {
@@ -119,7 +120,7 @@ export function targets(from) {
 
 export const conversionCount = () => Object.keys(FORMATS).reduce((sum, id) => sum + targets(id).length, 0);
 export const inputFormats = () => Object.keys(FORMATS).filter((id) => targets(id).length);
-export const acceptList = () => inputFormats().map((id) => '.' + (EXTENSION[id] || id)).concat(['.htm', '.jpeg', '.markdown', '.tgz', '.m4v']).join(',');
+export const acceptList = () => inputFormats().map((id) => '.' + (EXTENSION[id] || id)).concat(['.htm', '.jpeg', '.heif', '.markdown', '.tgz', '.m4v']).join(',');
 
 const baseName = (name) => (name || 'file').replace(/\.[^.]+$/, '') || 'file';
 // UTF-16 files carry a byte-order mark. Anything that isn't valid UTF-8 is
@@ -240,6 +241,11 @@ async function decodeImage(file, from) {
       const scale = Math.max(1, 1024 / Math.max(width, height));
       return { source: image, width: Math.round(width * scale), height: Math.round(height * scale) };
     } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  }
+  if (from === 'heic') {
+    const { heicBitmap } = await import('./heic.js');
+    const bitmap = await heicBitmap(file);
+    return { source: bitmap, width: bitmap.width, height: bitmap.height };
   }
   try { const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }); return { source: bitmap, width: bitmap.width, height: bitmap.height }; }
   catch { throw new Error('Couldn’t read this image. It may be damaged or use a format this browser can’t open.'); }
