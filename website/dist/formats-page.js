@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 
 function chips(list) {
   const box = document.createElement('div'); box.className = 'fmt-chips';
-  box.append(...list.map((link) => { const a = document.createElement('a'); a.className = 'fmt-chip'; a.href = link.href; a.textContent = link.label; a.dataset.tip = link.tip; return a; }));
+  box.append(...list.map((link) => { const a = document.createElement('a'); a.className = 'fmt-chip'; a.href = link.href; a.textContent = link.label; a.dataset.tip = link.tip; a.setAttribute('aria-label', link.aria); return a; }));
   return box;
 }
 
@@ -22,8 +22,8 @@ function card(id) {
   if (into.length) { const go = document.createElement('a'); go.className = 'text-button'; go.href = '#convert?from=' + id; go.textContent = 'Convert ' + FORMATS[id].label + ' files'; go.dataset.tip = 'Pick a file and choose what it becomes'; head.append(go); }
   box.append(head);
   const row = (label, links) => { if (!links.length) return; const p = document.createElement('p'); p.className = 'fmt-label'; p.textContent = label; box.append(p, chips(links)); };
-  row('Into', into.map((to) => ({ ...routeLink(id, to), label: FORMATS[to].label })));
-  row('From', from.map((f) => ({ ...routeLink(f, id), label: FORMATS[f].label })));
+  row(FORMATS[id].label + ' →', into.map((to) => ({ ...routeLink(id, to), label: FORMATS[to].label, aria: FORMATS[id].label + ' to ' + FORMATS[to].label })));
+  row('→ ' + FORMATS[id].label, from.map((f) => ({ ...routeLink(f, id), label: FORMATS[f].label, aria: FORMATS[f].label + ' to ' + FORMATS[id].label })));
   return box;
 }
 

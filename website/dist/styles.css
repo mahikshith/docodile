@@ -676,4 +676,7 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
 .fmt-chip:active { background:var(--ink); color:var(--page); border-color:var(--ink); }
 .format-menu.compact .fm-cols { grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); }
 .format-menu.compact .fm-links { flex-direction:row; flex-wrap:wrap; }
-.format-menu.compact section:first-child .fm-links { flex-direction:column; }
+.format-menu.compact section:first-child .fm-links:not(.compact) { flex-direction:column; }
+.fm-links.compact { flex-direction:row; flex-wrap:wrap; }
+.fm-links.compact .fm-link { padding:5px 11px; border-radius:999px; font-size:13.5px; }
+.fmt-label { text-transform:none; letter-spacing:0; font-size:13px; }

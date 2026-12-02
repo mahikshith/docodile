@@ -73,7 +73,7 @@ function convertView(tool) {
   if (tool.id === 'convert' && FORMATS[from] && !to) return { ...tool, from };
   if (tool.id !== 'convert' || !FORMATS[from] || !FORMATS[to]) return tool;
   const note = routeNote(from, to);
-  return { ...tool, from, to, title: FORMATS[from].label + ' to ' + FORMATS[to].label, description: (note.rows[0]?.[1] || 'Convert on this device') + '. Drop a ' + FORMATS[from].label + ' file and it converts straight away.', action: 'Choose a ' + FORMATS[from].label + ' file' };
+  return { ...tool, from, to, title: FORMATS[from].label + ' → ' + FORMATS[to].label, description: (note.rows[0]?.[1] || 'Convert on this device') + '. Drop a ' + FORMATS[from].label + ' file and it converts straight away.', action: 'Choose a ' + FORMATS[from].label + ' file' };
 }
 
 function route() {
@@ -124,7 +124,7 @@ function route() {
   showData(mode === 'data' ? active : null);
   $('upcoming-view').hidden = !active || ready;
   $('tools-menu').open = false;
-  document.title = active ? active.title + ' · Whitewash' : useCases ? 'Use cases · Whitewash' : formatsPage ? 'Every conversion · Whitewash' : filter ? filter.title + ' tools · Whitewash' : 'Whitewash: every file tool, in your browser';
+  document.title = active ? active.title.replace(' → ', ' to ') + ' · Whitewash' : useCases ? 'Use cases · Whitewash' : formatsPage ? 'Every conversion · Whitewash' : filter ? filter.title + ' tools · Whitewash' : 'Whitewash: every file tool, in your browser';
   if (ready && !separate) {
     $('page-title').textContent = active.title;
     $('page-description').textContent = active.description;
