@@ -2,28 +2,33 @@
 // download it. The resume is kept in this browser's storage so it survives a
 // reload; nothing leaves the tab.
 import * as libs from './libs.js';
-import { TEMPLATES, FONTS, SIZES, LINE_HEIGHTS, SECTIONS, CUSTOM_FIELDS, sectionInfo, settingsOf, defaultOrder, spacingFor, normalize, emptyResume, sampleResume, formatDate, parseDate, toJsonResume, toPlainText, toMarkdown, newId } from './resume-model.js';
+import { TEMPLATES, FONTS, SIZES, LINE_HEIGHTS, LABELS as LANGS, sectionTitle, bulletKey, SECTIONS, CUSTOM_FIELDS, sectionInfo, settingsOf, defaultOrder, spacingFor, normalize, emptyResume, sampleResume, formatDate, parseDate, toJsonResume, toPlainText, toMarkdown, newId } from './resume-model.js';
 import { resumePdf, coverLetterPdf } from './resume-pdf.js';
 import { resumeDocx, coverLetterDocx } from './resume-docx.js';
 import { importResume } from './resume-import.js';
-import { atsReport, keywordMatch } from './resume-ats.js';
+import { atsReport, jobMatch, adNames } from './resume-ats.js';
+import { scoreResume, bulletIssues } from './resume-score.js';
 import { extractPages } from './pdf-extract.js';
 import { blocksFromDocx } from './docx-read.js';
+import { readZip, unpack } from './office-zip.js';
 import { dropZone } from './files.js';
 import * as island from './island.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'whitewash:resume:v1';
 const PDF = 'application/pdf', DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-let state = { resume: null, versions: [], letter: {}, job: '' };
-let tab = 'content', visible = false, previewTimer = 0, previewGen = 0, lastPdf = null, checkFile = null, thumbs = new Map();
+let state = { resume: null, versions: [], letter: {}, job: '', jobIgnored: [], jobs: [] };
+let tab = 'content', visible = false, previewTimer = 0, previewGen = 0, lastPdf = null, lastMap = null, lastPages = 0, checkFile = null, thumbs = new Map();
+// Check marks on the preview: numbered pins for findings, and the entries that
+// mention the job-ad term picked last.
+let pins = [], pickedTerm = null;
 
 // ---------- Storage ----------
 
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (saved && typeof saved === 'object') state = { resume: saved.resume ? normalize(saved.resume) : null, versions: Array.isArray(saved.versions) ? saved.versions : [], letter: saved.letter || {}, job: saved.job || '' };
+    if (saved && typeof saved === 'object') state = { resume: saved.resume ? normalize(saved.resume) : null, versions: Array.isArray(saved.versions) ? saved.versions : [], letter: saved.letter || {}, job: saved.job || '', jobIgnored: Array.isArray(saved.jobIgnored) ? saved.jobIgnored : [], jobs: Array.isArray(saved.jobs) ? saved.jobs : [] };
   } catch { /* private window or blocked storage: start empty */ }
 }
 let saveTimer = 0;
@@ -96,10 +101,18 @@ const button = (text, onclick, cls = 'text-button', extra = {}) => el('button', 
 const iconButton = (label, glyph, onclick, disabled) => el('button', { type: 'button', class: 'icon-btn', 'aria-label': label, title: label, text: glyph, onclick, disabled });
 
 // A labelled input. `get`/`set` read and write the model.
-function field(label, get, set, { multiline = false, rows = 3, placeholder = '', type = 'text', wide = false, hint = '' } = {}) {
+function field(label, get, set, { multiline = false, rows = 3, placeholder = '', type = 'text', wide = false, hint = '', format = false } = {}) {
   const input = multiline ? el('textarea', { rows, placeholder, spellcheck: true }) : el('input', { type, placeholder, spellcheck: type === 'text' });
   input.value = get() ?? '';
   input.addEventListener('input', () => { set(input.value); changed(); });
+  if (format) {
+    // A div, not a label: a label would send clicks on B and I to the box.
+    const box = el('div', { class: 'rf' + (wide ? ' wide' : '') });
+    box.append(el('div', { class: 'rf-head' }, el('span', { text: label }), formatBar(box)), input);
+    if (hint) box.append(el('small', { text: hint }));
+    input.setAttribute('aria-label', label);
+    return box;
+  }
   return el('label', { class: 'rf' + (wide ? ' wide' : '') }, el('span', { text: label }), input, hint ? el('small', { text: hint }) : null);
 }
 // Dates are typed freely ("March 2021", "03/2021") and stored as ISO.
@@ -117,35 +130,85 @@ function listField(label, get, set, { lines = false, wide = true, placeholder = 
   return el('label', { class: 'rf' + (wide ? ' wide' : '') }, el('span', { text: label }), input);
 }
 
-// One row per bullet, so each point can be rewritten, moved or dropped on
-// its own. Enter starts a new bullet; pasting several lines splits them.
-function bulletField(label, get, set) {
-  const box = el('div', { class: 'rf wide rbullets' }, el('span', { text: label }));
+// Bold, italic and links, typed as **bold**, *italic* and [text](https://…)
+// so the plain text stays readable everywhere. The buttons wrap the selected
+// words, or unwrap them when they're already wrapped.
+function applyFormat(input, kind) {
+  if (!input) return;
+  const { selectionStart: a, selectionEnd: b, value } = input;
+  const picked = value.slice(a, b) || (kind === 'link' ? 'link text' : 'text');
+  const marks = { bold: ['**', '**'], italic: ['*', '*'] }[kind];
+  let next, from, to;
+  if (marks && value.slice(a - marks[0].length, a) === marks[0] && value.slice(b, b + marks[1].length) === marks[1]) {
+    next = value.slice(0, a - marks[0].length) + value.slice(a, b) + value.slice(b + marks[1].length);
+    from = a - marks[0].length; to = b - marks[0].length;
+  } else if (marks) {
+    next = value.slice(0, a) + marks[0] + picked + marks[1] + value.slice(b);
+    from = a + marks[0].length; to = from + picked.length;
+  } else {
+    const url = /^(https?:\/\/|www\.)/i.test(picked) ? picked : 'https://';
+    next = value.slice(0, a) + '[' + picked + '](' + url + ')' + value.slice(b);
+    from = a + picked.length + 3; to = from + url.length;
+  }
+  input.value = next;
+  input.focus(); input.setSelectionRange(from, to);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+// B, I and Link for the text boxes in `box`: they act on the one last used.
+function formatBar(box) {
+  let last = null;
+  box.addEventListener('focusin', (e) => { if (e.target.tagName === 'TEXTAREA') last = e.target; });
+  const b = (label, text, kind, tip) => el('button', { type: 'button', class: 'fmt-btn fmt-' + kind, text, 'aria-label': label, 'data-tip': tip, onmousedown: (e) => e.preventDefault(), onclick: () => applyFormat(last || box.querySelector('textarea'), kind) });
+  return el('span', { class: 'fmt-bar' }, b('Bold', 'B', 'bold', 'Bold (Ctrl+B)'), b('Italic', 'I', 'italic', 'Italic (Ctrl+I)'), b('Link', 'Link', 'link', 'Link (Ctrl+K)'));
+}
+
+// One row per bullet, so each point can be rewritten, moved, switched off
+// for this version or dropped on its own. Enter starts a new bullet; pasting
+// several lines splits them. Each row shows what could be better about it.
+function bulletField(label, get, set, { ended = () => false } = {}) {
+  const box = el('div', { class: 'rf wide rbullets' });
+  box.append(el('div', { class: 'rf-head' }, el('span', { text: label }), formatBar(box)));
   const list = el('ol', { class: 'rbullet-list' });
   const items = () => (get() || []).slice();
   const commit = (next, focus) => { set(next.map((b) => b.trim()).filter((b, i, all) => b || i === focus)); changed(); draw(focus); };
+  const isOff = (text) => S().off.includes(bulletKey(text));
+  function notesFor(text, line) {
+    const issues = bulletIssues(text, { ended: ended() });
+    line.replaceChildren(...issues.slice(0, 3).map((i) => el('span', { class: 'rbnote ' + i.id, text: i.note + (i.fix ? ': ' + i.fix.replace(/^Try /, 'try ') : '') })));
+    line.hidden = !issues.length || !text.trim();
+  }
   function draw(focus) {
     const bullets = items();
     if (!bullets.length) bullets.push('');
     list.replaceChildren(...bullets.map((text, i) => {
-      const input = el('textarea', { rows: 1, placeholder: i === 0 ? 'Start with what you did, add a number: “Cut onboarding time by 40%”' : 'Another result', 'aria-label': 'Bullet ' + (i + 1) });
+      const input = el('textarea', { rows: 1, spellcheck: true, placeholder: i === 0 ? 'Start with what you did, add a number: “Cut onboarding time by 40%”' : 'Another result', 'aria-label': 'Bullet ' + (i + 1) });
       input.value = text;
+      const notes = el('div', { class: 'rnotes' });
+      notesFor(text, notes);
+      let noteTimer = 0;
       const fit = () => { input.style.height = 'auto'; input.style.height = input.scrollHeight + 2 + 'px'; };
       input.addEventListener('input', () => {
         const lines = input.value.split(/\n/).map((l) => l.replace(/^\s*[•\-*]\s*/, ''));
-        const now = items(); now[i] = lines[0];
+        const now = items();
+        // A switched-off bullet stays off while it's edited.
+        const was = bulletKey(now[i] || ''), off = S().off;
+        if (off.includes(was)) S().off = off.map((k) => k === was ? bulletKey(lines[0]) : k);
+        now[i] = lines[0];
         if (lines.length > 1) { now.splice(i + 1, 0, ...lines.slice(1)); commit(now, i + lines.length - 1); return; }
         set(now.filter((b, k) => b.trim() || k === i)); changed(); fit();
+        clearTimeout(noteTimer); noteTimer = setTimeout(() => notesFor(input.value, notes), 400);
       });
       input.addEventListener('keydown', (event) => {
         if (event.key === 'Backspace' && !input.value && bullets.length > 1) { event.preventDefault(); const now = items(); now.splice(i, 1); commit(now, Math.max(0, i - 1)); }
       });
       requestAnimationFrame(fit);
+      const off = isOff(text);
       const tools = el('span', { class: 'rbullet-tools' },
+        iconButton(off ? 'Put it back in this version' : 'Leave it out of this version', off ? '◌' : '●', () => { const k = bulletKey(items()[i] || ''); S().off = off ? S().off.filter((x) => x !== k) : [...S().off, k]; changed(); draw(-1); }),
         iconButton('Move up', '↑', () => { const now = items(); [now[i - 1], now[i]] = [now[i], now[i - 1]]; commit(now, i - 1); }, i === 0),
         iconButton('Move down', '↓', () => { const now = items(); [now[i + 1], now[i]] = [now[i], now[i + 1]]; commit(now, i + 1); }, i >= bullets.length - 1),
         iconButton('Remove bullet', '×', () => { const now = items(); now.splice(i, 1); commit(now, -1); }));
-      return el('li', {}, input, tools);
+      return el('li', { class: off ? 'off' : '', 'data-bullet': String(i) }, el('div', { class: 'rbullet-main' }, input, notes), tools);
     }));
     if (focus >= 0) { const target = list.querySelectorAll('textarea')[focus]; if (target) { target.focus(); target.setSelectionRange(target.value.length, target.value.length); } }
   }
@@ -166,7 +229,7 @@ function fullOrder() {
   const known = SECTIONS.map((x) => x.key).concat(s.custom.map((c) => 'custom:' + c.id));
   return [...new Set([...s.order.filter((k) => known.includes(k)), ...defaultOrder(s.template).filter((k) => known.includes(k)), ...known])];
 }
-const titleOf = (key) => key.startsWith('custom:') ? S().custom.find((c) => 'custom:' + c.id === key)?.title || 'Section' : S().titles[key] || sectionInfo(key).title;
+const titleOf = (key) => key.startsWith('custom:') ? S().custom.find((c) => 'custom:' + c.id === key)?.title || 'Section' : S().titles[key] || sectionTitle(key, S().lang);
 const itemsOf = (key) => key.startsWith('custom:') ? S().custom.find((c) => 'custom:' + c.id === key).items : state.resume[key];
 const fieldsOf = (key) => key.startsWith('custom:') ? CUSTOM_FIELDS : sectionInfo(key).fields;
 const blank = (fields) => Object.fromEntries(fields.map((f) => [f, LISTS.includes(f) ? [] : '']));
@@ -176,7 +239,7 @@ const filled = (item) => Object.values(item || {}).some((v) => Array.isArray(v) 
 
 function renderContent() {
   const r = state.resume, b = r.basics;
-  const about = el('section', { class: 'rcard' },
+  const about = el('section', { class: 'rcard', 'data-key': 'basics' },
     el('h3', { text: 'About you' }),
     el('div', { class: 'rgrid' },
       field('Full name', () => b.name, (v) => { b.name = v; }),
@@ -241,7 +304,7 @@ function sectionCard(key, index, order) {
   const hidden = s.hidden.includes(key);
   const info = sectionInfo(key);
   const count = key === 'summary' ? (state.resume.basics.summary ? 1 : 0) : itemsOf(key).filter(filled).length;
-  const card = el('details', { class: 'rcard rsection' + (hidden ? ' off' : ''), open: (count > 0 && !hidden && index < 3) || undefined });
+  const card = el('details', { class: 'rcard rsection' + (hidden ? ' off' : ''), 'data-key': key, open: (count > 0 && !hidden && index < 3) || undefined });
   const move = (d) => { const o = fullOrder(); const j = index + d; if (j < 0 || j >= o.length) return; [o[index], o[j]] = [o[j], o[index]]; s.order = o; changed(); renderContent(); };
   const title = el('input', { class: 'rtitle', type: 'text', value: titleOf(key), 'aria-label': 'Section heading', onclick: (e) => e.preventDefault(), onkeydown: (e) => { if (e.key === ' ' || e.key === 'Enter') e.stopPropagation(); },
     oninput: (e) => { if (custom) s.custom.find((c) => 'custom:' + c.id === key).title = e.target.value; else s.titles[key] = e.target.value; changed(); } });
@@ -255,7 +318,7 @@ function sectionCard(key, index, order) {
       custom ? iconButton('Delete section', '×', () => { s.custom = s.custom.filter((c) => 'custom:' + c.id !== key); s.order = s.order.filter((k) => k !== key); changed(); renderContent(); }) : null,
     )));
   const body = el('div', { class: 'rbody' });
-  if (key === 'summary') body.append(field('Two or three lines on who you are and what you’re best at', () => state.resume.basics.summary, (v) => { state.resume.basics.summary = v; }, { multiline: true, rows: 4, wide: true }));
+  if (key === 'summary') body.append(field('Two or three lines on who you are and what you’re best at', () => state.resume.basics.summary, (v) => { state.resume.basics.summary = v; }, { multiline: true, rows: 4, wide: true, format: true }));
   else {
     const items = itemsOf(key), fields = fieldsOf(key);
     if (!items.length) items.push(blank(fields));
@@ -267,16 +330,38 @@ function sectionCard(key, index, order) {
 }
 const openSection = (key) => { const order = fullOrder(); const card = $('resume-content').querySelectorAll('.rsection')[order.indexOf(key)]; if (card) card.open = true; };
 
+// Opens the editor at what a finding, a pin or a click on the preview points
+// to: the header, a section, an entry or one bullet.
+function reveal(target) {
+  if (!target || !state.resume) return;
+  if (target.key === 'design') { tab = 'design'; renderTab(); return; }
+  if (tab !== 'content') { tab = 'content'; checkFile = null; renderTab(); }
+  const root = $('resume-content');
+  const card = root.querySelector('[data-key="' + CSS.escape(target.key) + '"]');
+  if (!card) return;
+  if (card.tagName === 'DETAILS') card.open = true;
+  let spot = card;
+  if (target.index !== undefined) spot = card.querySelector('.rentry[data-index="' + target.index + '"]') || card;
+  let field = spot.querySelector('textarea, input:not([type=file])');
+  if (target.text) {
+    const want = bulletKey(target.text);
+    field = [...spot.querySelectorAll('.rbullet-list textarea')].find((t) => bulletKey(t.value) === want) || field;
+  }
+  spot.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  spot.classList.remove('flash'); void spot.offsetWidth; spot.classList.add('flash');
+  if (field) setTimeout(() => field.focus({ preventScroll: true }), 250);
+}
+
 function entryCard(key, items, item, i, fields) {
   const kind = key.startsWith('custom:') ? 'entry' : sectionInfo(key).kind;
-  const box = el('div', { class: 'rentry' });
+  const box = el('div', { class: 'rentry', 'data-key': key, 'data-index': String(i) });
   const parts = [];
   for (const f of fields) {
     const label = (!key.startsWith('custom:') && sectionInfo(key).labels?.[f]) || LABELS[f] || f;
     if (DATES.includes(f)) parts.push(dateField(label, () => item[f], (v) => { item[f] = v; }, { present: f === 'endDate' && key !== 'education' }));
-    else if (f === 'highlights') parts.push(bulletField(label, () => item[f], (v) => { item[f] = v; }));
+    else if (f === 'highlights') parts.push(bulletField(label, () => item[f], (v) => { item[f] = v; }, { ended: () => !['work', 'volunteer'].includes(key) || !!item.endDate }));
     else if (LISTS.includes(f)) parts.push(listField(label, () => item[f], (v) => { item[f] = v; }));
-    else parts.push(field(label, () => item[f], (v) => { item[f] = v; }, { multiline: ['summary', 'reference'].includes(f), wide: ['summary', 'reference', 'url', 'description'].includes(f) }));
+    else parts.push(field(label, () => item[f], (v) => { item[f] = v; }, { multiline: ['summary', 'reference'].includes(f), wide: ['summary', 'reference', 'url', 'description'].includes(f), format: f === 'summary' }));
   }
   const tools = el('div', { class: 'rentry-tools' },
     iconButton('Move up', '↑', () => { [items[i - 1], items[i]] = [items[i], items[i - 1]]; changed(); renderContent(); openSection(key); }, i === 0),
@@ -330,6 +415,9 @@ function renderDesign() {
       seg('Space between sections', 'spacing', [['tight', 'Tight'], ['normal', 'Normal'], ['roomy', 'Roomy']]),
       seg('Paper', 'page', [['a4', 'A4'], ['letter', 'Letter']]),
       seg('Dates', 'dates', [['mon-yyyy', 'Mar 2021'], ['mm/yyyy', '03/2021'], ['yyyy', '2021']]),
+      seg('Heading capitals', 'headings', [['auto', 'As the look has it'], ['upper', 'CAPITALS'], ['as-typed', 'As typed']]),
+      seg('Page numbers', 'pageNumbers', [[false, 'Off'], [true, 'On']]),
+      el('label', { class: 'rf' }, el('span', { text: 'Language of headings and dates' }), el('select', { onchange: (e) => set('lang', e.target.value) }, ...Object.entries(LANGS).map(([id, l]) => el('option', { value: id, text: l.name, selected: s.lang === id || undefined })))),
       colours));
   drawThumbs();
 }
@@ -381,19 +469,78 @@ function schedulePreview() {
   clearTimeout(previewTimer);
   previewTimer = setTimeout(drawPreview, 350);
 }
+// The boxes the PDF writer recorded, smallest first, so a click finds the
+// bullet before the entry and the entry before the section.
+const boxesAt = (page) => (lastMap?.map || []).filter((m) => m.page === page).sort((a, b) => a.w * a.h - b.w * b.h);
+const sameTarget = (a, b) => a.key === b.key && (a.index ?? null) === (b.index ?? null) && (!b.text || bulletKey(a.text || '') === bulletKey(b.text));
+function boxFor(target) { return (lastMap?.map || []).find((m) => sameTarget(m.target, target)) || (target.index !== undefined ? (lastMap?.map || []).find((m) => m.target.key === target.key && m.target.index === target.index && !m.target.text) : null) || (lastMap?.map || []).find((m) => m.target.key === target.key && m.target.index === undefined); }
+// The entries whose text mentions a job-ad term.
+function mentions(term) {
+  const re = new RegExp('(?<![\\w+#])' + term.toLowerCase().replace(/[.*+?^${}()|[\]\\/]/g, '\\$&').replace(/s$/, '') + 's?(?![\\w+#])', 'i');
+  return (lastMap?.map || []).filter((m) => !m.target.text && m.target.key !== 'basics' && (m.target.index !== undefined || ['summary', 'skills'].includes(m.target.key)) && re.test(textOf(m.target)));
+}
+function textOf(target) {
+  const r = state.resume;
+  if (target.key === 'summary') return r.basics.summary;
+  if (target.key === 'skills' && target.index === undefined) return r.skills.flatMap((k) => k.keywords).join(' ');
+  const items = target.key.startsWith('custom:') ? S().custom.find((c) => 'custom:' + c.id === target.key)?.items : r[target.key];
+  return JSON.stringify(items?.[target.index] || '');
+}
+// Pins and highlights over the preview pages, in % of the page so they
+// scale with it.
+function drawLayer() {
+  if (!lastMap) return;
+  const [W, H] = lastMap.size;
+  const place = (node, m) => { node.style.left = (m.x / W * 100) + '%'; node.style.top = (m.y / H * 100) + '%'; node.style.width = (m.w / W * 100) + '%'; node.style.height = (m.h / H * 100) + '%'; return node; };
+  for (const wrap of $('resume-preview').querySelectorAll('.rpage-wrap.mapped')) {
+    const page = Number(wrap.dataset.page), layer = wrap.querySelector('.rlayer');
+    const marks = [];
+    if (tab === 'check' && !checkFile) {
+      if (pickedTerm) for (const m of mentions(pickedTerm)) if (m.page === page) marks.push(place(el('div', { class: 'rhl' }), m));
+      const used = new Map();
+      for (const pin of pins) {
+        const m = boxFor(pin.target);
+        if (!m || m.page !== page) continue;
+        const stack = used.get(m) || 0; used.set(m, stack + 1);
+        const node = el('button', { type: 'button', class: 'rpin ' + pin.severity, text: String(pin.n), 'aria-label': 'Issue ' + pin.n + ': ' + pin.title, 'data-tip': pin.title, onclick: (e) => { e.stopPropagation(); showFinding(pin.n); } });
+        node.style.top = ((m.y + stack * 16) / H * 100) + '%';
+        marks.push(node);
+      }
+    }
+    layer.replaceChildren(...marks);
+  }
+}
+function showFinding(n) {
+  const card = document.getElementById('rfinding-' + n);
+  if (!card) return;
+  card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
+}
+// A click on the preview opens that bit in the editor.
+$('resume-preview').addEventListener('click', (event) => {
+  const wrap = event.target.closest('.rpage-wrap.mapped');
+  if (!wrap || !lastMap || event.target.closest('.rpin')) return;
+  const rect = wrap.getBoundingClientRect(), [W, H] = lastMap.size;
+  const x = (event.clientX - rect.left) / rect.width * W, y = (event.clientY - rect.top) / rect.height * H;
+  const hit = boxesAt(Number(wrap.dataset.page)).find((m) => x >= m.x - 2 && x <= m.x + m.w + 2 && y >= m.y - 1 && y <= m.y + m.h + 1);
+  if (hit) reveal(hit.target);
+});
+
 async function drawPreview() {
   if (!visible || !state.resume) return;
   const gen = ++previewGen;
   $('resume-status').textContent = 'Updating…';
   try {
     const letter = tab === 'letter';
-    const { bytes, pages } = letter ? await coverLetterPdf(state.resume, letterData(), libs) : await resumePdf(state.resume, libs);
+    const out = letter ? await coverLetterPdf(state.resume, letterData(), libs) : await resumePdf(state.resume, libs);
+    const { bytes, pages } = out;
     if (gen !== previewGen) return;
-    if (!letter) lastPdf = bytes;
+    if (!letter) { lastPdf = bytes; lastMap = out; lastPages = pages; }
     const width = Math.max(280, $('resume-preview').clientWidth - 2);
     const canvases = await renderToCanvases(bytes, width);
     if (gen !== previewGen) return;
-    $('resume-preview').replaceChildren(...canvases);
+    $('resume-preview').replaceChildren(...canvases.map((canvas, n) => el('div', { class: 'rpage-wrap' + (letter ? '' : ' mapped'), 'data-page': String(n) }, canvas, el('div', { class: 'rlayer' }))));
+    if (!letter) drawLayer();
     $('resume-status').textContent = pages === 1 ? '1 page' : pages + ' pages';
     $('resume-fit').hidden = letter || pages === 1;
     if (tab === 'check' && !checkFile) runCheck();
@@ -423,19 +570,81 @@ async function runCheck() {
   if (!box) return;
   const run = ++checkRun;
   try {
-    let report;
+    let report = null, score = null, text = '';
+    const editable = !checkFile;
     if (checkFile) {
       const bytes = new Uint8Array(await checkFile.arrayBuffer()), name = checkFile.name.toLowerCase();
       if (name.endsWith('.pdf')) report = atsReport({ pages: await extractPages(bytes, { images: false }) });
       else if (name.endsWith('.docx')) report = atsReport({ blocks: (await blocksFromDocx(bytes)).blocks });
       else report = atsReport({ text: new TextDecoder().decode(bytes) });
+      if (report.resume) score = scoreResume(report.resume, { pages: report.pages });
+      text = report.text;
     } else {
-      if (!lastPdf) { box.replaceChildren(el('p', { class: 'rempty', text: 'Checking…' })); return; }
-      report = atsReport({ pages: await extractPages(lastPdf, { images: false }) });
+      // The live check reads the resume itself; the file check reads the PDF
+      // it makes, the way a tracking system would.
+      score = scoreResume(state.resume, { pages: lastPages });
+      text = toPlainText(state.resume);
+      if (lastPdf) report = atsReport({ pages: await extractPages(lastPdf, { images: false }) });
     }
     if (run !== checkRun) return;
-    box.replaceChildren(...reportView(report));
+    pins = editable && score ? score.findings.map((f, i) => ({ n: i + 1, target: f.target, severity: f.severity, title: f.title })).filter((p) => p.target && p.target.key !== 'design') : [];
+    box.replaceChildren(...(score ? scoreView(score, editable) : []), ...jobView(text), ...(report ? reportView(report) : []));
+    drawLayer();
   } catch (error) { if (run === checkRun) box.replaceChildren(el('p', { class: 'office-error', text: error.message })); }
+}
+
+const LEVEL = { blocker: 'Fix', warning: 'Check', tip: 'Tip' };
+// The score, its groups and every open finding, numbered like the pins on
+// the preview. Ignore keeps a finding out of the score and the list.
+function scoreView(score, editable) {
+  const tone = score.score >= 80 ? 'good' : score.score >= 50 ? 'warn' : 'bad';
+  const head = el('div', { class: 'rscore' },
+    el('div', { class: 'rscore-num ' + tone }, el('strong', { text: String(score.score) }), el('small', { text: '/100' })),
+    el('div', {}, el('strong', { class: 'rscore-verdict', text: score.verdict }),
+      el('p', { text: 'How closely it follows what recruiters and tracking systems expect. Not a prediction of who gets hired.' }),
+      score.capped ? el('p', { class: 'rscore-cap', text: 'Capped until the items marked Fix are sorted.' }) : null));
+  const groups = el('div', { class: 'rgroups' }, ...score.groups.map((g) => {
+    const bar = el('span', { class: 'rbar-fill' }); bar.style.width = g.score + '%';
+    return el('div', { class: 'rgroup' }, el('span', { text: g.title }), el('span', { class: 'rbar' }, bar), el('small', { text: g.passed + ' of ' + g.total }));
+  }));
+  const list = el('ol', { class: 'rfindings' }, ...score.findings.map((f, i) => el('li', { class: f.severity, id: 'rfinding-' + (i + 1) },
+    el('span', { class: 'rnum', text: String(i + 1) }),
+    el('div', {},
+      el('span', { class: 'rsev', text: LEVEL[f.severity] }), el('strong', { text: f.title }), el('p', { text: f.detail }),
+      f.examples?.length ? el('p', { class: 'rexamples', text: f.examples.map((x) => '“' + x + '”').join('  ') }) : null,
+      editable ? el('div', { class: 'rbuttons' },
+        f.target ? button(f.target.key === 'design' ? 'Open Design' : 'Show me', () => reveal(f.target), 'text-button small') : null,
+        f.targets?.length > 1 ? button('Next one', () => { f.at = ((f.at ?? 0) + 1) % f.targets.length; reveal(f.targets[f.at]); }, 'text-button small') : null,
+        button(f.severity === 'tip' ? 'Hide tip' : 'Ignore', () => { S().ignored = [...S().ignored, f.key]; changed(); runCheck(); }, 'text-button small', { 'data-tip': 'Keep it out of the score. Bring it back below.' })) : null))));
+  const out = [el('section', { class: 'rcard' }, el('h3', { text: 'Resume score' }), head, groups, score.findings.length ? list : el('p', { class: 'rnote', text: 'Nothing left to fix. Paste a job ad above to tailor it.' }))];
+  if (editable && score.ignored.length) out[0].append(el('details', { class: 'rignored' }, el('summary', { text: score.ignored.length + ' ignored' }),
+    el('ul', {}, ...score.ignored.map((f) => el('li', {}, el('span', { text: f.title }), button('Bring back', () => { S().ignored = S().ignored.filter((k) => k !== f.key); changed(); runCheck(); }, 'text-button small'))))));
+  return out;
+}
+
+// How the resume covers a job ad. Kept apart from the score: one says how
+// the resume is written, the other how well it fits this ad.
+function jobView(text) {
+  if (!state.job.trim() || !text) return [];
+  const m = jobMatch(text, state.job, { ignored: state.jobIgnored });
+  const chip = (t) => el('span', { class: 'rterm ' + (t.count ? 'yes' : 'no') + (t.kind !== 'other' ? ' ' + t.kind : '') + (pickedTerm === t.term ? ' picked' : '') },
+    el('button', { type: 'button', class: 'rterm-name', text: (t.count ? '✓ ' : '') + t.term, 'aria-pressed': String(pickedTerm === t.term), 'data-tip': t.count ? 'In your resume ' + t.count + '×. Click to mark where.' : (t.kind === 'hard' ? 'A skill' : t.kind === 'soft' ? 'A soft skill' : 'A word') + ' the ad uses that your resume doesn’t', onclick: () => { pickedTerm = pickedTerm === t.term ? null : t.term; runCheck(); } }),
+    el('button', { type: 'button', class: 'rterm-x', text: '×', 'aria-label': 'Not true for me: leave ' + t.term + ' out', 'data-tip': 'Not true for me', onclick: () => { state.jobIgnored = [...state.jobIgnored, t.key]; save(); runCheck(); } }));
+  const live = m.terms.filter((t) => !t.ignored);
+  const missing = live.filter((t) => !t.count), found = live.filter((t) => t.count);
+  const role = m.role || 'this job';
+  const card = el('section', { class: 'rcard' },
+    el('h3', { text: 'Job match: ' + m.percent + '%' }),
+    el('p', { class: 'rmatch-sum', text: 'Skills ' + m.hard.found + ' of ' + m.hard.total + '  ·  Soft skills ' + m.soft.found + ' of ' + m.soft.total + '  ·  All terms ' + m.found + ' of ' + m.total }),
+    missing.length ? el('div', {}, el('span', { class: 'rlabel', text: 'Missing' }), el('div', { class: 'rterms' }, ...missing.map(chip))) : null,
+    found.length ? el('div', {}, el('span', { class: 'rlabel', text: 'In your resume' }), el('div', { class: 'rterms' }, ...found.map(chip))) : null,
+    m.stuffed.length ? el('p', { class: 'rscore-cap', text: 'Repeated a lot: ' + m.stuffed.join(', ') + '. Recruiters read heavy repetition as keyword stuffing.' }) : null,
+    el('p', { class: 'rnote', text: 'Add a missing term only where it’s true, in the ad’s wording. × hides one that doesn’t apply to you.' }),
+    m.terms.some((t) => t.ignored) ? button('Show hidden terms (' + m.terms.filter((t) => t.ignored).length + ')', () => { state.jobIgnored = []; save(); runCheck(); }, 'text-button small') : null,
+    !checkFile ? el('div', { class: 'rbuttons' },
+      button('Save a copy for this job', () => { const v = saveVersion(role); trackJob({ versionId: v.id }); island.done('Saved a copy', 'Tailor this one freely. Your copy for ' + role + ' is under More › Versions.'); }, 'text-button'),
+      button('Track this job', () => { trackJob(); island.done('Added to Jobs', role); }, 'text-button')) : null);
+  return [card];
 }
 
 function reportView(report) {
@@ -446,13 +655,7 @@ function reportView(report) {
   const list = el('ul', { class: 'rfindings' }, ...report.findings.map((f) => el('li', { class: f.level },
     el('span', { class: 'rlevel', text: LABEL[f.level] }),
     el('div', {}, el('strong', { text: f.title }), el('p', { text: f.detail }), f.examples?.length ? el('p', { class: 'rexamples', text: f.examples.map((x) => '“' + x + '”').join('  ') }) : null))));
-  const out = [el('section', { class: 'rcard' }, el('h3', { text: 'Results' }), summary, list)];
-  if (state.job.trim() && report.text) {
-    const m = keywordMatch(report.text, state.job);
-    out.push(el('section', { class: 'rcard' }, el('h3', { text: 'Job ad match: ' + m.found + ' of ' + m.total + ' terms' }),
-      el('div', { class: 'rterms' }, ...m.terms.map((t) => el('span', { class: 'rterm ' + (t.count ? 'yes' : 'no'), text: (t.count ? '✓ ' : '') + t.term }))),
-      el('p', { class: 'rnote', text: 'Add missing terms only where they’re true, in the job ad’s wording.' })));
-  }
+  const out = [el('section', { class: 'rcard' }, el('h3', { text: checkFile ? 'How software reads this file' : 'How software reads your PDF' }), summary, list)];
   if (report.resume) {
     const r = report.resume;
     const rows = [['Name', r.basics.name], ['Email', r.basics.email], ['Phone', r.basics.phone], ['Jobs', r.work.map((w) => [w.position, w.name].filter(Boolean).join(', ') + (w.startDate ? ' (' + formatDate(w.startDate) + ' – ' + (formatDate(w.endDate) || 'Present') + ')' : '')).join('; ')], ['Education', r.education.map((e) => [e.studyType, e.area, e.institution].filter(Boolean).join(', ')).join('; ')], ['Skills', r.skills.flatMap((s) => s.keywords).slice(0, 20).join(', ')]];
@@ -500,17 +703,54 @@ async function download(kind) {
 
 // ---------- Versions ----------
 
+// A copy of the resume as it is now. Each copy keeps its own bullet switches,
+// so one master resume can serve many jobs.
+function saveVersion(name) {
+  const v = { id: newId(), name: name || 'Version ' + (state.versions.length + 1), at: Date.now(), resume: JSON.parse(JSON.stringify(state.resume)) };
+  state.versions.unshift(v); save();
+  return v;
+}
+function openVersion(v) { state.resume = normalize(v.resume); thumbs.clear(); changed(); renderTab(); }
+
+// ---------- Jobs tab ----------
+// A small tracker kept in this browser: the jobs you're going for, the ad,
+// where each one stands, and the copy of the resume you sent.
+const STAGES = [['saved', 'Saved'], ['applied', 'Applied'], ['interview', 'Interview'], ['offer', 'Offer'], ['closed', 'Closed']];
+function trackJob({ versionId = '' } = {}) {
+  const { role, names } = adNames(state.job);
+  const job = { id: newId(), role: role || '', company: names[0] || '', link: (state.job.match(/https?:\/\/\S+/) || [''])[0], stage: 'saved', date: '', notes: '', ad: state.job, versionId };
+  state.jobs.unshift(job); save();
+  return job;
+}
+function renderJobs() {
+  const counts = STAGES.map(([id, name]) => name + ' ' + state.jobs.filter((j) => j.stage === id).length).join('  ·  ');
+  const add = button('+ Add a job', () => { state.jobs.unshift({ id: newId(), role: '', company: '', link: '', stage: 'saved', date: '', notes: '', ad: '', versionId: '' }); save(); renderJobs(); }, 'text-button');
+  const cards = state.jobs.map((job) => {
+    const set = (k) => (e) => { job[k] = e.target.value; save(); };
+    const input = (k, label, extra = {}) => el('label', { class: 'rf' }, el('span', { text: label }), el('input', { type: 'text', value: job[k], oninput: set(k), ...extra }));
+    const version = state.versions.find((v) => v.id === job.versionId);
+    return el('section', { class: 'rcard rjob stage-' + job.stage },
+      el('div', { class: 'rjob-head' }, el('strong', { text: [job.role, job.company].filter(Boolean).join(' at ') || 'New job' }),
+        iconButton('Remove job', '×', () => { state.jobs = state.jobs.filter((j) => j.id !== job.id); save(); renderJobs(); })),
+      el('div', { class: 'seg', role: 'group', 'aria-label': 'Stage' }, ...STAGES.map(([id, name]) => el('button', { type: 'button', class: job.stage === id ? 'active' : '', 'aria-pressed': String(job.stage === id), text: name, onclick: () => { job.stage = id; if (id === 'applied' && !job.date) job.date = new Date().toLocaleDateString(); save(); renderJobs(); } }))),
+      el('div', { class: 'rgrid' }, input('role', 'Job title'), input('company', 'Company'), input('link', 'Link to the ad', { type: 'url' }), input('date', 'Applied on', { placeholder: 'Not yet' })),
+      el('label', { class: 'rf wide' }, el('span', { text: 'Notes' }), el('textarea', { rows: 2, value: job.notes, placeholder: 'Who you spoke to, next step, follow-up date', oninput: set('notes') })),
+      el('div', { class: 'rbuttons' },
+        job.ad ? button('Check my resume against this ad', () => { state.job = job.ad; save(); tab = 'check'; checkFile = null; renderTab(); }, 'text-button') : button('Paste the ad', () => { tab = 'check'; checkFile = null; state.job = ''; renderTab(); }, 'text-button'),
+        version ? button('Open the copy I sent (' + version.name + ')', () => openVersion(version), 'text-button') : null,
+        state.resume ? button(version ? 'Link the resume as it is now' : 'Link a copy of my resume', () => { job.versionId = saveVersion([job.role, job.company].filter(Boolean).join(' at ')).id; save(); renderJobs(); }, 'text-button') : null));
+  });
+  $('resume-jobs').replaceChildren(el('section', { class: 'rcard' }, el('h3', { text: 'Jobs' }), el('p', { class: 'rnote', text: state.jobs.length ? counts : 'Keep track of what you’ve applied for. Paste an ad on the Check tab and press “Track this job”, or add one here.' }), add), ...cards);
+}
+
 function renderVersions() {
   const box = $('resume-versions');
   const nameInput = el('input', { type: 'text', placeholder: 'Name, like “Design roles”', 'aria-label': 'Version name' });
   box.replaceChildren(
-    el('div', { class: 'rrow' }, nameInput, button('Save a copy', () => {
-      state.versions.unshift({ id: newId(), name: nameInput.value.trim() || 'Version ' + (state.versions.length + 1), at: Date.now(), resume: JSON.parse(JSON.stringify(state.resume)) });
-      save(); renderVersions(); island.done('Saved', 'Kept in this browser');
-    })),
+    el('div', { class: 'rrow' }, nameInput, button('Save a copy', () => { saveVersion(nameInput.value.trim()); renderVersions(); island.done('Saved', 'Kept in this browser'); })),
     ...state.versions.map((v) => el('div', { class: 'rrow rversion' },
       el('span', {}, el('strong', { text: v.name }), el('small', { text: new Date(v.at).toLocaleDateString() })),
-      button('Open', () => { state.resume = normalize(v.resume); changed(); renderTab(); $('resume-more').open = false; }),
+      button('Open', () => { openVersion(v); $('resume-more').open = false; }),
       iconButton('Delete version', '×', () => { state.versions = state.versions.filter((x) => x.id !== v.id); save(); renderVersions(); }))));
 }
 
@@ -518,10 +758,11 @@ function renderVersions() {
 
 function renderTab() {
   for (const b of document.querySelectorAll('#resume-tabs button')) { const on = b.dataset.tab === tab; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); }
-  for (const id of ['content', 'design', 'check', 'letter']) $('resume-' + id).hidden = id !== tab;
+  for (const id of ['content', 'design', 'check', 'letter', 'jobs']) $('resume-' + id).hidden = id !== tab;
   if (tab === 'content') renderContent();
   else if (tab === 'design') renderDesign();
   else if (tab === 'check') renderCheck();
+  else if (tab === 'jobs') renderJobs();
   else renderLetter();
   $('resume-app').classList.toggle('no-preview', tab === 'check' && !!checkFile);
   schedulePreview();
@@ -552,10 +793,10 @@ function begin(resume, note = '', { keepLook = false } = {}) {
 async function importFile(file) {
   try {
     island.progress('Reading ' + file.name + '…', '');
-    const { resume, from } = await importResume(file, { extractPages, blocksFromDocx });
+    const { resume, from } = await importResume(file, { extractPages, blocksFromDocx, readZip, unpack });
     checkFile = null;
     if (tab === 'check') tab = 'content';
-    begin(resume, from === 'json' ? '' : 'Imported from ' + file.name + ' into the ' + TEMPLATES.find((t) => t.id === startLook).name + ' look. Check each section.', { keepLook: from === 'json' });
+    begin(resume, from === 'json' ? '' : 'Imported from ' + (from === 'linkedin' ? 'your LinkedIn data' : file.name) + ' into the ' + TEMPLATES.find((t) => t.id === startLook).name + ' look. Check each section.', { keepLook: from === 'json' });
     island.hide();
   } catch (error) { island.fail('Couldn’t import', error.message); }
 }
@@ -602,6 +843,12 @@ document.addEventListener('keydown', (event) => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || document.activeElement?.isContentEditable) return;
   const key = event.key.toLowerCase();
   if (key === 'z' || key === 'y') { event.preventDefault(); step(key === 'z' && !event.shiftKey); }
+});
+// Ctrl+B, Ctrl+I and Ctrl+K in the editor's text boxes.
+$('resume-content').addEventListener('keydown', (event) => {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.target.tagName !== 'TEXTAREA') return;
+  const kind = { b: 'bold', i: 'italic', k: 'link' }[event.key.toLowerCase()];
+  if (kind) { event.preventDefault(); applyFormat(event.target, kind); }
 });
 $('resume-download').addEventListener('click', () => download('pdf'));
 for (const b of document.querySelectorAll('#resume-tabs button')) b.addEventListener('click', () => { tab = b.dataset.tab; if (tab !== 'check') checkFile = null; renderTab(); });

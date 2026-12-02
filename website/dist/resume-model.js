@@ -98,6 +98,13 @@ export function settingsOf(resume) {
     lineHeight: LINE_HEIGHTS.includes(Number(s.lineHeight)) ? Number(s.lineHeight) : 'auto',
     spacing: ['tight', 'normal', 'roomy'].includes(s.spacing) ? s.spacing : spacingFor(template),
     dates: ['mon-yyyy', 'mm/yyyy', 'yyyy'].includes(s.dates) ? s.dates : 'mon-yyyy',
+    lang: s.lang in LABELS ? s.lang : 'en',
+    headings: ['upper', 'as-typed'].includes(s.headings) ? s.headings : 'auto',
+    pageNumbers: !!s.pageNumbers,
+    // Bullets switched off for this version: kept, but not printed.
+    off: words(s.off),
+    // Check findings set aside with Ignore, by their key.
+    ignored: words(s.ignored),
     photo: !!s.photo,
     order: list(s.order).filter((k) => typeof k === 'string'),
     hidden: list(s.hidden).filter((k) => typeof k === 'string'),
@@ -158,9 +165,27 @@ export function sampleResume() {
   });
 }
 
+// Printed labels in each language: section headings, "Present", and the
+// words in front of a grade and a course list. Month names come from Intl.
+export const LABELS = {
+  en: { name: 'English', present: 'Present', grade: 'Grade', courses: 'Courses', titles: {} },
+  es: { name: 'Español', present: 'Actualidad', grade: 'Nota', courses: 'Asignaturas', titles: { summary: 'Perfil', work: 'Experiencia', projects: 'Proyectos', education: 'Formación', skills: 'Habilidades', certificates: 'Certificaciones', awards: 'Premios', publications: 'Publicaciones', volunteer: 'Voluntariado', languages: 'Idiomas', interests: 'Intereses', references: 'Referencias' } },
+  fr: { name: 'Français', present: 'Aujourd’hui', grade: 'Mention', courses: 'Cours', titles: { summary: 'Profil', work: 'Expérience', projects: 'Projets', education: 'Formation', skills: 'Compétences', certificates: 'Certifications', awards: 'Distinctions', publications: 'Publications', volunteer: 'Bénévolat', languages: 'Langues', interests: 'Centres d’intérêt', references: 'Références' } },
+  de: { name: 'Deutsch', present: 'heute', grade: 'Note', courses: 'Kurse', titles: { summary: 'Profil', work: 'Berufserfahrung', projects: 'Projekte', education: 'Ausbildung', skills: 'Kenntnisse', certificates: 'Zertifikate', awards: 'Auszeichnungen', publications: 'Veröffentlichungen', volunteer: 'Ehrenamt', languages: 'Sprachen', interests: 'Interessen', references: 'Referenzen' } },
+  pt: { name: 'Português', present: 'Atual', grade: 'Média', courses: 'Disciplinas', titles: { summary: 'Resumo', work: 'Experiência', projects: 'Projetos', education: 'Formação', skills: 'Competências', certificates: 'Certificações', awards: 'Prêmios', publications: 'Publicações', volunteer: 'Voluntariado', languages: 'Idiomas', interests: 'Interesses', references: 'Referências' } },
+  it: { name: 'Italiano', present: 'Presente', grade: 'Voto', courses: 'Corsi', titles: { summary: 'Profilo', work: 'Esperienza', projects: 'Progetti', education: 'Istruzione', skills: 'Competenze', certificates: 'Certificazioni', awards: 'Premi', publications: 'Pubblicazioni', volunteer: 'Volontariato', languages: 'Lingue', interests: 'Interessi', references: 'Referenze' } },
+  nl: { name: 'Nederlands', present: 'heden', grade: 'Cijfer', courses: 'Vakken', titles: { summary: 'Profiel', work: 'Werkervaring', projects: 'Projecten', education: 'Opleiding', skills: 'Vaardigheden', certificates: 'Certificaten', awards: 'Prijzen', publications: 'Publicaties', volunteer: 'Vrijwilligerswerk', languages: 'Talen', interests: 'Interesses', references: 'Referenties' } },
+};
+const labelsOf = (lang) => LABELS[lang] || LABELS.en;
+export const sectionTitle = (key, lang) => labelsOf(lang).titles[key] || sectionInfo(key).title;
+function monthName(n, year, lang) {
+  if (!lang || lang === 'en') return MONTHS[n - 1];
+  try { return new Intl.DateTimeFormat(lang, { month: 'short', timeZone: 'UTC' }).format(Date.UTC(Number(year), n - 1, 15)); } catch { return MONTHS[n - 1]; }
+}
+
 // "2021-03" → "Mar 2021" (or "03/2021", "2021"). Empty end dates read "Present".
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-export function formatDate(value, style = 'mon-yyyy') {
+export function formatDate(value, style = 'mon-yyyy', lang = 'en') {
   const v = str(value).trim();
   const m = v.match(/^(\d{4})(?:-(\d{1,2}))?(?:-\d{1,2})?$/);
   if (!m) return v;
@@ -168,12 +193,12 @@ export function formatDate(value, style = 'mon-yyyy') {
   if (!month || style === 'yyyy') return year;
   const n = Number(month);
   if (n < 1 || n > 12) return year;
-  return style === 'mm/yyyy' ? String(n).padStart(2, '0') + '/' + year : MONTHS[n - 1] + ' ' + year;
+  return style === 'mm/yyyy' ? String(n).padStart(2, '0') + '/' + year : monthName(n, year, lang) + ' ' + year;
 }
-export function dateRange(start, end, style, { present = true } = {}) {
-  const a = formatDate(start, style), b = formatDate(end, style);
+export function dateRange(start, end, style, { present = true, lang = 'en' } = {}) {
+  const a = formatDate(start, style, lang), b = formatDate(end, style, lang);
   if (a && b) return a === b ? a : a + ' – ' + b;
-  if (a) return present ? a + ' – Present' : a;
+  if (a) return present ? a + ' – ' + labelsOf(lang).present : a;
   return b;
 }
 
@@ -201,38 +226,46 @@ export function visibleSections(resume) {
   const s = settingsOf(resume);
   const known = SECTIONS.map((x) => x.key).concat(s.custom.map((c) => 'custom:' + c.id));
   const order = [...s.order.filter((k) => known.includes(k)), ...defaultOrder(s.template).filter((k) => !s.order.includes(k)), ...s.custom.map((c) => 'custom:' + c.id).filter((k) => !s.order.includes(k))];
-  const out = [];
+  const out = [], off = new Set(s.off.map(bulletKey));
+  // Bullets switched off for this version are dropped here, so every layout
+  // and export leaves them out.
+  const keep = (item) => Array.isArray(item.highlights) && off.size ? { ...item, highlights: item.highlights.filter((h) => !off.has(bulletKey(h))) } : item;
+  // The entries that print, and where each sits in the section's list (so
+  // the preview can point back at the entry it drew).
+  const printed = (all) => { const kept = all.map((item, i) => [keep(item), i]).filter(([item]) => hasContent(item)); return [kept.map((x) => x[0]), kept.map((x) => x[1])]; };
   for (const key of [...new Set(order)]) {
     if (s.hidden.includes(key)) continue;
-    if (key === 'summary') { if (resume.basics.summary) out.push({ key, kind: 'text', title: s.titles[key] || 'Summary', text: resume.basics.summary }); continue; }
+    if (key === 'summary') { if (resume.basics.summary) out.push({ key, kind: 'text', title: s.titles[key] || sectionTitle(key, s.lang), text: resume.basics.summary }); continue; }
     if (key.startsWith('custom:')) {
       const c = s.custom.find((x) => 'custom:' + x.id === key);
-      const items = c.items.filter(hasContent);
-      if (items.length) out.push({ key, kind: 'entry', custom: true, title: c.title, bare: !!c.bare, items });
+      const [items, indexes] = printed(c.items);
+      if (items.length) out.push({ key, kind: 'entry', custom: true, title: c.title, bare: !!c.bare, items, indexes });
       continue;
     }
     const info = sectionInfo(key);
-    const items = list(resume[key]).filter(hasContent);
-    if (items.length) out.push({ key, kind: info.kind, title: s.titles[key] || info.title, items });
+    const [items, indexes] = printed(list(resume[key]));
+    if (items.length) out.push({ key, kind: info.kind, title: s.titles[key] || sectionTitle(key, s.lang), items, indexes });
   }
   return out;
 }
+export const bulletKey = (text) => str(text).trim().replace(/\s+/g, ' ');
 const hasContent = (item) => Object.values(item || {}).some((v) => Array.isArray(v) ? v.length : !!v);
 
 // One entry as heading, sub-heading, place, dates, text and bullets, whatever
 // section it came from. Layouts and exports all read this.
-export function entryParts(key, item, style = 'mon-yyyy') {
-  const range = (a, b) => dateRange(a, b, style);
+export function entryParts(key, item, style = 'mon-yyyy', lang = 'en') {
+  const range = (a, b, o = {}) => dateRange(a, b, style, { ...o, lang });
+  const date = (v) => formatDate(v, style, lang), L = labelsOf(lang);
   switch (key) {
     case 'work': return { title: item.position, sub: item.name, where: item.location, when: range(item.startDate, item.endDate), url: item.url, text: item.summary, bullets: item.highlights };
     case 'volunteer': return { title: item.position, sub: item.organization, when: range(item.startDate, item.endDate), text: item.summary, bullets: item.highlights };
     case 'projects': return { title: item.name, sub: item.description, when: item.startDate || item.endDate ? range(item.startDate, item.endDate) : '', url: item.url, bullets: item.highlights };
-    case 'education': return { title: [item.studyType, item.area].filter(Boolean).join(', ') || item.institution, sub: item.studyType || item.area ? item.institution : '', where: item.location, when: range(item.startDate, item.endDate, { present: false }), text: [item.score ? 'Grade: ' + item.score : '', item.courses?.length ? 'Courses: ' + item.courses.join(', ') : ''].filter(Boolean).join('\n') };
-    case 'certificates': return { title: item.name, sub: item.issuer, when: formatDate(item.date, style), url: item.url };
-    case 'awards': return { title: item.title, sub: item.awarder, when: formatDate(item.date, style), text: item.summary };
-    case 'publications': return { title: item.name, sub: item.publisher, when: formatDate(item.releaseDate, style), url: item.url, text: item.summary };
+    case 'education': return { title: [item.studyType, item.area].filter(Boolean).join(', ') || item.institution, sub: item.studyType || item.area ? item.institution : '', where: item.location, when: range(item.startDate, item.endDate, { present: false }), text: [item.score ? L.grade + ': ' + item.score : '', item.courses?.length ? L.courses + ': ' + item.courses.join(', ') : ''].filter(Boolean).join('\n') };
+    case 'certificates': return { title: item.name, sub: item.issuer, when: date(item.date), url: item.url };
+    case 'awards': return { title: item.title, sub: item.awarder, when: date(item.date), text: item.summary };
+    case 'publications': return { title: item.name, sub: item.publisher, when: date(item.releaseDate), url: item.url, text: item.summary };
     case 'references': return { title: item.name, text: item.reference };
-    default: return { title: item.title, sub: item.subtitle, where: item.location, when: formatDate(item.date, style), url: item.url, text: item.summary, bullets: item.highlights };
+    default: return { title: item.title, sub: item.subtitle, where: item.location, when: date(item.date), url: item.url, text: item.summary, bullets: item.highlights };
   }
 }
 
@@ -297,7 +330,7 @@ export function toPlainText(resume) {
     if (sec.kind === 'keywords') { for (const i of sec.items) lines.push((i.name ? i.name + ': ' : '') + i.keywords.join(', ')); continue; }
     if (sec.kind === 'pairs') { lines.push(sec.items.map((i) => i.language + (i.fluency ? ' (' + i.fluency + ')' : '')).join(', ')); continue; }
     for (const i of sec.items) {
-      const p = entryParts(sec.custom ? 'custom' : sec.key, i, s.dates);
+      const p = entryParts(sec.custom ? 'custom' : sec.key, i, s.dates, s.lang);
       const head = [p.title, p.sub].filter(Boolean).join(', ');
       lines.push([head, p.where, p.when].filter(Boolean).join(' | '));
       if (p.text) lines.push(plainInline(p.text));
@@ -322,7 +355,7 @@ export function toMarkdown(resume) {
     if (sec.kind === 'keywords') { for (const i of sec.items) out.push('- ' + (i.name ? '**' + esc(i.name) + ':** ' : '') + i.keywords.map(esc).join(', ')); continue; }
     if (sec.kind === 'pairs') { out.push(sec.items.map((i) => esc(i.language) + (i.fluency ? ' (' + esc(i.fluency) + ')' : '')).join(', ')); continue; }
     for (const i of sec.items) {
-      const p = entryParts(sec.custom ? 'custom' : sec.key, i, s.dates);
+      const p = entryParts(sec.custom ? 'custom' : sec.key, i, s.dates, s.lang);
       out.push('### ' + [p.title, p.sub].filter(Boolean).map(esc).join(', ') + (p.when ? ' · ' + esc(p.when) : ''));
       if (p.where) out.push('*' + esc(p.where) + '*');
       if (p.text) out.push('', rich(p.text));

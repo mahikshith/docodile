@@ -1,12 +1,14 @@
 // Checks a resume for the things that make applicant tracking systems (ATS)
-// misread it, and compares it with a job description. There is no score:
-// every company's system is different and none publish how they rank, so a
-// number would be made up. Each check says what was found and why it matters.
+// misread it, and compares it with a job description. This file check has
+// no score of its own: the resume score (resume-score.js) rates the content,
+// and job match coverage is reported apart from both. Each check says what
+// was found and why it matters.
 //
 // The PDF checks follow the ones in Reactive Resume's analyzer (MIT): text
 // layer, garbled or private-use characters, ligatures, invisible text,
 // columns, tables, small type and too many fonts. The rest read the text.
 import { linesFromPages, linesFromBlocks, linesFromText, parseResume, splitColumns, findDates, headingOf } from './resume-import.js';
+import { HARD_SKILLS, SOFT_SKILLS, EVERYDAY } from './resume-skills.js';
 
 const pct = (a, b) => b ? Math.round((a / b) * 100) : 0;
 const plural = (n, one, many = one + 's') => n + ' ' + (n === 1 ? one : many);
@@ -169,7 +171,7 @@ const aliasOf = new Map(ALIASES.flatMap((group) => group.map((w) => [w, group[0]
 export function stem(word) {
   let w = word.toLowerCase();
   if (w.length <= 3 || /[^a-z]/.test(w)) return w;
-  for (const [suffix, keep] of [['ational', 'ate'], ['ization', 'ize'], ['isation', 'ize'], ['iveness', 'ive'], ['fulness', 'ful'], ['ousness', 'ous'], ['ements', ''], ['ement', ''], ['ments', ''], ['ment', ''], ['ings', ''], ['ing', ''], ['ies', 'y'], ['ied', 'y'], ['ers', ''], ['er', ''], ['ed', ''], ['es', ''], ['s', ''], ['ly', '']]) {
+  for (const [suffix, keep] of [['ational', 'ate'], ['ation', 'ate'], ['ization', 'ize'], ['isation', 'ize'], ['iveness', 'ive'], ['fulness', 'ful'], ['ousness', 'ous'], ['ements', ''], ['ement', ''], ['ments', ''], ['ment', ''], ['ings', ''], ['ing', ''], ['ies', 'y'], ['ied', 'y'], ['ers', ''], ['er', ''], ['ed', ''], ['es', ''], ['s', ''], ['ly', '']]) {
     if (w.endsWith(suffix) && w.length - suffix.length >= 3) { w = w.slice(0, -suffix.length) + keep; break; }
   }
   return w.replace(/e$/, '').replace(/([bcdfgklmnprt])\1$/, '$1');
@@ -230,6 +232,155 @@ export function keywordMatch(resumeText, job) {
   };
   const rows = terms.map((t) => ({ term: t.term, weight: Math.round(t.weight * 10) / 10, count: count(t.key, t.term) }));
   return { terms: rows, found: rows.filter((r) => r.count).length, total: rows.length };
+}
+
+// ---------- Job match ----------
+//
+// Reads a job ad the way a recruiter's search does. Pay and perks lines, and
+// whole "Benefits" or "What we offer" parts, are left out. Terms under a
+// requirements heading count 1.5 times, known skills twice, and two-word
+// phrases a little more. The employer, the place and the job title are never
+// offered as terms to add. Coverage is weighted and kept apart from the
+// resume score: one says how the resume is written, the other how well it
+// fits this ad.
+
+const OFFER_LINE = /\b(?:salary|salaries|compensation|equity|stock options?|bonus(?:es)?|holidays?|vacation|pto|paid time off|relocation|pension|401\s?\(?k\)?|perks?|stipend|parental leave|health insurance|dental|gym|per (?:year|annum|month|hour)|days? (?:of )?(?:annual )?leave|equal opportunity|regardless of|veteran status|sexual orientation|reasonable accommodations?)\b/i;
+const OFFER_HEADING = /^(?:what we offer|what you(?:'|’| wi)ll get|benefits|perks|compensation|our offer|why (?:join|work)|what'?s in it for you|the package|pay and benefits|salary|about us|about the company|who we are|our (?:story|mission|values)|equal opportunity|how to apply)\b/i;
+const WORK_HEADING = /^(?:about (?:the role|you|the team|the job|this role)|the role|role overview|responsibilities|key responsibilities|duties|what you(?:'|’| wi)ll (?:do|need|bring|get to do)|requirements|qualifications|skills|who you are|your profile|must[- ]haves?|nice[- ]to[- ]haves?|bonus points|preferred|minimum)\b/i;
+const NEEDS_HEADING = /\b(?:requirements?|qualifications?|must[- ]have|nice[- ]to[- ]have|what you(?:'|’| a|)ll (?:need|bring)|about you|looking for|your (?:profile|background)|you (?:have|bring)|minimum|preferred|skills)\b/i;
+const BULLET_START = /^[\s•▪◦‣·*–-]+/;
+
+// The ad's lines that say what the job asks for, each marked when it sits
+// under a requirements heading.
+export function jobLines(job) {
+  const out = [];
+  let offer = false, needs = false;
+  for (const raw of String(job || '').split(/\r?\n/)) {
+    const line = raw.replace(BULLET_START, '').trim();
+    if (!line) continue;
+    const heading = !BULLET_START.test(raw) && line.split(/\s+/).length <= 7 && !/[.!?]$/.test(line);
+    const bare = line.replace(/[:：]$/, '');
+    if (heading && OFFER_HEADING.test(bare)) { offer = true; continue; }
+    if (heading && (WORK_HEADING.test(bare) || NEEDS_HEADING.test(bare))) { offer = false; needs = NEEDS_HEADING.test(bare); continue; }
+    if (offer) continue;
+    if (OFFER_LINE.test(line) && !/\b(?:experience|skills?|knowledge|proficien|manage|build|develop|design|responsib|require)/i.test(line)) continue;
+    out.push({ text: line, needs });
+  }
+  return out;
+}
+
+// The job title and employer an ad names near the top, so they're never
+// offered as words to add: "Senior Designer at Fieldnote", "Fieldnote is
+// hiring", "Fieldnote · Lisbon · Full-time".
+export function adNames(job) {
+  const text = String(job || '');
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const names = [];
+  let role = '';
+  const first = lines[0] || '';
+  if (first && first.split(/\s+/).length <= 10 && !/[.!?]$/.test(first)) {
+    const [title, ...rest] = first.split(/\s+(?:at|@|[—–|])\s+|\s+-\s+/);
+    role = title.replace(/\(.*?\)/g, '').trim();
+    for (const part of rest) names.push(part.replace(/\(.*?\)/g, '').trim());
+    for (const m of first.matchAll(/\(([^)]*)\)/g)) names.push(...m[1].split(/[,/]/));
+  }
+  for (const m of text.matchAll(/(?:^|[.!?\n]\s*)([A-Z][\w'’&.-]*(?:\s+[A-Z][\w'’&.-]*){0,3})\s+(?:is|are)\s+(?:hiring|looking|recruiting|seeking)\b/g)) names.push(m[1]);
+  for (const line of lines.slice(0, 4)) {
+    const parts = line.split(/\s+·\s+/);
+    if (parts.length > 1) names.push(...parts.slice(0, 2));
+  }
+  const unleveled = role.replace(/^(?:senior|sr\.?|junior|jr\.?|lead|staff|principal|associate|head of)\s+/i, '');
+  return { role, unleveled, names: names.map((n) => n.trim()).filter((n) => n && n.split(/\s+/).length <= 4 && !HARD_SKILLS.has(n.toLowerCase())) };
+}
+
+// Generic nouns: dropped alone ("data", "design"), kept inside a phrase
+// ("data modeling", "design systems").
+const SOLO_GENERIC = new Set('design data product products system systems process processes customer customers user users client clients business solution solutions tool tools technology technologies platform platforms service services project projects stakeholder stakeholders engineer engineers manager managers people team flows flow results growth quality expert experts familiar familiarity proficient proficiency hiring interview interviews steps shared plus bonus nice role candidate opportunity mission'.split(' '));
+const known = (set, phrase) => set.has(phrase) || set.has(phrase + 's') || (phrase.endsWith('s') && set.has(phrase.slice(0, -1)));
+const kindOf = (phrase) => known(HARD_SKILLS, phrase) ? 'hard' : known(SOFT_SKILLS, phrase) ? 'soft' : 'other';
+
+// options.ignored: term keys the person marked "not true for me".
+export function jobMatch(resumeText, job, { ignored = [], limit = 30 } = {}) {
+  const ad = String(job || '');
+  const { role, unleveled, names } = adNames(ad);
+  // Phrases that never count: the employer, places, the title.
+  const banned = [...names, role, unleveled].filter((n) => n && n.split(/\s+/).length >= (n === role || n === unleveled ? 2 : 1)).map((n) => tokensOf(n).map((t) => t.toLowerCase()).join(' ')).filter(Boolean);
+  const isBanned = (phrase) => banned.some((b) => (' ' + b + ' ').includes(' ' + phrase + ' '));
+  // Everyday-word tools count only when written as names.
+  const writtenAsName = Object.fromEntries(Object.entries(EVERYDAY).map(([w, re]) => [w, re.test(ad)]));
+  const terms = new Map();
+  const add = (phrase, shown, weight, needs) => {
+    const lower = phrase.toLowerCase();
+    if (lower in writtenAsName && !writtenAsName[lower]) return;
+    if (isBanned(lower)) return;
+    const key = stemPhrase(phrase);
+    if (!key || key.length < 2) return;
+    const kind = kindOf(canon(lower)) === 'other' ? kindOf(lower) : kindOf(canon(lower));
+    const w = weight * (needs ? 1.5 : 1) * (kind === 'hard' ? 2 : 1);
+    const t = terms.get(key);
+    if (t) { t.weight += w; t.count++; if (kind !== 'other') t.kind = kind; if (shown.length < t.term.length) t.term = shown; return; }
+    terms.set(key, { key, term: shown, weight: w, count: 1, kind });
+  };
+  // The title line names the job, not skills to add.
+  const lines = jobLines(ad).filter((l, i) => !(i === 0 && role && l.text.includes(role)));
+  for (const { text, needs } of lines) {
+    for (const sentence of text.split(/[!?;:•·,()\[\]{}|–—"“”]+|\.(?=\s|$)|\s[-/]\s|\band\b|\bor\b/i)) {
+      const words = tokensOf(sentence);
+      words.forEach((w, i) => {
+        const lower = w.toLowerCase();
+        // Known multi-word skills first: "design systems", "a/b testing".
+        for (const n of [4, 3, 2]) {
+          const phrase = words.slice(i, i + n).join(' ');
+          if (words.length >= i + n && (kindOf(phrase.toLowerCase()) !== 'other' || aliasOf.has(phrase.toLowerCase()))) add(phrase, phrase, 1.4, needs);
+        }
+        if (STOP.has(lower) || /^\d+$/.test(w)) return;
+        const named = (i > 0 && /^[A-Z]/.test(w)) || /^[A-Z0-9]{2,}$/.test(w) || /[+#./]/.test(w);
+        if (!SOLO_GENERIC.has(lower) || named) add(w, w, named ? 1.6 : 1, needs);
+        const next = words[i + 1];
+        if (next && !STOP.has(next.toLowerCase()) && !/^\d+$/.test(next)) {
+          const pair = w + ' ' + next;
+          if (kindOf(pair.toLowerCase()) === 'other') add(pair, pair, named || /^[A-Z]/.test(next) ? 1.5 : 1.2, needs);
+        }
+      });
+    }
+  }
+  // Best first. A phrase already covered by a stronger one is dropped, so
+  // "React", "React hooks" and "React hooks experience" aren't three gaps.
+  const ranked = [...terms.values()].sort((a, b) => b.weight - a.weight || a.term.localeCompare(b.term));
+  const chosen = [];
+  for (const t of ranked) {
+    if (chosen.length >= limit) break;
+    const inside = (a, b) => (' ' + a + ' ').includes(' ' + b + ' ');
+    if (chosen.some((c) => (inside(c.key, t.key) || inside(t.key, c.key)) && (t.weight <= c.weight || (c.kind === 'hard' && t.kind !== 'hard')))) continue;
+    // A pair seen once that isn't a known skill is usually a verb and its object.
+    if (t.key.includes(' ') && t.count < 2 && t.kind === 'other') continue;
+    chosen.push(t);
+  }
+  const skip = new Set(ignored);
+  const counted = keywordCounts(resumeText, chosen);
+  const rows = chosen.map((t, i) => ({ term: t.term, key: t.key, kind: t.kind, weight: Math.round(t.weight * 10) / 10, count: counted[i], ignored: skip.has(t.key) }));
+  const live = rows.filter((r) => !r.ignored);
+  const total = live.reduce((n, r) => n + r.weight, 0), got = live.filter((r) => r.count).reduce((n, r) => n + r.weight, 0);
+  const part = (kind) => ({ found: live.filter((r) => r.kind === kind && r.count).length, total: live.filter((r) => r.kind === kind).length });
+  // Stuffing: a term far more often than the ad, and a real share of the text.
+  const resumeWords = tokensOf(String(resumeText || '')).length || 1;
+  const stuffed = live.filter((r) => r.count >= 8 && r.count / resumeWords >= 0.015).map((r) => r.term);
+  return { terms: rows, percent: total ? Math.round((got / total) * 100) : 0, found: live.filter((r) => r.count).length, total: live.length, hard: part('hard'), soft: part('soft'), role, stuffed };
+}
+
+// How often each chosen term appears in the resume (aliases, stems, phrases).
+function keywordCounts(resumeText, chosen) {
+  const words = tokensOf(String(resumeText || ''));
+  const stems = words.map((w) => stem(canon(w)));
+  const pairs = words.map((w, i) => i + 1 < words.length ? stemPhrase(w + ' ' + words[i + 1]) : '');
+  const lower = String(resumeText || '').toLowerCase().replace(/\s+/g, ' ');
+  const escape = (t) => t.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  return chosen.map((t) => {
+    const group = ALIASES.find((g) => g[0] === canon(t.term));
+    const forms = group || (t.key.split(' ').length > 2 ? [t.term.toLowerCase()] : null);
+    if (forms) return forms.reduce((n, a) => n + (lower.match(new RegExp('(?<![\\w+#.])' + escape(a.toLowerCase()) + '(?![\\w+#])', 'g')) || []).length, 0);
+    return t.key.includes(' ') ? pairs.filter((p) => p === t.key).length : stems.filter((s) => s === t.key).length;
+  });
 }
 
 export { findDates };

@@ -33,7 +33,8 @@ const CLEAN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f​-‍⁠﻿￾￿]/g;
 export async function resumePdf(resume, libs, { title } = {}) {
   const { PDFDocument, PDFString, rgb } = await libs.pdfLib();
   const s = settingsOf(resume);
-  const look = LOOK[s.template];
+  // Heading capitals: the look's own choice unless the person picked one.
+  const look = { ...LOOK[s.template], ...(s.headings === 'auto' ? {} : { upper: s.headings === 'upper' }) };
   const pdf = await PDFDocument.create({ updateMetadata: false });
   pdf.registerFontkit(await libs.fontkit());
   const file = fontOf(s.font).file;
@@ -179,7 +180,20 @@ export async function resumePdf(resume, libs, { title } = {}) {
     const blocks = textBlocks(text);
     blocks.forEach((lines, n) => lines.forEach((l, i) => paragraph(col, rich(l), { sz, after: i === lines.length - 1 && n < blocks.length - 1 ? sz * 0.6 * gap : 1 })));
   }
-  function section(col, sec, { side = false } = {}) {
+  // The page map: where each header, section, entry and bullet landed, so
+  // the preview can open the entry that was clicked and pin check results.
+  // Boxes are in points from the page's top-left corner, one per page.
+  const map = [];
+  function track(target, col, draw) {
+    const p0 = col.page, y0 = col.y;
+    draw();
+    for (let p = p0; p <= col.page; p++) {
+      const top = p === p0 ? y0 : H - M, bottom = p === col.page ? col.y : M;
+      if (top - bottom > 1) map.push({ target, page: p, x: col.x, y: H - top, w: col.w, h: top - bottom });
+    }
+  }
+  function section(col, sec, opts) { track({ key: sec.key }, col, () => sectionBody(col, sec, opts)); }
+  function sectionBody(col, sec, { side = false } = {}) {
     if (sec.bare) col.y -= size * gap; else heading(col, sec.title, { side });
     const sz = side ? size * 0.95 : size;
     if (sec.kind === 'text') { prose(col, sec.text, sz); return; }
@@ -196,10 +210,15 @@ export async function resumePdf(resume, libs, { title } = {}) {
       return;
     }
     for (const [n, item] of sec.items.entries()) {
-      const p = entryParts(sec.custom ? 'custom' : sec.key, item, s.dates);
+      const p = entryParts(sec.custom ? 'custom' : sec.key, item, s.dates, s.lang);
       if (n) col.y -= 4 * gap;
       // Keep an entry's first lines together.
       room(col, line * (p.bullets?.length || p.text ? 2.6 : 1.6));
+      track({ key: sec.key, index: sec.indexes[n] }, col, () => entry(col, sec, p, side, sz, sec.indexes[n]));
+    }
+  }
+  function entry(col, sec, p, side, sz, index) {
+    {
       const left = [...(p.title ? [B(p.title)] : []), ...(p.sub ? [R((p.title ? ', ' : '') + p.sub)] : [])];
       if (look.entry === 'stacked' && !side) {
         const st = stackedParts(sec.custom ? 'custom' : sec.key, p);
@@ -215,7 +234,7 @@ export async function resumePdf(resume, libs, { title } = {}) {
         if (p.where) paragraph(col, [I(p.where, { color: MUTED })], { sz: sz * 0.95 });
       }
       if (p.text) prose(col, p.text, sz);
-      for (const bullet of p.bullets || []) paragraph(col, rich(bullet), { sz, indent: 12, hang: { text: '•', x: 3, color: look.accentHeads ? ACCENT : INK }, after: 1 * gap });
+      for (const bullet of p.bullets || []) track({ key: sec.key, index, text: bullet }, col, () => paragraph(col, rich(bullet), { sz, indent: 12, hang: { text: '•', x: 3, color: look.accentHeads ? ACCENT : INK }, after: 1 * gap }));
       if (p.url && safeHref(p.url)) paragraph(col, [R(shortUrl(p.url), { href: safeHref(p.url), color: MUTED })], { sz: sz * 0.92 });
     }
   }
@@ -260,11 +279,11 @@ export async function resumePdf(resume, libs, { title } = {}) {
       const probe = column(M, W - M * 2, H - M * 0.8);
       const bandHeight = size * look.name * lead + (b.label ? size * 1.15 * lead + 2 : 0) + (contact.length ? Math.ceil(width(font.regular, contact.map((c) => c.text).join('  |  '), size * 0.92) / (W - M * 2) + 0.2) * size * 0.92 * lead : 0) + M * 0.8 + 10;
       pages[0].drawRectangle({ x: 0, y: H - bandHeight, width: W, height: bandHeight, color: ACCENT });
-      header(probe, { onBand: true });
+      track({ key: 'basics' }, probe, () => header(probe, { onBand: true }));
       top = H - bandHeight - 14;
     }
     const side = column(M, sideW, top), main = column(M + sideW + gutter, W - M * 2 - sideW - gutter, top);
-    if (!look.band) { header(main); }
+    if (!look.band) track({ key: 'basics' }, main, () => header(main));
     // Side column first: contact details (when not in a band) and the short sections.
     const sideSections = sections.filter((x) => SIDE.includes(x.key));
     for (const sec of sideSections) section(side, sec, { side: true });
@@ -276,13 +295,23 @@ export async function resumePdf(resume, libs, { title } = {}) {
     }
   } else {
     const col = column(M, W - M * 2, H - M);
-    header(col);
+    track({ key: 'basics' }, col, () => header(col));
     for (const sec of sections) section(col, sec);
+  }
+
+  // Page numbers: "1 / 2" centred in the bottom margin.
+  if (s.pageNumbers) {
+    const total = pages.length, sz = size * 0.8;
+    pages.forEach((page, i) => {
+      const t = (i + 1) + ' / ' + total;
+      tracker.use(font.regular, t);
+      page.drawText(t, { x: (W - font.regular.widthOfTextAtSize(t, sz)) / 2, y: Math.max(14, M / 2 - sz / 2), size: sz, font: font.regular, color: MUTED });
+    });
   }
 
   tracker.trim();
   const bytes = await pdf.save({ useObjectStreams: false });
-  return { bytes, pages: pages.length };
+  return { bytes, pages: pages.length, map, size: [W, H] };
 }
 
 // A cover letter in the same look: the resume's header, then the letter.

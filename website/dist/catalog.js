@@ -56,7 +56,7 @@ export const categories = [
   },
   {
     id: 'resume', title: 'Resume and cover letter', blurb: 'Build it, beat the bots, send it. All in this tab.',
-    cards: [T('resume'), T('resume-templates'), T('resume-check'), T('cover-letter')],
+    cards: [T('resume'), T('resume-templates'), T('resume-check'), T('cover-letter'), T('resume-jobs')],
   },
   {
     id: 'to-pdf', title: 'Convert to PDF', blurb: 'Clean PDFs with real, selectable text.',
