@@ -892,3 +892,10 @@ button.tab-link { border:0; background:transparent; font-family:inherit; cursor:
 .rbullets li textarea { min-height:38px; resize:none; overflow:hidden; }
 .rbullet-tools { display:flex; gap:2px; padding-top:4px; }
 .rbullets > .text-button { align-self:flex-start; }
+.resume-history { display:inline-flex; gap:4px; }
+.resume-history[hidden] { display:none; }
+.preview-meta { display:inline-flex; align-items:center; gap:10px; }
+.preview-meta .text-button { min-height:28px; padding:3px 10px; font-size:12.5px; }
+.stepper { display:inline-flex; align-items:center; gap:8px; }
+.stepper output { min-width:56px; text-align:center; font-weight:600; font-size:14px; }
+.rf select { width:100%; min-height:38px; padding:8px 11px; border:1px solid var(--border); border-radius:10px; background:var(--page); color:var(--ink); }

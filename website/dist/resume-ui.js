@@ -2,7 +2,7 @@
 // download it. The resume is kept in this browser's storage so it survives a
 // reload; nothing leaves the tab.
 import * as libs from './libs.js';
-import { TEMPLATES, SECTIONS, CUSTOM_FIELDS, sectionInfo, settingsOf, defaultOrder, spacingFor, normalize, emptyResume, sampleResume, formatDate, parseDate, toJsonResume, toPlainText, toMarkdown, newId } from './resume-model.js';
+import { TEMPLATES, FONTS, SIZES, LINE_HEIGHTS, SECTIONS, CUSTOM_FIELDS, sectionInfo, settingsOf, defaultOrder, spacingFor, normalize, emptyResume, sampleResume, formatDate, parseDate, toJsonResume, toPlainText, toMarkdown, newId } from './resume-model.js';
 import { resumePdf, coverLetterPdf } from './resume-pdf.js';
 import { resumeDocx, coverLetterDocx } from './resume-docx.js';
 import { importResume } from './resume-import.js';
@@ -31,8 +31,50 @@ function save() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage full or blocked */ } }, 300);
 }
-// Every edit: save, and redraw the preview a moment later.
-function changed() { save(); schedulePreview(); }
+// Every edit: save, redraw the preview a moment later, and keep a step to undo.
+function changed() { save(); schedulePreview(); clearTimeout(snapTimer); snapTimer = setTimeout(snapshot, 500); }
+
+// ---------- Undo and redo ----------
+// Typing inside one box is grouped into a single step (half a second apart).
+let past = [], future = [], current = null, snapTimer = 0;
+function snapshot() {
+  clearTimeout(snapTimer);
+  if (!state.resume) return;
+  const now = JSON.stringify(state.resume);
+  if (now === current) return;
+  if (current) { past.push(current); if (past.length > 100) past.shift(); future = []; }
+  current = now;
+  drawUndo();
+}
+function resetHistory() { past = []; future = []; current = state.resume ? JSON.stringify(state.resume) : null; drawUndo(); }
+function step(back) {
+  snapshot();
+  const from = back ? past : future, to = back ? future : past;
+  if (!from.length) return;
+  to.push(current); current = from.pop();
+  state.resume = normalize(JSON.parse(current));
+  save(); thumbs.clear(); renderTab(); drawUndo();
+}
+function drawUndo() { $('resume-undo').disabled = !past.length; $('resume-redo').disabled = !future.length; }
+
+// ---------- Fit to one page ----------
+// Smaller text first, then tighter spacing, then both, until it fits.
+async function fitOnePage() {
+  const s = S(), was = { size: s.size, spacing: s.spacing, margin: s.margin, lineHeight: s.lineHeight };
+  // Never below 9.5 pt: smaller than that hurts more than a second page.
+  const sizes = SIZES.filter((v) => v <= Number(s.size) && v >= 9.5).reverse();
+  const spacings = ['roomy', 'normal', 'tight'].slice(Math.max(0, ['roomy', 'normal', 'tight'].indexOf(s.spacing)));
+  const margins = s.margin === 'wide' || s.margin === 'auto' ? [s.margin, 'narrow'] : [s.margin];
+  $('resume-status').textContent = 'Fitting…';
+  for (const margin of margins) for (const spacing of spacings) for (const size of sizes) {
+    Object.assign(s, { size, spacing, margin });
+    const { pages } = await resumePdf(state.resume, libs);
+    if (pages === 1) { changed(); renderTab(); island.done('Fits on one page', 'Text ' + size + ' pt, ' + spacing + ' spacing' + (margin !== was.margin ? ', narrow margins' : '')); return; }
+  }
+  Object.assign(s, was);
+  schedulePreview();
+  island.fail('Still more than one page', 'Even the smallest text and tightest spacing need another page. Cut older jobs or bullets.');
+}
 
 // ---------- Small DOM helpers ----------
 
@@ -246,6 +288,26 @@ function entryCard(key, items, item, i, fields) {
 
 // ---------- Design tab ----------
 
+// Fonts grouped by kind; each option shows in its own face where the
+// browser has it, and the note says what the look-alikes are.
+function fontPicker(s, set) {
+  const select = el('select', { 'aria-label': 'Font', onchange: (e) => set('font', e.target.value) });
+  for (const kind of ['sans', 'serif']) {
+    const group = el('optgroup', { label: kind === 'sans' ? 'Sans serif' : 'Serif' });
+    for (const f of FONTS.filter((x) => x.kind === kind)) group.append(el('option', { value: f.id, text: f.name, selected: f.id === s.font || undefined }));
+    select.append(group);
+  }
+  const note = FONTS.find((f) => f.id === s.font)?.note;
+  return el('label', { class: 'rf' }, el('span', { text: 'Font' }), select, note ? el('small', { text: note }) : null);
+}
+function sizeStepper(s, set) {
+  const at = SIZES.indexOf(Number(s.size));
+  return el('div', { class: 'rf' }, el('span', { text: 'Text size' }), el('div', { class: 'stepper' },
+    iconButton('Smaller text', '−', () => set('size', SIZES[at - 1]), at <= 0),
+    el('output', { text: s.size + ' pt' }),
+    iconButton('Bigger text', '+', () => set('size', SIZES[at + 1]), at >= SIZES.length - 1)));
+}
+
 function renderDesign() {
   const s = S();
   const set = (k, v) => { s[k] = v; changed(); renderDesign(); };
@@ -261,9 +323,11 @@ function renderDesign() {
   $('resume-design').replaceChildren(
     el('section', { class: 'rcard' }, el('h3', { text: 'Template' }), grid),
     el('section', { class: 'rcard rgrid' },
-      seg('Font', 'font', [['sans', 'Sans'], ['serif', 'Serif']]),
-      seg('Text size', 'size', [[9.5, 'S'], [10.5, 'M'], [11.5, 'L']].map(([v, t]) => [v, t])),
-      seg('Spacing', 'spacing', [['tight', 'Tight'], ['normal', 'Normal'], ['roomy', 'Roomy']]),
+      fontPicker(s, set),
+      sizeStepper(s, set),
+      seg('Margins', 'margin', [['auto', 'Auto'], ['narrow', 'Narrow'], ['normal', 'Normal'], ['wide', 'Wide']]),
+      seg('Line spacing', 'lineHeight', [['auto', 'Auto'], ...LINE_HEIGHTS.map((v) => [v, String(v)])]),
+      seg('Space between sections', 'spacing', [['tight', 'Tight'], ['normal', 'Normal'], ['roomy', 'Roomy']]),
       seg('Paper', 'page', [['a4', 'A4'], ['letter', 'Letter']]),
       seg('Dates', 'dates', [['mon-yyyy', 'Mar 2021'], ['mm/yyyy', '03/2021'], ['yyyy', '2021']]),
       colours));
@@ -331,6 +395,7 @@ async function drawPreview() {
     if (gen !== previewGen) return;
     $('resume-preview').replaceChildren(...canvases);
     $('resume-status').textContent = pages === 1 ? '1 page' : pages + ' pages';
+    $('resume-fit').hidden = letter || pages === 1;
     if (tab === 'check' && !checkFile) runCheck();
   } catch (error) {
     if (gen === previewGen) $('resume-status').textContent = 'Preview failed: ' + error.message;
@@ -470,6 +535,7 @@ function drawStartLooks() {
 
 function begin(resume, note = '', { keepLook = false } = {}) {
   state.resume = normalize(resume);
+  queueMicrotask(resetHistory);
   if (!keepLook) {
     const t = TEMPLATES.find((x) => x.id === startLook);
     Object.assign(state.resume.meta.whitewash, { template: t.id, font: t.font, accent: t.accent, spacing: spacingFor(t.id), order: [] });
@@ -477,7 +543,7 @@ function begin(resume, note = '', { keepLook = false } = {}) {
   thumbs.clear();
   save();
   $('resume-start').hidden = true; $('resume-app').hidden = false;
-  $('resume-tabs').hidden = $('resume-download').hidden = $('resume-more').hidden = false;
+  $('resume-tabs').hidden = $('resume-download').hidden = $('resume-more').hidden = $('resume-history').hidden = false;
   $('resume-banner').hidden = !note; $('resume-banner-text').textContent = note;
   if (tab === 'check' && !checkFile) tab = 'content';
   renderTab();
@@ -506,6 +572,7 @@ export function showResume(tool) {
   $('resume-app').hidden = !ready && tab !== 'check';
   $('resume-tabs').hidden = !ready;
   $('resume-download').hidden = !ready;
+  $('resume-history').hidden = !ready;
   $('resume-more').hidden = !ready;
   if (!$('resume-app').hidden) renderTab();
 }
@@ -519,12 +586,23 @@ export async function loadResumeFiles(files) {
 
 load();
 drawStartLooks();
+resetHistory();
 $('resume-new').addEventListener('click', () => begin(emptyResume()));
 $('resume-sample').addEventListener('click', () => begin(sampleResume(), 'This is an example. Replace it with your own details.'));
 $('resume-import').addEventListener('click', () => $('resume-input').click());
 $('resume-input').addEventListener('change', () => { const f = $('resume-input').files[0]; $('resume-input').value = ''; if (f) importFile(f); });
 $('resume-check-input').addEventListener('change', () => { const f = $('resume-check-input').files[0]; $('resume-check-input').value = ''; if (f) { checkFile = f; renderTab(); } });
 $('resume-banner-close').addEventListener('click', () => { $('resume-banner').hidden = true; });
+$('resume-undo').addEventListener('click', () => step(true));
+$('resume-redo').addEventListener('click', () => step(false));
+$('resume-fit').addEventListener('click', fitOnePage);
+// Ctrl+Z and Ctrl+Shift+Z (or Y) outside text boxes, which keep their own undo.
+document.addEventListener('keydown', (event) => {
+  if (!visible || !state.resume || !(event.ctrlKey || event.metaKey) || event.altKey) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || document.activeElement?.isContentEditable) return;
+  const key = event.key.toLowerCase();
+  if (key === 'z' || key === 'y') { event.preventDefault(); step(key === 'z' && !event.shiftKey); }
+});
 $('resume-download').addEventListener('click', () => download('pdf'));
 for (const b of document.querySelectorAll('#resume-tabs button')) b.addEventListener('click', () => { tab = b.dataset.tab; if (tab !== 'check') checkFile = null; renderTab(); });
 for (const b of document.querySelectorAll('[data-resume-save]')) b.addEventListener('click', () => { $('resume-more').open = false; download(b.dataset.resumeSave); });
@@ -537,7 +615,7 @@ $('resume-clear').addEventListener('click', () => {
   b.dataset.armed = ''; b.textContent = 'Start over';
   state.resume = null; state.letter = {}; lastPdf = null; save();
   $('resume-more').open = false; $('resume-app').hidden = true; $('resume-start').hidden = false;
-  $('resume-tabs').hidden = $('resume-download').hidden = $('resume-more').hidden = true;
+  $('resume-tabs').hidden = $('resume-download').hidden = $('resume-more').hidden = $('resume-history').hidden = true;
 });
 window.addEventListener('resize', () => { if (visible && state.resume) schedulePreview(); });
 dropZone($('resume-view'), loadResumeFiles);

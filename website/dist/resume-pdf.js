@@ -4,16 +4,13 @@
 // in one flow, top to bottom. The two-column templates draw the side column
 // first, so a parser that reads in drawing order still gets each column whole.
 import { fontTracker } from './font-trim.js';
-import { settingsOf, visibleSections, entryParts, stackedParts, contactParts, shortUrl, safeHref, coverLetterResume, textBlocks } from './resume-model.js';
+import { settingsOf, fontOf, MARGINS, inlineRuns, visibleSections, entryParts, stackedParts, contactParts, shortUrl, safeHref, coverLetterResume, textBlocks } from './resume-model.js';
 
 const PAGES = { a4: [595.28, 841.89], letter: [612, 792] };
 const MARGIN = { tight: 38, normal: 48, roomy: 58 };
 const LEADING = { tight: 1.22, normal: 1.32, roomy: 1.42 };
 const GAP = { tight: 0.7, normal: 1, roomy: 1.3 };
-const FONTS = {
-  sans: { regular: 'NotoSans-Regular.ttf', bold: 'NotoSans-Bold.ttf', italic: 'NotoSans-Italic.ttf' },
-  serif: { regular: 'NotoSerif-Regular.ttf', bold: 'NotoSerif-Bold.ttf', italic: 'NotoSerif-Italic.ttf' },
-};
+
 // What each template looks like. Everything else is shared.
 const LOOK = {
   classic: { name: 2.15, align: 'center', rule: 'under', upper: true, accentHeads: false, label: 'italic' },
@@ -39,9 +36,9 @@ export async function resumePdf(resume, libs, { title } = {}) {
   const look = LOOK[s.template];
   const pdf = await PDFDocument.create({ updateMetadata: false });
   pdf.registerFontkit(await libs.fontkit());
-  const files = FONTS[s.font];
-  const embed = async (name) => pdf.embedFont(await libs.fontBytes(name), { subset: false });
-  const font = { regular: await embed(files.regular), bold: await embed(files.bold), italic: await embed(files.italic) };
+  const file = fontOf(s.font).file;
+  const embed = async (style) => pdf.embedFont(await libs.fontBytes(file + '-' + style + '.ttf'), { subset: false });
+  const font = { regular: await embed('Regular'), bold: await embed('Bold'), italic: await embed('Italic') };
   const tracker = fontTracker();
   pdf.setTitle(title || (resume.basics.name ? resume.basics.name + ' resume' : 'Resume'));
   if (pdf.setLanguage) pdf.setLanguage('en');
@@ -49,7 +46,7 @@ export async function resumePdf(resume, libs, { title } = {}) {
   const hex = (h) => rgb(parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255);
   const INK = rgb(0.09, 0.09, 0.11), MUTED = rgb(0.33, 0.34, 0.38), ACCENT = hex(s.accent), WHITE = rgb(1, 1, 1);
   const [W, H] = PAGES[s.page];
-  const M = MARGIN[s.spacing], size = s.size, lead = LEADING[s.spacing], gap = GAP[s.spacing];
+  const M = MARGINS[s.margin] || MARGIN[s.spacing], size = s.size, lead = s.lineHeight === 'auto' ? LEADING[s.spacing] : s.lineHeight * 1.12, gap = GAP[s.spacing];
   const line = size * lead;
 
   // ----- Measuring and wrapping -----
@@ -175,10 +172,12 @@ export async function resumePdf(resume, libs, { title } = {}) {
   const R = (text, extra = {}) => ({ text, f: font.regular, ...extra });
   const B = (text, extra = {}) => ({ text, f: font.bold, ...extra });
   const I = (text, extra = {}) => ({ text, f: font.italic, ...extra });
+  // **bold**, *italic* and [links](https://…) typed in the text.
+  const rich = (text) => inlineRuns(text).map((r) => ({ text: r.text, f: r.b ? font.bold : r.i ? font.italic : font.regular, ...(r.href && safeHref(r.href) ? { href: safeHref(r.href), color: look.accentHeads ? ACCENT : INK } : {}) }));
   // Typed text: lines as typed, a little space between paragraphs.
   function prose(col, text, sz) {
     const blocks = textBlocks(text);
-    blocks.forEach((lines, n) => lines.forEach((l, i) => paragraph(col, [R(l)], { sz, after: i === lines.length - 1 && n < blocks.length - 1 ? sz * 0.6 * gap : 1 })));
+    blocks.forEach((lines, n) => lines.forEach((l, i) => paragraph(col, rich(l), { sz, after: i === lines.length - 1 && n < blocks.length - 1 ? sz * 0.6 * gap : 1 })));
   }
   function section(col, sec, { side = false } = {}) {
     if (sec.bare) col.y -= size * gap; else heading(col, sec.title, { side });
@@ -216,7 +215,7 @@ export async function resumePdf(resume, libs, { title } = {}) {
         if (p.where) paragraph(col, [I(p.where, { color: MUTED })], { sz: sz * 0.95 });
       }
       if (p.text) prose(col, p.text, sz);
-      for (const bullet of p.bullets || []) paragraph(col, [R(bullet)], { sz, indent: 12, hang: { text: '•', x: 3, color: look.accentHeads ? ACCENT : INK }, after: 1 * gap });
+      for (const bullet of p.bullets || []) paragraph(col, rich(bullet), { sz, indent: 12, hang: { text: '•', x: 3, color: look.accentHeads ? ACCENT : INK }, after: 1 * gap });
       if (p.url && safeHref(p.url)) paragraph(col, [R(shortUrl(p.url), { href: safeHref(p.url), color: MUTED })], { sz: sz * 0.92 });
     }
   }

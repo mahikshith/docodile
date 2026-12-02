@@ -60,6 +60,28 @@ const list = (v) => Array.isArray(v) ? v : [];
 const words = (v) => list(v).map(str).map((s) => s.trim()).filter(Boolean);
 const uid = () => Math.random().toString(36).slice(2, 10);
 
+// Fonts for the PDF (files in vendor/fonts) and the name Word should use.
+// The metric twins (Arial, Times, Calibri, Cambria) make the Word file
+// break lines exactly where the PDF does.
+export const FONTS = [
+  { id: 'sans', name: 'Noto Sans', kind: 'sans', file: 'NotoSans', word: 'Calibri' },
+  { id: 'lato', name: 'Lato', kind: 'sans', file: 'Lato', word: 'Lato' },
+  { id: 'roboto', name: 'Roboto', kind: 'sans', file: 'Roboto', word: 'Roboto' },
+  { id: 'opensans', name: 'Open Sans', kind: 'sans', file: 'OpenSans', word: 'Open Sans' },
+  { id: 'sourcesans', name: 'Source Sans', kind: 'sans', file: 'SourceSans3', word: 'Source Sans 3' },
+  { id: 'arial', name: 'Arial', kind: 'sans', file: 'LiberationSans', word: 'Arial', note: 'Liberation Sans, same widths as Arial' },
+  { id: 'calibri', name: 'Calibri', kind: 'sans', file: 'Carlito', word: 'Calibri', note: 'Carlito, same widths as Calibri' },
+  { id: 'serif', name: 'Noto Serif', kind: 'serif', file: 'NotoSerif', word: 'Cambria' },
+  { id: 'garamond', name: 'Garamond', kind: 'serif', file: 'EBGaramond', word: 'Garamond', note: 'EB Garamond' },
+  { id: 'times', name: 'Times', kind: 'serif', file: 'LiberationSerif', word: 'Times New Roman', note: 'Liberation Serif, same widths as Times New Roman' },
+  { id: 'cambria', name: 'Cambria', kind: 'serif', file: 'Caladea', word: 'Cambria', note: 'Caladea, same widths as Cambria' },
+];
+export const fontOf = (id) => FONTS.find((f) => f.id === id) || FONTS[0];
+export const SIZES = [9, 9.5, 10, 10.5, 11, 11.5, 12];
+// Page margins in points; 'auto' follows the spacing setting.
+export const MARGINS = { narrow: 36, normal: 54, wide: 72 };
+export const LINE_HEIGHTS = [1, 1.15, 1.3, 1.5];
+
 export const spacingFor = (template) => ['compact', 'bigtech', 'newgrad'].includes(template) ? 'tight' : ['executive', 'minimal'].includes(template) ? 'roomy' : 'normal';
 
 export function settingsOf(resume) {
@@ -68,10 +90,12 @@ export function settingsOf(resume) {
   const t = TEMPLATES.find((x) => x.id === template);
   return {
     template,
-    font: ['sans', 'serif'].includes(s.font) ? s.font : t.font,
+    font: FONTS.some((f) => f.id === s.font) ? s.font : t.font,
     accent: /^[0-9A-Fa-f]{6}$/.test(s.accent || '') ? s.accent.toUpperCase() : t.accent,
     page: s.page === 'letter' ? 'letter' : 'a4',
-    size: [9.5, 10, 10.5, 11, 11.5].includes(Number(s.size)) ? Number(s.size) : 10.5,
+    size: SIZES.includes(Number(s.size)) ? Number(s.size) : 10.5,
+    margin: s.margin in MARGINS ? s.margin : 'auto',
+    lineHeight: LINE_HEIGHTS.includes(Number(s.lineHeight)) ? Number(s.lineHeight) : 'auto',
     spacing: ['tight', 'normal', 'roomy'].includes(s.spacing) ? s.spacing : spacingFor(template),
     dates: ['mon-yyyy', 'mm/yyyy', 'yyyy'].includes(s.dates) ? s.dates : 'mon-yyyy',
     photo: !!s.photo,
@@ -243,6 +267,24 @@ export function toJsonResume(resume) {
 }
 
 // Plain text in reading order: what an applicant tracking system should see.
+// Light formatting people can type in bullets and descriptions:
+// **bold**, *italic* and [words](https://link). Everything else is plain.
+const INLINE = /\*\*([^*\n]+?)\*\*|(?<![\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\w*])|\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:)[^)\s]+)\)/g;
+export function inlineRuns(text) {
+  const t = str(text), out = [];
+  let at = 0;
+  for (const m of t.matchAll(INLINE)) {
+    if (m.index > at) out.push({ text: t.slice(at, m.index) });
+    if (m[1] !== undefined) out.push({ text: m[1], b: true });
+    else if (m[2] !== undefined) out.push({ text: m[2], i: true });
+    else out.push({ text: m[3], href: m[4] });
+    at = m.index + m[0].length;
+  }
+  if (at < t.length) out.push({ text: t.slice(at) });
+  return out.length ? out : [{ text: '' }];
+}
+export const plainInline = (text) => inlineRuns(text).map((r) => r.text).join('');
+
 export function toPlainText(resume) {
   const r = normalize(resume), s = settingsOf(r), lines = [];
   if (r.basics.name) lines.push(r.basics.name);
@@ -251,15 +293,15 @@ export function toPlainText(resume) {
   if (contact.length) lines.push(contact.join(' | '));
   for (const sec of visibleSections(r)) {
     lines.push('', sec.title.toUpperCase());
-    if (sec.kind === 'text') { lines.push(sec.text); continue; }
+    if (sec.kind === 'text') { lines.push(plainInline(sec.text)); continue; }
     if (sec.kind === 'keywords') { for (const i of sec.items) lines.push((i.name ? i.name + ': ' : '') + i.keywords.join(', ')); continue; }
     if (sec.kind === 'pairs') { lines.push(sec.items.map((i) => i.language + (i.fluency ? ' (' + i.fluency + ')' : '')).join(', ')); continue; }
     for (const i of sec.items) {
       const p = entryParts(sec.custom ? 'custom' : sec.key, i, s.dates);
       const head = [p.title, p.sub].filter(Boolean).join(', ');
       lines.push([head, p.where, p.when].filter(Boolean).join(' | '));
-      if (p.text) lines.push(p.text);
-      for (const b of p.bullets || []) lines.push('- ' + b);
+      if (p.text) lines.push(plainInline(p.text));
+      for (const b of p.bullets || []) lines.push('- ' + plainInline(b));
       if (p.url) lines.push(shortUrl(p.url));
     }
   }
@@ -269,21 +311,22 @@ export function toPlainText(resume) {
 export function toMarkdown(resume) {
   const r = normalize(resume), s = settingsOf(r), out = [];
   const esc = (t) => str(t).replace(/([\\`*_[\]#|])/g, '\\$1');
+  const rich = (t) => inlineRuns(t).map((r) => r.b ? '**' + esc(r.text) + '**' : r.i ? '*' + esc(r.text) + '*' : r.href ? '[' + esc(r.text) + '](' + r.href + ')' : esc(r.text)).join('');
   if (r.basics.name) out.push('# ' + esc(r.basics.name));
   if (r.basics.label) out.push('**' + esc(r.basics.label) + '**');
   const contact = contactParts(r.basics).map((p) => p.href ? '[' + esc(p.text) + '](' + p.href + ')' : esc(p.text));
   if (contact.length) out.push(contact.join(' · '));
   for (const sec of visibleSections(r)) {
     out.push('', '## ' + esc(sec.title), '');
-    if (sec.kind === 'text') { out.push(esc(sec.text)); continue; }
+    if (sec.kind === 'text') { out.push(rich(sec.text)); continue; }
     if (sec.kind === 'keywords') { for (const i of sec.items) out.push('- ' + (i.name ? '**' + esc(i.name) + ':** ' : '') + i.keywords.map(esc).join(', ')); continue; }
     if (sec.kind === 'pairs') { out.push(sec.items.map((i) => esc(i.language) + (i.fluency ? ' (' + esc(i.fluency) + ')' : '')).join(', ')); continue; }
     for (const i of sec.items) {
       const p = entryParts(sec.custom ? 'custom' : sec.key, i, s.dates);
       out.push('### ' + [p.title, p.sub].filter(Boolean).map(esc).join(', ') + (p.when ? ' · ' + esc(p.when) : ''));
       if (p.where) out.push('*' + esc(p.where) + '*');
-      if (p.text) out.push('', esc(p.text));
-      if (p.bullets?.length) out.push('', ...p.bullets.map((b) => '- ' + esc(b)));
+      if (p.text) out.push('', rich(p.text));
+      if (p.bullets?.length) out.push('', ...p.bullets.map((b) => '- ' + rich(b)));
       if (p.url) out.push('', '<' + safeHref(p.url) + '>');
       out.push('');
     }
