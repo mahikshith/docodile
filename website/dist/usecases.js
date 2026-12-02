@@ -5,9 +5,9 @@ import { FORMATS } from './convert.js';
 
 export const USE_CASES = [
   { id: 'job', icon: 'file', title: 'Apply for a job', line: 'Send a clean PDF that opens anywhere.', steps: ['word-to-pdf', 'pdf-compress', 'metadata'] },
-  { id: 'form', icon: 'image', title: 'Send a scanned form', line: 'Visa, bank or school forms from phone photos.', steps: ['images-to-pdf', 'pdf-sign', 'pdf-compress'] },
+  { id: 'form', icon: 'image', title: 'Send a scanned form', line: 'Visa, bank or school forms from phone photos.', steps: ['scan-pages', 'pdf-sign', 'pdf-compress'] },
   { id: 'lease', icon: 'pen', title: 'Sign a lease or contract', line: 'Sign, then lock it before it goes out.', steps: ['pdf-sign', 'pdf-protect'] },
-  { id: 'expenses', icon: 'merge', title: 'Claim expenses', line: 'Receipts into one file for finance.', steps: ['images-to-pdf', 'pdf-merge', 'pdf-compress'] },
+  { id: 'expenses', icon: 'merge', title: 'Claim expenses', line: 'Receipts into one file for finance.', steps: ['scan-pages', 'pdf-merge', 'pdf-compress'] },
   { id: 'email', icon: 'compress', title: 'Email a big file', line: 'Under the attachment limit.', steps: ['pdf-compress', 'image-compress', 'archives'] },
   { id: 'edit', icon: 'edit', title: 'Edit a PDF you were sent', line: 'Into Word, fix it, back to PDF.', steps: ['pdf-to-word', 'word-to-pdf'] },
   { id: 'share', icon: 'shield', title: 'Share photos safely', line: 'Drop the GPS location and camera details.', steps: ['metadata', 'image-compress'] },

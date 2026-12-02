@@ -243,6 +243,25 @@
   </section>
   <input id="ocr-input" type="file" multiple hidden accept="image/jpeg,image/png,image/webp,image/bmp,image/gif,.heic,.heif,.pdf,application/pdf">
 </main>
+<main id="scan-view" class="tool-page" hidden>
+  <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
+  <div class="tool-heading"><h1 id="scan-title"></h1><p id="scan-description"></p></div>
+  <section class="panel" aria-label="Scan pages">
+    <div class="office-entry"><div class="pick-row"><button id="scan-pick" class="primary large">Add photos</button><button id="scan-camera" class="text-button" type="button" data-tip="Use the phone camera" hidden>Take a photo</button></div><p>Photos of paper on a darker surface work best · JPG, PNG, HEIC · up to 30 pages · or drop them here</p></div>
+    <div id="scan-pages" class="scan-grid" hidden></div>
+    <div id="scan-options" class="image-settings" hidden>
+      <label>Look <select id="scan-look"><option value="colour">Clean colour</option><option value="grey">Clean grey</option><option value="bw">Black and white</option><option value="original">As photographed</option></select></label>
+      <label>Page size <select id="scan-size"><option value="a4">A4</option><option value="letter">US Letter</option><option value="fit">Same as the page</option></select></label>
+      <label class="check" data-tip="Reads the words so you can search and copy them. English. Downloads about 7 MB once"><input type="checkbox" id="scan-ocr"> Make the text searchable</label>
+    </div>
+    <div class="primary-row" id="scan-run-row" hidden><button id="scan-run" class="primary">Make PDF</button></div>
+    <section id="scan-output" class="office-output" hidden aria-live="polite"><h2 id="scan-summary"></h2><div class="image-buttons"><button class="primary" id="scan-download">Save again</button></div></section>
+    <p id="scan-error" class="office-error" role="alert" hidden></p>
+    <p class="image-note">Drag the corners if the edge finder missed. Nothing leaves your device.</p>
+  </section>
+  <input id="scan-input" type="file" multiple hidden accept="image/jpeg,image/png,image/webp,image/bmp,.heic,.heif">
+  <input id="scan-camera-input" type="file" accept="image/*" capture="environment" hidden>
+</main>
 <main id="data-view" class="tool-page wide" hidden>
   <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
   <div class="tool-heading"><h1 id="data-title"></h1><p id="data-description"></p></div>
