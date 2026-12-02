@@ -945,8 +945,9 @@ export function rangeGroups(text, count) {
     const match = part.match(/^(\d*)\s*-\s*(\d*)$|^(\d+)$/);
     if (!match) throw new Error('Use page numbers like 1-3, 5, 8-.');
     const [start, end] = match[3] ? [Number(match[3]), Number(match[3])] : [Number(match[1] || 1), Number(match[2] || count)];
-    if (start < 1 || end > count || start > end) throw new Error('This PDF has ' + count + (count === 1 ? ' page' : ' pages') + '. Check the page numbers.');
-    groups.push(Array.from({ length: end - start + 1 }, (_, i) => start - 1 + i));
+    if (Math.min(start, end) < 1 || Math.max(start, end) > count) throw new Error('This PDF has ' + count + (count === 1 ? ' page' : ' pages') + '. Check the page numbers.');
+    // "5-2" counts down: pages 5, 4, 3, 2.
+    groups.push(Array.from({ length: Math.abs(end - start) + 1 }, (_, i) => start - 1 + (start <= end ? i : -i)));
   }
   if (!groups.length) throw new Error('Type the pages for each file, like 1-3, 4-10.');
   return groups;

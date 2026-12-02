@@ -277,7 +277,7 @@ async function run() {
     } else if (tool === 'pdf-remove-blank') {
       const blank = await findBlankPages(source.bytes, (n, total) => { $('pdf-run').textContent = 'Checking page ' + n + ' of ' + total + '…'; });
       if (!blank.length) throw new Error('No blank pages found. Nothing to remove.');
-      if (blank.length === source.pages) throw new Error('Every page looks blank, so nothing was removed.');
+      if (blank.length === source.pages) throw new Error(source.pages === 1 ? 'This one page looks blank, so there’s nothing to keep.' : 'Every page looks blank, so nothing was removed.');
       const keep = Array.from({ length: source.pages }, (_, i) => i).filter((i) => !blank.includes(i));
       outputs = asPdf(await pdf.pickPages(source.bytes, keep), base + '-no-blanks.pdf'); summary = 'Removed ' + blank.length + ' blank ' + (blank.length === 1 ? 'page' : 'pages') + ' (' + blank.map((i) => i + 1).join(', ') + ')';
     } else if (tool === 'pdf-straighten') {
@@ -668,8 +668,11 @@ async function findTilts(bytes, onPage) {
 // Renders each page small and looks for ink.
 async function findBlankPages(bytes, onPage) {
   const { images } = await pdf.renderPages(bytes, { scale: 0.5, type: 'image/png', onPage });
+  // A page with real words on it is never blank, however little ink that is.
+  const words = (await pdf.textPages(bytes)).map((page) => page.items.reduce((sum, item) => sum + item.str.replace(/\s/g, '').length, 0));
   const blank = [];
   for (const image of images) {
+    if (words[image.page - 1] >= 3) continue;
     const bitmap = await createImageBitmap(image.blob);
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height), ctx = canvas.getContext('2d');
     ctx.drawImage(bitmap, 0, 0);

@@ -106,6 +106,8 @@ test('DOCX, ODT and EPUB are valid zips with well-formed XML', async () => {
 test('PDF page ranges', () => {
   assert.deepEqual(parseRanges('1-3, 5', 6), [0, 1, 2, 4]);
   assert.deepEqual(parseRanges('5-', 6), [4, 5]);
+  assert.deepEqual(parseRanges('5-2, 1', 6), [4, 3, 2, 1, 0]);
+  assert.throws(() => parseRanges('2', 1), /has 1 page\./);
   assert.throws(() => parseRanges('9', 6), /6 pages/);
   assert.throws(() => parseRanges('x', 6), /like/);
 });
