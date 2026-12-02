@@ -1,5 +1,6 @@
 import * as pdf from './conv-pdf.js';
 import { saveAll, readBytes, formatBytes, dropZone } from './files.js';
+import { inputBudget, fitFiles, photoSide, MAX_PHOTOS, MAX_MERGE } from './limits.js';
 import { fileKind } from './actions.js';
 import * as island from './island.js';
 import { jpegOrientation } from './image-meta.js';
@@ -89,16 +90,25 @@ export async function loadPdf(list) {
   const accepted = list.filter((file) => images ? fileKind(file) === 'image' : /\.pdf$/i.test(file.name) || file.type === 'application/pdf');
   if (accepted.length < list.length) showError(images ? 'Only images can go in. Skipped the rest.' : 'Only PDF files work here. Skipped the rest.');
   if (!accepted.length) return;
+  // Too much at once kills the tab, so the pile is trimmed here, with a reason.
+  const multi = !!MULTI[active.id] && !PAIR[active.id];
+  const fit = fitFiles(accepted.map((f) => f.size), images
+    ? { have: items.length, max: MAX_PHOTOS, noun: 'photos' }
+    : { have: multi ? items.length : 0, haveBytes: multi ? items.reduce((sum, i) => sum + i.file.size, 0) : 0, max: multi ? MAX_MERGE : Infinity, budget: inputBudget(), noun: 'PDFs' });
+  if (fit.note) showError(fit.note);
+  if (PAIR[active.id] && accepted.length > 2) showError('This takes two PDFs: ' + PAIR[active.id].join(', then ').toLowerCase() + '. Only the first two were used.');
   const added = [];
-  for (const file of accepted) {
+  for (const file of accepted.slice(0, PAIR[active.id] ? 2 : fit.take)) {
     if (file.size > 100_000_000) { showError(file.name + ' is over 100 MB.'); continue; }
-    const item = { file, bytes: await readBytes(file) };
+    // Photos are read one at a time when the file is made, not all up front.
+    const item = images ? { file } : { file, bytes: await readBytes(file) };
     if (!images && !['pdf-unlock', 'pdf-repair'].includes(active.id)) { try { item.pages = await pdf.pageCount(item.bytes); } catch (error) { showError(file.name + ': ' + error.message); continue; } }
     added.push(item);
   }
   if (version !== generation) return;
   items = MULTI[active.id] ? items.concat(added) : added.slice(0, 1);
   if (PAIR[active.id]) items = items.slice(-2);
+  if (images && items.length > MAX_PHOTOS) items = items.slice(0, MAX_PHOTOS);
   if (active.id === 'pdf-details' && items[0]) fillDetails(items[0].bytes);
   if (active.id === 'pdf-form' && items[0]) await drawForm(items[0].bytes);
   if (active.id === 'pdf-bookmarks' && items[0]) await loadMarks(items[0].bytes, version);
@@ -141,7 +151,8 @@ function drawPages() {
 
 function showError(message) { $('pdf-error').textContent = message; $('pdf-error').hidden = false; }
 
-async function imageBytes(file) {
+// `side` is the longest side to keep, in pixels; 0 leaves the picture as it is.
+async function imageBytes(file, side = 0) {
   // Trust the bytes, not the name: a JPEG saved as .png is common.
   const bytes = await readBytes(file);
   const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
@@ -149,15 +160,21 @@ async function imageBytes(file) {
   // in the PDF, Word file or deck, so those are redrawn upright.
   const upright = !jpeg || jpegOrientation(bytes) === 1;
   const sniffed = jpeg ? 'image/jpeg' : bytes[0] === 0x89 && bytes[1] === 0x50 ? 'image/png' : null;
-  if (sniffed && upright) return { bytes, type: sniffed };
+  if (sniffed && upright && !side) return { bytes, type: sniffed };
   const heic = isHeic(file);
   const bitmap = await openImage(file);
-  const canvas = document.createElement('canvas'); canvas.width = bitmap.width; canvas.height = bitmap.height;
-  canvas.getContext('2d').drawImage(bitmap, 0, 0); bitmap.close();
-  const type = jpeg || heic ? 'image/jpeg' : 'image/png';
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.92));
+  const scale = side ? Math.min(1, side / Math.max(bitmap.width, bitmap.height)) : 1;
+  if (sniffed && upright && scale === 1) { bitmap.close(); return { bytes, type: sniffed }; }
+  const canvas = document.createElement('canvas'); canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const c = canvas.getContext('2d');
+  // A shrunk photo is saved as JPG (small); see-through parts go white.
+  const type = jpeg || heic || scale < 1 ? 'image/jpeg' : 'image/png';
+  if (type === 'image/jpeg') { c.fillStyle = '#fff'; c.fillRect(0, 0, canvas.width, canvas.height); }
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, scale < 1 ? 0.85 : 0.92));
   canvas.width = canvas.height = 0;
-  return { bytes: new Uint8Array(await blob.arrayBuffer()), type };
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), type, shrunk: scale < 1 };
 }
 
 async function run() {
@@ -178,15 +195,18 @@ async function run() {
     else if (tool === 'pdf-split') {
       const ranges = $('pdf-ranges').value.trim();
       if (ranges) { const picked = pdf.parseRanges(ranges, source.pages); outputs = asPdf(await pdf.pickPages(source.bytes, picked), base + '-pages.pdf'); summary = 'Saved ' + picked.length + (picked.length === 1 ? ' page' : ' pages'); }
-      else { outputs = (await pdf.splitEvery(source.bytes)).map((bytes, i) => ({ blob: new Blob([bytes], { type: 'application/pdf' }), name: base + '-page-' + String(i + 1).padStart(String(source.pages).length, '0') + '.pdf' })); summary = 'Split into ' + outputs.length + ' files'; }
+      else { outputs = (await pdf.splitEvery(source.bytes)).map((bytes, i) => ({ blob: new Blob([bytes], { type: 'application/pdf' }), name: base + '-page-' + String(i + 1).padStart(String(source.pages).length, '0') + '.pdf' })); summary = 'Split into ' + outputs.length + (outputs.length === 1 ? ' file' : ' files'); }
     } else if (tool === 'pdf-organize') {
       const kept = pages.filter((p) => !p.deleted);
       outputs = asPdf(await pdf.pickPages(source.bytes, kept.map((p) => p.index), Object.fromEntries(kept.map((p) => [p.index, p.rotation]))), base + '-edited.pdf');
       summary = 'Saved ' + kept.length + (kept.length === 1 ? ' page' : ' pages');
     } else if (PHOTOS[tool]) {
       const make = $('pdf-make').value, name = items.length === 1 ? base : 'photos';
+      const total = items.reduce((sum, i) => sum + i.file.size, 0), side = photoSide($('pdf-photo-size').value, total);
+      if (!side && total > inputBudget()) throw new Error('These photos add up to ' + formatBytes(total) + ', too much to keep at full size. Set Photo size to Best fit or Smaller.');
       const images = [];
-      for (const [n, item] of items.entries()) { $('pdf-run').textContent = 'Photo ' + (n + 1) + ' of ' + items.length + '…'; images.push(await imageBytes(item.file)); }
+      for (const [n, item] of items.entries()) { $('pdf-run').textContent = 'Photo ' + (n + 1) + ' of ' + items.length + '…'; images.push(await imageBytes(item.file, side)); }
+      const shrunk = images.filter((i) => i.shrunk).length;
       if (make === 'pdf') { outputs = asPdf(await pdf.imagesToPdf(images, { size: $('pdf-size').value, margin: Number($('pdf-margin').value) }), name + '.pdf'); summary = 'Made a ' + images.length + '-page PDF'; }
       else {
         const { photosToDocx, photosToPptx } = await import('./photos.js');
@@ -195,6 +215,7 @@ async function run() {
         outputs = [{ blob: new Blob([bytes], { type }), name: name + '.' + make }];
         summary = make === 'docx' ? 'Made a ' + images.length + '-page Word file' : 'Made ' + images.length + (images.length === 1 ? ' slide' : ' slides');
       }
+      if (shrunk) summary += ' · ' + (shrunk === images.length ? 'photos' : shrunk + ' big photos') + ' shrunk to ' + side + ' px';
     } else if (tool === 'pdf-to-images') {
       const type = $('pdf-image-type').value, ext = type === 'image/png' ? 'png' : 'jpg';
       const { images } = await pdf.renderPages(source.bytes, { type, scale: Number($('pdf-image-scale').value), onPage: (n, total) => { $('pdf-run').textContent = 'Page ' + n + ' of ' + total + '…'; } });
@@ -206,10 +227,11 @@ async function run() {
       outputs = asPdf(await pdf.watermark(source.bytes, text, { opacity: Number($('pdf-wm-opacity').value) / 100 }), base + '-watermarked.pdf'); summary = 'Watermark added';
     } else if (tool === 'pdf-numbers') {
       outputs = asPdf(await pdf.pageNumbers(source.bytes, { position: $('pdf-num-pos').value, format: $('pdf-num-format').value }), base + '-numbered.pdf'); summary = 'Page numbers added';
-    } else if (tool === 'pdf-reverse') { outputs = asPdf(await more.reversePages(source.bytes), base + '-reversed.pdf'); summary = 'Reversed ' + source.pages + ' pages';
+    } else if (tool === 'pdf-reverse') { outputs = asPdf(await more.reversePages(source.bytes), base + '-reversed.pdf'); summary = 'Reversed ' + source.pages + (source.pages === 1 ? ' page' : ' pages');
     } else if (tool === 'pdf-insert-blank') {
       const after = $('pdf-blank-after').value.split(/[,\s]+/).filter(Boolean).map(Number);
       if (!after.length || after.some((n) => !Number.isInteger(n))) throw new Error('Type page numbers, like 0, 3, 5.');
+      if (after.some((n) => n > source.pages)) throw new Error('This PDF has ' + source.pages + (source.pages === 1 ? ' page' : ' pages') + '. Use numbers from 0 to ' + source.pages + '.');
       outputs = asPdf(await more.insertBlankPages(source.bytes, after), base + '-with-blanks.pdf'); summary = 'Added ' + new Set(after).size + ' blank ' + (new Set(after).size === 1 ? 'page' : 'pages');
     } else if (tool === 'pdf-interleave') { outputs = asPdf(await more.interleave(items[0].bytes, items[1].bytes, { reverseBacks: $('pdf-mix-reverse').checked }), base + '-double-sided.pdf'); summary = 'Mixed ' + (items[0].pages + items[1].pages) + ' pages';
     } else if (tool === 'pdf-remove-blank') {
