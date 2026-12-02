@@ -5,7 +5,7 @@
 // column here, in the same order the PDF reads in. No author, dates or app
 // name are written.
 import { deflateEntry, writeZip } from './office-zip.js';
-import { settingsOf, visibleSections, entryParts, stackedParts, contactParts, shortUrl, safeHref, coverLetterResume, textBlocks } from './resume-model.js';
+import { settingsOf, fontOf, MARGINS, inlineRuns, visibleSections, entryParts, stackedParts, contactParts, shortUrl, safeHref, coverLetterResume, textBlocks } from './resume-model.js';
 
 const encoder = new TextEncoder();
 const esc = (text) => String(text ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g, '');
@@ -16,8 +16,6 @@ const PAGE = { a4: [11906, 16838], letter: [12240, 15840] };
 const MARGIN = { tight: 760, normal: 960, roomy: 1160 };
 const LINE = { tight: 250, normal: 264, roomy: 284 };
 const GAP = { tight: 0.7, normal: 1, roomy: 1.3 };
-// Fonts every copy of Word has; LibreOffice swaps in metric twins.
-const FONT = { sans: 'Calibri', serif: 'Cambria' };
 const LOOK = {
   classic: { name: 2.15, align: 'center', rule: true, upper: true, accentHeads: false, label: 'italic' },
   modern: { name: 2.4, align: 'left', rule: false, upper: false, accentHeads: true, accentName: true },
@@ -38,7 +36,7 @@ export async function resumeDocx(resume) {
   const s = settingsOf(resume);
   const look = LOOK[s.template];
   const [pageW, pageH] = PAGE[s.page];
-  const margin = MARGIN[s.spacing], textWidth = pageW - margin * 2, gap = GAP[s.spacing];
+  const margin = MARGINS[s.margin] ? MARGINS[s.margin] * 20 : MARGIN[s.spacing], textWidth = pageW - margin * 2, gap = GAP[s.spacing];
   const half = (pt) => Math.round(pt * 2);
   const twips = (pt) => Math.round(pt * 20 * gap);
   const accent = s.accent;
@@ -60,6 +58,7 @@ export async function resumeDocx(resume) {
       + '<w:spacing w:before="' + Math.round(before) + '" w:after="' + Math.round(after) + '"/>' + indent + (align && align !== 'left' ? '<w:jc w:val="' + align + '"/>' : '');
     return '<w:p><w:pPr>' + props + '</w:pPr>' + runs.map(run).join('') + '</w:p>';
   };
+  const richRuns = (text) => inlineRuns(text).map((r) => ({ text: r.text, b: r.b, i: r.i, href: r.href && safeHref(r.href) ? safeHref(r.href) : undefined }));
   const RIGHT_TAB = '<w:tabs><w:tab w:val="right" w:pos="' + textWidth + '"/></w:tabs>';
 
   const b = resume.basics, out = [];
@@ -80,7 +79,7 @@ export async function resumeDocx(resume) {
   };
   const prose = (text, { keep = false } = {}) => {
     const blocks = textBlocks(text);
-    blocks.forEach((lines, n) => lines.forEach((l, i) => out.push(para([{ text: l }], { keep, after: i === lines.length - 1 && n < blocks.length - 1 ? twips(s.size * 0.6) : 20 }))));
+    blocks.forEach((lines, n) => lines.forEach((l, i) => out.push(para(richRuns(l), { keep, after: i === lines.length - 1 && n < blocks.length - 1 ? twips(s.size * 0.6) : 20 }))));
   };
 
   for (const sec of visibleSections(resume)) {
@@ -100,14 +99,15 @@ export async function resumeDocx(resume) {
       } else if (left.length || p.when) out.push(para([...left, ...(p.when ? [{ text: '\t' + p.when, color: MUTED }] : [])], { tabs: RIGHT_TAB, keep: !!more, before: n ? twips(5) : 0, after: 0 }));
       if (p.where && look.entry !== 'stacked') out.push(para([{ text: p.where, i: true, color: MUTED, size: s.size * 0.95 }], { keep: !!(p.text || p.bullets?.length), after: 20 }));
       if (p.text) prose(p.text);
-      for (const bullet of p.bullets || []) { bullets = true; out.push(para([{ text: bullet }], { style: 'ListParagraph', num: true, after: twips(1.5) })); }
+      for (const bullet of p.bullets || []) { bullets = true; out.push(para(richRuns(bullet), { style: 'ListParagraph', num: true, after: twips(1.5) })); }
       if (p.url && safeHref(p.url)) out.push(para([{ text: shortUrl(p.url), href: safeHref(p.url), size: s.size * 0.92 }], { after: 20 }));
     });
   }
 
-  const font = FONT[s.font];
+  const font = fontOf(s.font).word;
+  const lineRule = s.lineHeight === 'auto' ? LINE[s.spacing] : Math.round(240 * s.lineHeight * 1.12);
   const styles = HEAD + '<w:styles xmlns:w="' + W + '"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="' + font + '" w:hAnsi="' + font + '" w:cs="' + font + '" w:eastAsia="' + font + '"/><w:color w:val="' + INK + '"/><w:sz w:val="' + half(s.size) + '"/><w:szCs w:val="' + half(s.size) + '"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault>'
-    + '<w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="' + LINE[s.spacing] + '" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
+    + '<w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="' + lineRule + '" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
     + '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>'
     + '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="10"/><w:qFormat/><w:pPr><w:spacing w:line="240" w:lineRule="auto"/></w:pPr></w:style>'
     + '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/></w:rPr></w:style>'

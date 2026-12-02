@@ -233,6 +233,7 @@
   <div class="resume-head">
     <div class="tool-heading"><h1 id="resume-title"></h1><p id="resume-description"></p></div>
     <div class="resume-actions">
+      <span class="resume-history" id="resume-history" hidden><button id="resume-undo" class="icon-btn" type="button" aria-label="Undo" data-tip="Undo (Ctrl+Z)" disabled>↶</button><button id="resume-redo" class="icon-btn" type="button" aria-label="Redo" data-tip="Redo (Ctrl+Shift+Z)" disabled>↷</button></span>
       <button id="resume-download" class="primary small" type="button" hidden>Download PDF</button>
       <details id="resume-more" class="resume-more" hidden><summary class="text-button">More ▾</summary>
         <div class="resume-menu">
@@ -257,7 +258,7 @@
     <nav id="resume-tabs" class="seg resume-tabs" role="tablist" aria-label="Resume steps"><button type="button" role="tab" data-tab="content">Content</button><button type="button" role="tab" data-tab="design">Design</button><button type="button" role="tab" data-tab="check">ATS check</button><button type="button" role="tab" data-tab="letter">Cover letter</button></nav>
     <div class="resume-split">
       <div class="resume-editor"><div id="resume-content"></div><div id="resume-design" hidden></div><div id="resume-check" hidden></div><div id="resume-letter" hidden></div></div>
-      <aside class="resume-side" aria-label="Preview"><div class="preview-head"><strong>Preview</strong><span id="resume-status"></span></div><div id="resume-preview" class="resume-preview"></div></aside>
+      <aside class="resume-side" aria-label="Preview"><div class="preview-head"><strong>Preview</strong><span class="preview-meta"><span id="resume-status"></span><button id="resume-fit" class="text-button" type="button" data-tip="Shrink text and spacing until it fits" hidden>Fit to one page</button></span></div><div id="resume-preview" class="resume-preview"></div></aside>
     </div>
   </section>
   <input id="resume-input" type="file" hidden accept=".pdf,.docx,.txt,.md,.json,application/pdf">

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as libs from './helpers/node-libs.mjs';
 import { pdfPages } from './helpers/pdf-pages.mjs';
-import { TEMPLATES, normalize, emptyResume, sampleResume, toJsonResume, toPlainText, toMarkdown, parseDate, formatDate, settingsOf, coverLetterResume } from '../dist/resume-model.js';
+import { TEMPLATES, FONTS, normalize, emptyResume, sampleResume, toJsonResume, toPlainText, toMarkdown, parseDate, formatDate, settingsOf, coverLetterResume } from '../dist/resume-model.js';
 import { resumePdf, coverLetterPdf } from '../dist/resume-pdf.js';
 import { resumeDocx } from '../dist/resume-docx.js';
 import { importResume, parseResume, linesFromText } from '../dist/resume-import.js';
@@ -140,4 +140,24 @@ test('the cover letter uses the resume header', async () => {
   const text = pdfText(await pdfPages(await drawn(coverLetterPdf(sample, letter, libs))));
   assert.match(text, /Alex Morgan/);
   assert.match(text, /Globex/);
+});
+
+test('every font, size, margin and line spacing draws and keeps its text', async () => {
+  const sample = sampleResume();
+  const withLook = (look) => normalize({ ...sample, meta: { ...sample.meta, whitewash: { ...(sample.meta?.whitewash || {}), ...look } } });
+  for (const f of FONTS) {
+    const text = pdfText(await pdfPages(await drawn(resumePdf(withLook({ font: f.id }), libs))));
+    assert.match(text, /Alex Morgan/, f.id);
+    assert.match(text, /Northwind/, f.id);
+  }
+  const pagesAt = async (look) => (await resumePdf(withLook(look), libs)).pages;
+  assert.ok(await pagesAt({ size: 9, margin: 'narrow', lineHeight: 1, spacing: 'tight' }) <= await pagesAt({ size: 12, margin: 'wide', lineHeight: 1.5, spacing: 'roomy' }));
+  const s = withLook({ size: 12, margin: 'wide', lineHeight: 1.15, font: 'garamond' }).meta.whitewash;
+  assert.deepEqual([s.size, s.margin, s.lineHeight, s.font], [12, 'wide', 1.15, 'garamond']);
+  const bad = withLook({ size: 30, margin: 'huge', lineHeight: 9, font: 'comic' }).meta.whitewash;
+  assert.deepEqual([bad.size, bad.margin, bad.lineHeight], [10.5, 'auto', 'auto']);
+  const docx = await resumeDocx(withLook({ font: 'times', lineHeight: 1.15 }));
+  const parts = new Map();
+  for (const [name, entry] of await readZip(new Uint8Array(docx instanceof Uint8Array ? docx : await docx.arrayBuffer()))) parts.set(name, await unpack(entry));
+  assert.match(new TextDecoder().decode(parts.get('word/styles.xml')), /Times New Roman/);
 });
