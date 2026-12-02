@@ -27,7 +27,7 @@ test('the model is JSON Resume and survives a round trip', () => {
   assert.equal(back.work[0].highlights.length, sample.work[0].highlights.length);
   assert.ok(normalize({}).basics, 'empty input still gives a usable resume');
   assert.equal(emptyResume().basics.name, '');
-  assert.equal(TEMPLATES.length, 8);
+  assert.equal(TEMPLATES.length, 12);
   assert.equal(settingsOf(sample).template, 'classic');
 });
 
@@ -54,8 +54,8 @@ test('every template draws a PDF whose text reads back in order', async () => {
     const text = pdfText(await pdfPages(bytes));
     assert.match(text, /Alex Morgan/, t.id);
     assert.match(text, /Northwind/, t.id);
-    // The academic CV leads with education on purpose; the others lead with work.
-    if (t.columns === 1) assert.equal(text.indexOf('Northwind') < text.indexOf('University of Texas'), t.id !== 'academic', t.id + ': section order');
+    // Some templates lead with education on purpose; the others lead with work.
+    if (t.columns === 1) assert.equal(text.indexOf('Northwind') < text.indexOf('University of Texas'), !['academic', 'newgrad', 'harvard'].includes(t.id), t.id + ': section order');
   }
 });
 
@@ -70,6 +70,25 @@ test('a downloaded PDF imports back into the same resume', async () => {
   assert.match(resume.work[0].position + ' ' + resume.work[0].name, /Senior Product Designer/);
   assert.equal(resume.work[0].highlights.length, sample.work[0].highlights.length);
   assert.ok(resume.education.length >= 1);
+});
+
+test('the Big Tech layout puts the company first and imports back', async () => {
+  const sample = sampleResume();
+  const resume = normalize({ ...sample, meta: { ...sample.meta, whitewash: { ...(sample.meta?.whitewash || {}), template: 'bigtech' } } });
+  const pages = await pdfPages(await drawn(resumePdf(resume, libs)));
+  const lines = pages.flatMap((p) => p.lines.map((l) => l.spans.map((s) => s.text).join(' ')));
+  const company = lines.findIndex((l) => l.includes(sample.work[0].name));
+  assert.ok(company >= 0 && lines[company + 1].includes(sample.work[0].position), 'role on the line after the company');
+  const { resume: back } = await importResume(fileOf(await drawn(resumePdf(resume, libs)), 'r.pdf'), { extractPages });
+  assert.equal(back.basics.name, 'Alex Morgan');
+  assert.equal(back.work.length, sample.work.length);
+  assert.equal(back.work[0].highlights.length, sample.work[0].highlights.length);
+  assert.equal(back.work[0].name, sample.work[0].name);
+  assert.equal(back.education[0].area, sample.education[0].area, 'a degree line is not taken for a place');
+  const docx = await resumeDocx(resume);
+  const bytes = new Uint8Array(docx instanceof Uint8Array ? docx : await docx.arrayBuffer());
+  const { resume: fromWord } = await importResume(fileOf(bytes, 'r.docx'), { blocksFromDocx });
+  assert.equal(fromWord.work.length, sample.work.length);
 });
 
 test('a Word download opens and imports back', async () => {

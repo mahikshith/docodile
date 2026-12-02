@@ -4,7 +4,7 @@
 // in one flow, top to bottom. The two-column templates draw the side column
 // first, so a parser that reads in drawing order still gets each column whole.
 import { fontTracker } from './font-trim.js';
-import { settingsOf, visibleSections, entryParts, contactParts, shortUrl, safeHref, coverLetterResume, textBlocks } from './resume-model.js';
+import { settingsOf, visibleSections, entryParts, stackedParts, contactParts, shortUrl, safeHref, coverLetterResume, textBlocks } from './resume-model.js';
 
 const PAGES = { a4: [595.28, 841.89], letter: [612, 792] };
 const MARGIN = { tight: 38, normal: 48, roomy: 58 };
@@ -22,6 +22,10 @@ const LOOK = {
   technical: { name: 2.1, align: 'left', rule: 'bar', upper: true, accentHeads: true, label: 'regular' },
   executive: { name: 2.8, align: 'left', rule: 'under', upper: false, accentHeads: true, accentName: true, label: 'italic' },
   academic: { name: 2, align: 'center', rule: 'under', upper: false, accentHeads: true, label: 'italic' },
+  bigtech: { name: 2.3, align: 'center', rule: 'under', upper: true, accentHeads: false, label: 'regular', entry: 'stacked' },
+  newgrad: { name: 2.3, align: 'center', rule: 'under', upper: true, accentHeads: false, label: 'regular', entry: 'stacked' },
+  harvard: { name: 1.9, align: 'center', rule: 'under', upper: true, accentHeads: false, label: 'italic', entry: 'stacked', centerHeads: true },
+  minimal: { name: 2.2, align: 'left', rule: 'none', upper: false, accentHeads: false, label: 'regular', lightHeads: true },
   sidebar: { name: 2.3, align: 'left', rule: 'none', upper: true, accentHeads: true, label: 'regular', columns: 2 },
   banner: { name: 2.4, align: 'left', rule: 'none', upper: true, accentHeads: true, label: 'regular', columns: 2, band: true },
 };
@@ -157,10 +161,11 @@ export async function resumePdf(resume, libs, { title } = {}) {
     room(col, sz * 1.6 + line * 2.2);
     const color = look.accentHeads ? ACCENT : INK;
     if (look.rule === 'bar' && !side) P(col).drawRectangle({ x: col.x, y: col.y - sz * 1.05, width: 3, height: sz * 1.15, color: ACCENT });
-    const x = look.rule === 'bar' && !side ? 9 : 0;
-    const t = safe(font.bold, label);
-    tracker.use(font.bold, t);
-    P(col).drawText(t, { x: col.x + x, y: col.y - sz, size: sz, font: font.bold, color: side && look.band ? ACCENT : color });
+    const hf = look.lightHeads ? font.regular : font.bold;
+    const t = safe(hf, label);
+    tracker.use(hf, t);
+    const x = look.rule === 'bar' && !side ? 9 : look.centerHeads && !side ? (col.w - hf.widthOfTextAtSize(t, sz)) / 2 : 0;
+    P(col).drawText(t, { x: col.x + x, y: col.y - sz, size: sz, font: hf, color: side && look.band ? ACCENT : look.lightHeads ? MUTED : color });
     col.y -= sz * 1.3;
     if (look.rule === 'under') { P(col).drawLine({ start: { x: col.x, y: col.y + 1 }, end: { x: col.x + col.w, y: col.y + 1 }, thickness: 0.7, color: look.accentHeads ? ACCENT : rgb(0.55, 0.55, 0.58) }); col.y -= 4; }
     else col.y -= 2;
@@ -197,7 +202,12 @@ export async function resumePdf(resume, libs, { title } = {}) {
       // Keep an entry's first lines together.
       room(col, line * (p.bullets?.length || p.text ? 2.6 : 1.6));
       const left = [...(p.title ? [B(p.title)] : []), ...(p.sub ? [R((p.title ? ', ' : '') + p.sub)] : [])];
-      if (side) {
+      if (look.entry === 'stacked' && !side) {
+        const st = stackedParts(sec.custom ? 'custom' : sec.key, p);
+        split(col, [B(st.head || ' ')], st.headRight, { sz });
+        if (st.role || st.roleRight) split(col, [I(st.role || ' ')], st.roleRight, { sz });
+        if (st.where) paragraph(col, [I(st.where, { color: MUTED })], { sz: sz * 0.95 });
+      } else if (side) {
         paragraph(col, left.length ? left : [B(' ')], { sz });
         const meta = [p.when, p.where].filter(Boolean).join(' · ');
         if (meta) paragraph(col, [R(meta, { color: MUTED })], { sz: sz * 0.92 });

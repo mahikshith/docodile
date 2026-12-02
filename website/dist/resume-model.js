@@ -11,6 +11,10 @@ export const TEMPLATES = [
   { id: 'technical', name: 'Technical', note: 'Skills up top, for engineering and data roles.', font: 'sans', accent: '0F766E', columns: 1 },
   { id: 'executive', name: 'Executive', note: 'Large name, generous spacing, summary first.', font: 'serif', accent: '7C2D12', columns: 1 },
   { id: 'academic', name: 'Academic CV', note: 'Education and publications first. Runs to several pages.', font: 'serif', accent: '1E3A8A', columns: 1 },
+  { id: 'bigtech', name: 'Big Tech', note: 'The one-page format FAANG recruiters skim: company and dates on one line, role below, tight bullets.', font: 'serif', accent: '111111', columns: 1 },
+  { id: 'newgrad', name: 'New grad', note: 'The Big Tech format with education and projects first. For students and first jobs.', font: 'serif', accent: '111111', columns: 1 },
+  { id: 'harvard', name: 'Harvard', note: 'The careers-office classic: serif, centred name, education first. Banks and consulting like it.', font: 'serif', accent: '111111', columns: 1 },
+  { id: 'minimal', name: 'Minimal', note: 'No lines, no colour, lots of air. Lets the words do the work.', font: 'sans', accent: '3F3F46', columns: 1 },
   { id: 'sidebar', name: 'Sidebar', note: 'Two columns. For handing to people, not upload portals.', font: 'sans', accent: '334155', columns: 2 },
   { id: 'banner', name: 'Banner', note: 'Coloured header band, two columns. For people, not upload portals.', font: 'sans', accent: '4338CA', columns: 2 },
 ];
@@ -37,13 +41,26 @@ export const CUSTOM_FIELDS = ['title', 'subtitle', 'location', 'date', 'url', 's
 const DEFAULT_ORDER = { classic: null, modern: null, compact: null, sidebar: null, banner: null,
   technical: ['summary', 'skills', 'work', 'projects', 'education', 'certificates', 'awards', 'publications', 'volunteer', 'languages', 'interests', 'references'],
   executive: ['summary', 'work', 'education', 'awards', 'certificates', 'skills', 'volunteer', 'languages', 'publications', 'projects', 'interests', 'references'],
-  academic: ['summary', 'education', 'publications', 'work', 'awards', 'projects', 'skills', 'certificates', 'languages', 'volunteer', 'interests', 'references'] };
+  academic: ['summary', 'education', 'publications', 'work', 'awards', 'projects', 'skills', 'certificates', 'languages', 'volunteer', 'interests', 'references'],
+  bigtech: ['summary', 'work', 'projects', 'education', 'skills', 'awards', 'certificates', 'publications', 'volunteer', 'languages', 'interests', 'references'],
+  newgrad: ['summary', 'education', 'work', 'projects', 'skills', 'awards', 'certificates', 'volunteer', 'publications', 'languages', 'interests', 'references'],
+  harvard: ['summary', 'education', 'work', 'volunteer', 'projects', 'awards', 'skills', 'languages', 'certificates', 'publications', 'interests', 'references'] };
+
+// The Big Tech and Harvard layouts put the organisation first: company (or
+// school) and place on one line, role (or degree) and dates on the next.
+const ORG_FIRST = ['work', 'volunteer', 'education'];
+export function stackedParts(key, p) {
+  if (ORG_FIRST.includes(key) && p.sub) return { head: p.sub, headRight: p.where || '', role: p.title || '', roleRight: p.when || '' };
+  return { head: p.title || p.sub || '', headRight: p.when || '', role: p.title && p.sub ? p.sub : '', roleRight: '', where: p.where || '' };
+}
 export const defaultOrder = (template) => DEFAULT_ORDER[template] || SECTIONS.map((s) => s.key);
 
 const str = (v) => (v === undefined || v === null ? '' : String(v)).replace(/\r\n?/g, '\n');
 const list = (v) => Array.isArray(v) ? v : [];
 const words = (v) => list(v).map(str).map((s) => s.trim()).filter(Boolean);
 const uid = () => Math.random().toString(36).slice(2, 10);
+
+export const spacingFor = (template) => ['compact', 'bigtech', 'newgrad'].includes(template) ? 'tight' : ['executive', 'minimal'].includes(template) ? 'roomy' : 'normal';
 
 export function settingsOf(resume) {
   const s = resume?.meta?.whitewash || {};
@@ -55,7 +72,7 @@ export function settingsOf(resume) {
     accent: /^[0-9A-Fa-f]{6}$/.test(s.accent || '') ? s.accent.toUpperCase() : t.accent,
     page: s.page === 'letter' ? 'letter' : 'a4',
     size: [9.5, 10, 10.5, 11, 11.5].includes(Number(s.size)) ? Number(s.size) : 10.5,
-    spacing: ['tight', 'normal', 'roomy'].includes(s.spacing) ? s.spacing : template === 'compact' ? 'tight' : template === 'executive' ? 'roomy' : 'normal',
+    spacing: ['tight', 'normal', 'roomy'].includes(s.spacing) ? s.spacing : spacingFor(template),
     dates: ['mon-yyyy', 'mm/yyyy', 'yyyy'].includes(s.dates) ? s.dates : 'mon-yyyy',
     photo: !!s.photo,
     order: list(s.order).filter((k) => typeof k === 'string'),
