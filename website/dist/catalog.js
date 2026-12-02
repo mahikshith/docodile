@@ -50,6 +50,9 @@ const R = (from, to, icon = 'swap') => targets(from).includes(to) ? {
   icon, from, to, tags: FORMATS[from].label + ' to ' + FORMATS[to].label, accepts: [from],
 } : null;
 
+// Each group's icon colour, so the grid isn't one grey wall. Only the little
+// drawing is tinted; cards and buttons stay plain.
+const TONES = { humanize: 'lime', resume: 'teal', 'to-pdf': 'red', 'from-pdf': 'red', organize: 'red', edit: 'red', protect: 'blue', compress: 'violet', images: 'pink', office: 'green', developer: 'slate', media: 'amber', archives: 'brown' };
 export const categories = [
   {
     id: 'humanize', title: 'Humanize and remove AI slop', blurb: 'Make AI drafts sound like you wrote them. Same file back.',
@@ -103,7 +106,7 @@ export const categories = [
     id: 'archives', title: 'Archives', blurb: 'Open ZIP, 7Z, RAR and TAR files, or pack files into one.',
     cards: [T('archives'), R('rar', 'zip', 'archive'), R('7z', 'zip', 'archive'), R('tgz', 'zip', 'archive')],
   },
-].map((c) => ({ ...c, cards: c.cards.filter(Boolean) }));
+].map((c) => ({ ...c, cards: c.cards.filter(Boolean).map((card) => ({ ...card, tone: TONES[c.id] })) }));
 
 // The row of shortcuts above the grid.
 export const popular = ['pdf-compress', 'pdf-merge', 'pdf-to-word', 'word-to-pdf', 'resume', 'light-edit', 'image-compress', 'pdf>pptx']
