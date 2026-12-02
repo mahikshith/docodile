@@ -512,7 +512,72 @@ function toFields(key, e) {
 // ---------- Files ----------
 
 // Reads any supported file into { resume, from } or throws a plain message.
-export async function importResume(file, { extractPages, blocksFromDocx } = {}) {
+// ---------- LinkedIn ----------
+// LinkedIn's "Get a copy of your data" ZIP holds one CSV per topic. Only the
+// ones a resume needs are read; messages and the rest are left alone.
+
+// RFC 4180 CSV: quoted fields may hold commas, quotes ("") and line breaks.
+export function parseCsv(text) {
+  const rows = [];
+  let row = [], cell = '', quoted = false;
+  const src = String(text || '').replace(/^﻿/, '');
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (quoted) {
+      if (ch === '"' && src[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"' && !cell) quoted = true;
+    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && src[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  const clean = rows.filter((r) => r.some((c) => c.trim()));
+  // Some exports start with a "Notes:" line and a sentence before the header.
+  const start = /^notes:?$/i.test((clean[0]?.[0] || '').trim()) ? 2 : 0;
+  if (!clean[start]) return [];
+  const head = clean[start].map((h) => h.trim());
+  return clean.slice(start + 1).map((r) => Object.fromEntries(head.map((h, i) => [h, (r[i] || '').trim()])));
+}
+
+// A LinkedIn description: lines that start with a bullet become bullets,
+// the rest stays as the entry's text.
+function splitDescription(text) {
+  const lines = String(text || '').split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const bullets = lines.filter((l) => /^[•\-*–·▪]\s*/.test(l)).map((l) => l.replace(/^[•\-*–·▪]\s*/, ''));
+  const rest = lines.filter((l) => !/^[•\-*–·▪]\s*/.test(l));
+  // One short line per achievement, no bullets typed: treat them as bullets.
+  if (!bullets.length && lines.length > 1 && lines.every((l) => l.length < 220)) return { summary: '', highlights: lines };
+  return { summary: rest.join('\n'), highlights: bullets };
+}
+
+export function linkedinResume(files) {
+  const find = (name) => { for (const [path, text] of files) if (path.split('/').pop().toLowerCase() === name) return parseCsv(text); return []; };
+  const profile = find('profile.csv')[0] || {};
+  const positions = find('positions.csv'), education = find('education.csv');
+  if (!profile['First Name'] && !positions.length && !education.length) throw new Error('This ZIP isn’t a LinkedIn data export. On LinkedIn, go to Settings › Data privacy › Get a copy of your data, then import the ZIP it emails you.');
+  const emails = find('email addresses.csv');
+  const email = (emails.find((e) => /yes/i.test(e.Primary)) || emails[0] || {})['Email Address'] || '';
+  const phone = (find('phonenumbers.csv')[0] || find('phone numbers.csv')[0] || {}).Number || '';
+  const geo = (profile['Geo Location'] || '').split(',').map((x) => x.trim());
+  const sites = (profile.Websites || '').match(/https?:\/\/[^\s,\]]+/g) || [];
+  const d = (v) => parseDate(v || '');
+  return normalize({
+    basics: { name: [profile['First Name'], profile['Last Name']].filter(Boolean).join(' '), label: profile.Headline || '', email, phone, url: sites[0] || '', summary: profile.Summary || '',
+      location: { city: geo[0] || '', region: geo.slice(1).join(', ') }, profiles: [] },
+    work: positions.map((p) => ({ position: p.Title, name: p['Company Name'], location: p.Location, startDate: d(p['Started On']), endDate: d(p['Finished On']), ...splitDescription(p.Description) })),
+    education: education.map((e) => ({ institution: e['School Name'], studyType: e['Degree Name'], area: '', startDate: d(e['Start Date']), endDate: d(e['End Date']), courses: [] })),
+    skills: (() => { const names = find('skills.csv').map((x) => x.Name).filter(Boolean); return names.length ? [{ name: '', keywords: names }] : []; })(),
+    languages: find('languages.csv').map((l) => ({ language: l.Name, fluency: (l.Proficiency || '').replace(/ proficiency$/i, '') })),
+    certificates: find('certifications.csv').map((c) => ({ name: c.Name, issuer: c.Authority, date: d(c['Started On']), url: c.Url })),
+    projects: find('projects.csv').map((x) => ({ name: x.Title, description: '', url: x.Url, startDate: d(x['Started On']), endDate: d(x['Finished On']), highlights: splitDescription(x.Description).highlights.length ? splitDescription(x.Description).highlights : [x.Description].filter(Boolean) })),
+    awards: find('honors.csv').map((h) => ({ title: h.Title, summary: h.Description, date: d(h['Issued On']) })),
+    volunteer: find('volunteering.csv').map((v) => ({ position: v.Role, organization: v['Company Name'], startDate: d(v['Started On']), endDate: d(v['Finished On']), ...splitDescription(v.Description) })),
+  });
+}
+
+export async function importResume(file, { extractPages, blocksFromDocx, readZip, unpack } = {}) {
   const name = (file.name || '').toLowerCase();
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (name.endsWith('.json')) {
@@ -521,6 +586,15 @@ export async function importResume(file, { extractPages, blocksFromDocx } = {}) 
     if (!data || typeof data !== 'object' || !data.basics) throw new Error('This JSON file isn’t a JSON Resume file (it has no "basics" section).');
     return { resume: normalize(data), from: 'json' };
   }
+  if (name.endsWith('.zip') || (bytes[0] === 0x50 && bytes[1] === 0x4b && !name.endsWith('.docx'))) {
+    if (!readZip) throw new Error('Can’t open ZIP files here.');
+    let entries;
+    try { entries = await readZip(bytes, { maxBytes: 200_000_000, maxEntries: 5000, maxExpanded: 600_000_000, maxPart: 200_000_000 }); }
+    catch (error) { throw new Error(/too large/.test(error.message) ? error.message : 'This ZIP couldn’t be opened.'); }
+    const files = [];
+    for (const [path, entry] of entries) if (/\.csv$/i.test(path)) files.push([path, new TextDecoder().decode(await unpack(entry))]);
+    return { resume: linkedinResume(files), from: 'linkedin' };
+  }
   let lines;
   if (name.endsWith('.pdf') || (bytes[0] === 0x25 && bytes[1] === 0x50)) {
     const pages = await extractPages(bytes, { images: false });
@@ -528,6 +602,6 @@ export async function importResume(file, { extractPages, blocksFromDocx } = {}) 
     lines = linesFromPages(pages);
   } else if (name.endsWith('.docx')) lines = linesFromBlocks((await blocksFromDocx(bytes)).blocks);
   else if (/\.(txt|md|markdown|text)$/.test(name) || !name.includes('.')) lines = linesFromText(new TextDecoder().decode(bytes));
-  else throw new Error('Import a PDF, Word (.docx), text, Markdown or JSON Resume file.');
+  else throw new Error('Import a PDF, Word (.docx), text, Markdown or JSON Resume file, or LinkedIn’s data ZIP.');
   return { resume: parseResume(lines), from: name.split('.').pop() };
 }

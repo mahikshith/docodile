@@ -34,7 +34,8 @@ const MUTED = '545660', INK = '17171C';
 
 export async function resumeDocx(resume) {
   const s = settingsOf(resume);
-  const look = LOOK[s.template];
+  // Heading capitals: the look's own choice unless the person picked one.
+  const look = { ...LOOK[s.template], ...(s.headings === 'auto' ? {} : { upper: s.headings === 'upper' }) };
   const [pageW, pageH] = PAGE[s.page];
   const margin = MARGINS[s.margin] ? MARGINS[s.margin] * 20 : MARGIN[s.spacing], textWidth = pageW - margin * 2, gap = GAP[s.spacing];
   const half = (pt) => Math.round(pt * 2);
@@ -88,7 +89,7 @@ export async function resumeDocx(resume) {
     if (sec.kind === 'keywords') { for (const item of sec.items) out.push(para([...(item.name ? [{ text: item.name + ': ', b: true }] : []), { text: item.keywords.join(', ') }], { after: twips(2) })); continue; }
     if (sec.kind === 'pairs') { out.push(para(sec.items.flatMap((item, i) => [...(i ? [{ text: ',  ' }] : []), { text: item.language, b: true }, ...(item.fluency ? [{ text: ' (' + item.fluency + ')' }] : [])]))); continue; }
     sec.items.forEach((item, n) => {
-      const p = entryParts(sec.custom ? 'custom' : sec.key, item, s.dates);
+      const p = entryParts(sec.custom ? 'custom' : sec.key, item, s.dates, s.lang);
       const left = [...(p.title ? [{ text: p.title, b: true }] : []), ...(p.sub ? [{ text: (p.title ? ', ' : '') + p.sub }] : [])];
       const more = p.where || p.text || p.bullets?.length || p.url;
       if (look.entry === 'stacked') {
@@ -106,7 +107,7 @@ export async function resumeDocx(resume) {
 
   const font = fontOf(s.font).word;
   const lineRule = s.lineHeight === 'auto' ? LINE[s.spacing] : Math.round(240 * s.lineHeight * 1.12);
-  const styles = HEAD + '<w:styles xmlns:w="' + W + '"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="' + font + '" w:hAnsi="' + font + '" w:cs="' + font + '" w:eastAsia="' + font + '"/><w:color w:val="' + INK + '"/><w:sz w:val="' + half(s.size) + '"/><w:szCs w:val="' + half(s.size) + '"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault>'
+  const styles = HEAD + '<w:styles xmlns:w="' + W + '"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="' + font + '" w:hAnsi="' + font + '" w:cs="' + font + '" w:eastAsia="' + font + '"/><w:color w:val="' + INK + '"/><w:sz w:val="' + half(s.size) + '"/><w:szCs w:val="' + half(s.size) + '"/><w:lang w:val="' + ({ en: 'en-US', es: 'es-ES', fr: 'fr-FR', de: 'de-DE', pt: 'pt-BR', it: 'it-IT', nl: 'nl-NL' }[s.lang] || 'en-US') + '"/></w:rPr></w:rPrDefault>'
     + '<w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="' + lineRule + '" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
     + '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>'
     + '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="10"/><w:qFormat/><w:pPr><w:spacing w:line="240" w:lineRule="auto"/></w:pPr></w:style>'
@@ -122,16 +123,21 @@ export async function resumeDocx(resume) {
   await add('[Content_Types].xml', HEAD + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
     + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
     + '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>'
-    + (bullets ? '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>' : '') + '</Types>');
+    + (bullets ? '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>' : '')
+    + (s.pageNumbers ? '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : '') + '</Types>');
   await add('_rels/.rels', HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
   await add('word/document.xml', HEAD + '<w:document xmlns:w="' + W + '" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>' + (out.join('') || '<w:p/>')
-    + '<w:sectPr><w:pgSz w:w="' + pageW + '" w:h="' + pageH + '"/><w:pgMar w:top="' + margin + '" w:right="' + margin + '" w:bottom="' + margin + '" w:left="' + margin + '" w:header="400" w:footer="400" w:gutter="0"/></w:sectPr></w:body></w:document>');
+    + '<w:sectPr>' + (s.pageNumbers ? '<w:footerReference w:type="default" r:id="rIdFooter"/>' : '') + '<w:pgSz w:w="' + pageW + '" w:h="' + pageH + '"/><w:pgMar w:top="' + margin + '" w:right="' + margin + '" w:bottom="' + margin + '" w:left="' + margin + '" w:header="400" w:footer="400" w:gutter="0"/></w:sectPr></w:body></w:document>');
   await add('word/styles.xml', styles);
   await add('word/settings.xml', settings);
   if (bullets) await add('word/numbering.xml', numbering);
+  // Page numbers: a footer with Word's PAGE and NUMPAGES fields.
+  const field = (code) => '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ' + code + ' </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>';
+  if (s.pageNumbers) await add('word/footer1.xml', HEAD + '<w:ftr xmlns:w="' + W + '"><w:p><w:pPr><w:jc w:val="center"/><w:rPr><w:color w:val="' + MUTED + '"/><w:sz w:val="' + half(s.size * 0.8) + '"/></w:rPr></w:pPr>' + field('PAGE') + '<w:r><w:t xml:space="preserve"> / </w:t></w:r>' + field('NUMPAGES') + '</w:p></w:ftr>');
   await add('word/_rels/document.xml.rels', HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
     + '<Relationship Id="rIdSettings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>'
     + (bullets ? '<Relationship Id="rIdNumbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>' : '')
+    + (s.pageNumbers ? '<Relationship Id="rIdFooter" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' : '')
     + links.map((href, i) => '<Relationship Id="rIdLink' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="' + esc(href) + '" TargetMode="External"/>').join('') + '</Relationships>');
   return writeZip(entries);
 }
