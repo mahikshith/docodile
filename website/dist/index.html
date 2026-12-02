@@ -147,6 +147,28 @@
       <label data-for="pdf-sign">Page <select id="sign-page"></select></label>
       <label data-for="pdf-sign">Size <input id="sign-size" type="range" min="10" max="60" value="28"></label>
       <div data-for="pdf-sign" class="sign-preview-wrap"><span>Click the page to move the signature</span><div id="sign-preview" class="sign-preview"><img id="sign-page-img" alt="Page preview"><img id="sign-ghost" class="sign-ghost" alt="" hidden></div></div>
+      <label data-for="pdf-insert-blank">After pages <input id="pdf-blank-after" class="text-input" placeholder="0 = before page 1 · e.g. 0, 3, 5"></label>
+      <label data-for="pdf-interleave" class="check"><input type="checkbox" id="pdf-mix-reverse" checked> Backs were scanned last page first</label>
+      <label data-for="pdf-crop">Margin to trim <select id="pdf-crop-mm"><option value="5">5 mm</option><option value="10" selected>10 mm</option><option value="15">15 mm</option><option value="20">20 mm</option><option value="30">30 mm</option></select></label>
+      <label data-for="pdf-crop">From <select id="pdf-crop-sides"><option value="all">Every side</option><option value="tb">Top and bottom</option><option value="lr">Left and right</option></select></label>
+      <label data-for="pdf-header-footer">Text <input id="pdf-hf-text" class="text-input" value="{name} · page {page} of {total}" maxlength="120"></label>
+      <label data-for="pdf-header-footer">Where <select id="pdf-hf-pos"><option value="top-left">Top left</option><option value="top-center" selected>Top middle</option><option value="top-right">Top right</option><option value="bottom-left">Bottom left</option><option value="bottom-center">Bottom middle</option><option value="bottom-right">Bottom right</option></select></label>
+      <label data-for="pdf-header-footer" class="check"><input type="checkbox" id="pdf-hf-skip"> Not on the first page</label>
+      <label data-for="pdf-bates">Prefix <input id="pdf-bates-prefix" class="text-input" placeholder="e.g. ACME" maxlength="20"></label>
+      <label data-for="pdf-bates">Start at <input id="pdf-bates-start" class="text-input" type="number" min="0" value="1"></label>
+      <label data-for="pdf-bates">Where <select id="pdf-bates-pos"><option value="top-left">Top left</option><option value="top-center">Top middle</option><option value="top-right">Top right</option><option value="bottom-left">Bottom left</option><option value="bottom-center">Bottom middle</option><option value="bottom-right" selected>Bottom right</option></select></label>
+      <label data-for="pdf-letterhead" class="check"><input type="checkbox" id="pdf-lh-over"> Put it on top instead</label>
+      <label data-for="pdf-nup">Pages per sheet <select id="pdf-nup-per"><option value="2">2</option><option value="4" selected>4</option><option value="6">6</option><option value="9">9</option></select></label>
+      <label data-for="pdf-nup pdf-booklet pdf-page-size">Paper <select id="pdf-sheet"><option value="a4">A4</option><option value="letter">US Letter</option></select></label>
+      <label data-for="pdf-details">Title <input id="pdf-meta-title" class="text-input" maxlength="300"></label>
+      <label data-for="pdf-details">Author <input id="pdf-meta-author" class="text-input" maxlength="200"></label>
+      <label data-for="pdf-details">Subject <input id="pdf-meta-subject" class="text-input" maxlength="300"></label>
+      <label data-for="pdf-details">Keywords <input id="pdf-meta-keywords" class="text-input" placeholder="comma, separated" maxlength="300"></label>
+      <div data-for="pdf-form" id="pdf-form-fields" class="form-fields"></div>
+      <label data-for="pdf-form" class="check"><input type="checkbox" id="pdf-form-flatten"> Flatten it so the answers can’t be changed</label>
+      <label data-for="pdf-remove-markup" class="check"><input type="checkbox" id="pdf-keep-links" checked> Keep links</label>
+      <label data-for="pdf-sanitize" class="check"><input type="checkbox" id="pdf-strip-details" checked> Also remove title, author and app details</label>
+      <label data-for="pdf-sanitize" class="check"><input type="checkbox" id="pdf-strip-links"> Also remove web links</label>
       <label data-for="pdf-numbers">Style <select id="pdf-num-format"><option value="n / total">1 / 12</option><option value="n">1</option><option value="Page n of total">Page 1 of 12</option></select></label>
     </div>
     <div class="primary-row"><button id="pdf-run" class="primary" disabled>Go</button></div>

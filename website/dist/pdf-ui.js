@@ -3,19 +3,22 @@ import { saveAll, readBytes, formatBytes, dropZone } from './files.js';
 import { fileKind } from './actions.js';
 import * as island from './island.js';
 import { jpegOrientation } from './image-meta.js';
+import * as more from './conv-pdf-pages.js';
 
 const $ = (id) => document.getElementById(id);
 let active = null, items = [], pages = [], last = null, generation = 0, onPolish = null;
 // The photo tools share one page: pick photos, then make a PDF, Word file or deck.
 const PHOTOS = { 'images-to-pdf': 'pdf', 'images-to-docx': 'docx', 'images-to-pptx': 'pptx' };
 const MAKE = { pdf: 'Make PDF', docx: 'Make Word file', pptx: 'Make PowerPoint' };
-const MULTI = { 'pdf-merge': true, 'images-to-pdf': true, 'images-to-docx': true, 'images-to-pptx': true };
-const RUN_LABEL = { 'pdf-protect': 'Add password', 'pdf-unlock': 'Unlock PDF', 'pdf-compress': 'Compress PDF', 'pdf-repair': 'Repair PDF', 'pdf-sign': 'Sign and save', 'pdf-merge': 'Merge PDFs', 'pdf-split': 'Split PDF', 'pdf-organize': 'Save PDF', 'images-to-pdf': 'Make PDF', 'pdf-to-images': 'Save pages as images', 'pdf-polish': 'Polish the text', 'pdf-watermark': 'Add watermark', 'pdf-numbers': 'Add page numbers' };
+const MULTI = { 'pdf-merge': true, 'images-to-pdf': true, 'images-to-docx': true, 'images-to-pptx': true, 'pdf-interleave': true, 'pdf-letterhead': true };
+// Tools that need exactly two PDFs, in a set order.
+const PAIR = { 'pdf-interleave': ['Fronts', 'Backs'], 'pdf-letterhead': ['Your PDF', 'Letterhead'] };
+const RUN_LABEL = { 'pdf-protect': 'Add password', 'pdf-unlock': 'Unlock PDF', 'pdf-compress': 'Compress PDF', 'pdf-repair': 'Repair PDF', 'pdf-sign': 'Sign and save', 'pdf-merge': 'Merge PDFs', 'pdf-split': 'Split PDF', 'pdf-organize': 'Save PDF', 'images-to-pdf': 'Make PDF', 'pdf-to-images': 'Save pages as images', 'pdf-polish': 'Polish the text', 'pdf-watermark': 'Add watermark', 'pdf-numbers': 'Add page numbers', 'pdf-reverse': 'Reverse pages', 'pdf-insert-blank': 'Add blank pages', 'pdf-interleave': 'Mix into one PDF', 'pdf-remove-blank': 'Remove blank pages', 'pdf-crop': 'Crop PDF', 'pdf-header-footer': 'Add to every page', 'pdf-bates': 'Add Bates numbers', 'pdf-letterhead': 'Add letterhead', 'pdf-nup': 'Lay out pages', 'pdf-booklet': 'Make booklet', 'pdf-page-size': 'Resize pages', 'pdf-details': 'Save details', 'pdf-form': 'Save filled form', 'pdf-flatten': 'Flatten PDF', 'pdf-remove-markup': 'Remove markup', 'pdf-sanitize': 'Make it safe' };
 // Jobs whose default setting is right for most people run as soon as the file
 // lands. Change a setting afterwards and press the button to run it again.
-const AUTO = new Set(['pdf-polish', 'pdf-compress', 'pdf-repair', 'pdf-to-images']);
+const AUTO = new Set(['pdf-polish', 'pdf-compress', 'pdf-repair', 'pdf-to-images', 'pdf-reverse', 'pdf-remove-blank', 'pdf-flatten', 'pdf-sanitize', 'pdf-remove-markup']);
 const PHOTO_HINT = 'JPG, PNG, WebP, GIF or BMP · add as many as you like · or drop them here';
-const HINT = { 'images-to-pdf': PHOTO_HINT, 'images-to-docx': PHOTO_HINT, 'images-to-pptx': PHOTO_HINT, 'pdf-merge': 'Add two or more PDFs · or drop them here' };
+const HINT = { 'images-to-pdf': PHOTO_HINT, 'images-to-docx': PHOTO_HINT, 'images-to-pptx': PHOTO_HINT, 'pdf-merge': 'Add two or more PDFs · or drop them here', 'pdf-interleave': 'The fronts PDF first, then the backs · or drop both', 'pdf-letterhead': 'Your PDF first, then the letterhead PDF · or drop both' };
 
 export const setPolishHandler = (fn) => { onPolish = fn; };
 
@@ -49,7 +52,7 @@ function render() {
   $('pdf-files').hidden = !items.length || active?.id === 'pdf-organize';
   $('pdf-files').replaceChildren(...items.map((item, i) => {
     const row = document.createElement('li');
-    const name = document.createElement('strong'); name.textContent = item.file.name;
+    const name = document.createElement('strong'); name.textContent = (PAIR[active.id]?.[i] ? PAIR[active.id][i] + ': ' : '') + item.file.name;
     const info = document.createElement('span'); info.textContent = (item.pages ? item.pages + (item.pages === 1 ? ' page · ' : ' pages · ') : '') + formatBytes(item.file.size);
     row.append(name, info);
     if (multi) {
@@ -66,7 +69,7 @@ function render() {
   // No dead grey button before there's a file: the drop zone is the first step.
   $('pdf-run').closest('.primary-row').hidden = !items.length;
   if (items.length && AUTO.has(active?.id) && last && $('pdf-run').textContent === RUN_LABEL[active.id]) $('pdf-run').textContent = 'Redo with these settings';
-  $('pdf-run').disabled = !items.length || (active?.id === 'pdf-merge' && items.length < 2) || (active?.id === 'pdf-organize' && !pages.some((p) => !p.deleted));
+  $('pdf-run').disabled = !items.length || (active?.id === 'pdf-merge' && items.length < 2) || (PAIR[active?.id] && items.length !== 2) || (active?.id === 'pdf-organize' && !pages.some((p) => !p.deleted));
 }
 
 function move(i, step) {
@@ -92,6 +95,9 @@ export async function loadPdf(list) {
   }
   if (version !== generation) return;
   items = MULTI[active.id] ? items.concat(added) : added.slice(0, 1);
+  if (PAIR[active.id]) items = items.slice(-2);
+  if (active.id === 'pdf-details' && items[0]) fillDetails(items[0].bytes);
+  if (active.id === 'pdf-form' && items[0]) await drawForm(items[0].bytes);
   if (active.id === 'pdf-organize' && items[0]) await thumbnails(items[0].bytes, version);
   if (active.id === 'pdf-sign' && items[0]) { $('sign-page').replaceChildren(...Array.from({ length: items[0].pages }, (_, i) => new Option('Page ' + (i + 1), i))); $('sign-page').value = items[0].pages - 1; await signPreview(); }
   render();
@@ -188,6 +194,44 @@ async function run() {
       outputs = asPdf(await pdf.watermark(source.bytes, text, { opacity: Number($('pdf-wm-opacity').value) / 100 }), base + '-watermarked.pdf'); summary = 'Watermark added';
     } else if (tool === 'pdf-numbers') {
       outputs = asPdf(await pdf.pageNumbers(source.bytes, { position: $('pdf-num-pos').value, format: $('pdf-num-format').value }), base + '-numbered.pdf'); summary = 'Page numbers added';
+    } else if (tool === 'pdf-reverse') { outputs = asPdf(await more.reversePages(source.bytes), base + '-reversed.pdf'); summary = 'Reversed ' + source.pages + ' pages';
+    } else if (tool === 'pdf-insert-blank') {
+      const after = $('pdf-blank-after').value.split(/[,\s]+/).filter(Boolean).map(Number);
+      if (!after.length || after.some((n) => !Number.isInteger(n))) throw new Error('Type page numbers, like 0, 3, 5.');
+      outputs = asPdf(await more.insertBlankPages(source.bytes, after), base + '-with-blanks.pdf'); summary = 'Added ' + new Set(after).size + ' blank ' + (new Set(after).size === 1 ? 'page' : 'pages');
+    } else if (tool === 'pdf-interleave') { outputs = asPdf(await more.interleave(items[0].bytes, items[1].bytes, { reverseBacks: $('pdf-mix-reverse').checked }), base + '-double-sided.pdf'); summary = 'Mixed ' + (items[0].pages + items[1].pages) + ' pages';
+    } else if (tool === 'pdf-remove-blank') {
+      const blank = await findBlankPages(source.bytes, (n, total) => { $('pdf-run').textContent = 'Checking page ' + n + ' of ' + total + '…'; });
+      if (!blank.length) throw new Error('No blank pages found. Nothing to remove.');
+      if (blank.length === source.pages) throw new Error('Every page looks blank, so nothing was removed.');
+      const keep = Array.from({ length: source.pages }, (_, i) => i).filter((i) => !blank.includes(i));
+      outputs = asPdf(await pdf.pickPages(source.bytes, keep), base + '-no-blanks.pdf'); summary = 'Removed ' + blank.length + ' blank ' + (blank.length === 1 ? 'page' : 'pages') + ' (' + blank.map((i) => i + 1).join(', ') + ')';
+    } else if (tool === 'pdf-crop') {
+      const mm = Number($('pdf-crop-mm').value), sides = $('pdf-crop-sides').value;
+      outputs = asPdf(await more.cropMargins(source.bytes, { top: sides === 'lr' ? 0 : mm, bottom: sides === 'lr' ? 0 : mm, left: sides === 'tb' ? 0 : mm, right: sides === 'tb' ? 0 : mm }), base + '-cropped.pdf'); summary = 'Trimmed ' + mm + ' mm';
+    } else if (tool === 'pdf-header-footer') { outputs = asPdf(await more.headerFooter(source.bytes, $('pdf-hf-text').value, { position: $('pdf-hf-pos').value, name: source.file.name, skipFirst: $('pdf-hf-skip').checked }), base + '-stamped.pdf'); summary = 'Added to every page';
+    } else if (tool === 'pdf-bates') {
+      const prefix = $('pdf-bates-prefix').value.trim(), start = Number($('pdf-bates-start').value) || 0;
+      outputs = asPdf(await more.batesNumbers(source.bytes, { prefix, start, position: $('pdf-bates-pos').value }), base + '-bates.pdf'); summary = prefix + String(start).padStart(6, '0') + ' to ' + prefix + String(start + source.pages - 1).padStart(6, '0');
+    } else if (tool === 'pdf-letterhead') { outputs = asPdf(await more.overlay(items[0].bytes, items[1].bytes, { over: $('pdf-lh-over').checked }), base + '-letterhead.pdf'); summary = 'Letterhead added to ' + items[0].pages + ' pages';
+    } else if (tool === 'pdf-nup') { const per = Number($('pdf-nup-per').value); outputs = asPdf(await more.pagesPerSheet(source.bytes, { per, sheet: $('pdf-sheet').value }), base + '-' + per + '-up.pdf'); summary = per + ' pages per sheet, ' + Math.ceil(source.pages / per) + (Math.ceil(source.pages / per) === 1 ? ' sheet' : ' sheets');
+    } else if (tool === 'pdf-booklet') { outputs = asPdf(await more.booklet(source.bytes, { sheet: $('pdf-sheet').value }), base + '-booklet.pdf'); summary = 'Booklet ready. Print double-sided, flip on the short edge, then fold';
+    } else if (tool === 'pdf-page-size') { outputs = asPdf(await more.fitPageSize(source.bytes, { sheet: $('pdf-sheet').value }), base + '-' + $('pdf-sheet').value + '.pdf'); summary = 'Every page is now ' + ($('pdf-sheet').value === 'a4' ? 'A4' : 'US Letter');
+    } else if (tool === 'pdf-details') { outputs = asPdf(await more.setDetails(source.bytes, { title: $('pdf-meta-title').value, author: $('pdf-meta-author').value, subject: $('pdf-meta-subject').value, keywords: $('pdf-meta-keywords').value }), source.file.name); summary = 'Details saved';
+    } else if (tool === 'pdf-form') {
+      const values = {};
+      for (const input of document.querySelectorAll('#pdf-form-fields [data-field]')) values[input.dataset.field] = input.type === 'checkbox' ? input.checked : input.value;
+      if (!Object.keys(values).length) throw new Error('This PDF has no form fields to fill.');
+      outputs = asPdf(await more.fillForm(source.bytes, values, { flatten: $('pdf-form-flatten').checked }), base + '-filled.pdf'); summary = $('pdf-form-flatten').checked ? 'Form filled and flattened' : 'Form filled. It can still be edited';
+    } else if (tool === 'pdf-flatten') { outputs = asPdf(await more.flattenForm(source.bytes), base + '-flat.pdf'); summary = 'Form flattened';
+    } else if (tool === 'pdf-remove-markup') {
+      const result = await more.removeMarkup(source.bytes, { keepLinks: $('pdf-keep-links').checked });
+      if (!result.removed) throw new Error('No comments, highlights or drawings found.');
+      outputs = asPdf(result.bytes, base + '-clean.pdf'); summary = 'Removed ' + result.removed + (result.removed === 1 ? ' mark' : ' marks');
+    } else if (tool === 'pdf-sanitize') {
+      const { bytes, found } = await more.sanitize(source.bytes, { links: $('pdf-strip-links').checked, details: $('pdf-strip-details').checked });
+      const parts = [found.scripts && found.scripts + (found.scripts === 1 ? ' script or action' : ' scripts and actions'), found.files && found.files + (found.files === 1 ? ' attachment' : ' attachments'), found.links && found.links + (found.links === 1 ? ' link' : ' links'), found.details && 'the details'].filter(Boolean);
+      outputs = asPdf(bytes, base + '-safe.pdf'); summary = parts.length ? 'Removed ' + parts.join(', ') : 'Nothing risky found. Saved a clean copy anyway';
     } else if (tool === 'pdf-protect') {
       const more = await import('./conv-pdf-more.js');
       if ($('pdf-pass').value !== $('pdf-pass2').value) throw new Error('The two passwords don’t match.');
@@ -236,6 +280,51 @@ $('pdf-make').addEventListener('change', () => { $('pdf-output').hidden = true; 
 $('pdf-run').addEventListener('click', run);
 $('pdf-download').addEventListener('click', () => { if (last) island.saveBlob(last.blob, last.name); });
 dropZone($('pdf-view'), loadPdf);
+
+
+// ---------- Details, forms and blank pages ----------
+
+async function fillDetails(bytes) {
+  try {
+    const d = await more.readDetails(bytes);
+    $('pdf-meta-title').value = d.title; $('pdf-meta-author').value = d.author; $('pdf-meta-subject').value = d.subject; $('pdf-meta-keywords').value = d.keywords;
+  } catch (error) { showError(error.message); }
+}
+
+async function drawForm(bytes) {
+  const box = $('pdf-form-fields');
+  let fields = [];
+  try { fields = await more.formFields(bytes); } catch (error) { showError(error.message); }
+  if (!fields.length) { const p = document.createElement('p'); p.className = 'form-empty'; p.textContent = 'No fillable fields in this PDF. Try Sign a PDF to write on it instead.'; box.replaceChildren(p); return; }
+  box.replaceChildren(...fields.map((field) => {
+    const label = document.createElement('label'); label.className = field.kind === 'CheckBox' ? 'check' : '';
+    const name = document.createElement('span'); name.textContent = field.name.replace(/[._]+/g, ' ');
+    let input;
+    if (field.kind === 'CheckBox') { input = document.createElement('input'); input.type = 'checkbox'; input.checked = !!field.value; }
+    else if (field.options) { input = document.createElement('select'); input.append(new Option('—', ''), ...field.options.map((o) => new Option(o, o))); input.value = field.value || ''; }
+    else if (field.multiline) { input = document.createElement('textarea'); input.className = 'text-input'; input.rows = 3; input.value = field.value || ''; }
+    else { input = document.createElement('input'); input.className = 'text-input'; input.value = field.value || ''; }
+    input.dataset.field = field.name; input.disabled = field.readOnly;
+    if (field.kind === 'CheckBox') label.append(input, name); else label.append(name, input);
+    return label;
+  }));
+}
+
+// Renders each page small and looks for ink.
+async function findBlankPages(bytes, onPage) {
+  const { images } = await pdf.renderPages(bytes, { scale: 0.5, type: 'image/png', onPage });
+  const blank = [];
+  for (const image of images) {
+    const bitmap = await createImageBitmap(image.blob);
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height), ctx = canvas.getContext('2d');
+    ctx.drawImage(bitmap, 0, 0);
+    // Ignore a thin border, where scanners leave shadows.
+    const edge = Math.round(Math.min(bitmap.width, bitmap.height) * 0.04);
+    const data = ctx.getImageData(edge, edge, bitmap.width - edge * 2, bitmap.height - edge * 2).data;
+    if (more.blankFromPixels(data)) blank.push(image.page - 1);
+  }
+  return blank;
+}
 
 // ---------- Signature pad and placement ----------
 let signed = false, placed = null, drawing = false;

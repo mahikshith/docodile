@@ -18,6 +18,8 @@ export const USE_CASES = [
   { id: 'locked', icon: 'unlock', title: 'Open a locked bank statement', line: 'Type the password once, keep an open copy.', steps: ['pdf-unlock', 'pdf-to-word'] },
   { id: 'sheet', icon: 'table', title: 'Share a spreadsheet', line: 'A readable PDF, or CSV for another app.', steps: ['xlsx>pdf', 'excel-to-csv'] },
   { id: 'interview', icon: 'resume', title: 'Land the interview', line: 'A resume that gets past the bots, plus a letter.', steps: ['resume', 'resume-check', 'cover-letter'] },
+  { id: 'duplex', icon: 'merge', title: 'Scan both sides on a one-sided scanner', line: 'Scan fronts, flip the stack, scan backs.', steps: ['pdf-interleave', 'pdf-remove-blank', 'pdf-compress'] },
+  { id: 'form', icon: 'pen', title: 'Fill in and send a form', line: 'Type the answers, lock them, attach it.', steps: ['pdf-form', 'pdf-sign', 'pdf-compress'] },
   { id: 'config', icon: 'code', title: 'Move data between apps', line: 'JSON, YAML, XML or CSV, as the app needs it.', steps: ['data-convert', 'csv>sql'] },
   { id: 'draft', icon: 'sparkle', title: 'Remove the AI slop from a draft', line: 'Sound like a person again, in one click.', steps: ['light-edit', 'writing-check', 'word-humanize'] },
   { id: 'audio', icon: 'audio', title: 'Keep the sound from a video', line: 'A lecture or song as MP3.', steps: ['video-to-audio', 'audio-convert'] },
