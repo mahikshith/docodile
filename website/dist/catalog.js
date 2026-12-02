@@ -25,7 +25,7 @@ const ACCEPTS = {
   'data-convert': ['json', 'yaml', 'toml', 'xml', 'jsonl', 'csv', 'tsv'],
   ebook: ['docx', 'md', 'html', 'txt', 'odt', 'srt', 'vtt', 'epub'],
   'pdf-merge': ['pdf'], 'pdf-split': ['pdf'], 'pdf-organize': ['pdf'], 'images-to-pdf': IMAGES, 'scan-pages': IMAGES, 'images-to-docx': IMAGES, 'images-to-pptx': IMAGES, 'pdf-to-images': ['pdf'],
-  'pdf-compress': ['pdf'], 'pdf-sign': ['pdf'], 'pdf-protect': ['pdf'], 'pdf-unlock': ['pdf'], 'pdf-repair': ['pdf'],
+  'pdf-compress': ['pdf'], 'pdf-sign': ['pdf'], 'pdf-protect': ['pdf'], 'pdf-unlock': ['pdf'], 'pdf-repair': ['pdf'], 'pdf-permissions': ['pdf'], 'pdf-web': ['pdf'],
   ocr: ['pdf', ...IMAGES], 'pdf-watermark': ['pdf'], 'pdf-numbers': ['pdf'], 'pdf-labels': ['pdf'], 'pdf-reverse': ['pdf'], 'pdf-insert-blank': ['pdf'], 'pdf-interleave': ['pdf'], 'pdf-remove-blank': ['pdf'], 'pdf-crop': ['pdf'], 'pdf-straighten': ['pdf'], 'pdf-header-footer': ['pdf'], 'pdf-bates': ['pdf'], 'pdf-letterhead': ['pdf'], 'pdf-nup': ['pdf'], 'pdf-booklet': ['pdf'], 'pdf-page-size': ['pdf'], 'pdf-details': ['pdf'], 'pdf-bookmarks': ['pdf'], 'pdf-form': ['pdf'], 'pdf-flatten': ['pdf'], 'pdf-remove-markup': ['pdf'], 'pdf-sanitize': ['pdf'], 'pdf-redact': ['pdf'], 'pdf-logo': ['pdf'], 'pdf-attach': ['pdf'], 'pdf-extract-images': ['pdf'], 'pdf-greyscale': ['pdf'], 'pdf-compare': ['pdf'],
   metadata: ['jpg', 'png', 'webp', 'gif', 'pdf', 'docx', 'pptx', 'xlsx'],
   'image-convert': IMAGES, 'image-compress': ['jpg', 'png', 'webp'], 'image-resize': IMAGES,
@@ -76,11 +76,11 @@ export const categories = [
   },
   {
     id: 'protect', title: 'Protect and privacy', blurb: 'Lock files, unlock them, and strip what they say about you.',
-    cards: [T('pdf-protect'), T('pdf-unlock'), T('pdf-redact'), T('metadata'), T('pdf-sanitize'), T('pdf-details')],
+    cards: [T('pdf-protect'), T('pdf-permissions'), T('pdf-unlock'), T('pdf-redact'), T('metadata'), T('pdf-sanitize'), T('pdf-details')],
   },
   {
     id: 'compress', title: 'Compress and repair', blurb: 'Shrink files to email size, or rescue ones that won’t open.',
-    cards: [T('pdf-compress'), T('image-compress'), T('pdf-repair')],
+    cards: [T('pdf-compress'), T('image-compress'), T('pdf-web'), T('pdf-repair')],
   },
   {
     id: 'images', title: 'Images', blurb: 'Convert, resize and clean up photos and graphics.',

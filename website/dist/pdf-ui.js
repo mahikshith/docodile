@@ -15,10 +15,10 @@ const MAKE = { pdf: 'Make PDF', docx: 'Make Word file', pptx: 'Make PowerPoint' 
 const MULTI = { 'pdf-merge': true, 'images-to-pdf': true, 'images-to-docx': true, 'images-to-pptx': true, 'pdf-interleave': true, 'pdf-letterhead': true, 'pdf-compare': true };
 // Tools that need exactly two PDFs, in a set order.
 const PAIR = { 'pdf-interleave': ['Fronts', 'Backs'], 'pdf-letterhead': ['Your PDF', 'Letterhead'], 'pdf-compare': ['Old', 'New'] };
-const RUN_LABEL = { 'pdf-protect': 'Add password', 'pdf-unlock': 'Unlock PDF', 'pdf-compress': 'Compress PDF', 'pdf-repair': 'Repair PDF', 'pdf-sign': 'Sign and save', 'pdf-merge': 'Merge PDFs', 'pdf-split': 'Split PDF', 'pdf-organize': 'Save PDF', 'images-to-pdf': 'Make PDF', 'pdf-to-images': 'Save pages as images', 'pdf-polish': 'Polish the text', 'pdf-watermark': 'Add watermark', 'pdf-numbers': 'Add page numbers', 'pdf-reverse': 'Reverse pages', 'pdf-insert-blank': 'Add blank pages', 'pdf-interleave': 'Mix into one PDF', 'pdf-remove-blank': 'Remove blank pages', 'pdf-crop': 'Crop PDF', 'pdf-straighten': 'Straighten pages', 'pdf-header-footer': 'Add to every page', 'pdf-bates': 'Add Bates numbers', 'pdf-letterhead': 'Add letterhead', 'pdf-nup': 'Lay out pages', 'pdf-booklet': 'Make booklet', 'pdf-page-size': 'Resize pages', 'pdf-details': 'Save details', 'pdf-bookmarks': 'Save bookmarks', 'pdf-labels': 'Save page labels', 'pdf-form': 'Save filled form', 'pdf-flatten': 'Flatten PDF', 'pdf-remove-markup': 'Remove markup', 'pdf-sanitize': 'Make it safe', 'pdf-redact': 'Black out and save', 'pdf-logo': 'Add picture', 'pdf-attach': 'Attach and save', 'pdf-extract-images': 'Save pictures', 'pdf-greyscale': 'Make black and white', 'pdf-compare': 'Compare' };
+const RUN_LABEL = { 'pdf-protect': 'Add password', 'pdf-unlock': 'Unlock PDF', 'pdf-compress': 'Compress PDF', 'pdf-repair': 'Repair PDF', 'pdf-permissions': 'Save with limits', 'pdf-web': 'Optimise for web', 'pdf-sign': 'Sign and save', 'pdf-merge': 'Merge PDFs', 'pdf-split': 'Split PDF', 'pdf-organize': 'Save PDF', 'images-to-pdf': 'Make PDF', 'pdf-to-images': 'Save pages as images', 'pdf-polish': 'Polish the text', 'pdf-watermark': 'Add watermark', 'pdf-numbers': 'Add page numbers', 'pdf-reverse': 'Reverse pages', 'pdf-insert-blank': 'Add blank pages', 'pdf-interleave': 'Mix into one PDF', 'pdf-remove-blank': 'Remove blank pages', 'pdf-crop': 'Crop PDF', 'pdf-straighten': 'Straighten pages', 'pdf-header-footer': 'Add to every page', 'pdf-bates': 'Add Bates numbers', 'pdf-letterhead': 'Add letterhead', 'pdf-nup': 'Lay out pages', 'pdf-booklet': 'Make booklet', 'pdf-page-size': 'Resize pages', 'pdf-details': 'Save details', 'pdf-bookmarks': 'Save bookmarks', 'pdf-labels': 'Save page labels', 'pdf-form': 'Save filled form', 'pdf-flatten': 'Flatten PDF', 'pdf-remove-markup': 'Remove markup', 'pdf-sanitize': 'Make it safe', 'pdf-redact': 'Black out and save', 'pdf-logo': 'Add picture', 'pdf-attach': 'Attach and save', 'pdf-extract-images': 'Save pictures', 'pdf-greyscale': 'Make black and white', 'pdf-compare': 'Compare' };
 // Jobs whose default setting is right for most people run as soon as the file
 // lands. Change a setting afterwards and press the button to run it again.
-const AUTO = new Set(['pdf-polish', 'pdf-compress', 'pdf-repair', 'pdf-to-images', 'pdf-reverse', 'pdf-remove-blank', 'pdf-flatten', 'pdf-sanitize', 'pdf-remove-markup', 'pdf-extract-images']);
+const AUTO = new Set(['pdf-polish', 'pdf-compress', 'pdf-repair', 'pdf-web', 'pdf-to-images', 'pdf-reverse', 'pdf-remove-blank', 'pdf-flatten', 'pdf-sanitize', 'pdf-remove-markup', 'pdf-extract-images']);
 const PHOTO_HINT = 'JPG, PNG, WebP, GIF or BMP · add as many as you like · or drop them here';
 const HINT = { 'images-to-pdf': PHOTO_HINT, 'images-to-docx': PHOTO_HINT, 'images-to-pptx': PHOTO_HINT, 'pdf-merge': 'Add two or more PDFs · or drop them here', 'pdf-interleave': 'The fronts PDF first, then the backs · or drop both', 'pdf-letterhead': 'Your PDF first, then the letterhead PDF · or drop both', 'pdf-compare': 'The old version first, then the new one · or drop both' };
 
@@ -311,6 +311,14 @@ async function run() {
       const more = await import('./conv-pdf-more.js');
       if (!more.isEncrypted(source.bytes)) throw new Error('This PDF has no password to remove.');
       outputs = asPdf(await more.unlock(source.bytes, $('pdf-unlock-pass').value), base + '-unlocked.pdf'); summary = 'Password removed';
+    } else if (tool === 'pdf-permissions') {
+      const more = await import('./conv-pdf-more.js');
+      const allowed = { allowPrint: $('pdf-allow-print').checked, allowCopy: $('pdf-allow-copy').checked, allowEdit: $('pdf-allow-edit').checked };
+      outputs = asPdf(await more.restrict(source.bytes, allowed), base + '-limited.pdf');
+      summary = 'Opens for anyone. ' + ['printing', 'copying', 'changes'].filter((_, i) => !Object.values(allowed)[i]).join(', ').replace(/^./, (c) => c.toUpperCase()) + ' blocked in readers that respect it';
+    } else if (tool === 'pdf-web') {
+      const more = await import('./conv-pdf-more.js');
+      outputs = asPdf(await more.linearize(source.bytes), base + '-web.pdf'); summary = 'Optimised for fast web view: the first page shows while the rest loads';
     } else if (tool === 'pdf-repair') {
       const more = await import('./conv-pdf-more.js');
       outputs = asPdf(await more.repair(source.bytes), base + '-repaired.pdf'); summary = 'Rebuilt the PDF’s structure';
