@@ -104,7 +104,7 @@ export function detectFormat(file) {
 export function targets(from) {
   const out = new Set();
   if (DOC_IN.includes(from)) DOC_OUT.forEach((t) => out.add(t));
-  if (from === 'pdf') ['jpg', 'png', 'webp', 'tiff', 'cbz'].forEach((t) => out.add(t));
+  if (from === 'pdf') ['jpg', 'png', 'webp', 'tiff', 'cbz', 'json'].forEach((t) => out.add(t));
   if (from === 'cbz') out.add('pdf');
   if (DATA_IN.includes(from) || STRUCT_IN.includes(from)) [...DATA_OUT, ...STRUCT_OUT].forEach((t) => out.add(t));
   if (from === 'html' || from === 'md') ['xlsx', 'csv', 'json'].forEach((t) => out.add(t));
@@ -362,6 +362,10 @@ export async function convertFile(file, to, progress) {
     const { renderPages } = await import('./conv-pdf.js');
     const { images } = await renderPages(await bytesOf(file), { type: FORMATS[to].mime, scale: 2, onPage: (n, total) => progress?.('Drawing page ' + n + ' of ' + total) });
     return images.map((image) => ({ blob: image.blob, name: baseName(file.name) + '-page-' + String(image.page).padStart(String(images.length).length, '0') + '.' + to }));
+  }
+  if (from === 'pdf' && to === 'json') {
+    const { pdfToJson } = await import('./pdf-json.js');
+    return wrap(await pdfToJson(await bytesOf(file), { onPage: (n, total) => progress?.('Reading page ' + n + ' of ' + total) }));
   }
   if (from === 'pdf' && to === 'tiff') {
     // One TIFF with every page, the way fax and archive systems want it.

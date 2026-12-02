@@ -37,6 +37,10 @@ export function routeNote(from, to) {
     rows.push(['You get', 'One PDF page per slide, at the slide’s size']);
     rows.push(['Keeps', 'Layout, backgrounds, pictures, shapes, tables, colours, text sizes and bullets, with text you can select']);
     rows.push(['Drops', 'Animations, video and notes. Text is drawn in Noto Sans, so line breaks can shift a little from your fonts. Charts and SmartArt show their saved preview picture, or a plain box if the deck has none']);
+  } else if (from === 'pdf' && to === 'json') {
+    rows.push(['You get', 'Every page’s text, layout and links as JSON. Also details, bookmarks, labels and form fields']);
+    rows.push(['Keeps', 'Every word in reading order, with where it sits on the page (points from the top-left)']);
+    rows.push(['Drops', 'Pictures and drawings. Scanned pages have no text to read; use Read text from scans first']);
   } else if (from === 'pdf' && to === 'pptx') {
     rows.push(['You get', 'One slide per page, the same size as the page']);
     rows.push(['Keeps', 'How the page looks, as a background picture, with the text on top as real text boxes you can edit']);
