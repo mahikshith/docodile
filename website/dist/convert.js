@@ -4,6 +4,7 @@
 import * as libs from './libs.js';
 import * as docs from './conv-doc.js';
 import * as data from './conv-data.js';
+import { STRUCT_IN, STRUCT_OUT } from './conv-struct.js';
 import { AUDIO_IN, AUDIO_OUT } from './conv-audio.js';
 import { ARCHIVE_IN, ARCHIVE_OUT, EXTENSION, archiveFormat, stripArchiveExtension } from './conv-archive.js';
 
@@ -20,6 +21,11 @@ export const FORMATS = {
   csv: { label: 'CSV', name: 'Comma-separated values', mime: 'text/csv' },
   tsv: { label: 'TSV', name: 'Tab-separated values', mime: 'text/tab-separated-values' },
   json: { label: 'JSON', name: 'JSON', mime: 'application/json' },
+  yaml: { label: 'YAML', name: 'YAML', mime: 'application/yaml' },
+  toml: { label: 'TOML', name: 'TOML', mime: 'application/toml' },
+  xml: { label: 'XML', name: 'XML', mime: 'application/xml' },
+  jsonl: { label: 'JSON Lines', name: 'JSON Lines (NDJSON)', mime: 'application/jsonl' },
+  sql: { label: 'SQL', name: 'SQL inserts', mime: 'application/sql' },
   xlsx: { label: 'Excel', name: 'Excel workbook', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
   ods: { label: 'ODS', name: 'OpenDocument spreadsheet', mime: 'application/vnd.oasis.opendocument.spreadsheet' },
   srt: { label: 'SRT', name: 'Subtitles', mime: 'application/x-subrip' },
@@ -57,9 +63,9 @@ export const FORMATS = {
   xz: { label: 'XZ', name: 'XZ file', mime: 'application/x-xz' },
 };
 export const FAMILY = (id) => AUDIO_IN.includes(id) ? 'audio' : ARCHIVE_IN.includes(id) ? 'archive' : null;
-const ALIASES = { htm: 'html', xhtml: 'html', markdown: 'md', jpeg: 'jpg', text: 'txt', tif: 'tiff', m4v: 'mp4', oga: 'ogg', wave: 'wav' };
+const ALIASES = { yml: 'yaml', ndjson: 'jsonl', htm: 'html', xhtml: 'html', markdown: 'md', jpeg: 'jpg', text: 'txt', tif: 'tiff', m4v: 'mp4', oga: 'ogg', wave: 'wav' };
 // MIME types browsers report that differ from the ones above.
-const MIME_ALIASES = { 'audio/mp3': 'mp3', 'audio/x-wav': 'wav', 'audio/wave': 'wav', 'audio/x-flac': 'flac', 'audio/x-m4a': 'm4a', 'audio/m4a': 'm4a', 'application/x-zip-compressed': 'zip', 'application/x-rar-compressed': 'rar', 'application/x-gzip': 'gz', 'application/x-tar': 'tar' };
+const MIME_ALIASES = { 'text/xml': 'xml', 'text/yaml': 'yaml', 'application/x-yaml': 'yaml', 'application/x-ndjson': 'jsonl', 'audio/mp3': 'mp3', 'audio/x-wav': 'wav', 'audio/wave': 'wav', 'audio/x-flac': 'flac', 'audio/x-m4a': 'm4a', 'audio/m4a': 'm4a', 'application/x-zip-compressed': 'zip', 'application/x-rar-compressed': 'rar', 'application/x-gzip': 'gz', 'application/x-tar': 'tar' };
 
 const DOC_IN = ['txt', 'md', 'html', 'docx', 'odt', 'epub', 'pdf', 'pptx'];
 const DOC_OUT = ['pdf', 'docx', 'md', 'html', 'txt', 'odt', 'rtf', 'epub', 'pptx'];
@@ -83,7 +89,7 @@ export function targets(from) {
   const out = new Set();
   if (DOC_IN.includes(from)) DOC_OUT.forEach((t) => out.add(t));
   if (from === 'pdf') ['jpg', 'png', 'webp'].forEach((t) => out.add(t));
-  if (DATA_IN.includes(from)) DATA_OUT.forEach((t) => out.add(t));
+  if (DATA_IN.includes(from) || STRUCT_IN.includes(from)) [...DATA_OUT, ...STRUCT_OUT].forEach((t) => out.add(t));
   if (from === 'html' || from === 'md') ['xlsx', 'csv', 'json'].forEach((t) => out.add(t));
   if (SUBS.includes(from)) [...SUBS, 'txt'].forEach((t) => out.add(t));
   if (IMAGE_IN.includes(from)) IMAGE_OUT.forEach((t) => out.add(t));
@@ -153,13 +159,14 @@ async function readDoc(file, from, progress) {
     if (!scanned.blocks.length) throw new Error('No text found in this PDF, even after reading it as a scan.');
     return scanned;
   }
-  if (DATA_IN.includes(from)) return docs.blocksFromTable(await readTable(file, from));
+  if (DATA_IN.includes(from) || STRUCT_IN.includes(from)) return docs.blocksFromTable(await readTable(file, from));
   throw new Error('Can’t read ' + from + ' files yet.');
 }
 
 export async function readTable(file, from) {
   if (from === 'csv' || from === 'tsv') return { sheets: [{ name: baseName(file.name), rows: data.parseDelimited(await text(file), from === 'tsv' ? '\t' : undefined) }] };
   if (from === 'json') return data.parseJson(await text(file));
+  if (STRUCT_IN.includes(from)) return data.parseJson(JSON.stringify(await (await import('./conv-struct.js')).parseStruct(await text(file), from)));
   if (from === 'xlsx') return data.readXlsx(await bytesOf(file));
   if (from === 'ods') return data.readOds(await bytesOf(file));
   if (from === 'html') return data.tableFromHtml(docs.inertHtml(await text(file)));
@@ -254,6 +261,9 @@ async function writeImage(file, from, to) {
 
 // ---------- Entry point ----------
 // Returns [{ blob, name }]. Most routes give one file; PDF → images gives one per page.
+// A table as JSON values: a list of records, or one list per sheet.
+const recordsOf = (table) => JSON.parse(data.writeJson(table));
+
 export async function convertFile(file, to, progress) {
   const from = detectFormat(file);
   if (!from) throw new Error('Whitewash doesn’t recognise this file type.');
@@ -297,7 +307,19 @@ export async function convertFile(file, to, progress) {
     const cues = parseSubtitles(await text(file));
     return wrap(to === 'srt' ? writeSrt(cues) : to === 'vtt' ? writeVtt(cues) : cues.map((c) => c.text).join('\n') + '\n');
   }
-  if (TABLE_ONLY.includes(to) || (DATA_IN.includes(from) && to === 'md')) {
+  // Structured data keeps its nesting between JSON, YAML, TOML, XML and JSON
+  // Lines. Tables come in as a list of rows with typed values.
+  if (STRUCT_OUT.includes(to) && (STRUCT_IN.includes(from) || DATA_IN.includes(from))) {
+    const struct = await import('./conv-struct.js');
+    progress?.('Reading ' + FORMATS[from].label);
+    const value = STRUCT_IN.includes(from) ? await struct.parseStruct(await text(file), from) : recordsOf(await readTable(file, from));
+    if (to === 'sql') {
+      const table = STRUCT_IN.includes(from) ? data.parseJson(JSON.stringify(value)) : await readTable(file, from);
+      return wrap(struct.writeSql(table.sheets.map((sheet) => ({ name: table.sheets.length > 1 ? sheet.name : baseName(file.name), records: JSON.parse(data.writeJson({ sheets: [sheet] })) }))));
+    }
+    return wrap(await struct.writeStruct(value, to));
+  }
+  if (TABLE_ONLY.includes(to) || ((DATA_IN.includes(from) || STRUCT_IN.includes(from)) && to === 'md')) {
     const table = await readTable(file, from);
     // CSV and TSV hold one table, so a workbook with several sheets gives one file per sheet.
     if ((to === 'csv' || to === 'tsv') && table.sheets.length > 1) {

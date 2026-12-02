@@ -17,6 +17,7 @@ export const USE_CASES = [
   { id: 'pages', icon: 'split', title: 'Send only some pages', line: 'Pull out, reorder or turn pages.', steps: ['pdf-split', 'pdf-organize'] },
   { id: 'locked', icon: 'unlock', title: 'Open a locked bank statement', line: 'Type the password once, keep an open copy.', steps: ['pdf-unlock', 'pdf-to-word'] },
   { id: 'sheet', icon: 'table', title: 'Share a spreadsheet', line: 'A readable PDF, or CSV for another app.', steps: ['xlsx>pdf', 'excel-to-csv'] },
+  { id: 'config', icon: 'code', title: 'Move data between apps', line: 'JSON, YAML, XML or CSV, as the app needs it.', steps: ['data-convert', 'csv>sql'] },
   { id: 'draft', icon: 'sparkle', title: 'Fix an AI-written draft', line: 'Cut the filler and stock phrases.', steps: ['light-edit', 'writing-check', 'word-humanize'] },
   { id: 'audio', icon: 'audio', title: 'Keep the sound from a video', line: 'A lecture or song as MP3.', steps: ['video-to-audio', 'audio-convert'] },
   { id: 'broken', icon: 'wrench', title: 'Rescue a file that won’t open', line: 'Repair a PDF or unpack an archive.', steps: ['pdf-repair', 'archives'] },
