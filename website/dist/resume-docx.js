@@ -5,7 +5,7 @@
 // column here, in the same order the PDF reads in. No author, dates or app
 // name are written.
 import { deflateEntry, writeZip } from './office-zip.js';
-import { settingsOf, visibleSections, entryParts, contactParts, shortUrl, safeHref, coverLetterResume, textBlocks } from './resume-model.js';
+import { settingsOf, visibleSections, entryParts, stackedParts, contactParts, shortUrl, safeHref, coverLetterResume, textBlocks } from './resume-model.js';
 
 const encoder = new TextEncoder();
 const esc = (text) => String(text ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g, '');
@@ -25,6 +25,10 @@ const LOOK = {
   technical: { name: 2.1, align: 'left', rule: false, bar: true, upper: true, accentHeads: true },
   executive: { name: 2.8, align: 'left', rule: true, upper: false, accentHeads: true, accentName: true, label: 'italic' },
   academic: { name: 2, align: 'center', rule: true, upper: false, accentHeads: true, label: 'italic' },
+  bigtech: { name: 2.3, align: 'center', rule: true, upper: true, accentHeads: false, entry: 'stacked' },
+  newgrad: { name: 2.3, align: 'center', rule: true, upper: true, accentHeads: false, entry: 'stacked' },
+  harvard: { name: 1.9, align: 'center', rule: true, upper: true, accentHeads: false, label: 'italic', entry: 'stacked', centerHeads: true },
+  minimal: { name: 2.2, align: 'left', rule: false, upper: false, accentHeads: false, lightHeads: true },
   sidebar: { name: 2.3, align: 'left', rule: true, upper: true, accentHeads: true },
   banner: { name: 2.4, align: 'left', rule: true, upper: true, accentHeads: true, accentName: true },
 };
@@ -72,7 +76,7 @@ export async function resumeDocx(resume) {
     const color = look.accentHeads ? accent : INK;
     const border = look.rule ? '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="' + (look.accentHeads ? accent : '8C8C94') + '"/></w:pBdr>'
       : look.bar ? '<w:pBdr><w:left w:val="single" w:sz="24" w:space="6" w:color="' + accent + '"/></w:pBdr>' : '';
-    return para([{ text: title, b: true, caps: look.upper, color, size: s.size * 1.12 }], { style: 'Heading1', keep: true, border, before: twips(12), after: twips(4), indent: look.bar ? '<w:ind w:left="140"/>' : '' });
+    return para([{ text: title, b: !look.lightHeads, caps: look.upper, color: look.lightHeads ? MUTED : color, size: s.size * 1.12 }], { style: 'Heading1', keep: true, border, before: twips(12), after: twips(4), indent: look.bar ? '<w:ind w:left="140"/>' : '', align: look.centerHeads ? 'center' : '' });
   };
   const prose = (text, { keep = false } = {}) => {
     const blocks = textBlocks(text);
@@ -88,8 +92,13 @@ export async function resumeDocx(resume) {
       const p = entryParts(sec.custom ? 'custom' : sec.key, item, s.dates);
       const left = [...(p.title ? [{ text: p.title, b: true }] : []), ...(p.sub ? [{ text: (p.title ? ', ' : '') + p.sub }] : [])];
       const more = p.where || p.text || p.bullets?.length || p.url;
-      if (left.length || p.when) out.push(para([...left, ...(p.when ? [{ text: '\t' + p.when, color: MUTED }] : [])], { tabs: RIGHT_TAB, keep: !!more, before: n ? twips(5) : 0, after: 0 }));
-      if (p.where) out.push(para([{ text: p.where, i: true, color: MUTED, size: s.size * 0.95 }], { keep: !!(p.text || p.bullets?.length), after: 20 }));
+      if (look.entry === 'stacked') {
+        const st = stackedParts(sec.custom ? 'custom' : sec.key, p);
+        out.push(para([{ text: st.head, b: true }, ...(st.headRight ? [{ text: '\t' + st.headRight }] : [])], { tabs: RIGHT_TAB, keep: true, before: n ? twips(5) : 0, after: 0 }));
+        if (st.role || st.roleRight) out.push(para([{ text: st.role, i: true }, ...(st.roleRight ? [{ text: '\t' + st.roleRight, i: true }] : [])], { tabs: RIGHT_TAB, keep: !!more, after: 0 }));
+        if (st.where) out.push(para([{ text: st.where, i: true, color: MUTED, size: s.size * 0.95 }], { keep: !!(p.text || p.bullets?.length), after: 20 }));
+      } else if (left.length || p.when) out.push(para([...left, ...(p.when ? [{ text: '\t' + p.when, color: MUTED }] : [])], { tabs: RIGHT_TAB, keep: !!more, before: n ? twips(5) : 0, after: 0 }));
+      if (p.where && look.entry !== 'stacked') out.push(para([{ text: p.where, i: true, color: MUTED, size: s.size * 0.95 }], { keep: !!(p.text || p.bullets?.length), after: 20 }));
       if (p.text) prose(p.text);
       for (const bullet of p.bullets || []) { bullets = true; out.push(para([{ text: bullet }], { style: 'ListParagraph', num: true, after: twips(1.5) })); }
       if (p.url && safeHref(p.url)) out.push(para([{ text: shortUrl(p.url), href: safeHref(p.url), size: s.size * 0.92 }], { after: 20 }));

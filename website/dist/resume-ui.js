@@ -2,7 +2,7 @@
 // download it. The resume is kept in this browser's storage so it survives a
 // reload; nothing leaves the tab.
 import * as libs from './libs.js';
-import { TEMPLATES, SECTIONS, CUSTOM_FIELDS, sectionInfo, settingsOf, defaultOrder, normalize, emptyResume, sampleResume, formatDate, parseDate, toJsonResume, toPlainText, toMarkdown, newId } from './resume-model.js';
+import { TEMPLATES, SECTIONS, CUSTOM_FIELDS, sectionInfo, settingsOf, defaultOrder, spacingFor, normalize, emptyResume, sampleResume, formatDate, parseDate, toJsonResume, toPlainText, toMarkdown, newId } from './resume-model.js';
 import { resumePdf, coverLetterPdf } from './resume-pdf.js';
 import { resumeDocx, coverLetterDocx } from './resume-docx.js';
 import { importResume } from './resume-import.js';
@@ -211,7 +211,7 @@ function entryCard(key, items, item, i, fields) {
 function renderDesign() {
   const s = S();
   const set = (k, v) => { s[k] = v; changed(); renderDesign(); };
-  const grid = el('div', { class: 'tgrid' }, ...TEMPLATES.map((t) => el('button', { type: 'button', class: 'tcard' + (s.template === t.id ? ' active' : ''), 'aria-pressed': String(s.template === t.id), onclick: () => { s.template = t.id; s.font = t.font; s.accent = t.accent; s.spacing = t.id === 'compact' ? 'tight' : t.id === 'executive' ? 'roomy' : 'normal'; s.order = []; changed(); renderDesign(); } },
+  const grid = el('div', { class: 'tgrid' }, ...TEMPLATES.map((t) => el('button', { type: 'button', class: 'tcard' + (s.template === t.id ? ' active' : ''), 'aria-pressed': String(s.template === t.id), onclick: () => { s.template = t.id; s.font = t.font; s.accent = t.accent; s.spacing = spacingFor(t.id); s.order = []; changed(); renderDesign(); } },
     el('span', { class: 'tthumb', 'data-template': t.id }, thumbs.get(t.id + '|' + thumbKey()) ? el('img', { src: thumbs.get(t.id + '|' + thumbKey()), alt: '' }) : null),
     el('strong', { text: t.name }), el('small', { text: t.columns === 2 ? 'Two columns · for people' : 'One column · ATS-safe' }))));
   const seg = (label, key, options) => el('div', { class: 'rf' }, el('span', { text: label }), el('div', { class: 'seg', role: 'group', 'aria-label': label },
@@ -241,7 +241,7 @@ async function drawThumbs() {
     if (!thumbs.has(id)) {
       try {
         const copy = JSON.parse(JSON.stringify(state.resume));
-        Object.assign(copy.meta.whitewash, { template: t.id, font: t.font, accent: t.accent, order: [], spacing: 'normal' });
+        Object.assign(copy.meta.whitewash, { template: t.id, font: t.font, accent: t.accent, order: [], spacing: spacingFor(t.id) });
         const { bytes } = await resumePdf(copy, libs);
         const [canvas] = await renderToCanvases(bytes, 170, 1);
         thumbs.set(id, canvas.toDataURL('image/png'));

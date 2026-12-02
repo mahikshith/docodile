@@ -276,7 +276,8 @@ const DEGREE = /\b(b\.?\s?a|b\.?\s?s\.?c?|b\.?\s?eng|b\.?\s?tech|b\.?\s?e|b\.?\s
 const SCHOOL = /\b(university|college|school|institute|academy|polytechnic|conservatory|universit[éeà]|hochschule|iit|mit)\b/i;
 const SPLIT = /\s*(?:\t|\s\|\s|\s[–—]\s|\s-\s|,\s(?=[A-Z])|\sat\s|\s@\s|·|•)\s*/;
 const SPLIT_SCHOOL = /\s*(?:\t|\s\|\s|\s[–—]\s|\s-\s|,\s(?=[A-Z])|·|•)\s*/;
-const LOCATIONISH = (t) => /^(remote|hybrid|on-?site)$/i.test(t) || PLACE.test(t);
+// A degree or a job title with a comma ("B.A., Design") is not a place.
+const LOCATIONISH = (t) => /^(remote|hybrid|on-?site)$/i.test(t) || (PLACE.test(t) && !DEGREE.test(t) && !ROLE.test(t));
 
 export function parseResume(input) {
   const lines = input.map((l) => ({ ...l, text: cleanText(l.text).trim() })).filter((l) => l.text);
