@@ -1,5 +1,5 @@
 {
- "version": "529fca5feeea",
+ "version": "f05a5ebe4f1f",
  "shell": [
   "./",
   "./.nojekyll",
@@ -96,7 +96,8 @@
   "./tools.js",
   "./uploads.js",
   "./usecases.js",
-  "./wipe-ui.js"
+  "./wipe-ui.js",
+  "./xlsx-formula.js"
  ],
  "engines": [
   {
