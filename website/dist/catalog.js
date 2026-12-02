@@ -26,7 +26,7 @@ const ACCEPTS = {
   ebook: ['docx', 'md', 'html', 'txt', 'odt', 'srt', 'vtt', 'epub'],
   'pdf-merge': ['pdf'], 'pdf-split': ['pdf'], 'pdf-organize': ['pdf'], 'images-to-pdf': IMAGES, 'images-to-docx': IMAGES, 'images-to-pptx': IMAGES, 'pdf-to-images': ['pdf'],
   'pdf-compress': ['pdf'], 'pdf-sign': ['pdf'], 'pdf-protect': ['pdf'], 'pdf-unlock': ['pdf'], 'pdf-repair': ['pdf'],
-  ocr: ['pdf', ...IMAGES], 'pdf-watermark': ['pdf'], 'pdf-numbers': ['pdf'], 'pdf-reverse': ['pdf'], 'pdf-insert-blank': ['pdf'], 'pdf-interleave': ['pdf'], 'pdf-remove-blank': ['pdf'], 'pdf-crop': ['pdf'], 'pdf-header-footer': ['pdf'], 'pdf-bates': ['pdf'], 'pdf-letterhead': ['pdf'], 'pdf-nup': ['pdf'], 'pdf-booklet': ['pdf'], 'pdf-page-size': ['pdf'], 'pdf-details': ['pdf'], 'pdf-form': ['pdf'], 'pdf-flatten': ['pdf'], 'pdf-remove-markup': ['pdf'], 'pdf-sanitize': ['pdf'],
+  ocr: ['pdf', ...IMAGES], 'pdf-watermark': ['pdf'], 'pdf-numbers': ['pdf'], 'pdf-reverse': ['pdf'], 'pdf-insert-blank': ['pdf'], 'pdf-interleave': ['pdf'], 'pdf-remove-blank': ['pdf'], 'pdf-crop': ['pdf'], 'pdf-header-footer': ['pdf'], 'pdf-bates': ['pdf'], 'pdf-letterhead': ['pdf'], 'pdf-nup': ['pdf'], 'pdf-booklet': ['pdf'], 'pdf-page-size': ['pdf'], 'pdf-details': ['pdf'], 'pdf-form': ['pdf'], 'pdf-flatten': ['pdf'], 'pdf-remove-markup': ['pdf'], 'pdf-sanitize': ['pdf'], 'pdf-extract-images': ['pdf'], 'pdf-greyscale': ['pdf'], 'pdf-compare': ['pdf'],
   metadata: ['jpg', 'png', 'webp', 'gif', 'pdf', 'docx', 'pptx', 'xlsx'],
   'image-convert': IMAGES, 'image-compress': ['jpg', 'png', 'webp'], 'image-resize': IMAGES,
   resume: ['pdf', 'docx', 'txt', 'md', 'json'], 'resume-check': ['pdf', 'docx', 'txt', 'md'],
@@ -64,11 +64,11 @@ export const categories = [
   },
   {
     id: 'from-pdf', title: 'Convert from PDF', blurb: 'Get your words, pages and pictures back out.',
-    cards: [T('pdf-to-word'), R('pdf', 'pptx'), T('pdf-to-images'), R('pdf', 'md'), R('pdf', 'txt'), R('pdf', 'html'), R('pdf', 'epub')],
+    cards: [T('pdf-to-word'), R('pdf', 'pptx'), T('pdf-to-images'), T('pdf-extract-images'), R('pdf', 'md'), R('pdf', 'txt'), R('pdf', 'html'), R('pdf', 'epub')],
   },
   {
     id: 'organize', title: 'Organize PDF', blurb: 'Merge, split and shuffle pages.',
-    cards: [T('pdf-merge'), T('pdf-split'), T('pdf-organize'), T('pdf-interleave'), T('pdf-remove-blank'), T('pdf-insert-blank'), T('pdf-reverse'), T('pdf-nup'), T('pdf-booklet'), T('pdf-page-size'), T('pdf-crop')],
+    cards: [T('pdf-merge'), T('pdf-split'), T('pdf-organize'), T('pdf-interleave'), T('pdf-remove-blank'), T('pdf-insert-blank'), T('pdf-reverse'), T('pdf-nup'), T('pdf-booklet'), T('pdf-page-size'), T('pdf-crop'), T('pdf-greyscale'), T('pdf-compare')],
   },
   {
     id: 'edit', title: 'Edit and sign PDF', blurb: 'Sign, stamp, number pages and read scans.',

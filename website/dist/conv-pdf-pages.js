@@ -357,3 +357,107 @@ export function blankFromPixels(data, { threshold = 0.001 } = {}) {
   }
   return ink / total < threshold;
 }
+
+// ---------- Pictures inside the PDF ----------
+
+// A small PNG writer, so raw pixel images can be saved without a canvas.
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(bytes) { let c = 0xffffffff; for (const b of bytes) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+export async function encodePng(width, height, channels, pixels) {
+  const { zlibSync } = await libs.fflate();
+  const type = { 1: 0, 3: 2, 4: 6 }[channels];
+  if (type === undefined) throw new Error('Unsupported image.');
+  const row = width * channels, raw = new Uint8Array((row + 1) * height);
+  for (let y = 0; y < height; y++) raw.set(pixels.subarray(y * row, y * row + row), y * (row + 1) + 1);
+  const chunk = (name, data) => {
+    const out = new Uint8Array(12 + data.length), view = new DataView(out.buffer);
+    view.setUint32(0, data.length); out.set(new TextEncoder().encode(name), 4); out.set(data, 8);
+    view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
+    return out;
+  };
+  const head = new Uint8Array(13), hv = new DataView(head.buffer);
+  hv.setUint32(0, width); hv.setUint32(4, height); head[8] = 8; head[9] = type;
+  const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlibSync(raw)), chunk('IEND', new Uint8Array())];
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0; for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
+}
+
+// The original pictures, not screenshots: JPEGs come out byte for byte, and
+// plain 8-bit RGB or grey images become PNGs. Tiny images (icons, rules) and
+// formats a browser can't decode are skipped and counted.
+export async function extractImages(bytes, { minSide = 24 } = {}) {
+  const { PDFName, PDFRawStream, PDFArray } = await lib();
+  const { unzlibSync } = await libs.fflate();
+  const doc = await openPdf(bytes), context = doc.context;
+  const out = [], seen = new Set();
+  let skipped = 0;
+  for (const [ref, obj] of context.enumerateIndirectObjects()) {
+    if (!(obj instanceof PDFRawStream) || obj.dict.get(PDFName.of('Subtype'))?.toString() !== '/Image') continue;
+    const dict = obj.dict;
+    const width = dict.get(PDFName.of('Width'))?.asNumber?.() || 0, height = dict.get(PDFName.of('Height'))?.asNumber?.() || 0;
+    if (dict.has(PDFName.of('ImageMask')) || Math.min(width, height) < minSide) continue;
+    const key = ref.toString();
+    if (seen.has(key)) continue; seen.add(key);
+    const filterObj = dict.get(PDFName.of('Filter'));
+    const filters = filterObj instanceof PDFArray ? filterObj.asArray().map(String) : filterObj ? [String(filterObj)] : [];
+    let space = dict.get(PDFName.of('ColorSpace'));
+    if (space && !(space instanceof PDFName)) space = context.lookup(space);
+    const spaceName = space instanceof PDFName ? space.toString() : space instanceof PDFArray ? space.get(0).toString() : '';
+    const channels = spaceName === '/DeviceRGB' ? 3 : spaceName === '/DeviceGray' ? 1 : spaceName === '/ICCBased' ? context.lookup(space.get(1))?.dict?.get(PDFName.of('N'))?.asNumber?.() : null;
+    try {
+      if (filters.length === 1 && filters[0] === '/DCTDecode' && channels !== 4) out.push({ name: 'image-' + (out.length + 1) + '.jpg', type: 'image/jpeg', bytes: obj.contents, width, height });
+      else if (filters.length <= 1 && (filters[0] === '/FlateDecode' || !filters.length) && dict.get(PDFName.of('BitsPerComponent'))?.asNumber?.() === 8 && (channels === 3 || channels === 1) && !dict.has(PDFName.of('DecodeParms'))) {
+        const raw = filters.length ? unzlibSync(obj.contents) : obj.contents;
+        if (raw.length < width * height * channels) { skipped++; continue; }
+        out.push({ name: 'image-' + (out.length + 1) + '.png', type: 'image/png', bytes: await encodePng(width, height, channels, raw.subarray(0, width * height * channels)), width, height });
+      } else skipped++;
+    } catch { skipped++; }
+  }
+  return { images: out, skipped };
+}
+
+// Rebuilds a PDF from page pictures, each page keeping its original size.
+export async function picturesToPdf(pictures) {
+  const out = await fresh();
+  for (const { bytes, type, width, height } of pictures) {
+    const image = type === 'image/png' ? await out.embedPng(bytes) : await out.embedJpg(bytes);
+    out.addPage([width, height]).drawImage(image, { x: 0, y: 0, width, height });
+  }
+  return save(out);
+}
+
+// ---------- Compare ----------
+
+// Word-level differences between two texts (longest common subsequence on
+// words; texts are compared page by page, so it stays fast on long files).
+export function diffWords(a, b) {
+  const x = String(a).split(/\s+/).filter(Boolean), y = String(b).split(/\s+/).filter(Boolean);
+  if (x.length * y.length > 4_000_000) return [{ op: x.join(' ') === y.join(' ') ? 'same' : 'changed', text: '' }];
+  const n = x.length, m = y.length, dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = x[i] === y[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const parts = [];
+  const push = (op, word) => { const last = parts.at(-1); if (last?.op === op) last.text += ' ' + word; else parts.push({ op, text: word }); };
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (x[i] === y[j]) { push('same', x[i]); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) push('removed', x[i++]);
+    else push('added', y[j++]);
+  }
+  while (i < n) push('removed', x[i++]);
+  while (j < m) push('added', y[j++]);
+  return parts;
+}
+
+// pagesA / pagesB: the text of each page. Returns one entry per page pair.
+export function comparePages(pagesA, pagesB) {
+  const count = Math.max(pagesA.length, pagesB.length), result = [];
+  for (let p = 0; p < count; p++) {
+    const a = pagesA[p] ?? null, b = pagesB[p] ?? null;
+    if (a === null) { result.push({ page: p + 1, status: 'added', parts: [{ op: 'added', text: b }] }); continue; }
+    if (b === null) { result.push({ page: p + 1, status: 'removed', parts: [{ op: 'removed', text: a }] }); continue; }
+    const parts = diffWords(a, b);
+    result.push({ page: p + 1, status: parts.every((x) => x.op === 'same') ? 'same' : 'changed', parts });
+  }
+  return result;
+}
