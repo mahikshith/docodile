@@ -1,7 +1,7 @@
 // The converter: formats on the left, what the chosen format can become on
 // the right. Drop a file (or pick a format first) and click a target: the
 // converted file downloads straight away.
-import { FORMATS, detectFormat, targets, convertFile, acceptList, conversionCount, inputFormats } from './convert.js';
+import { FORMATS, FORMAT_GROUPS as GROUPS, detectFormat, targets, convertFile, acceptList, conversionCount, inputFormats } from './convert.js';
 import { saveAll, listRow, dropZone, formatBytes } from './files.js';
 import { showPreview, hidePreview } from './preview.js';
 import * as island from './island.js';
@@ -10,15 +10,6 @@ import { routeNote, renderNote } from './notes.js';
 const $ = (id) => document.getElementById(id);
 let active = null, files = [], from = null, pending = null, last = null, generation = 0;
 
-const GROUPS = [
-  ['Documents', ['docx', 'pdf', 'md', 'txt', 'html', 'odt', 'epub', 'pptx', 'rtf']],
-  ['Data', ['xlsx', 'csv', 'tsv', 'json', 'ods']],
-  ['Images', ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'svg']],
-  ['Audio', ['mp3', 'wav', 'flac', 'ogg', 'opus', 'm4a', 'aac', 'weba']],
-  ['Video (sound only)', ['mp4', 'mov', 'mkv', 'webm']],
-  ['Subtitles', ['srt', 'vtt']],
-  ['Archives', ['zip', '7z', 'rar', 'tar', 'tgz', 'gz']],
-];
 
 function fromPanel() {
   const ins = new Set(inputFormats());

@@ -8,7 +8,7 @@ export const groups = [
 ];
 
 export const tools = [
-  { id: 'light-edit', short: 'Text', group: 'writing', title: 'Humanize text', description: 'Paste a draft. Cuts filler, stock AI phrases, hidden characters and chatbot junk in one go. You see every change.', state: 'ready', icon: 'edit', mode: 'humanize', action: 'Humanize it' },
+  { id: 'light-edit', short: 'Text', tags: 'remove ai slop de-ai humanizer chatgpt', group: 'writing', title: 'Humanize text', description: 'Paste a draft and watch the AI slop go: filler, stock phrases, hidden characters and chatbot junk. You see every change.', state: 'ready', icon: 'edit', mode: 'humanize', action: 'Humanize it' },
   { id: 'writing-check', short: 'AI tells', group: 'writing', title: 'Spot AI tells', description: 'Flags stock phrases such as “delve into”, “it is important to note” and “I hope this helps”.', state: 'ready', icon: 'search', mode: 'writing', action: 'Check it' },
   { id: 'clean-text', short: 'Clean', group: 'writing', title: 'Clean pasted text', description: 'Fixes odd spaces, hidden hyphens, citation markers and chatbot tracking links.', state: 'ready', icon: 'clean', mode: 'clean', action: 'Clean it' },
   { id: 'characters', short: 'Hidden', group: 'writing', title: 'Find hidden characters', description: 'Lists the invisible characters in your text and how many of each.', state: 'ready', icon: 'eye', mode: 'inspect', action: 'Show them' },

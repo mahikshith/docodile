@@ -15,6 +15,7 @@ import { initMenu } from './menu.js';
 import { initNav } from './nav.js';
 import { USE_CASES, stepLink } from './usecases.js';
 import { showData, loadData } from './data-ui.js';
+import { drawFormats } from './formats-page.js';
 import './tips.js';
 import { showOcr, loadOcr, setOcrPolishHandler } from './ocr-ui.js';
 import { FORMATS } from './convert.js';
@@ -69,6 +70,7 @@ function fileGate() {
 function convertView(tool) {
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
   const from = params.get('from'), to = params.get('to');
+  if (tool.id === 'convert' && FORMATS[from] && !to) return { ...tool, from };
   if (tool.id !== 'convert' || !FORMATS[from] || !FORMATS[to]) return tool;
   const note = routeNote(from, to);
   return { ...tool, from, to, title: FORMATS[from].label + ' to ' + FORMATS[to].label, description: (note.rows[0]?.[1] || 'Convert on this device') + '. Drop a ' + FORMATS[from].label + ' file and it converts straight away.', action: 'Choose a ' + FORMATS[from].label + ' file' };
@@ -78,17 +80,20 @@ function route() {
   if (location.hash === '#content') { $('content').focus(); return; }
   const filter = filterFromHash(location.hash);
   const useCases = location.hash.split('?')[0] === '#use-cases';
-  active = filter || useCases ? null : toolFromHash(location.hash);
+  const formatsPage = location.hash.split('?')[0] === '#formats';
+  active = filter || useCases || formatsPage ? null : toolFromHash(location.hash);
   const ready = active?.state === 'ready';
   const office = ready && active.mode === 'office';
   const image = ready && active.mode === 'image';
   const mode = ready ? active.mode : null;
   const separate = ['office', 'image', 'convert', 'pdf', 'wipe', 'archive', 'ocr', 'data'].includes(mode);
-  $('hub-view').hidden = !!active || useCases;
+  $('hub-view').hidden = !!active || useCases || formatsPage;
   $('usecases-view').hidden = !useCases;
+  $('formats-view').hidden = !formatsPage;
   if (useCases) drawUseCases();
-  showHub(active || useCases ? false : location.hash);
-  const nav = active ? (active.mode === 'convert' && !active.to && active.id === 'convert' ? 'convert' : null) : useCases ? 'use-cases' : filter ? filter.id : 'home';
+  if (formatsPage) drawFormats();
+  showHub(active || useCases || formatsPage ? false : location.hash);
+  const nav = active ? (active.mode === 'convert' && !active.to && active.id === 'convert' ? 'convert' : null) : useCases ? 'use-cases' : formatsPage ? 'convert' : filter ? filter.id : 'home';
   for (const link of document.querySelectorAll('.tab-link')) {
     const on = link.dataset.nav === nav;
     link.classList.toggle('current', on);
@@ -119,7 +124,7 @@ function route() {
   showData(mode === 'data' ? active : null);
   $('upcoming-view').hidden = !active || ready;
   $('tools-menu').open = false;
-  document.title = active ? active.title + ' · Whitewash' : useCases ? 'Use cases · Whitewash' : filter ? filter.title + ' tools · Whitewash' : 'Whitewash: every file tool, in your browser';
+  document.title = active ? active.title + ' · Whitewash' : useCases ? 'Use cases · Whitewash' : formatsPage ? 'Every conversion · Whitewash' : filter ? filter.title + ' tools · Whitewash' : 'Whitewash: every file tool, in your browser';
   if (ready && !separate) {
     $('page-title').textContent = active.title;
     $('page-description').textContent = active.description;

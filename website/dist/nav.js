@@ -23,10 +23,11 @@ function fill(id) {
   const menu = formatMenu(id);
   const top = document.createElement('div'); top.className = 'fm-top';
   const title = document.createElement('strong'); title.textContent = menu.title;
-  const all = document.createElement('a'); all.href = menu.all; all.className = 'text-button'; all.textContent = 'All ' + menu.title + ' tools'; all.dataset.tip = 'Show every tool for ' + menu.title + ' files';
+  const all = document.createElement('a'); all.href = menu.all; all.className = 'text-button'; all.textContent = menu.allLabel; all.dataset.tip = id === 'more' ? 'Every format, both ways' : 'Show every tool for ' + menu.title + ' files';
   top.append(title, all);
   const cols = document.createElement('div'); cols.className = 'fm-cols';
-  cols.append(...[menu.tools, menu.from, menu.into].filter((c) => c.items.length).map(column));
+  cols.append(...menu.columns.filter((c) => c.items.length).map(column));
+  $('format-menu').classList.toggle('compact', id === 'more');
   $('format-menu').replaceChildren(top, cols);
 }
 

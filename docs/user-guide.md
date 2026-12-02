@@ -20,6 +20,7 @@ When a job finishes, a green card says what was saved. **Use it for another job*
 | --- | --- |
 | Do anything with one file | The homepage. Drop the file and pick a job |
 | See everything for one kind of file | The PDF, Word, Excel, PowerPoint and Images menus in the header: that format's tools, conversions out of it and into it. "All … tools" opens the full list |
+| See every format and both directions (EPUB to Word and Word to EPUB) | More in the header, then Every conversion: each format lists what it turns into and what turns into it |
 | Start from a real job (a visa form, expenses, a lease) | Use cases in the header. Each card's numbered buttons open the tools in order |
 | Change the colours | The round button at the top right: Auto (follows your device), Light, Dark, Terminal, Amber, Midnight, Sepia or High contrast. The choice is kept in this browser |
 | Convert without a file in hand yet | Convert in the header. Pick the format you have, click the one you want, then choose the file. It converts as soon as you pick it |
