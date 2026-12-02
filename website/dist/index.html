@@ -49,6 +49,8 @@
       </div>
       <p id="hub-error" class="office-error" role="alert" hidden></p>
     </div>
+    <nav class="format-strip" aria-label="Formats"><span class="format-strip-label">Formats</span><button type="button" class="strip-scroll" data-dir="-1" aria-label="Scroll formats left" data-tip="More formats">‹</button><div id="format-strip" class="format-strip-chips"></div><button type="button" class="strip-scroll" data-dir="1" aria-label="Scroll formats right" data-tip="More formats">›</button><a class="format-strip-all" href="#formats" data-tip="Every format and every conversion">All formats</a></nav>
+    <section id="format-strip-panel" class="format-strip-panel" aria-live="polite" hidden></section>
     <ul class="trust" aria-label="Why it’s safe">
       <li><svg aria-hidden="true"><use href="#lock"/></svg><span><strong>Never uploaded</strong>Runs in this tab. <button type="button" id="trust-check" data-tip="See how to confirm nothing is uploaded" class="link-button">Check it yourself</button></span></li>
       <li><svg aria-hidden="true"><use href="#check"/></svg><span><strong>No limits, no account</strong>No daily cap, no sign-up, no watermark.</span></li>
@@ -106,7 +108,7 @@
   <div class="tool-heading"><h1 id="convert-title"></h1><p id="convert-description"></p></div>
   <section class="convert-grid" aria-label="Converter">
     <div class="from-panel"><h2>From</h2><div id="convert-from"></div></div>
-    <div class="to-panel"><h2 id="convert-to-title">Into</h2><div id="convert-to" class="target-grid"></div><button id="convert-pick" class="primary" type="button">Choose a file</button></div>
+    <div class="to-panel"><h2 id="convert-to-title">Start here</h2><div id="convert-to" class="target-grid"></div><button id="convert-pick" class="primary" type="button">Choose a file</button></div>
     <div class="convert-side">
       <aside id="convert-note" class="dial-info" aria-live="polite"></aside>
       <ul id="convert-files" class="image-results file-list" hidden></ul>

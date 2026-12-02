@@ -11,9 +11,9 @@ function chips(list) {
   return box;
 }
 
-function card(id) {
+export function card(id, { anchor = true } = {}) {
   const into = targets(id), from = inputFormats().filter((f) => targets(f).includes(id));
-  const box = document.createElement('article'); box.className = 'fmt'; box.id = 'fmt-' + id;
+  const box = document.createElement('article'); box.className = 'fmt'; if (anchor) box.id = 'fmt-' + id;
   box.dataset.search = (id + ' ' + FORMATS[id].label + ' ' + FORMATS[id].name).toLowerCase();
   const head = document.createElement('header');
   const title = document.createElement('h2'); title.textContent = FORMATS[id].label;
@@ -22,8 +22,8 @@ function card(id) {
   if (into.length) { const go = document.createElement('a'); go.className = 'text-button'; go.href = '#convert?from=' + id; go.textContent = 'Convert ' + FORMATS[id].label + ' files'; go.dataset.tip = 'Pick a file and choose what it becomes'; head.append(go); }
   box.append(head);
   const row = (label, links) => { if (!links.length) return; const p = document.createElement('p'); p.className = 'fmt-label'; p.textContent = label; box.append(p, chips(links)); };
-  row(FORMATS[id].label + ' →', into.map((to) => ({ ...routeLink(id, to), label: FORMATS[to].label, aria: FORMATS[id].label + ' to ' + FORMATS[to].label })));
-  row('→ ' + FORMATS[id].label, from.map((f) => ({ ...routeLink(f, id), label: FORMATS[f].label, aria: FORMATS[f].label + ' to ' + FORMATS[id].label })));
+  row(FORMATS[id].label + ' → (to)', into.map((to) => ({ ...routeLink(id, to), label: FORMATS[to].label, aria: FORMATS[id].label + ' to ' + FORMATS[to].label })));
+  row('→ (to) ' + FORMATS[id].label, from.map((f) => ({ ...routeLink(f, id), label: FORMATS[f].label, aria: FORMATS[f].label + ' to ' + FORMATS[id].label })));
   return box;
 }
 

@@ -82,7 +82,7 @@ function render() {
   $('convert-files').hidden = !files.length;
   $('convert-files').replaceChildren(...files.slice(0, 6).map((file) => listRow(file.name, formatBytes(file.size))));
   const name = files.length === 1 ? files[0].name : files.length + ' files';
-  $('convert-to-title').textContent = files.length ? 'Turn ' + name + ' into' : from ? 'Turn ' + FORMATS[from].label + ' into' : 'Into';
+  $('convert-to-title').textContent = files.length ? name + ' → (to)' : from ? FORMATS[from].label + ' → (to)' : 'Start here';
   if (!from) {
     const hint = document.createElement('p'); hint.className = 'target-hint';
     hint.textContent = 'Drop a file anywhere on this page, or pick what you have on the left.';

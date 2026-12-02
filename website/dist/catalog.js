@@ -207,11 +207,11 @@ export function formatMenu(id) {
   let from, into;
   if (id === 'images') {
     from = { title: 'Convert images', items: IMAGE_ROUTES.filter(([a, b]) => targets(a).includes(b)).map(([a, b]) => routeLink(a, b)) };
-    into = { title: 'PDF → images', compact: true, items: ['jpg', 'png'].filter((to) => targets('pdf').includes(to)).map((to) => routeLink('pdf', to)) };
+    into = { title: 'PDF → (to) images', compact: true, items: ['jpg', 'png'].filter((to) => targets('pdf').includes(to)).map((to) => routeLink('pdf', to)) };
   } else {
-    from = { title: label + ' →', compact: true, items: targets(menu.main).filter((to) => to !== menu.main).sort((a, b) => rank(a) - rank(b)).map((to) => routeLink(menu.main, to)) };
-    into = { title: '→ ' + label, compact: true, back: true, items: [
-      ...(INTO[menu.main] || []).map((t) => ({ href: '#' + t, title: toolById(t).title, back: toolById(t).title.split(' → ')[0], tip: tip(toolById(t).description) })),
+    from = { title: label + ' → (to)', compact: true, items: targets(menu.main).filter((to) => to !== menu.main).sort((a, b) => rank(a) - rank(b)).map((to) => routeLink(menu.main, to)) };
+    into = { title: '→ (to) ' + label, compact: true, back: true, items: [
+      ...(INTO[menu.main] || []).map((t) => ({ href: '#' + t, title: toolById(t).title, back: toolById(t).title.split(' → (to) ')[0], tip: tip(toolById(t).description) })),
       ...inputFormats().filter((f) => f !== menu.main && targets(f).includes(menu.main)).sort((a, b) => rank(a) - rank(b)).map((f) => routeLink(f, menu.main)),
     ] };
   }

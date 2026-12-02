@@ -48,7 +48,7 @@ function showResults(query) {
   }
   $('menu-results').replaceChildren(...results.map((r) => r.kind === 'tool'
     ? item('#' + r.tool.id, r.tool.icon, r.tool.title, r.tool.description)
-    : item('#convert?from=' + r.from + '&to=' + r.to, 'swap', FORMATS[r.from].label + ' → ' + FORMATS[r.to].label, routeNote(r.from, r.to).rows[0]?.[1] || 'Convert on this device')));
+    : item('#convert?from=' + r.from + '&to=' + r.to, 'swap', FORMATS[r.from].label + ' → (to) ' + FORMATS[r.to].label, routeNote(r.from, r.to).rows[0]?.[1] || 'Convert on this device')));
 }
 
 export function initMenu() {
