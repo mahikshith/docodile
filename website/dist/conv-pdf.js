@@ -29,8 +29,9 @@ export function parseRanges(text, count) {
     const match = part.match(/^(\d*)\s*-\s*(\d*)$|^(\d+)$/);
     if (!match) throw new Error('Use page numbers like 1-3, 5, 8-.');
     const [start, end] = match[3] ? [Number(match[3]), Number(match[3])] : [Number(match[1] || 1), Number(match[2] || count)];
-    if (start < 1 || end > count || start > end) throw new Error('This PDF has ' + count + ' pages. Check the page numbers.');
-    for (let p = start; p <= end; p++) pages.push(p - 1);
+    if (Math.min(start, end) < 1 || Math.max(start, end) > count) throw new Error('This PDF has ' + count + (count === 1 ? ' page' : ' pages') + '. Check the page numbers.');
+    // "5-2" counts down: pages 5, 4, 3, 2.
+    for (let p = start; start <= end ? p <= end : p >= end; p += start <= end ? 1 : -1) pages.push(p - 1);
   }
   if (!pages.length) throw new Error('Type the pages you want, like 1-3, 5.');
   return pages;

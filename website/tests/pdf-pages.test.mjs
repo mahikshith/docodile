@@ -290,6 +290,7 @@ test('split into chunks, ranges, odd and even, and at bookmarks', async () => {
   await assert.rejects(pages.splitChunks(bytes, 0), /how many pages/);
   assert.deepEqual(pages.rangeGroups('1-2, 5, 6-', 7), [[0, 1], [4], [5, 6]]);
   assert.throws(() => pages.rangeGroups('3-9', 7), /has 7 pages/);
+  assert.deepEqual(pages.rangeGroups('4-2', 7), [[3, 2, 1]]);
   const parts = await pages.splitGroups(bytes, pages.rangeGroups('1-2, 6-', 7));
   assert.deepEqual(await textOf(parts[1].bytes), ['Page 6', 'Page 7']);
   const [odd, even] = await pages.splitOddEven(bytes);
