@@ -281,3 +281,59 @@ test('a scan’s tilt is measured and turned level', async () => {
   assert.deepEqual(doc.getPage(0).getSize(), { width: 595, height: 842 });
   assert.match((await textOf(bytes))[1], /Page 2/);
 });
+
+test('split into chunks, ranges, odd and even, and at bookmarks', async () => {
+  const bytes = await make(7);
+  const chunks = await pages.splitChunks(bytes, 3);
+  assert.deepEqual(chunks.map((c) => [c.from, c.to]), [[1, 3], [4, 6], [7, 7]]);
+  assert.deepEqual(await textOf(chunks[1].bytes), ['Page 4', 'Page 5', 'Page 6']);
+  await assert.rejects(pages.splitChunks(bytes, 0), /how many pages/);
+  assert.deepEqual(pages.rangeGroups('1-2, 5, 6-', 7), [[0, 1], [4], [5, 6]]);
+  assert.throws(() => pages.rangeGroups('3-9', 7), /has 7 pages/);
+  const parts = await pages.splitGroups(bytes, pages.rangeGroups('1-2, 6-', 7));
+  assert.deepEqual(await textOf(parts[1].bytes), ['Page 6', 'Page 7']);
+  const [odd, even] = await pages.splitOddEven(bytes);
+  assert.deepEqual(await textOf(odd.bytes), ['Page 1', 'Page 3', 'Page 5', 'Page 7']);
+  assert.deepEqual(await textOf(even.bytes), ['Page 2', 'Page 4', 'Page 6']);
+  const marked = await pages.writeOutline(bytes, [{ title: 'Intro', page: 1, level: 1 }, { title: 'Detail', page: 2, level: 2 }, { title: 'End: part 2', page: 4, level: 1 }]);
+  const chapters = await pages.splitAtBookmarks(marked);
+  assert.deepEqual(chapters.map((c) => [c.title, c.from, c.to]), [['Front pages', 1, 1], ['Intro', 2, 4], ['End: part 2', 5, 7]]);
+  await assert.rejects(pages.splitAtBookmarks(bytes), /no bookmarks/);
+});
+
+test('split by size keeps every file under the limit and loses no pages', async () => {
+  const plain = await make(40);
+  const limit = Math.ceil(plain.length / 3);
+  const parts = await pages.splitBySize(plain, Math.max(20000, limit));
+  assert.ok(parts.length >= 1);
+  assert.equal(parts.reduce((sum, p) => sum + (p.to - p.from + 1), 0), 40);
+  assert.deepEqual(parts.map((p) => p.from), parts.map((p, i) => i ? parts[i - 1].to + 1 : 1));
+  for (const part of parts) assert.ok(part.bytes.length <= Math.max(20000, limit) || part.to === part.from);
+  await assert.rejects(pages.splitBySize(plain, 10), /at least/);
+});
+
+test('halving pages cuts each one in two, the right way round even when turned', async () => {
+  const halves = await load(await pages.halvePages(await make(2, { size: [800, 600] })));
+  assert.equal(halves.getPageCount(), 4);
+  assert.deepEqual([halves.getPage(0).getMediaBox(), halves.getPage(1).getMediaBox()].map((b) => [b.x, b.y, b.width, b.height]), [[0, 0, 400, 600], [400, 0, 400, 600]]);
+  const rtl = await load(await pages.halvePages(await make(1, { size: [800, 600] }), { rightFirst: true }));
+  assert.equal(rtl.getPage(0).getMediaBox().x, 400);
+  const stacked = await load(await pages.halvePages(await make(1, { size: [600, 800] }), { direction: 'stack' }));
+  assert.deepEqual([stacked.getPage(0).getMediaBox().y, stacked.getPage(1).getMediaBox().y], [400, 0]);
+  // Turned a quarter clockwise, the stored bottom half is what you see on the left.
+  const turned = await load(await pages.halvePages(await make(1, { size: [600, 800], rotate: 90 })));
+  assert.deepEqual([turned.getPage(0).getMediaBox(), turned.getPage(1).getMediaBox()].map((b) => [b.x, b.y, b.width, b.height]), [[0, 0, 600, 400], [0, 400, 600, 400]]);
+});
+
+test('rubber stamps go on the chosen pages and keep the text', async () => {
+  const bytes = await make(3);
+  const { bytes: out, pages: count } = await pages.rubberStamp(bytes, 'approved', { sub: '2 Dec 2026', colour: 'green', position: 'top-right' });
+  assert.equal(count, 3);
+  const text = await textOf(out);
+  assert.ok(text.every((t) => /APPROVED/.test(t) && /2 Dec 2026/.test(t)));
+  const first = await pages.rubberStamp(bytes, 'Paid', { pages: 'first' });
+  assert.equal(first.pages, 1);
+  assert.deepEqual((await textOf(first.bytes)).map((t) => /PAID/.test(t)), [true, false, false]);
+  await assert.rejects(pages.rubberStamp(bytes, '   '), /word for the stamp/);
+  await assert.doesNotReject(pages.rubberStamp(await make(1, { rotate: 90 }), 'A VERY LONG STAMP WORD THAT MUST SHRINK TO FIT THE PAGE', { position: 'center' }));
+});
