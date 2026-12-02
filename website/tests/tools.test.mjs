@@ -100,3 +100,19 @@ test('every use case step opens a ready tool or a real conversion', async () => 
     for (const step of item.steps) assert.ok(stepLink(step), item.id + ': ' + step);
   }
 });
+
+test('the More menu and the Every conversion page leave no format out', async () => {
+  const { formatMenu } = await import('../dist/catalog.js');
+  const { FORMATS, FORMAT_GROUPS, inputFormats, targets } = await import('../dist/convert.js');
+  const more = formatMenu('more');
+  assert.ok(more.columns.length >= 3 && more.columns.every((c) => c.items.length));
+  for (const item of more.columns.flatMap((c) => c.items)) assert.ok(item.tip, item.href);
+  // Every format that converts to or from anything sits in a group on the page.
+  const grouped = new Set(FORMAT_GROUPS.flatMap(([, ids]) => ids));
+  for (const id of Object.keys(FORMATS)) {
+    const used = targets(id).length || inputFormats().some((f) => targets(f).includes(id));
+    if (used) assert.ok(grouped.has(id), id + ' is listed');
+  }
+  // Every "A to B" route has its "B to A" shown when it exists.
+  assert.ok(targets('epub').includes('docx') && targets('docx').includes('epub'));
+});

@@ -165,11 +165,11 @@ export function showHub(filterHash) {
   if (filterHash === false) return;
   const next = filterFromHash(filterHash || '');
   if ((next?.id || null) !== (filter?.id || null)) { filter = next; files = []; pending = null; finished = false; }
-  $('hub-title').textContent = filter ? (filter.category ? 'Humanize any document.' : 'Every ' + filter.title + ' tool.') : 'Every file job, done in your browser.';
+  $('hub-title').textContent = filter ? (filter.category ? 'Strip the AI slop. Keep your voice.' : 'Every ' + filter.title + ' tool, one click away.') : 'Drop a file. Get what you need.';
   $('hub-lede').textContent = filter?.category
-    ? 'Drop a Word file, deck, spreadsheet, PDF or plain text. One click strips the filler, stock AI phrases and hidden characters, and hands back the same file.'
-    : filter ? 'Drop a ' + filter.title + ' file, or pick a tool below. Nothing is uploaded.'
-    : 'Convert, compress, merge, sign, humanize and more. No limits, no sign-up, no watermark, and your files never leave this tab.';
+    ? 'Drop a Word file, deck, sheet, PDF or plain text. One click cuts the filler, the stock AI phrases and the hidden junk, and hands back the same file.'
+    : filter ? 'Drop a ' + filter.title + ' file, or pick a tool below. It never leaves your device.'
+    : 'Convert, compress, merge, sign and de-AI your files. No uploads, no limits, no sign-up.';
   refresh();
 }
 

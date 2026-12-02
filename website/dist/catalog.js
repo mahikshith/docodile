@@ -48,19 +48,19 @@ const R = (from, to, icon = 'swap') => targets(from).includes(to) ? {
 
 export const categories = [
   {
-    id: 'humanize', title: 'Humanize and write', blurb: 'Take the AI out of a draft or a whole document, and get the same kind of file back.',
-    cards: [T('light-edit', 'Humanize text'), T('word-humanize'), T('presentations'), T('spreadsheets'), T('pdf-polish'), T('text-file'), T('writing-check'), T('clean-text'), T('characters')],
+    id: 'humanize', title: 'Humanize and remove AI slop', blurb: 'Make AI drafts sound like you wrote them. Same file back.',
+    cards: [T('light-edit', 'Remove AI slop'), T('word-humanize'), T('presentations'), T('spreadsheets'), T('pdf-polish'), T('text-file'), T('writing-check'), T('clean-text'), T('characters')],
   },
   {
-    id: 'to-pdf', title: 'Convert to PDF', blurb: 'Make a PDF with real, selectable text.',
+    id: 'to-pdf', title: 'Convert to PDF', blurb: 'Clean PDFs with real, selectable text.',
     cards: [T('word-to-pdf'), R('pptx', 'pdf'), R('xlsx', 'pdf'), T('images-to-pdf'), T('markdown-to-pdf'), R('html', 'pdf'), R('txt', 'pdf'), R('epub', 'pdf')],
   },
   {
-    id: 'from-pdf', title: 'Convert from PDF', blurb: 'Get the text, pages or pictures back out of a PDF.',
+    id: 'from-pdf', title: 'Convert from PDF', blurb: 'Get your words, pages and pictures back out.',
     cards: [T('pdf-to-word'), R('pdf', 'pptx'), T('pdf-to-images'), R('pdf', 'md'), R('pdf', 'txt'), R('pdf', 'html'), R('pdf', 'epub')],
   },
   {
-    id: 'organize', title: 'Organize PDF', blurb: 'Join, split and rearrange pages.',
+    id: 'organize', title: 'Organize PDF', blurb: 'Merge, split and shuffle pages.',
     cards: [T('pdf-merge'), T('pdf-split'), T('pdf-organize')],
   },
   {
@@ -72,7 +72,7 @@ export const categories = [
     cards: [T('pdf-protect'), T('pdf-unlock'), T('metadata')],
   },
   {
-    id: 'compress', title: 'Compress and repair', blurb: 'Make files small enough to send, or fix ones that won’t open.',
+    id: 'compress', title: 'Compress and repair', blurb: 'Shrink files to email size, or rescue ones that won’t open.',
     cards: [T('pdf-compress'), T('image-compress'), T('pdf-repair')],
   },
   {
@@ -84,7 +84,7 @@ export const categories = [
     cards: [T('convert', 'Convert any file'), R('docx', 'md'), R('md', 'docx'), R('pptx', 'docx'), R('docx', 'pptx'), T('excel-to-csv'), R('csv', 'xlsx'), R('json', 'xlsx'), T('ebook')],
   },
   {
-    id: 'developer', title: 'Developer data', blurb: 'JSON, YAML, TOML, XML, CSV and SQL, into each other.',
+    id: 'developer', title: 'Developer data', blurb: 'Config and data files, in whatever format you need.',
     cards: [T('data-convert'), R('json', 'yaml', 'code'), R('yaml', 'json', 'code'), R('json', 'csv', 'code'), R('csv', 'json', 'code'), R('xml', 'json', 'code'), R('json', 'xml', 'code'), R('toml', 'json', 'code'), R('csv', 'sql', 'code')],
   },
   {
@@ -162,7 +162,7 @@ const rank = (f) => { const i = COMMON.indexOf(f); return i < 0 ? 99 : i; };
 // A hover tip is the first sentence, cut before any ", then …" tail.
 const tip = (text) => { const first = String(text || '').split(/(?<=\.)\s/)[0]; return first.length > 100 ? first.replace(/,? then .*$/, '') : first; };
 
-function routeLink(from, to) {
+export function routeLink(from, to) {
   const tool = ROUTE_TOOL[from + '>' + to];
   return { href: tool ? '#' + tool : '#convert?from=' + from + '&to=' + to, title: FORMATS[from].label + ' to ' + FORMATS[to].label, tip: tip(routeNote(from, to).rows[0]?.[1] || 'Converted on your device') };
 }
@@ -170,7 +170,29 @@ function routeLink(from, to) {
 // Images have no single main format, so their menu lists the usual swaps.
 const IMAGE_ROUTES = [['jpg', 'png'], ['png', 'jpg'], ['webp', 'jpg'], ['jpg', 'webp'], ['png', 'webp'], ['avif', 'jpg'], ['gif', 'png'], ['svg', 'png'], ['png', 'ico'], ['bmp', 'jpg']];
 
+// The More menu: every other format, each opening its row on the Every
+// conversion page, so nothing is hidden behind the five big menus.
+const MORE = [
+  ['Documents and e-books', ['epub', 'md', 'html', 'txt', 'odt', 'rtf']],
+  ['Data', ['csv', 'json', 'yaml', 'toml', 'xml', 'ods']],
+  ['Sound, video and archives', ['mp3', 'wav', 'm4a', 'mp4', 'zip', 'rar', '7z', 'srt']],
+];
+function moreMenu() {
+  const formatLink = (f) => {
+    const into = targets(f).length, from = inputFormats().filter((x) => targets(x).includes(f)).length;
+    return { href: '#formats?f=' + f, title: FORMATS[f].label, tip: [into && 'Into ' + into + ' formats', from && 'from ' + from].filter(Boolean).join(', ') };
+  };
+  const convert = { title: 'Convert', items: [
+    { href: '#convert', title: 'Convert any file', tip: 'Drop a file, pick what it becomes' },
+    { href: '#formats', title: 'Every conversion', tip: 'All formats, both ways, on one page' },
+    { href: '#data-convert', title: toolById('data-convert').title, tip: 'Paste data, get it in another format' },
+  ] };
+  const columns = [convert, ...MORE.map(([title, ids]) => ({ title, items: ids.filter((f) => FORMATS[f]).map(formatLink) }))];
+  return { id: 'more', title: 'More formats', all: '#formats', allLabel: 'Every conversion', columns };
+}
+
 export function formatMenu(id) {
+  if (id === 'more') return moreMenu();
   const menu = MENUS[id];
   if (!menu) return null;
   const set = new Set(menu.formats), label = FORMATS[menu.main].label;
@@ -182,7 +204,7 @@ export function formatMenu(id) {
     from = { title: 'From ' + label, items: targets(menu.main).filter((to) => to !== menu.main).sort((a, b) => rank(a) - rank(b)).map((to) => routeLink(menu.main, to)) };
     into = { title: 'Into ' + label, items: [
       ...(INTO[menu.main] || []).map((t) => ({ href: '#' + t, title: toolById(t).title, tip: tip(toolById(t).description) })),
-      ...inputFormats().filter((f) => f !== menu.main && targets(f).includes(menu.main)).sort((a, b) => rank(a) - rank(b)).slice(0, 10).map((f) => routeLink(f, menu.main)),
+      ...inputFormats().filter((f) => f !== menu.main && targets(f).includes(menu.main)).sort((a, b) => rank(a) - rank(b)).map((f) => routeLink(f, menu.main)),
     ] };
   }
   // Tools that take this kind of file, minus the ones already listed as
@@ -194,5 +216,6 @@ export function formatMenu(id) {
     .filter((card, i, all) => all.findIndex((c) => c.toolId === card.toolId) === i)
     .sort((a, b) => humanize.has(a.key) - humanize.has(b.key) || first(a) - first(b))
     .map((card) => ({ href: card.href, title: card.title, tip: tip(card.description) }));
-  return { id, title: menu.title, all: '#' + id, tools: { title: menu.title + ' tools', items: tools }, from, into };
+  const toolsColumn = { title: menu.title + ' tools', items: tools };
+  return { id, title: menu.title, all: '#' + id, allLabel: 'All ' + menu.title + ' tools', tools: toolsColumn, from, into, columns: [toolsColumn, from, into] };
 }

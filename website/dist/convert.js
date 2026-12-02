@@ -62,6 +62,17 @@ export const FORMATS = {
   bz2: { label: 'BZ2', name: 'Bzip2 file', mime: 'application/x-bzip2' },
   xz: { label: 'XZ', name: 'XZ file', mime: 'application/x-xz' },
 };
+// How formats are grouped wherever they're listed.
+export const FORMAT_GROUPS = [
+  ['Documents', ['docx', 'pdf', 'md', 'txt', 'html', 'odt', 'epub', 'pptx', 'rtf']],
+  ['Spreadsheets', ['xlsx', 'csv', 'tsv', 'ods']],
+  ['Developer data', ['json', 'yaml', 'toml', 'xml', 'jsonl', 'sql']],
+  ['Images', ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'svg', 'tiff', 'ico']],
+  ['Audio', ['mp3', 'wav', 'flac', 'ogg', 'opus', 'm4a', 'aac', 'weba']],
+  ['Video (sound only)', ['mp4', 'mov', 'mkv', 'webm']],
+  ['Subtitles', ['srt', 'vtt']],
+  ['Archives', ['zip', '7z', 'rar', 'tar', 'tgz', 'tbz2', 'txz', 'gz', 'bz2', 'xz']],
+];
 export const FAMILY = (id) => AUDIO_IN.includes(id) ? 'audio' : ARCHIVE_IN.includes(id) ? 'archive' : null;
 const ALIASES = { yml: 'yaml', ndjson: 'jsonl', htm: 'html', xhtml: 'html', markdown: 'md', jpeg: 'jpg', text: 'txt', tif: 'tiff', m4v: 'mp4', oga: 'ogg', wave: 'wav' };
 // MIME types browsers report that differ from the ones above.
