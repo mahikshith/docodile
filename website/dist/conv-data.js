@@ -160,7 +160,7 @@ export async function readXlsx(bytes) {
     target = target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, '');
     const doc = await part(target);
     if (!doc) continue;
-    const rows = [];
+    const rows = [], pending = [];
     for (const row of byLocal(doc, 'row')) {
       const index = Number(row.getAttribute('r') || rows.length + 1) - 1;
       const values = [];
@@ -168,10 +168,14 @@ export async function readXlsx(bytes) {
         const col = c.getAttribute('r') ? columnIndex(c.getAttribute('r')) : values.length;
         const type = c.getAttribute('t');
         const v = childrenNamed(c, 'v')[0]?.textContent ?? '';
+        const f = v === '' ? childrenNamed(c, 'f')[0]?.textContent : '';
+        if (f) pending.push({ row: index, col, formula: f });
         values[col] = type === 's' ? strings[Number(v)] ?? '' : type === 'inlineStr' ? byLocal(c, 't').map((t) => t.textContent).join('') : type === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : v !== '' && (!type || type === 'n') && dateStyles.has(Number(c.getAttribute('s') || 0)) ? serialDate(Number(v), epoch, dateStyles.get(Number(c.getAttribute('s') || 0))) : v;
       }
       rows[index] = Array.from(values, (v) => v ?? '');
     }
+    // Formulas saved with no result (files written by scripts) are worked out here.
+    if (pending.length) { const { fillFormulas } = await import('./xlsx-formula.js'); fillFormulas(rows, pending); }
     sheets.push({ name: sheet.getAttribute('name') || 'Sheet' + (sheets.length + 1), rows: guard(Array.from(rows, (r) => r || [])) });
   }
   if (!sheets.length) throw new Error('No sheets found in this file.');
