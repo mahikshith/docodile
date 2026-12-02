@@ -1,5 +1,5 @@
 {
- "version": "4e6018e10e9a",
+ "version": "9740cde2f89e",
  "shell": [
   "./",
   "./.nojekyll",
@@ -21,6 +21,8 @@
   "./convert-ui.js",
   "./convert.js",
   "./data-ui.js",
+  "./dev-tools.js",
+  "./dev-ui.js",
   "./docx-read.js",
   "./docx-write.js",
   "./engine.js",
@@ -69,6 +71,7 @@
   "./qpdf-worker.js",
   "./quick.js",
   "./redact.js",
+  "./regex-worker.js",
   "./resume-ats.js",
   "./resume-docx.js",
   "./resume-import.js",
@@ -374,6 +377,14 @@
     "./vendor/jsquash/oxipng/squoosh_oxipng_bg.wasm"
    ],
    "bytes": 2018764
+  },
+  {
+   "name": "QR codes",
+   "files": [
+    "./vendor/qr/jsQR.js",
+    "./vendor/qr/qrcode.mjs"
+   ],
+   "bytes": 308792
   },
   {
    "name": "Documents and data",

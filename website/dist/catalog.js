@@ -29,7 +29,7 @@ const ACCEPTS = {
   ocr: ['pdf', ...IMAGES], 'pdf-watermark': ['pdf'], 'pdf-numbers': ['pdf'], 'pdf-labels': ['pdf'], 'pdf-reverse': ['pdf'], 'pdf-insert-blank': ['pdf'], 'pdf-interleave': ['pdf'], 'pdf-remove-blank': ['pdf'], 'pdf-crop': ['pdf'], 'pdf-straighten': ['pdf'], 'pdf-header-footer': ['pdf'], 'pdf-bates': ['pdf'], 'pdf-letterhead': ['pdf'], 'pdf-nup': ['pdf'], 'pdf-booklet': ['pdf'], 'pdf-page-size': ['pdf'], 'pdf-details': ['pdf'], 'pdf-bookmarks': ['pdf'], 'pdf-form': ['pdf'], 'pdf-flatten': ['pdf'], 'pdf-remove-markup': ['pdf'], 'pdf-sanitize': ['pdf'], 'pdf-redact': ['pdf'], 'pdf-logo': ['pdf'], 'pdf-attach': ['pdf'], 'pdf-extract-images': ['pdf'], 'pdf-greyscale': ['pdf'], 'pdf-compare': ['pdf'],
   metadata: ['jpg', 'png', 'webp', 'gif', 'pdf', 'docx', 'pptx', 'xlsx'],
   'image-convert': IMAGES, 'image-compress': ['jpg', 'png', 'webp'], 'image-resize': IMAGES, 'image-crop': IMAGES, 'image-rotate': IMAGES, 'image-watermark': IMAGES,
-  offline: [],
+  offline: [], 'dev-count': [], 'dev-diff': [], 'dev-case': [], 'dev-base64': [], 'dev-hash': [], 'dev-jwt': [], 'dev-uuid': [], 'dev-time': [], 'dev-url': [], 'dev-regex': [], 'qr-make': [], 'qr-read': IMAGES,
   resume: ['pdf', 'docx', 'txt', 'md', 'json'], 'resume-check': ['pdf', 'docx', 'txt', 'md'],
   'audio-convert': AUDIO, 'video-to-audio': VIDEO, archives: ARCHIVES,
 };
@@ -92,8 +92,8 @@ export const categories = [
     cards: [T('convert', 'Convert any file'), R('docx', 'md'), R('md', 'docx'), R('pptx', 'docx'), R('docx', 'pptx'), T('excel-to-csv'), R('csv', 'xlsx'), R('json', 'xlsx'), T('ebook')],
   },
   {
-    id: 'developer', title: 'Developer data', blurb: 'Config and data files, in whatever format you need.',
-    cards: [T('data-convert'), R('json', 'yaml', 'code'), R('yaml', 'json', 'code'), R('json', 'csv', 'code'), R('csv', 'json', 'code'), R('xml', 'json', 'code'), R('json', 'xml', 'code'), R('toml', 'json', 'code'), R('csv', 'sql', 'code')],
+    id: 'developer', title: 'Text and developer tools', blurb: 'Data formats, Base64, hashes, tokens, IDs, QR codes and text helpers.',
+    cards: [T('data-convert'), T('dev-count'), T('dev-diff'), T('dev-case'), T('dev-base64'), T('dev-hash'), T('dev-jwt'), T('dev-uuid'), T('dev-time'), T('dev-url'), T('dev-regex'), T('qr-make'), T('qr-read'), R('json', 'yaml', 'code'), R('yaml', 'json', 'code'), R('json', 'csv', 'code'), R('csv', 'json', 'code'), R('xml', 'json', 'code'), R('json', 'xml', 'code'), R('toml', 'json', 'code'), R('csv', 'sql', 'code')],
   },
   {
     id: 'media', title: 'Audio and video', blurb: 'Convert sound files, or pull the sound out of a video.',

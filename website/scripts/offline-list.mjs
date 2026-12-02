@@ -17,6 +17,7 @@ const GROUPS = [
   ['Audio and video', /^vendor\/media\//],
   ['Archives (ZIP, 7Z, RAR)', /^vendor\/(libarchive|fflate)/],
   ['Photos (HEIC, compression)', /^vendor\/(heif|jsquash)\//],
+  ['QR codes', /^vendor\/qr\//],
   ['Documents and data', /^vendor\//],
 ];
 

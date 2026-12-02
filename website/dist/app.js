@@ -24,6 +24,7 @@ import { showOcr, loadOcr, setOcrPolishHandler } from './ocr-ui.js';
 import { showScan, loadScan } from './scan-ui.js';
 import { showImageEdit, loadImageEdit } from './image-edit-ui.js';
 import { showOffline } from './offline-ui.js';
+import { showDev, loadDev } from './dev-ui.js';
 import { FORMATS } from './convert.js';
 import { routeNote } from './notes.js';
 import { formatBytes } from './images.js';
@@ -93,7 +94,7 @@ function route() {
   const office = ready && active.mode === 'office';
   const image = ready && active.mode === 'image';
   const mode = ready ? active.mode : null;
-  const separate = ['office', 'image', 'convert', 'pdf', 'wipe', 'archive', 'ocr', 'scan', 'imgedit', 'offline', 'data', 'resume'].includes(mode);
+  const separate = ['office', 'image', 'convert', 'pdf', 'wipe', 'archive', 'ocr', 'scan', 'imgedit', 'offline', 'dev', 'data', 'resume'].includes(mode);
   $('hub-view').hidden = !!active || useCases || formatsPage;
   $('usecases-view').hidden = !useCases;
   $('formats-view').hidden = !formatsPage;
@@ -123,6 +124,7 @@ function route() {
   $('scan-view').hidden = mode !== 'scan';
   $('imgedit-view').hidden = mode !== 'imgedit';
   $('offline-view').hidden = mode !== 'offline';
+  $('dev-view').hidden = mode !== 'dev';
   $('data-view').hidden = mode !== 'data';
   $('resume-view').hidden = mode !== 'resume';
   showOffice(office ? active : null);
@@ -135,9 +137,10 @@ function route() {
   showScan(mode === 'scan' ? active : null);
   showImageEdit(mode === 'imgedit' ? active : null);
   showOffline(mode === 'offline' ? active : null);
+  showDev(mode === 'dev' ? active : null);
   showData(mode === 'data' ? active : null);
   showResume(mode === 'resume' ? active : null);
-  const sideViews = { office: 'office-view', image: 'image-view', pdf: 'pdf-view', wipe: 'wipe-view', archive: 'archive-view', ocr: 'ocr-view', scan: 'scan-view', imgedit: 'imgedit-view', offline: 'offline-view' };
+  const sideViews = { office: 'office-view', image: 'image-view', pdf: 'pdf-view', wipe: 'wipe-view', archive: 'archive-view', ocr: 'ocr-view', scan: 'scan-view', imgedit: 'imgedit-view', offline: 'offline-view', dev: 'dev-view' };
   const sideView = ready ? (separate ? sideViews[mode] : 'tool-view') : null;
   for (const id of ['tool-view', ...Object.values(sideViews)]) drawAside($(id), id === sideView ? active : null);
   $('upcoming-view').hidden = !active || ready;
@@ -434,6 +437,7 @@ async function runAction(action, files) {
   else if (tool.mode === 'ocr') loadOcr(files);
   else if (tool.mode === 'scan') loadScan(files);
   else if (tool.mode === 'imgedit') loadImageEdit(files);
+  else if (tool.mode === 'dev') loadDev(files);
   else if (tool.mode === 'resume') loadResumeFiles(files);
   else loadFile(files[0]);
 }
