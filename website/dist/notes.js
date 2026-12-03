@@ -11,7 +11,7 @@ const name = (id) => FORMATS[id]?.name || (id || '').toUpperCase();
 
 // Returns { title, rows: [[label, text]], foot } for a conversion.
 export function routeNote(from, to) {
-  const title = (FORMATS[from]?.label || 'File') + ' → (to) ' + (FORMATS[to]?.label || to);
+  const title = (FORMATS[from]?.label || 'File') + ' to ' + (FORMATS[to]?.label || to);
   const rows = [];
   const family = FAMILY(from);
   if (family === 'audio') {
@@ -86,12 +86,12 @@ const TOOL = {
   protect: { title: 'Lock with a password', rows: [['You get', 'The same PDF, needing a password to open (AES-256)']] },
   unlock: { title: 'Remove the password', rows: [['You get', 'A copy that opens without a password'], ['Needs', 'The password, typed once']] },
   split: { title: 'Split', rows: [['You get', 'The pages you pick, or every page as its own PDF']] },
-  'to-images': { title: 'PDF → (to) JPG', rows: [['You get', 'Every page as an image, in a ZIP']] },
+  'to-images': { title: 'PDF to JPG', rows: [['You get', 'Every page as an image, in a ZIP']] },
   watermark: { title: 'Stamp', rows: [['You get', 'Text like DRAFT across every page']] },
   numbers: { title: 'Page numbers', rows: [['You get', 'A number on every page, where you choose']] },
   repair: { title: 'Repair', rows: [['You get', 'A rebuilt copy of a PDF that won’t open or shows errors']] },
   'more-pdf': { title: 'Every PDF tool', rows: [['You get', 'The PDF page with this file loaded ready for any PDF tool']] },
-  'to-pdf-images': { title: 'Images → (to) PDF', rows: [['You get', 'One PDF, one image per page'], ['Drops', 'Camera details like location']] },
+  'to-pdf-images': { title: 'Images to PDF', rows: [['You get', 'One PDF, one image per page'], ['Drops', 'Camera details like location']] },
 };
 
 // For a homepage job and the files it would run on.

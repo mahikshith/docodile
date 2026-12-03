@@ -101,7 +101,7 @@ export function loadConvert(list) {
   last = null;
   const chosen = list.slice(0, 50);
   const formats = new Set(chosen.map(detectFormat));
-  if (formats.has(null)) return fail('Whitewash doesn’t recognise ' + chosen.find((f) => !detectFormat(f)).name + '.');
+  if (formats.has(null)) return fail(chosen.find((f) => !detectFormat(f)).name + ' isn’t a file type this site knows.');
   if (formats.size > 1) return fail('Pick files of one type at a time, like all Word files or all PNGs.');
   const format = [...formats][0];
   if (!targets(format).length) return fail('There’s nothing to convert ' + FORMATS[format].label + ' files into yet.');
@@ -147,7 +147,7 @@ async function run(to) {
   }
   busy(false);
   if (!outputs.length) { island.hide(); $('convert-output').hidden = true; $('convert-error').textContent = failed.join(' '); $('convert-error').hidden = false; return; }
-  const zipName = (files.length === 1 ? files[0].name.replace(/\.[^.]+$/, '') : 'whitewash') + '-' + to + '.zip';
+  const zipName = (files.length === 1 ? files[0].name.replace(/\.[^.]+$/, '') : 'files') + '-' + to + '.zip';
   last = await saveAll(outputs, zipName);
   island.done('Saved ' + last.name, formatBytes(files.reduce((s, f) => s + f.size, 0)) + ' → ' + formatBytes(last.blob.size), { label: 'Save again', run: () => island.saveBlob(last.blob, last.name) });
   $('convert-summary').textContent = 'Saved ' + last.name;

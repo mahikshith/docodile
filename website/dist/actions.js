@@ -97,7 +97,7 @@ export function fileActions(files) {
 function rawActions(files) {
   if (!files.length) return { actions: [], reason: 'No file found.' };
   const formats = files.map(detectFormat);
-  if (formats.includes(null)) return { actions: [], reason: files.length > 1 ? 'Some of these files aren’t supported.' : 'Whitewash can’t open this file type yet.' };
+  if (formats.includes(null)) return { actions: [], reason: files.length > 1 ? 'Some of these files aren’t supported.' : 'This site can’t open this file type yet.' };
   const same = new Set(formats).size === 1 ? formats[0] : null;
   if (files.length > 50) return { actions: [], reason: 'Drop up to 50 files at a time.' };
   if (formats.every((f) => IMAGES.includes(f))) {
@@ -117,6 +117,6 @@ function rawActions(files) {
   const known = single(formats[0]);
   if (known) return { actions: known, kind: formats[0] };
   const options = targets(formats[0]);
-  if (!options.length) return { actions: [], reason: 'Whitewash can’t do anything with this file type yet.' };
+  if (!options.length) return { actions: [], reason: 'There’s no tool for this file type yet.' };
   return { actions: [...options.slice(0, 8).map((f) => to(f)), ...(WIPEABLE.includes(formats[0]) ? [wipe] : []), more], kind: formats[0] };
 }

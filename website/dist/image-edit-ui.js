@@ -277,7 +277,7 @@ async function run() {
       if (version !== generation) return;
     }
     if (!done.length) throw new Error('None of the images could be read.');
-    output = await saveAll(done, 'whitewash-images.zip');
+    output = await saveAll(done, 'images.zip');
     const bytes = done.reduce((sum, item) => sum + item.blob.size, 0);
     $('imgedit-summary').textContent = (done.length === 1 ? 'Saved ' + done[0].name : 'Saved ' + done.length + ' images in a ZIP') + ' · ' + formatBytes(bytes) + (failed.length ? ' · skipped ' + failed.join(', ') : '');
     $('imgedit-output').hidden = false;

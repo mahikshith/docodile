@@ -34,7 +34,7 @@ export async function convertAudio(file, to, { quality = 'high', keepTags = true
   try {
     let audioTrack;
     try { audioTrack = await input.getPrimaryAudioTrack(); }
-    catch { throw new Error('Whitewash couldn’t read this file. It may be damaged, or use a format the browser can’t decode.'); }
+    catch { throw new Error('This file couldn’t be read. It may be damaged, or use a format the browser can’t decode.'); }
     if (!audioTrack) throw new Error('There’s no sound in this file.');
     if (!(await audioTrack.canDecode())) throw new Error('This browser can’t decode the ' + (audioTrack.codec || 'audio') + ' sound in this file.');
     const target = new mb.BufferTarget();
@@ -52,7 +52,7 @@ export async function convertAudio(file, to, { quality = 'high', keepTags = true
     });
     if (!conversion.isValid) {
       const reason = conversion.discardedTracks.find((t) => t.track.type === 'audio')?.reason;
-      throw new Error(reason === 'no_encodable_target_codec' || reason === 'undecodable_source_codec' ? 'This browser can’t convert this sound to ' + to.toUpperCase() + '.' : 'Whitewash couldn’t convert this file.');
+      throw new Error(reason === 'no_encodable_target_codec' || reason === 'undecodable_source_codec' ? 'This browser can’t convert this sound to ' + to.toUpperCase() + '.' : 'This file couldn’t be converted.');
     }
     conversion.onProgress = (p) => onProgress?.(p);
     await conversion.execute();

@@ -7,8 +7,10 @@ Everything runs in your browser tab. Files are never uploaded.
 The homepage is every tool on one page. There are three ways in:
 
 1. **Drop a file** on the big box (or anywhere on the page), or click **Choose a file**. The box turns into a list of one-click jobs for that file: the main ones first, then labelled rows such as Convert, Pages, Secure and Fix. Click one and the finished file goes to your downloads. Pointing at a job shows what you get, what is kept and what is dropped. The grid below narrows to every tool that takes that file.
-2. **Search.** Type in the search box (press `/` to jump to it, or Ctrl/⌘ K from any page). "pdf to word", "merge" and "compress" all work. Enter opens the first match; the down arrow moves into the results.
-3. **Browse.** Tools are grouped by job: Humanize and write, Convert to PDF, Convert from PDF, Organize PDF, Edit and sign PDF, Protect and privacy, Compress and repair, Images, Documents and data, Audio and video, Archives. The pills above the grid (PDF, Word, Excel…) show only the tools for that kind of file. Arrow keys move between tools.
+2. **Search.** Click Search tools in the top bar, or press `/` or Ctrl/⌘ K on any page. "pdf to word", "merge" and "compress" all work. Enter opens the first match; the down arrow moves into the results.
+3. **Browse.** Every tool is on the page, in six sections: PDF, Convert, Images, Writing and resume, Audio and video, Text and code. The links in the top bar open one section on its own. Each card starts with a small picture of what goes in and what comes out: two PDFs, an arrow and one PDF means "several files become one". Arrow keys move between tools.
+
+The bottom of every page lists every tool by name, with About, Contact, Privacy and Help.
 
 When a job finishes, a green card says what was saved. **Use it for another job** loads that new file straight back in, so you can, for example, convert a Word file to PDF and then add a password without downloading and re-dropping it. The same button is on the status pill at the top of the screen after any tool saves a file.
 

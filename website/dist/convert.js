@@ -65,7 +65,7 @@ export const FORMATS = {
   xz: { label: 'XZ', name: 'XZ file', mime: 'application/x-xz' },
 };
 // "Word → PDF": how a conversion is named on screen.
-export const arrow = (from, to) => FORMATS[from].label + ' → (to) ' + FORMATS[to].label;
+export const arrow = (from, to) => FORMATS[from].label + ' to ' + FORMATS[to].label;
 
 // How formats are grouped wherever they're listed.
 export const FORMAT_GROUPS = [
@@ -438,7 +438,7 @@ const recordsOf = (table) => JSON.parse(data.writeJson(table));
 
 export async function convertFile(file, to, progress) {
   const from = detectFormat(file);
-  if (!from) throw new Error('Whitewash doesn’t recognise this file type.');
+  if (!from) throw new Error('This file type isn’t recognised.');
   if (!targets(from).includes(to)) throw new Error(FORMATS[from].label + ' to ' + FORMATS[to].label + ' isn’t supported.');
   const family = FAMILY(from);
   if (family === 'audio') {
