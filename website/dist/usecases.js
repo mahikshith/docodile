@@ -17,6 +17,7 @@ export const USE_CASES = [
   { id: 'pages', icon: 'split', title: 'Send only some pages', line: 'Pull out, reorder or turn pages.', steps: ['pdf-split', 'pdf-organize'] },
   { id: 'locked', icon: 'unlock', title: 'Open a locked bank statement', line: 'Type the password once, keep an open copy.', steps: ['pdf-unlock', 'pdf-to-word'] },
   { id: 'sheet', icon: 'table', title: 'Share a spreadsheet', line: 'A readable PDF, or CSV for another app.', steps: ['xlsx>pdf', 'excel-to-csv'] },
+  { id: 'interview', icon: 'resume', title: 'Land the interview', line: 'A resume that gets past the bots, plus a letter.', steps: ['resume', 'resume-check', 'cover-letter'] },
   { id: 'config', icon: 'code', title: 'Move data between apps', line: 'JSON, YAML, XML or CSV, as the app needs it.', steps: ['data-convert', 'csv>sql'] },
   { id: 'draft', icon: 'sparkle', title: 'Remove the AI slop from a draft', line: 'Sound like a person again, in one click.', steps: ['light-edit', 'writing-check', 'word-humanize'] },
   { id: 'audio', icon: 'audio', title: 'Keep the sound from a video', line: 'A lecture or song as MP3.', steps: ['video-to-audio', 'audio-convert'] },
