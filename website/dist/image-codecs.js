@@ -100,3 +100,79 @@ export function encodeICO(pngs) {
   });
   return out;
 }
+
+// TIFF LZW (the variant every TIFF reader knows): 9 to 12 bit codes, MSB
+// first. The width steps up as the table passes 511, 1023 and 2047 entries,
+// and the table starts over just before it fills, as libtiff does.
+export function lzw(bytes) {
+  const out = [];
+  let acc = 0, bits = 0, width = 9, next = 258, dict = new Map();
+  const put = (code) => { acc = (acc << width) | code; bits += width; while (bits >= 8) { bits -= 8; out.push((acc >>> bits) & 0xff); } acc &= (1 << bits) - 1; };
+  // After each code the table grows by one; widen or start over to match.
+  const grow = () => { next++; if (next === 4094) { put(256); dict = new Map(); next = 258; width = 9; } else if (next > (1 << width) - 1) width++; };
+  put(256);
+  if (bytes.length) {
+    let prefix = bytes[0];
+    for (let i = 1; i < bytes.length; i++) {
+      const byte = bytes[i], key = prefix * 256 + byte, found = dict.get(key);
+      if (found !== undefined) { prefix = found; continue; }
+      put(prefix);
+      dict.set(key, next);
+      grow();
+      prefix = byte;
+    }
+    put(prefix);
+    grow();
+  }
+  put(257);
+  if (bits) out.push((acc << (8 - bits)) & 0xff);
+  return Uint8Array.from(out);
+}
+
+// Several pages in one TIFF, each RGB, LZW-compressed. `dpi` sets the stated
+// resolution so the pages print at their real size. Pages are packed as they
+// are added, so a long PDF never holds every page's pixels at once.
+export function tiffWriter({ dpi = 144 } = {}) {
+  const parts = [], ifds = [];
+  let offset = 8;
+  const pad = () => { if (offset & 1) { parts.push(new Uint8Array(1)); offset++; } };
+  return {
+    add(img) {
+      check(img);
+      const { width: w, height: h, data } = img;
+      const rgb = new Uint8Array(w * h * 3);
+      for (let i = 0, o = 0; i < data.length; i += 4) { rgb[o++] = data[i]; rgb[o++] = data[i + 1]; rgb[o++] = data[i + 2]; }
+      const packed = lzw(rgb);
+      const strip = offset; parts.push(packed); offset += packed.length; pad();
+      const extra = offset; // BitsPerSample [8,8,8] then X and Y resolution
+      const block = new Uint8Array(6 + 16), dv = new DataView(block.buffer);
+      for (let s = 0; s < 3; s++) dv.setUint16(s * 2, 8, true);
+      for (const r of [6, 14]) { dv.setUint32(r, dpi, true); dv.setUint32(r + 4, 1, true); }
+      parts.push(block); offset += block.length; pad();
+      const tags = [[254, 4, 1, 2], [256, 4, 1, w], [257, 4, 1, h], [258, 3, 3, extra], [259, 3, 1, 5], [262, 3, 1, 2], [273, 4, 1, strip], [277, 3, 1, 3], [278, 4, 1, h], [279, 4, 1, packed.length], [282, 5, 1, extra + 6], [283, 5, 1, extra + 14], [284, 3, 1, 1], [296, 3, 1, 2]];
+      const ifd = new Uint8Array(2 + tags.length * 12 + 4), iv = new DataView(ifd.buffer);
+      iv.setUint16(0, tags.length, true);
+      tags.forEach(([tag, type, count, value], k) => {
+        const e = 2 + k * 12;
+        iv.setUint16(e, tag, true); iv.setUint16(e + 2, type, true); iv.setUint32(e + 4, count, true);
+        if (type === 3 && count === 1) iv.setUint16(e + 8, value, true); else iv.setUint32(e + 8, value, true);
+      });
+      ifds.push({ at: offset, view: iv, next: 2 + tags.length * 12 });
+      parts.push(ifd); offset += ifd.length; pad();
+    },
+    finish() {
+      if (!ifds.length) throw new Error('No pages to save.');
+      ifds.forEach((d, i) => d.view.setUint32(d.next, ifds[i + 1]?.at || 0, true));
+      const out = new Uint8Array(offset), dv = new DataView(out.buffer);
+      out.set([0x49, 0x49, 42, 0]); dv.setUint32(4, ifds[0].at, true);
+      let at = 8; for (const part of parts) { out.set(part, at); at += part.length; }
+      return out;
+    },
+  };
+}
+
+export function encodeTIFFPages(images, options) {
+  const writer = tiffWriter(options);
+  for (const img of images) writer.add(img);
+  return writer.finish();
+}

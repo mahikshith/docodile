@@ -21,12 +21,16 @@ test('tool names and everyday words find tools', () => {
   assert.equal(ids('signature')[0], 'pdf-sign');
 });
 
+test('iPhone HEIC photos convert to JPG', () => {
+  assert.equal(ids('heic to jpg')[0], 'heic>jpg');
+});
+
 test('a single format lists where it can go', () => {
   assert.ok(ids('mp3').includes('mp3>wav'));
 });
 
 test('unknown things return nothing rather than noise', () => {
-  assert.deepEqual(ids('heic to jpg'), []);
+  assert.deepEqual(ids('dwg to jpg'), []);
   assert.deepEqual(ids(''), []);
 });
 

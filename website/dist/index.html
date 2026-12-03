@@ -9,6 +9,8 @@
 <title>Whitewash: every file tool, in your browser</title>
 <script src="./theme.js"></script>
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <link rel="preload" href="./fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="./styles.css">
 <script type="module" src="./app.js"></script>
@@ -96,13 +98,64 @@
     <div class="image-settings">
       <label id="image-format-field">Save as <select id="image-format"><option value="image/jpeg">JPG</option><option value="image/png">PNG</option><option value="image/webp">WebP</option><option value="keep">Same as original</option></select></label>
       <label id="image-size-field">Longest side <input id="image-longest" type="number" min="16" max="20000" step="1" value="1600"> px</label>
+      <label id="image-target-field" data-tip="For forms with a size limit. Leave empty to just make it smaller">Aim for under <input id="image-target" type="number" min="5" max="40000" step="1" placeholder="any"> KB</label>
       <label id="image-quality-field">Quality <input id="image-quality" type="range" min="40" max="100" value="88"> <output id="image-quality-value" for="image-quality">88</output></label>
     </div>
     <section id="image-output" class="office-output" hidden aria-live="polite"><h2 id="image-summary"></h2><ul id="image-results" class="image-results"></ul><div class="image-buttons"><button class="primary" id="image-download">Download</button><button class="text-button" id="image-again" data-tip="Add more images">Choose more</button></div></section>
     <p id="image-error" class="office-error" role="alert" hidden></p>
     <p class="image-note">Location, camera and date data are dropped. GIFs keep their first frame.</p>
   </section>
-  <input id="image-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif" multiple hidden>
+  <input id="image-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif,.heic,.heif" multiple hidden>
+</main>
+<main id="imgedit-view" class="tool-page" hidden>
+  <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
+  <div class="tool-heading"><h1 id="imgedit-title"></h1><p id="imgedit-description"></p></div>
+  <section class="panel" aria-label="Picture editor">
+    <div class="office-entry"><button id="imgedit-pick" class="primary large">Choose images</button><p>JPG, PNG, WebP, GIF, BMP, AVIF or HEIC · up to 50 at once · or drop them here</p></div>
+    <div id="imgedit-stage" class="imgedit-stage" hidden><canvas id="imgedit-canvas" aria-label="Preview of the first image"></canvas><p id="imgedit-count" class="marks-note"></p></div>
+    <div id="imgedit-options" class="image-settings" hidden>
+      <label data-edit="crop">Shape <select id="imgedit-aspect"><option value="free">Any shape</option><option value="1:1">Square</option><option value="4:5">4:5 portrait post</option><option value="4:3">4:3</option><option value="3:2">3:2 photo</option><option value="16:9">16:9 wide</option><option value="9:16">9:16 story</option><option value="a4">A4 page</option></select></label>
+      <div data-edit="rotate" class="pick-row"><button type="button" class="text-button" id="imgedit-left" data-tip="A quarter turn to the left">↺ Turn left</button><button type="button" class="text-button" id="imgedit-right" data-tip="A quarter turn to the right">↻ Turn right</button><button type="button" class="text-button" id="imgedit-fliph" data-tip="Mirror left and right">Flip sideways</button><button type="button" class="text-button" id="imgedit-flipv" data-tip="Mirror top and bottom">Flip upside down</button></div>
+      <label data-edit="rotate">Straighten <input type="range" id="imgedit-angle" min="-15" max="15" step="0.1" value="0"> <output id="imgedit-angle-value" for="imgedit-angle">0°</output></label>
+      <label data-edit="rotate" class="check"><input type="checkbox" id="imgedit-trim" checked> Trim the empty corners</label>
+      <label data-edit="blur">Hide with <select id="imgedit-hide"><option value="pixel">Big pixels</option><option value="blur">Blur</option><option value="box">Black box</option></select></label>
+      <div data-edit="blur" class="pick-row"><button type="button" class="text-button" id="imgedit-undo" data-tip="Remove the last area">Undo last</button><button type="button" class="text-button" id="imgedit-clear" data-tip="Remove every area">Clear all</button><span id="imgedit-blur-note" class="marks-note"></span></div>
+      <label data-edit="watermark">Text <input id="imgedit-text" class="text-input" value="© Your name" maxlength="80"></label>
+      <label data-edit="watermark">Where <select id="imgedit-where"><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option><option value="top-right">Top right</option><option value="top-left">Top left</option><option value="center">Middle</option><option value="diagonal">Across the middle</option><option value="tiled">All over</option></select></label>
+      <label data-edit="watermark">Size <select id="imgedit-size"><option value="small">Small</option><option value="medium" selected>Medium</option><option value="large">Large</option></select></label>
+      <label data-edit="watermark">Colour <select id="imgedit-colour"><option value="#ffffff">White</option><option value="#000000">Black</option></select></label>
+      <label data-edit="watermark">Strength <input type="range" id="imgedit-opacity" min="10" max="100" value="55"></label>
+      <label data-edit="adjust">Look <select id="imgedit-look"><option value="none">Original colours</option><option value="bw">Black and white</option><option value="sepia">Sepia</option><option value="vivid">Vivid</option><option value="faded">Faded</option><option value="negative">Negative</option></select></label>
+      <label data-edit="adjust">Brightness <input type="range" id="imgedit-bright" min="-60" max="60" value="0"></label>
+      <label data-edit="adjust">Contrast <input type="range" id="imgedit-contrast" min="-60" max="60" value="0"></label>
+      <label data-edit="adjust">Colour <input type="range" id="imgedit-colourful" min="-100" max="100" value="0"></label>
+      <div data-edit="adjust" class="pick-row"><button type="button" class="text-button" id="imgedit-reset" data-tip="Back to the picture as it was">Reset</button></div>
+      <label data-edit="frame">Border <select id="imgedit-border"><option value="none">None</option><option value="thin">Thin</option><option value="medium" selected>Medium</option><option value="thick">Thick</option></select></label>
+      <label data-edit="frame">Border colour <input type="color" id="imgedit-border-colour" value="#ffffff" class="dev-swatch"></label>
+      <label data-edit="frame">Corners <select id="imgedit-corners"><option value="square">Square</option><option value="soft">Slightly round</option><option value="round">Round</option><option value="circle">Circle (profile photo)</option></select></label>
+      <label>Save as <select id="imgedit-format"><option value="keep">Same as original</option><option value="image/jpeg">JPG</option><option value="image/png">PNG</option><option value="image/webp">WebP</option></select></label>
+    </div>
+    <div class="primary-row" id="imgedit-run-row" hidden><button id="imgedit-run" class="primary">Save</button></div>
+    <section id="imgedit-output" class="office-output" hidden aria-live="polite"><h2 id="imgedit-summary"></h2><div class="image-buttons"><button class="primary" id="imgedit-download">Save again</button></div></section>
+    <p id="imgedit-error" class="office-error" role="alert" hidden></p>
+    <p class="image-note">The same change goes on every image you add. Location and camera data are dropped.</p>
+  </section>
+  <input id="imgedit-input" type="file" multiple hidden accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif,.heic,.heif">
+</main>
+<main id="offline-view" class="tool-page" hidden>
+  <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
+  <div class="tool-heading"><h1 id="offline-title"></h1><p id="offline-description"></p></div>
+  <section class="panel" aria-label="Offline copy">
+    <div class="office-entry"><p id="offline-status" class="offline-status"></p><div class="pick-row"><button id="offline-get" class="primary large">Download everything</button><button id="offline-clear" class="text-button" type="button" data-tip="Free the space; tools download again when used" hidden>Remove the offline copy</button></div></div>
+    <ul id="offline-groups" class="image-results offline-groups"></ul>
+    <p id="offline-error" class="office-error" role="alert" hidden></p>
+    <p class="image-note">Tip: install it as an app from your browser’s menu (Install, or Add to Home Screen) to open it like any other app.</p>
+  </section>
+</main>
+<main id="dev-view" class="tool-page wide" hidden>
+  <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
+  <div class="tool-heading"><h1 id="dev-title"></h1><p id="dev-description"></p></div>
+  <section class="panel dev-panel" id="dev-body" aria-live="polite"></section>
 </main>
 <main id="convert-view" class="tool-page wide" hidden>
   <div class="tool-heading"><h1 id="convert-title"></h1><p id="convert-description"></p></div>
@@ -127,8 +180,22 @@
     <ol id="pdf-files" class="image-results file-list" hidden></ol>
     <div id="pdf-pages" class="page-grid" hidden></div>
     <div id="pdf-options" class="image-settings">
-      <label data-for="pdf-split">Pages <input id="pdf-ranges" class="text-input" placeholder="e.g. 1-3, 5 · leave empty for every page"></label>
+      <label data-for="pdf-split">How <select id="pdf-split-how"><option value="pick">Pick pages</option><option value="ranges">Each range its own file</option><option value="chunks">Every few pages</option><option value="size">By file size</option><option value="marks">At each bookmark</option><option value="oddeven">Odd and even pages</option></select></label>
+      <label data-for="pdf-split" data-split="pick ranges">Pages <input id="pdf-ranges" class="text-input" placeholder="e.g. 1-3, 5 · leave empty for every page"></label>
+      <label data-for="pdf-split" data-split="chunks">Pages in each file <input id="pdf-split-n" class="text-input" type="number" min="1" max="5000" value="10"></label>
+      <label data-for="pdf-split" data-split="size">Biggest file <select id="pdf-split-mb"><option value="2">2 MB</option><option value="5">5 MB</option><option value="10" selected>10 MB</option><option value="20">20 MB</option><option value="25">25 MB · fits Gmail</option><option value="50">50 MB</option></select></label>
+      <label data-for="pdf-stamp">Stamp <select id="pdf-stamp-word"><option>Approved</option><option>Draft</option><option>Confidential</option><option>Paid</option><option>Copy</option><option>Final</option><option>Received</option><option>Urgent</option><option>Void</option><option>Not approved</option><option value="">My own words…</option></select></label>
+      <label data-for="pdf-stamp" id="pdf-stamp-own" hidden>Words <input id="pdf-stamp-text" class="text-input" maxlength="40" placeholder="e.g. Checked by Sam"></label>
+      <label data-for="pdf-stamp">Colour <select id="pdf-stamp-colour"><option value="red">Red</option><option value="green">Green</option><option value="blue">Blue</option><option value="black">Black</option></select></label>
+      <label data-for="pdf-stamp">Where <select id="pdf-stamp-pos"><option value="top-right">Top right</option><option value="top-left">Top left</option><option value="top-center">Top middle</option><option value="center">Middle of the page</option><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option><option value="bottom-center">Bottom middle</option></select></label>
+      <label data-for="pdf-stamp">Pages <select id="pdf-stamp-pages"><option value="all">Every page</option><option value="first">First page only</option><option value="last">Last page only</option></select></label>
+      <label data-for="pdf-stamp">Size <select id="pdf-stamp-size"><option value="0.7">Small</option><option value="1" selected>Medium</option><option value="1.5">Large</option></select></label>
+      <label data-for="pdf-stamp" class="check"><input type="checkbox" id="pdf-stamp-date"> Add today’s date under it</label>
+      <label data-for="pdf-halve">Cut <select id="pdf-halve-way"><option value="side">Into left and right</option><option value="stack">Into top and bottom</option></select></label>
+      <label data-for="pdf-halve" class="check"><input type="checkbox" id="pdf-halve-rtl"> Right-hand page comes first</label>
+      <label data-for="pdf-invert">Look <select id="pdf-invert-look"><option value="dark">Dark, colours kept</option><option value="negative">Plain negative</option><option value="sepia">Warm paper</option></select></label>
       <label data-for="images-to-pdf images-to-docx images-to-pptx">Make <select id="pdf-make"><option value="pdf">One PDF</option><option value="docx">One Word file</option><option value="pptx">One PowerPoint</option></select></label>
+      <label data-for="images-to-pdf images-to-docx images-to-pptx" data-tip="Best fit shrinks a big pile of photos so the file is small enough to send">Photo size <select id="pdf-photo-size"><option value="fit">Best fit</option><option value="original">Original</option><option value="small">Smaller, for email</option></select></label>
       <label data-for="images-to-pdf images-to-docx images-to-pptx" data-make="pptx">Slides <select id="pdf-slide"><option value="wide">Wide (16:9)</option><option value="fit">Shaped like the first photo</option></select></label>
       <label data-for="images-to-pdf images-to-docx images-to-pptx" data-make="pdf">Page size <select id="pdf-size"><option value="fit">Same as each image</option><option value="a4">A4</option><option value="letter">US Letter</option></select></label>
       <label data-for="images-to-pdf images-to-docx images-to-pptx" data-make="pdf">Margin <select id="pdf-margin"><option value="0">None</option><option value="24">Small</option><option value="48">Large</option></select></label>
@@ -139,18 +206,69 @@
       <label data-for="pdf-numbers">Where <select id="pdf-num-pos"><option value="bottom-center">Bottom middle</option><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option><option value="top-center">Top middle</option><option value="top-right">Top right</option></select></label>
       <label data-for="pdf-protect">Password <input id="pdf-pass" class="text-input" type="password" autocomplete="new-password" minlength="4"></label>
       <label data-for="pdf-protect">Type it again <input id="pdf-pass2" class="text-input" type="password" autocomplete="new-password"></label>
-      <label data-for="pdf-protect" class="check"><input type="checkbox" id="pdf-allow-print" checked> Allow printing</label>
-      <label data-for="pdf-protect" class="check"><input type="checkbox" id="pdf-allow-copy"> Allow copying text</label>
+      <label data-for="pdf-protect pdf-permissions" class="check"><input type="checkbox" id="pdf-allow-print" checked> Allow printing</label>
+      <label data-for="pdf-protect pdf-permissions" class="check"><input type="checkbox" id="pdf-allow-copy"> Allow copying text</label>
+      <label data-for="pdf-permissions" class="check"><input type="checkbox" id="pdf-allow-edit"> Allow changes</label>
+      <p data-for="pdf-permissions" class="marks-note">Anyone can open it. Most readers then block what you untick, but these limits can be removed by other tools. For real protection, add a password.</p>
       <label data-for="pdf-unlock">Password <input id="pdf-unlock-pass" class="text-input" type="password" autocomplete="current-password"></label>
       <label data-for="pdf-compress">Strength <select id="pdf-level"><option value="light">Light · photos stay sharp</option><option value="balanced" selected>Balanced · good for email</option><option value="strong">Strong · smallest, softer photos</option></select></label>
       <div data-for="pdf-sign" class="sign-pad-wrap"><span>Draw your signature</span><canvas id="sign-pad" width="560" height="180" aria-label="Signature pad: draw with a mouse, finger or pen"></canvas><button type="button" class="text-button" id="sign-clear" data-tip="Erase the signature">Clear</button></div>
       <label data-for="pdf-sign">Page <select id="sign-page"></select></label>
       <label data-for="pdf-sign">Size <input id="sign-size" type="range" min="10" max="60" value="28"></label>
       <div data-for="pdf-sign" class="sign-preview-wrap"><span>Click the page to move the signature</span><div id="sign-preview" class="sign-preview"><img id="sign-page-img" alt="Page preview"><img id="sign-ghost" class="sign-ghost" alt="" hidden></div></div>
+      <label data-for="pdf-insert-blank">After pages <input id="pdf-blank-after" class="text-input" placeholder="0 = before page 1 · e.g. 0, 3, 5"></label>
+      <label data-for="pdf-interleave" class="check"><input type="checkbox" id="pdf-mix-reverse" checked> Backs were scanned last page first</label>
+      <label data-for="pdf-straighten">Tilt <select id="pdf-tilt-mode"><option value="auto" selected>Find it on each page</option><option value="set">Same angle on every page</option></select></label>
+      <label data-for="pdf-straighten">Degrees <input id="pdf-tilt-deg" class="text-input" type="number" min="-45" max="45" step="0.1" value="0" data-tip="Plus turns pages clockwise" disabled></label>
+      <label data-for="pdf-crop">Margin to trim <select id="pdf-crop-mm"><option value="5">5 mm</option><option value="10" selected>10 mm</option><option value="15">15 mm</option><option value="20">20 mm</option><option value="30">30 mm</option></select></label>
+      <label data-for="pdf-crop">From <select id="pdf-crop-sides"><option value="all">Every side</option><option value="tb">Top and bottom</option><option value="lr">Left and right</option></select></label>
+      <div data-for="pdf-logo" class="pick-row"><button type="button" class="text-button" id="pdf-logo-pick">Choose a picture</button><span id="pdf-logo-name" class="marks-note">PNG or JPG. A PNG with a see-through background looks best.</span><input type="file" id="pdf-logo-input" accept="image/png,image/jpeg" hidden></div>
+      <label data-for="pdf-logo">Where <select id="pdf-logo-pos"><option value="top-left">Top left</option><option value="top-center">Top middle</option><option value="top-right" selected>Top right</option><option value="middle-left">Middle left</option><option value="center">Centre</option><option value="middle-right">Middle right</option><option value="bottom-left">Bottom left</option><option value="bottom-center">Bottom middle</option><option value="bottom-right">Bottom right</option></select></label>
+      <label data-for="pdf-logo">Size <select id="pdf-logo-size"><option value="0.1">Small</option><option value="0.2" selected>Medium</option><option value="0.35">Large</option><option value="0.6">Huge</option></select></label>
+      <label data-for="pdf-logo">Pages <select id="pdf-logo-pages"><option value="all">Every page</option><option value="first">First page</option><option value="last">Last page</option></select></label>
+      <label data-for="pdf-logo">Strength <input id="pdf-logo-opacity" type="range" min="10" max="100" value="100"></label>
+      <div data-for="pdf-attach" class="marks"><p id="pdf-attach-note" class="marks-note"></p><ul id="pdf-attach-list" class="attach-list"></ul><div class="marks-actions"><button type="button" class="text-button" id="pdf-attach-pick">Add files</button><button type="button" class="text-button" id="pdf-attach-save" hidden>Save the files inside</button></div><input type="file" id="pdf-attach-input" multiple hidden></div>
+      <label data-for="pdf-header-footer">Text <input id="pdf-hf-text" class="text-input" value="{name} · page {page} of {total}" maxlength="120"></label>
+      <label data-for="pdf-header-footer">Where <select id="pdf-hf-pos"><option value="top-left">Top left</option><option value="top-center" selected>Top middle</option><option value="top-right">Top right</option><option value="bottom-left">Bottom left</option><option value="bottom-center">Bottom middle</option><option value="bottom-right">Bottom right</option></select></label>
+      <label data-for="pdf-header-footer" class="check"><input type="checkbox" id="pdf-hf-skip"> Not on the first page</label>
+      <label data-for="pdf-bates">Prefix <input id="pdf-bates-prefix" class="text-input" placeholder="e.g. ACME" maxlength="20"></label>
+      <label data-for="pdf-bates">Start at <input id="pdf-bates-start" class="text-input" type="number" min="0" value="1"></label>
+      <label data-for="pdf-bates">Where <select id="pdf-bates-pos"><option value="top-left">Top left</option><option value="top-center">Top middle</option><option value="top-right">Top right</option><option value="bottom-left">Bottom left</option><option value="bottom-center">Bottom middle</option><option value="bottom-right" selected>Bottom right</option></select></label>
+      <label data-for="pdf-letterhead" class="check"><input type="checkbox" id="pdf-lh-over"> Put it on top instead</label>
+      <label data-for="pdf-nup">Pages per sheet <select id="pdf-nup-per"><option value="2">2</option><option value="4" selected>4</option><option value="6">6</option><option value="9">9</option></select></label>
+      <label data-for="pdf-nup pdf-booklet pdf-page-size">Paper <select id="pdf-sheet"><option value="a4">A4</option><option value="letter">US Letter</option></select></label>
+      <label data-for="pdf-details">Title <input id="pdf-meta-title" class="text-input" maxlength="300"></label>
+      <label data-for="pdf-details">Author <input id="pdf-meta-author" class="text-input" maxlength="200"></label>
+      <label data-for="pdf-details">Subject <input id="pdf-meta-subject" class="text-input" maxlength="300"></label>
+      <label data-for="pdf-details">Keywords <input id="pdf-meta-keywords" class="text-input" placeholder="comma, separated" maxlength="300"></label>
+      <label data-for="pdf-merge" class="check"><input type="checkbox" id="pdf-merge-marks" checked> Add a bookmark for each file</label>
+      <div data-for="pdf-bookmarks" class="marks">
+        <p id="pdf-marks-note" class="marks-note"></p>
+        <ol id="pdf-marks" class="marks-list"></ol>
+        <div class="marks-actions"><button type="button" class="text-button" id="pdf-marks-add">Add bookmark</button><button type="button" class="text-button" id="pdf-marks-find" data-tip="Use the big text in the PDF as chapters">Find headings</button><button type="button" class="text-button" id="pdf-marks-clear">Clear all</button></div>
+      </div>
+      <div data-for="pdf-labels" class="marks">
+        <p class="marks-note">Each range starts on a page and numbers from there. Only the page box in PDF readers changes; nothing is printed on the pages.</p>
+        <ol id="pdf-labels" class="marks-list"></ol>
+        <div class="marks-actions"><button type="button" class="text-button" id="pdf-labels-add">Add a range</button><button type="button" class="text-button" id="pdf-labels-front" data-tip="i, ii, iii for the front pages, then 1, 2, 3">Roman front pages</button></div>
+        <p id="pdf-labels-preview" class="marks-note"></p>
+      </div>
+      <label data-for="pdf-bookmarks" class="check"><input type="checkbox" id="pdf-marks-toc"> Add a contents page at the start</label>
+      <div data-for="pdf-form" id="pdf-form-fields" class="form-fields"></div>
+      <label data-for="pdf-form" class="check"><input type="checkbox" id="pdf-form-flatten"> Flatten it so the answers can’t be changed</label>
+      <label data-for="pdf-remove-markup" class="check"><input type="checkbox" id="pdf-keep-links" checked> Keep links</label>
+      <label data-for="pdf-redact" class="wide">Words to hide <textarea id="pdf-redact-terms" class="text-input" rows="3" placeholder="One per line or comma: names, places, account names"></textarea></label>
+      <label data-for="pdf-redact" class="check"><input type="checkbox" id="pdf-redact-emails" checked> Email addresses</label>
+      <label data-for="pdf-redact" class="check"><input type="checkbox" id="pdf-redact-phones" checked> Phone numbers</label>
+      <label data-for="pdf-redact" class="check"><input type="checkbox" id="pdf-redact-numbers"> Card, account and ID numbers</label>
+      <label data-for="pdf-sanitize" class="check"><input type="checkbox" id="pdf-strip-details" checked> Also remove title, author and app details</label>
+      <label data-for="pdf-sanitize" class="check"><input type="checkbox" id="pdf-strip-links"> Also remove web links</label>
       <label data-for="pdf-numbers">Style <select id="pdf-num-format"><option value="n / total">1 / 12</option><option value="n">1</option><option value="Page n of total">Page 1 of 12</option></select></label>
     </div>
     <div class="primary-row"><button id="pdf-run" class="primary" disabled>Go</button></div>
     <section id="pdf-output" class="office-output" hidden aria-live="polite"><h2 id="pdf-summary"></h2><div class="image-buttons"><button class="primary" id="pdf-download">Save again</button></div></section>
+    <section id="pdf-compare" class="compare" aria-live="polite" hidden></section>
+    <section id="pdf-previews" class="pdf-previews" hidden></section>
     <p id="pdf-error" class="office-error" role="alert" hidden></p>
   </section>
   <input id="pdf-input" type="file" hidden>
@@ -160,13 +278,13 @@
   <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
   <div class="tool-heading"><h1 id="wipe-title"></h1><p id="wipe-description"></p></div>
   <section class="panel" aria-label="Metadata wiper">
-    <div class="office-entry"><button id="wipe-pick" class="primary large">Choose files</button><p>Photos (JPG, PNG, WebP, GIF), PDFs, and Word, PowerPoint or Excel files · up to 100 at once · or drop them here</p></div>
+    <div class="office-entry"><button id="wipe-pick" class="primary large">Choose files</button><p>Photos, PDFs, Word, PowerPoint and Excel files, MP3 and other sound files, MP4 and MOV videos · up to 100 at once · or drop them here</p></div>
     <div class="image-settings"><label><input type="checkbox" id="wipe-keep-color" checked> Keep colour profiles so photos look the same</label><label><input type="checkbox" id="wipe-neutral"> Rename to file-1, file-2…</label></div>
     <section id="wipe-output" class="office-output" hidden aria-live="polite"><h2 id="wipe-summary"></h2><div id="wipe-results" class="wipe-results"></div><div class="image-buttons"><button class="primary" id="wipe-download">Save again</button><button class="text-button" id="wipe-again" data-tip="Clean more files">Wipe more files</button></div></section>
     <p id="wipe-error" class="office-error" role="alert" hidden></p>
-    <p class="image-note">Photos keep their quality. Not removed: what’s visible in the file, pixel watermarks like SynthID, and the file name.</p>
+    <p class="image-note">Photos, sound and video keep their quality. Not removed: what you can see or hear in the file, pixel watermarks like SynthID, and the file name.</p>
   </section>
-  <input id="wipe-input" type="file" multiple hidden accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.docx,.pptx,.xlsx,.txt,.md">
+  <input id="wipe-input" type="file" multiple hidden accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.docx,.pptx,.xlsx,.txt,.md,.mp3,.aac,.flac,.wav,.m4a,.m4b,.mp4,.m4v,.mov,.3gp">
 </main>
 <main id="archive-view" class="tool-page" hidden>
   <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
@@ -198,7 +316,26 @@
     <p id="ocr-error" class="office-error" role="alert" hidden></p>
     <p class="image-note">English print only, not handwriting. Downloads about 7 MB once. Check names and numbers.</p>
   </section>
-  <input id="ocr-input" type="file" multiple hidden accept="image/jpeg,image/png,image/webp,image/bmp,image/gif,.pdf,application/pdf">
+  <input id="ocr-input" type="file" multiple hidden accept="image/jpeg,image/png,image/webp,image/bmp,image/gif,.heic,.heif,.pdf,application/pdf">
+</main>
+<main id="scan-view" class="tool-page" hidden>
+  <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
+  <div class="tool-heading"><h1 id="scan-title"></h1><p id="scan-description"></p></div>
+  <section class="panel" aria-label="Scan pages">
+    <div class="office-entry"><div class="pick-row"><button id="scan-pick" class="primary large">Add photos</button><button id="scan-camera" class="text-button" type="button" data-tip="Use the phone camera" hidden>Take a photo</button></div><p>Photos of paper on a darker surface work best · JPG, PNG, HEIC · up to 30 pages · or drop them here</p></div>
+    <div id="scan-pages" class="scan-grid" hidden></div>
+    <div id="scan-options" class="image-settings" hidden>
+      <label>Look <select id="scan-look"><option value="colour">Clean colour</option><option value="grey">Clean grey</option><option value="bw">Black and white</option><option value="original">As photographed</option></select></label>
+      <label>Page size <select id="scan-size"><option value="a4">A4</option><option value="letter">US Letter</option><option value="fit">Same as the page</option></select></label>
+      <label class="check" data-tip="Reads the words so you can search and copy them. English. Downloads about 7 MB once"><input type="checkbox" id="scan-ocr"> Make the text searchable</label>
+    </div>
+    <div class="primary-row" id="scan-run-row" hidden><button id="scan-run" class="primary">Make PDF</button></div>
+    <section id="scan-output" class="office-output" hidden aria-live="polite"><h2 id="scan-summary"></h2><div class="image-buttons"><button class="primary" id="scan-download">Save again</button></div></section>
+    <p id="scan-error" class="office-error" role="alert" hidden></p>
+    <p class="image-note">Drag the corners if the edge finder missed. Nothing leaves your device.</p>
+  </section>
+  <input id="scan-input" type="file" multiple hidden accept="image/jpeg,image/png,image/webp,image/bmp,.heic,.heif">
+  <input id="scan-camera-input" type="file" accept="image/*" capture="environment" hidden>
 </main>
 <main id="data-view" class="tool-page wide" hidden>
   <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
@@ -256,9 +393,9 @@
   </section>
   <section id="resume-app" class="resume-app" hidden>
     <div id="resume-banner" class="resume-banner" role="status" hidden><span id="resume-banner-text"></span><button id="resume-banner-close" class="icon-btn" type="button" aria-label="Dismiss">×</button></div>
-    <nav id="resume-tabs" class="seg resume-tabs" role="tablist" aria-label="Resume steps"><button type="button" role="tab" data-tab="content">Content</button><button type="button" role="tab" data-tab="design">Design</button><button type="button" role="tab" data-tab="check">Check</button><button type="button" role="tab" data-tab="letter">Cover letter</button><button type="button" role="tab" data-tab="jobs">Jobs</button></nav>
+    <nav id="resume-tabs" class="seg resume-tabs" role="tablist" aria-label="Resume steps"><button type="button" role="tab" data-tab="content">Content</button><button type="button" role="tab" data-tab="design">Design</button><button type="button" role="tab" data-tab="check">Check</button><button type="button" role="tab" data-tab="tailor">Tailor</button><button type="button" role="tab" data-tab="letter">Cover letter</button><button type="button" role="tab" data-tab="jobs">Jobs</button></nav>
     <div class="resume-split">
-      <div class="resume-editor"><div id="resume-content"></div><div id="resume-design" hidden></div><div id="resume-check" hidden></div><div id="resume-letter" hidden></div><div id="resume-jobs" hidden></div></div>
+      <div class="resume-editor"><div id="resume-content"></div><div id="resume-design" hidden></div><div id="resume-check" hidden></div><div id="resume-tailor" hidden></div><div id="resume-letter" hidden></div><div id="resume-jobs" hidden></div></div>
       <aside class="resume-side" aria-label="Preview"><div class="preview-head"><strong>Preview</strong><span class="preview-meta"><span id="resume-status"></span><button id="resume-fit" class="text-button" type="button" data-tip="Shrink text and spacing until it fits" hidden>Fit to one page</button></span></div><div id="resume-preview" class="resume-preview"></div></aside>
     </div>
   </section>

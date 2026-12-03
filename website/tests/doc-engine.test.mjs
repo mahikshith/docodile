@@ -132,3 +132,17 @@ test('font trimming keeps glyph numbers and drops unused outlines', async () => 
   assert.ok(tags.includes('glyf') && tags.includes('loca') && tags.includes('hmtx') && !tags.includes('GSUB'));
   assert.equal(trimFont(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]), new Set([1])).length, 12, 'unknown data is returned as is');
 });
+
+test('tables in a Word file or PDF come out as spreadsheet sheets', async () => {
+  const { tablesOf, convertFile } = await import('../dist/convert.js');
+  const table = (rows) => ({ t: 'table', rows: rows.map((r) => r.map((c) => [{ text: c }])) });
+  const sheets = tablesOf({ blocks: [{ t: 'p', runs: [{ text: 'x' }] }, table([['Item', 'Cost'], ['Design', '1,250.50'], ['Code', '007']]), table([['A'], ['B']])] }, 'report.pdf').sheets;
+  assert.deepEqual(sheets.map((s) => s.name), ['Table 1', 'Table 2']);
+  assert.deepEqual(sheets[0].rows[1], ['Design', 1250.5]);
+  assert.equal(sheets[0].rows[2][1], '007', 'leading zeros stay text');
+  assert.throws(() => tablesOf({ blocks: [] }), /No tables/);
+  const docx = await doc.toDocx({ blocks: [table([['Name', 'Qty'], ['Pens', '12']])] });
+  const out = await convertFile(new File([docx], 'order.docx'), 'xlsx');
+  const sheet = text((await parts(new Uint8Array(await out[0].blob.arrayBuffer())))['xl/worksheets/sheet1.xml']);
+  assert.match(sheet, /Pens/); assert.match(sheet, /<v>12<\/v>/);
+});

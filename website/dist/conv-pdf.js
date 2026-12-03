@@ -29,8 +29,9 @@ export function parseRanges(text, count) {
     const match = part.match(/^(\d*)\s*-\s*(\d*)$|^(\d+)$/);
     if (!match) throw new Error('Use page numbers like 1-3, 5, 8-.');
     const [start, end] = match[3] ? [Number(match[3]), Number(match[3])] : [Number(match[1] || 1), Number(match[2] || count)];
-    if (start < 1 || end > count || start > end) throw new Error('This PDF has ' + count + ' pages. Check the page numbers.');
-    for (let p = start; p <= end; p++) pages.push(p - 1);
+    if (Math.min(start, end) < 1 || Math.max(start, end) > count) throw new Error('This PDF has ' + count + (count === 1 ? ' page' : ' pages') + '. Check the page numbers.');
+    // "5-2" counts down: pages 5, 4, 3, 2.
+    for (let p = start; start <= end ? p <= end : p >= end; p += start <= end ? 1 : -1) pages.push(p - 1);
   }
   if (!pages.length) throw new Error('Type the pages you want, like 1-3, 5.');
   return pages;
@@ -184,7 +185,8 @@ export async function textPages(bytes, onPage) {
   return pages;
 }
 
-export async function renderPages(bytes, { scale = 2, type = 'image/png', quality = 0.9, pages: only, onPage } = {}) {
+// With `onImage`, each page is handed over as it's drawn and not kept.
+export async function renderPages(bytes, { scale = 2, type = 'image/png', quality = 0.9, pages: only, onPage, onImage } = {}) {
   const doc = await loadForReading(bytes);
   const out = [];
   const list = only || Array.from({ length: doc.numPages }, (_, i) => i + 1);
@@ -199,7 +201,7 @@ export async function renderPages(bytes, { scale = 2, type = 'image/png', qualit
     if (type === 'image/jpeg') { context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height); }
     await page.render({ canvasContext: context, viewport, background: type === 'image/jpeg' ? '#ffffff' : undefined }).promise;
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, quality));
-    out.push({ page: n, blob, width: canvas.width, height: canvas.height });
+    if (onImage) await onImage(blob, n); else out.push({ page: n, blob, width: canvas.width, height: canvas.height });
     canvas.width = canvas.height = 0;
     page.cleanup();
   }

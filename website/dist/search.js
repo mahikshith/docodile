@@ -38,7 +38,8 @@ export function searchAll(query, limit = 12) {
     const single = formatFromWords(q);
     if (single) for (const t of targets(single).slice(0, 6)) results.push({ kind: 'route', from: single, to: t });
   }
-  const terms = q.split(/\s+/).filter((t) => t && !STOP.has(t));
+  // Sizes like 100kb or 2mb say how much, not which tool, so they don't have to match.
+  const terms = q.split(/\s+/).filter((t) => t && !STOP.has(t) && !/^\d+(\.\d+)?(kb|mb|k|px)?$/.test(t));
   const scored = tools.filter((tool) => tool.state === 'ready').map((tool) => {
     const title = normal(tool.title + ' ' + (tool.tags || '')), body = normal(tool.description + ' ' + (groups.find((g) => g.id === tool.group)?.title || ''));
     let score = 0;
