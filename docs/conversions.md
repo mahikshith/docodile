@@ -27,6 +27,7 @@
 | `pdf-to-pptx.js` | PDF pages to slides |
 | `conv-ocr.js` | Tesseract output to blocks, and the searchable PDF |
 | `conv-data.js` | Spreadsheets, CSV, JSON |
+| `conv-struct.js` | JSON, YAML, TOML, XML, JSON Lines and SQL inserts, nesting kept (vendored `yaml`, `smol-toml`) |
 | `office-zip.js` | The ZIP reader and writer every Office format uses |
 
 ## What each route keeps
@@ -43,6 +44,7 @@
 | Markdown / Word / HTML to PowerPoint | A slide per heading, bullets, tables, pictures, code | Design: the slides are plain |
 | Scan or photo to Word / Markdown | Reading order across columns, headings, paragraphs, lists, ruled and simple borderless tables | Bold and italic, pictures, tables with merged or multi-line cells, handwriting, languages other than English |
 | Spreadsheet routes | Cell values, sheets, header row | Formatting, charts, formulas (their last value is used) |
+| Developer data routes | Nesting, keys, numbers and booleans; XML attributes as `@name`, repeated elements as lists | YAML comments and anchors (expanded); TOML has no null, so empty values are dropped |
 
 Nothing written by the site carries a producer, author or date.
 

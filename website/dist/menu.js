@@ -1,6 +1,5 @@
-// Search finds tools and "x to y" conversions. Ctrl+K or / opens it. Browsing
-// happens in the header tabs instead, one per kind of file.
-import { sections } from './sections.js';
+// The header search: finds tools and "x to y" conversions from any page.
+// Ctrl+K opens it; on the homepage "/" jumps to the big search box instead.
 import { FORMATS } from './convert.js';
 import { searchAll } from './search.js';
 import { routeNote } from './notes.js';
@@ -39,7 +38,6 @@ function suggestions() {
 
 function showResults(query) {
   const results = searchAll(query);
-  $('menu-body').hidden = true;
   $('menu-results').hidden = false;
   if (!query.trim()) { $('menu-results').replaceChildren(suggestions()); return; }
   if (!results.length) {
@@ -50,7 +48,7 @@ function showResults(query) {
   }
   $('menu-results').replaceChildren(...results.map((r) => r.kind === 'tool'
     ? item('#' + r.tool.id, r.tool.icon, r.tool.title, r.tool.description)
-    : item('#convert?from=' + r.from + '&to=' + r.to, 'swap', FORMATS[r.from].label + ' to ' + FORMATS[r.to].label, routeNote(r.from, r.to).rows[0]?.[1] || 'Convert on this device')));
+    : item('#convert?from=' + r.from + '&to=' + r.to, 'swap', FORMATS[r.from].label + ' → (to) ' + FORMATS[r.to].label, routeNote(r.from, r.to).rows[0]?.[1] || 'Convert on this device')));
 }
 
 export function initMenu() {
@@ -65,6 +63,8 @@ export function initMenu() {
   });
   document.addEventListener('keydown', (event) => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
+    const home = !document.getElementById('hub-view').hidden;
+    if (event.key === '/' && !typing && home) { event.preventDefault(); $('home-search').focus(); return; }
     if ((event.key === 'k' && (event.metaKey || event.ctrlKey)) || (event.key === '/' && !typing)) { event.preventDefault(); openSearch(); }
   });
 }
@@ -74,36 +74,3 @@ export function openSearch() {
   requestAnimationFrame(() => $('menu-search').focus());
 }
 
-// The tabs across the header, one per kind of file. Each opens its page;
-// hovering or focusing it drops down every option, grouped by job.
-function dropLink(leaf) {
-  const a = document.createElement('a'); a.href = leaf.href; a.className = 'drop-link';
-  a.textContent = leaf.title; a.title = leaf.description;
-  return a;
-}
-
-export function initTabs() {
-  $('section-tabs').replaceChildren(...sections.map((section) => {
-    const tab = document.createElement('div'); tab.className = 'tab';
-    const link = document.createElement('a');
-    link.href = '#' + section.id; link.className = 'tab-link'; link.dataset.section = section.id;
-    link.textContent = section.title;
-    const panel = document.createElement('div'); panel.className = 'tab-menu';
-    const loose = section.items.filter((item) => !item.children);
-    const columns = [...(loose.length ? [{ label: 'Popular', children: loose }] : []), ...section.items.filter((item) => item.children)];
-    panel.style.setProperty('--cols', Math.min(columns.length, 4));
-    const seen = new Set();
-    panel.append(...columns.map((column) => {
-      const col = document.createElement('div'); col.className = 'drop-col';
-      const h = document.createElement('h4'); h.textContent = column.label;
-      col.append(h, ...column.children.filter((leaf) => !seen.has(leaf.href) && seen.add(leaf.href)).map(dropLink));
-      return col;
-    }).filter((col) => col.children.length > 1));
-    const all = document.createElement('a'); all.href = '#' + section.id; all.className = 'drop-all'; all.textContent = 'Open the ' + section.title + ' dial →';
-    panel.append(all);
-    tab.append(link, panel);
-    // Close the drop-down once something in it is picked.
-    panel.addEventListener('click', (event) => { if (event.target.closest('a')) { tab.classList.add('closed'); setTimeout(() => tab.classList.remove('closed'), 400); document.activeElement?.blur(); } });
-    return tab;
-  }));
-}

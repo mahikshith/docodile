@@ -1,6 +1,6 @@
 import { proposeEdits, applyEdits, inspectCharacters, inspectWriting, wordCount, MAX_CHARACTERS } from './engine.js';
 import { toolFromHash } from './tools.js';
-import { sectionFromHash, sectionOf } from './sections.js';
+import { filterFromHash, categoryOf } from './catalog.js';
 import { readTextFile } from './uploads.js';
 import { showOffice, loadOfficeFile } from './office-ui.js';
 import { showImages, loadImages, quickConvert } from './image-ui.js';
@@ -11,7 +11,14 @@ import { showPdf, loadPdf, setPolishHandler } from './pdf-ui.js';
 import { showWipe, loadWipe, quickWipe } from './wipe-ui.js';
 import { showArchive, loadArchive } from './archive-ui.js';
 import * as island from './island.js';
-import { initMenu, initTabs } from './menu.js';
+import { initMenu } from './menu.js';
+import { initNav } from './nav.js';
+import { USE_CASES, stepLink } from './usecases.js';
+import { showData, loadData } from './data-ui.js';
+import { drawFormats } from './formats-page.js';
+import { drawAside } from './aside.js';
+import { initFormatStrip } from './format-strip.js';
+import './tips.js';
 import { showOcr, loadOcr, setOcrPolishHandler } from './ocr-ui.js';
 import { FORMATS } from './convert.js';
 import { routeNote } from './notes.js';
@@ -37,7 +44,8 @@ function notify(message) {
 }
 
 initMenu();
-initTabs();
+initNav();
+initFormatStrip();
 
 function counts() {
   $('input-count').textContent = wordCount($('draft').value).toLocaleString() + ' words';
@@ -65,28 +73,40 @@ function fileGate() {
 function convertView(tool) {
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
   const from = params.get('from'), to = params.get('to');
+  if (tool.id === 'convert' && FORMATS[from] && !to) return { ...tool, from };
   if (tool.id !== 'convert' || !FORMATS[from] || !FORMATS[to]) return tool;
   const note = routeNote(from, to);
-  return { ...tool, from, to, title: FORMATS[from].label + ' to ' + FORMATS[to].label, description: (note.rows[0]?.[1] || 'Convert on this device') + '. Drop a ' + FORMATS[from].label + ' file and it converts straight away.', action: 'Choose a ' + FORMATS[from].label + ' file' };
+  return { ...tool, from, to, title: FORMATS[from].label + ' → (to) ' + FORMATS[to].label, description: (note.rows[0]?.[1] || 'Convert on this device') + '. Drop a ' + FORMATS[from].label + ' file and it converts straight away.', action: 'Choose a ' + FORMATS[from].label + ' file' };
 }
 
 function route() {
   if (location.hash === '#content') { $('content').focus(); return; }
-  const section = sectionFromHash(location.hash);
-  active = section ? null : toolFromHash(location.hash);
+  const filter = filterFromHash(location.hash);
+  const useCases = location.hash.split('?')[0] === '#use-cases';
+  const formatsPage = location.hash.split('?')[0] === '#formats';
+  active = filter || useCases || formatsPage ? null : toolFromHash(location.hash);
   const ready = active?.state === 'ready';
   const office = ready && active.mode === 'office';
   const image = ready && active.mode === 'image';
   const mode = ready ? active.mode : null;
-  const separate = ['office', 'image', 'convert', 'pdf', 'wipe', 'archive', 'ocr'].includes(mode);
-  $('hub-view').hidden = !!active;
-  showHub(active ? false : section ? section.id : null);
-  const owner = sectionOf(location.hash);
-  for (const link of document.querySelectorAll('.tab-link')) link.classList.toggle('current', link.dataset.section === owner?.id);
-  // Back links return to the format page the tool lives on, not the homepage.
+  const separate = ['office', 'image', 'convert', 'pdf', 'wipe', 'archive', 'ocr', 'data'].includes(mode);
+  $('hub-view').hidden = !!active || useCases || formatsPage;
+  $('usecases-view').hidden = !useCases;
+  $('formats-view').hidden = !formatsPage;
+  if (useCases) drawUseCases();
+  if (formatsPage) drawFormats();
+  showHub(active || useCases || formatsPage ? false : location.hash);
+  const nav = active ? (active.mode === 'convert' && !active.to && active.id === 'convert' ? 'convert' : null) : useCases ? 'use-cases' : formatsPage ? 'convert' : filter ? filter.id : 'home';
+  for (const link of document.querySelectorAll('.tab-link')) {
+    const on = link.dataset.nav === nav;
+    link.classList.toggle('current', on);
+    if (on) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+  }
+  // Back links go to the full tool list, at the group the tool lives in.
+  const owner = categoryOf(location.hash);
   for (const back of document.querySelectorAll('.back-link')) {
-    back.href = owner ? '#' + owner.id : '#home';
-    back.lastChild.textContent = owner ? ' Back to ' + owner.title : ' Home';
+    back.href = '#home';
+    back.lastChild.textContent = owner ? ' All tools · ' + owner.title : ' All tools';
   }
   $('tool-view').hidden = !ready || separate;
   $('office-view').hidden = !office;
@@ -96,6 +116,7 @@ function route() {
   $('wipe-view').hidden = mode !== 'wipe';
   $('archive-view').hidden = mode !== 'archive';
   $('ocr-view').hidden = mode !== 'ocr';
+  $('data-view').hidden = mode !== 'data';
   showOffice(office ? active : null);
   showImages(image ? active : null);
   showConvert(mode === 'convert' ? convertView(active) : null);
@@ -103,9 +124,13 @@ function route() {
   showWipe(mode === 'wipe' ? active : null);
   showArchive(mode === 'archive' ? active : null);
   showOcr(mode === 'ocr' ? active : null);
+  showData(mode === 'data' ? active : null);
+  const sideViews = { office: 'office-view', image: 'image-view', pdf: 'pdf-view', wipe: 'wipe-view', archive: 'archive-view', ocr: 'ocr-view' };
+  const sideView = ready ? (separate ? sideViews[mode] : 'tool-view') : null;
+  for (const id of ['tool-view', ...Object.values(sideViews)]) drawAside($(id), id === sideView ? active : null);
   $('upcoming-view').hidden = !active || ready;
   $('tools-menu').open = false;
-  document.title = active ? active.title + ' · Whitewash' : section ? section.title + ' · Whitewash' : 'Whitewash: humanize, convert and clean any file';
+  document.title = active ? active.title.replace(' → (to) ', ' to ') + ' · Whitewash' : useCases ? 'Use cases · Whitewash' : formatsPage ? 'Every conversion · Whitewash' : filter ? filter.title + ' tools · Whitewash' : 'Whitewash: every file tool, in your browser';
   if (ready && !separate) {
     $('page-title').textContent = active.title;
     $('page-description').textContent = active.description;
@@ -124,6 +149,28 @@ function route() {
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
+
+function drawUseCases() {
+  if ($('usecases-list').childElementCount) return;
+  $('usecases-list').replaceChildren(...USE_CASES.map((item, i) => {
+    const card = document.createElement('article'); card.className = 'usecase';
+    card.style.animationDelay = Math.min(i, 12) * 30 + 'ms';
+    const head = document.createElement('div'); head.className = 'usecase-head';
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use'); use.setAttribute('href', '#' + item.icon); svg.append(use);
+    const title = document.createElement('h2'); title.textContent = item.title;
+    head.append(svg, title);
+    const line = document.createElement('p'); line.textContent = item.line;
+    const steps = document.createElement('ol'); steps.className = 'usecase-steps'; steps.setAttribute('aria-label', 'Steps');
+    steps.append(...item.steps.map(stepLink).filter(Boolean).map((step) => {
+      const li = document.createElement('li'); const a = document.createElement('a');
+      a.href = step.href; a.textContent = step.title; a.dataset.tip = step.tip;
+      li.append(a); return li;
+    }));
+    card.append(head, line, steps);
+    return card;
+  }));
+}
 document.addEventListener('click', (event) => {
   const link = event.target.closest('a[href^="#"]');
   if (link && link.hash === location.hash) { event.preventDefault(); route(); }
@@ -331,7 +378,7 @@ async function openTool(id) {
   }
 }
 
-// One click from a dial: the finished file downloads and the status pill says what changed.
+// One click on the homepage: the finished file downloads and the status pill says what changed.
 async function quickHumanize(file, kind) {
   island.progress(kind === 'clean' ? 'Cleaning' : 'Humanizing', file.name, null);
   try {
@@ -354,7 +401,7 @@ async function openText(file, toolId) {
   } catch (error) { island.fail('Couldn’t open the text', error.message); }
 }
 
-// Files from the wheel go straight to the right tool.
+// Files dropped on the homepage go straight to the right tool.
 async function runAction(action, files) {
   if (action.humanize) { for (const file of files) await quickHumanize(file, action.humanize); return; }
   if (action.text) { await openText(files[0], action.text); return; }
@@ -368,13 +415,14 @@ async function runAction(action, files) {
   if (tool.mode === 'office') loadOfficeFile(files[0]);
   else if (tool.mode === 'image') loadImages(files);
   else if (tool.mode === 'convert') loadConvert(files);
+  else if (tool.mode === 'data') loadData(files);
   else if (tool.mode === 'pdf') loadPdf(files);
   else if (tool.mode === 'wipe') loadWipe(files);
   else if (tool.mode === 'archive') loadArchive(files);
   else if (tool.mode === 'ocr') loadOcr(files);
   else loadFile(files[0]);
 }
-// From the wheel: pack the dropped files into one ZIP and save it.
+// From the homepage: pack the dropped files into one ZIP and save it.
 async function quickZip(files) {
   island.progress('Packing a ZIP', files.length + (files.length === 1 ? ' file' : ' files'), null);
   try {
@@ -395,6 +443,12 @@ async function polishExtracted(text, name) {
 setPolishHandler(polishExtracted);
 setOcrPolishHandler(polishExtracted);
 initHub({ run: runAction });
+// "Use for another job": the file that was just saved goes back to the homepage.
+document.addEventListener('whitewash:continue', async (event) => {
+  const { blob, name } = event.detail;
+  await openTool('home');
+  loadHub([new File([blob], name, { type: blob.type })]);
+});
 // A file dropped outside a drop area should never replace the page.
 document.addEventListener('dragover', (event) => { if (!event.defaultPrevented && [...(event.dataTransfer?.types || [])].includes('Files')) event.preventDefault(); });
 document.addEventListener('drop', (event) => { if (!event.defaultPrevented) event.preventDefault(); });
