@@ -1,4 +1,4 @@
-// Which dial options make sense for a set of files. Works with or without file
+// Which one-click jobs make sense for a set of files. Works with or without file
 // names, because a browser only reveals MIME types while a drag is in progress.
 import { detectFormat, targets, FORMATS } from './convert.js';
 
@@ -47,8 +47,8 @@ export function writingActions(format) {
 const edit = { id: 'edit', label: 'Edit', hint: 'Open the text and edit it yourself', text: 'light-edit' };
 const group = (id, label, hint, icon, children) => ({ id, label, hint, icon, children });
 
-// A PDF has too many jobs for one ring, so the dial gets two: the jobs on the
-// inside, the exact options on the outside.
+// A PDF has many jobs, so they come in labelled groups: the main jobs first,
+// then Convert, Pages, Secure and Fix.
 const PDF_LAYERED = () => [
   { ...writingActions('pdf')[0] }, to('docx', 'Turn it into an editable Word file'),
   tool('compress', 'Compress', 'Make the file smaller for email', 'pdf-compress'),
@@ -60,12 +60,11 @@ const PDF_LAYERED = () => [
   wipe,
 ];
 
-// Icons for the inner ring.
-const ICONS = { humanize: 'sparkle', edit: 'edit', wipe: 'shield', compress: 'compress', squeeze: 'compress', resize: 'resize', zip: 'archive', open: 'archive', merge: 'merge', 'to-pdf': 'file', 'to-docx': 'file', ocr: 'eye', more: 'plus', convert: 'swap' };
-const withIcons = (list) => list.map((a) => ({ ...a, icon: a.icon || ICONS[a.id] || (a.to || a.convert ? 'swap' : undefined) }));
+// Icons for the job buttons.
+const ICONS = { humanize: 'sparkle', edit: 'edit', wipe: 'shield', compress: 'compress', squeeze: 'compress', resize: 'resize', zip: 'archive', open: 'archive', merge: 'merge', 'to-pdf': 'file', 'to-docx': 'file', ocr: 'eye', more: 'plus', convert: 'swap', organize: 'grid', split: 'split', numbers: 'hash', watermark: 'stamp', sign: 'pen', protect: 'lock', unlock: 'unlock', repair: 'wrench', 'to-images': 'image', 'to-jpg': 'image', 'to-png': 'image', 'to-webp': 'image' };
+const withIcons = (list) => list.map((a) => ({ ...a, icon: a.icon || ICONS[a.id] || (a.to || a.convert ? 'swap' : undefined), ...(a.children ? { children: withIcons(a.children) } : {}) }));
 
-// More than eight options: fold the conversions into one "Convert" segment
-// whose formats open in the outer ring.
+// More than eight options: put the conversions in their own "Convert" row.
 function layer(list) {
   if (list.length <= 8) return list;
   const conversions = list.filter((a) => a.to && a.id !== 'to-docx');
@@ -90,7 +89,7 @@ function single(format) {
 }
 
 // Returns the options for these files, or an empty list with a reason.
-export function wheelActions(files) {
+export function fileActions(files) {
   const result = rawActions(files);
   return result.actions.length ? { ...result, actions: withIcons(layer(result.actions)) } : result;
 }
