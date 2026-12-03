@@ -1,124 +1,84 @@
-// The homepage: a search box and a drop zone on top, every tool below in
-// plain groups. Dropping a file turns the drop zone into a short list of the
-// one-click jobs for that file and narrows the grid to the tools that take it.
-// Old format pages (#pdf, #word…) open the same page, narrowed to that format.
-import { categories, popular, cardsFor, matchCards, filterFromHash, FILTERS } from './catalog.js';
+// The homepage: one drop zone on top, every tool below in the six sections the
+// top bar and the footer also use. Dropping a file turns the drop zone into a
+// short list of the one-click jobs for that file and narrows the grid to the
+// tools that take it. #pdf, #images and the other section pages are the same
+// page showing one section.
+import { categories, SECTIONS, cardsFor, filterFromHash } from './catalog.js';
 import { fileActions, PICKER_ACCEPT } from './actions.js';
 import { actionNote, renderNote } from './notes.js';
 import { dropZone, formatBytes } from './files.js';
 import { detectFormat, FORMATS } from './convert.js';
-import { searchAll } from './search.js';
-import { routeNote } from './notes.js';
 import { lastSaved } from './island.js';
-
-const $ = (id) => document.getElementById(id);
-const SVG = 'http://www.w3.org/2000/svg';
+import { icon, flowMark } from './flow.js';
 import { showPreview, hidePreview } from './preview.js';
 
-let filter = null, files = [], hooks = null, pending = null, finished = false, query = '', busy = false;
+const $ = (id) => document.getElementById(id);
+const el = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text) node.textContent = text; return node; };
 
-export function icon(name) {
-  const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('viewBox', '0 0 24 24');
-  const use = document.createElementNS(SVG, 'use'); use.setAttribute('href', '#' + (name || 'file'));
-  svg.append(use);
-  return svg;
-}
+let filter = null, files = [], hooks = null, pending = null, finished = false, busy = false;
 
+// A plain conversion ("TXT to PDF"): the picture and the name say it all, so
+// its card skips the line of description.
+const plain = (item) => !!item.flow?.out.length && /^\S+ to \S+$/.test(item.title);
+
+// A card: the in-and-out picture, the tool's name, and one line on what it does.
 function card(item) {
-  const link = document.createElement('a');
-  link.href = item.href; link.className = 'tool-card';
-  if (item.tone) link.dataset.tone = item.tone;
-  const body = document.createElement('span');
-  const title = document.createElement('strong'); title.textContent = item.title;
-  const text = document.createElement('small'); text.textContent = item.description;
+  const link = el('a', 'tool-card'); link.href = item.href;
+  link.append(flowMark(item.flow, item.icon), el('strong', '', item.title));
   // Long blurbs are cut to two lines in the grid; hovering shows the rest.
-  if ((item.description || '').length > 70) link.title = item.description;
-  body.append(title, text); link.append(icon(item.icon), body);
+  if (plain(item)) { link.classList.add('route'); link.title = item.description; }
+  else { if ((item.description || '').length > 60) link.title = item.description; link.append(el('small', '', item.description)); }
   return link;
 }
 
-// On the full list, long groups show their first two rows and a button for
-// the rest, so the page stays short enough to scan.
-const opened = new Set();
-const shown = () => (globalThis.innerWidth || 1200) < 700 ? 6 : 8;
-function section(title, blurb, items, id, { fold = false } = {}) {
-  const wrap = document.createElement('section'); wrap.className = 'tool-section';
+// Tools with a description and plain conversions get a grid each, so a row
+// of short cards doesn't stretch to the height of the tall ones.
+function grids(items) {
+  const make = (list) => { const box = el('div', 'tool-grid'); box.append(...list.map(card)); return box; };
+  const parts = [items.filter((i) => !plain(i)), items.filter(plain)].filter((list) => list.length).map(make);
+  return plain(items[0]) ? parts.reverse() : parts;
+}
+
+// One group of cards under a heading. `level` is 2 for a section, 3 for a
+// group inside one.
+function group(title, blurb, items, { id, level = 2 } = {}) {
+  const wrap = el('section', 'tool-group');
   if (id) wrap.id = 'group-' + id;
-  const head = document.createElement('div'); head.className = 'group-head';
-  const h = document.createElement('h2'); h.textContent = title;
-  head.append(h);
-  if (blurb) { const p = document.createElement('p'); p.textContent = blurb; head.append(p); }
-  const grid = document.createElement('div'); grid.className = 'tool-grid';
-  const SHOWN = shown();
-  const folded = fold && items.length > SHOWN + 2 && !opened.has(id);
-  grid.append(...(folded ? items.slice(0, SHOWN) : items).map(card));
-  wrap.append(head, grid);
-  if (folded) {
-    const more = document.createElement('button');
-    more.type = 'button'; more.className = 'text-button group-more';
-    more.textContent = 'Show all ' + items.length;
-    more.setAttribute('aria-label', 'Show all ' + items.length + ' in ' + title);
-    more.addEventListener('click', () => {
-      opened.add(id);
-      const rest = items.slice(SHOWN).map(card);
-      grid.append(...rest); more.remove(); rest[0]?.focus();
-    });
-    wrap.append(more);
-  }
+  const head = el('div', 'group-head');
+  head.append(el('h' + level, '', title));
+  if (blurb) head.append(el('p', '', blurb));
+  wrap.append(head, ...grids(items));
   return wrap;
 }
 
-// The filter pills: all tools, or tools for one kind of file.
-function renderPills() {
-  const current = filter?.id || 'all';
-  const pills = [{ id: 'all', title: 'All tools', href: '#home' }, ...Object.entries(FILTERS).map(([id, f]) => ({ id, title: f.title, href: '#' + id }))];
-  $('home-filters').replaceChildren(...pills.map((p) => {
-    const a = document.createElement('a'); a.href = p.href; a.className = 'pill'; a.textContent = p.title;
-    if (p.id === current && !files.length && !query) a.setAttribute('aria-current', 'page');
-    return a;
-  }));
+// A whole section: its heading, then each of its groups. A section with one
+// group skips the extra heading. On the section's own page the big title
+// above already names it, so `bare` leaves the section heading out.
+function section(s, bare = false) {
+  const wrap = el('section', 'tool-section'); wrap.id = 'group-' + s.id;
+  if (!bare) { const head = el('div', 'group-head'); head.append(el('h2', '', s.heading), el('p', '', s.blurb)); wrap.append(head); }
+  else wrap.setAttribute('aria-label', s.heading);
+  if (s.groups.length === 1) wrap.append(...grids(s.groups[0].cards));
+  else wrap.append(...s.groups.map((g) => group(g.title, null, g.cards, { id: g.id, level: bare ? 2 : 3 })));
+  return wrap;
 }
 
 function renderGrid() {
   const box = $('hub-tools');
   box.replaceChildren();
-  const q = query.trim();
-  $('home-popular').hidden = !!(q || files.length || filter);
-  if (q) {
-    // Exact conversions first ("pdf to word"), then every card that matches.
-    const routes = searchAll(q, 12).filter((r) => r.kind === 'route').map((r) => ({ href: '#convert?from=' + r.from + '&to=' + r.to, title: FORMATS[r.from].label + ' → (to) ' + FORMATS[r.to].label, description: routeNote(r.from, r.to).rows[0]?.[1] || 'Converted on your device.', icon: 'swap' }));
-    const cards = matchCards(q);
-    const seen = new Set(cards.map((c) => c.href));
-    const list = [...routes.filter((r) => !seen.has(r.href)), ...cards];
-    if (!list.length) {
-      const none = document.createElement('p'); none.className = 'grid-empty';
-      none.textContent = 'Nothing matches “' + q + '”. Try a format like “pdf” or “mp3 to wav”, or a job like “merge”.';
-      box.append(none);
-    } else box.append(section(list.length === 1 ? '1 match' : list.length + ' matches', null, list));
-    return;
-  }
   if (files.length) {
     const formats = [...new Set(files.map(detectFormat).filter(Boolean))];
     const groups = cardsFor(formats);
-    if (groups.length) box.append(section('Every tool for ' + (files.length === 1 ? 'this file' : 'these files'), 'These open the full tool, with all its settings.', dedupe(groups.flatMap((g) => g.cards))));
+    if (groups.length) box.append(group('Every tool for ' + (files.length === 1 ? 'this file' : 'these files'), 'These open the full tool, with all its settings.', dedupe(groups.flatMap((g) => g.cards))));
     return;
   }
-  if (filter?.category) {
-    const c = categories.find((x) => x.id === filter.category);
-    box.append(section(c.title, c.blurb, c.cards, c.id));
-    return;
-  }
-  const groups = filter?.formats ? cardsFor(filter.formats) : categories;
-  for (const c of groups) box.append(section(c.title, c.blurb, c.cards, c.id, { fold: !filter }));
+  if (filter?.section) { box.append(section(SECTIONS.find((s) => s.id === filter.section), true)); return; }
+  if (filter?.category) { const c = categories.find((x) => x.id === filter.category); const wrap = el('section', 'tool-section'); wrap.setAttribute('aria-label', c.title); wrap.append(...grids(c.cards)); box.append(wrap); return; }
+  if (filter?.formats) { for (const c of cardsFor(filter.formats)) box.append(group(c.title, c.blurb, c.cards, { id: c.id })); return; }
+  box.append(...SECTIONS.map((s) => section(s)));
 }
 
 const dedupe = (list) => { const seen = new Set(); return list.filter((c) => !seen.has(c.href) && seen.add(c.href)); };
-
-function renderPopular() {
-  const row = $('home-popular');
-  const label = document.createElement('span'); label.textContent = 'Popular';
-  row.replaceChildren(label, ...popular.map((item) => { const a = document.createElement('a'); a.href = item.href; a.className = 'chip-link'; a.textContent = item.title; return a; }));
-}
 
 // One button per one-click job. Groups (like "Pages") become a labelled row.
 function jobButton(option) {
@@ -177,7 +137,6 @@ function refresh() {
   $('hub-result').hidden = !finished;
   $('drop-card').classList.toggle('loaded', loaded);
   renderNote($('hub-note'), null);
-  renderPills();
   renderGrid();
 }
 
@@ -186,16 +145,20 @@ export function showHub(filterHash) {
   if (filterHash === false) return;
   const next = filterFromHash(filterHash || '');
   if ((next?.id || null) !== (filter?.id || null)) { filter = next; files = []; pending = null; finished = false; }
-  $('hub-title').textContent = filter ? (filter.category ? 'Strip the AI slop. Keep your voice.' : 'Every ' + filter.title + ' tool, one click away.') : 'Drop a file. Get what you need.';
-  $('hub-lede').textContent = filter?.category
-    ? 'Drop a Word file, deck, sheet, PDF or plain text. One click cuts the filler, the stock AI phrases and the hidden junk, and hands back the same file.'
+  const part = filter?.section && SECTIONS.find((x) => x.id === filter.section);
+  $('hub-view').dataset.page = filter ? 'part' : 'home';
+  const one = filter?.category && categories.find((x) => x.id === filter.category);
+  $('hub-title').textContent = part ? part.heading : filter?.category === 'humanize' ? 'Strip the AI slop. Keep your voice.' : one ? one.title : filter ? filter.title + ' tools' : 'Drop a file. Get what you need.';
+  $('hub-lede').textContent = part ? part.blurb + ' Drop a file, or pick a tool below.'
+    : filter?.category === 'humanize' ? 'Drop a Word file, deck, sheet, PDF or plain text. One click cuts the filler, the stock AI phrases and the hidden junk, and hands back the same file.'
+    : one ? one.blurb
     : filter ? 'Drop a ' + filter.title + ' file, or pick a tool below. It never leaves your device.'
-    : 'Convert, compress, merge, sign and de-AI your files. No uploads, no limits, no sign-up.';
+    : 'Fast, private and secure. Every tool runs on your device, so your files are never uploaded.';
   refresh();
 }
 
 export function loadHub(list) {
-  files = list.slice(0, 100); finished = false; query = ''; $('home-search').value = '';
+  files = list.slice(0, 100); finished = false;
   refresh();
   $('drop-card').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   // A conversion picked before the file was chosen runs as soon as it arrives.
@@ -251,12 +214,9 @@ function gridKeys(event) {
   if (next) { next.c.focus(); next.c.scrollIntoView({ block: 'nearest' }); }
 }
 
-export function focusHomeSearch() { $('home-search').focus(); }
-
 export function initHub(options) {
   hooks = options;
   $('hub-input').accept = PICKER_ACCEPT;
-  renderPopular();
   $('hub-pick').addEventListener('click', () => { pending = null; $('hub-input').click(); });
   $('drop-card').addEventListener('click', (event) => { if (!files.length && !event.target.closest('button, a')) { pending = null; $('hub-input').click(); } });
   $('hub-change').addEventListener('click', () => { pending = null; $('hub-input').click(); });
@@ -271,12 +231,6 @@ export function initHub(options) {
     if (out) loadHub([new File([out.blob], out.name, { type: out.blob.type })]);
   });
   $('hub-input').addEventListener('change', () => { const list = [...$('hub-input').files]; $('hub-input').value = ''; if (list.length) loadHub(list); });
-  $('home-search').addEventListener('input', () => { query = $('home-search').value; renderPills(); renderGrid(); });
-  $('home-search').addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') { const first = $('hub-tools').querySelector('.tool-card'); if (first) { event.preventDefault(); first.click(); } }
-    if (event.key === 'ArrowDown') { const first = $('hub-tools').querySelector('.tool-card'); if (first) { event.preventDefault(); first.focus(); } }
-    if (event.key === 'Escape' && $('home-search').value) { $('home-search').value = ''; query = ''; renderPills(); renderGrid(); }
-  });
   $('hub-tools').addEventListener('keydown', gridKeys);
   document.addEventListener('whitewash:done', onDone);
   document.addEventListener('whitewash:fail', onFail);

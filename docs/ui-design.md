@@ -10,14 +10,21 @@ The old homepage was 13 identical tiles under a generic tagline, with "AI" in ne
 
 The dial is gone (2 December 2026). Users said the round carousel was confusing, and every tool site people like (iLovePDF, PDF24) uses a plain grid with search. The idea the dial carried, drop first and then pick, stays.
 
-- **Header.** Brand, five plain links (All tools, PDF, Convert, Images, Humanize), the search button (Ctrl/⌘ K) and the theme switch. No drop-downs.
-- **Homepage** (`hubs.js`, catalog in `catalog.js`). Headline, a big search box, a big drop zone, a three-part trust row (never uploaded, no limits or account, no tracking), filter pills by kind of file, a "Popular" row, then every tool in groups by job. Each tool appears once.
+- **One set of sections, three places** (3 December 2026). Users found the page cluttered: ten top-bar items, a search box, a drop zone, a formats strip, filter pills and a Popular row all above the tools. Now six sections (`SECTIONS` in `catalog.js`: PDF, Convert, Images, Writing and resume, Audio and video, Text and code) drive the top bar, the homepage and the footer, and everything that repeated them is gone.
+- **Header.** The name, the six section links, one search (Ctrl/⌘ K or `/`) and the theme switch. No drop-downs.
+- **Homepage** (`hubs.js`). One headline, one line, one big drop zone, then the three promises: Fast, Private, Secure. Below that every tool, once, under its section, with nothing folded away.
+- **In-and-out pictures** (`flow.js`). Each card starts with small coloured files and an arrow: two PDFs, an arrow, one PDF for Merge; a big PDF, an arrow, a small PDF for Compress. A tool that changes a file in place shows the file with the tool's icon on its corner. The colours follow the kind of file (PDF red, Word blue, Excel green, slides orange, images purple, sound amber, video pink, archives brown). The tool's own page repeats the picture above its title.
+- **Cards.** Picture, name, one line. Plain "X to Y" conversions skip the line. No hover lift, no tints: the coloured files are the only colour.
 - **After a drop** the drop zone lists the one-click jobs for that file (`actions.js`): the main jobs as buttons, then labelled rows (Convert, Pages, Secure, Fix). The grid below narrows to every tool that takes the file. A result card says what was saved and offers "Use it for another job", which loads the saved file back in.
-- **Filter pages.** `#pdf`, `#word`, `#excel`, `#powerpoint`, `#images`, `#audio`, `#archive` and `#humanize` are the homepage narrowed to that kind of file, so old links still work.
+- **Section pages.** `#pdf`, `#files`, `#images`, `#writing`, `#audio` and `#text` are the homepage showing one section. `#word`, `#excel`, `#powerpoint`, `#archive`, `#data`, `#humanize` and `#resumes` still narrow it, so old links work.
+- **Footer** (`site-nav.js`). About, Contact, every tool and conversion by name under its group, then Use cases, Every conversion, Use it offline, Privacy, Help and the source.
+- **Colours.** A cool grey page, white cards, near-black ink and black primary buttons; green is the brand accent. Dark mode keeps the same roles.
+- **One conversion.** A page for a single conversion (PDF to PowerPoint) shows only a drop zone, what you get, and one button to convert to something else, which opens the full picker.
 - **Convert.** Formats on the left, the formats it can become as plain buttons in the middle, notes and results on the right. If you click a target first, the picker opens and the conversion runs as soon as the file arrives.
 - **Editor.** Draft and result side by side, so the page fits a laptop screen without scrolling.
-- **Phone.** One column; the grid becomes two compact columns of tool names; pills scroll sideways.
-- **Keyboard.** `/` jumps to search, arrows move between tools, Enter opens one, every control is reachable with Tab.
+- **Tool pages.** A back button to the tool's section, the in-and-out picture, the title, one line, then the tool. The column beside it (`aside.js`) lists at most three things: what people usually do next, or three neighbours when there is no usual next step. Each is one row with its picture.
+- **Phone.** One column; the grid becomes two compact columns of pictures and names; the section links scroll sideways. In the footer each group of tools is a row that opens when tapped, so the footer is not a second copy of the page.
+- **Keyboard.** `/` or Ctrl/⌘ K opens search, arrows move between tools, Enter opens one, every control is reachable with Tab.
 
 ## One-click Humanize
 

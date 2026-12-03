@@ -60,7 +60,7 @@ async function readSingle(file, format) {
 export async function readArchive(file, onFile) {
   if (file.size > MAX_ARCHIVE) throw new Error('Archives up to 300 MB only.');
   const format = archiveFormat(file.name);
-  if (!format) throw new Error('That isn’t an archive Whitewash can open.');
+  if (!format) throw new Error('That isn’t an archive this site can open.');
   const single = await readSingle(file, format);
   if (single) return single;
   const { Archive } = await libs.archive();
@@ -75,7 +75,7 @@ export async function readArchive(file, onFile) {
     await reader.extractFiles();
     const out = (await reader.getFilesArray()).filter((entry) => entry.file instanceof Blob).map((entry) => ({ path: safePath((entry.path || '') + entry.file.name), file: entry.file }));
     onFile?.(out.length);
-    if (!out.length) throw new Error('This archive is empty, or Whitewash couldn’t read what’s inside.');
+    if (!out.length) throw new Error('This archive is empty, or what’s inside couldn’t be read.');
     return out;
   } catch (error) {
     if (/password|10,000|empty|1 GB/.test(error.message)) throw error;

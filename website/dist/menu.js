@@ -1,5 +1,5 @@
 // The header search: finds tools and "x to y" conversions from any page.
-// Ctrl+K opens it; on the homepage "/" jumps to the big search box instead.
+// Ctrl+K or "/" opens it.
 import { FORMATS } from './convert.js';
 import { searchAll } from './search.js';
 import { routeNote } from './notes.js';
@@ -48,7 +48,7 @@ function showResults(query) {
   }
   $('menu-results').replaceChildren(...results.map((r) => r.kind === 'tool'
     ? item('#' + r.tool.id, r.tool.icon, r.tool.title, r.tool.description)
-    : item('#convert?from=' + r.from + '&to=' + r.to, 'swap', FORMATS[r.from].label + ' → (to) ' + FORMATS[r.to].label, routeNote(r.from, r.to).rows[0]?.[1] || 'Convert on this device')));
+    : item('#convert?from=' + r.from + '&to=' + r.to, 'swap', FORMATS[r.from].label + ' to ' + FORMATS[r.to].label, routeNote(r.from, r.to).rows[0]?.[1] || 'Convert on this device')));
 }
 
 export function initMenu() {
@@ -63,8 +63,6 @@ export function initMenu() {
   });
   document.addEventListener('keydown', (event) => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
-    const home = !document.getElementById('hub-view').hidden;
-    if (event.key === '/' && !typing && home) { event.preventDefault(); $('home-search').focus(); return; }
     if ((event.key === 'k' && (event.metaKey || event.ctrlKey)) || (event.key === '/' && !typing)) { event.preventDefault(); openSearch(); }
   });
 }
