@@ -21,6 +21,10 @@ import { initFormatStrip } from './format-strip.js';
 import { showResume, loadResumeFiles } from './resume-ui.js';
 import './tips.js';
 import { showOcr, loadOcr, setOcrPolishHandler } from './ocr-ui.js';
+import { showScan, loadScan } from './scan-ui.js';
+import { showImageEdit, loadImageEdit } from './image-edit-ui.js';
+import { showOffline } from './offline-ui.js';
+import { showDev, loadDev } from './dev-ui.js';
 import { FORMATS } from './convert.js';
 import { routeNote } from './notes.js';
 import { formatBytes } from './images.js';
@@ -90,7 +94,7 @@ function route() {
   const office = ready && active.mode === 'office';
   const image = ready && active.mode === 'image';
   const mode = ready ? active.mode : null;
-  const separate = ['office', 'image', 'convert', 'pdf', 'wipe', 'archive', 'ocr', 'data', 'resume'].includes(mode);
+  const separate = ['office', 'image', 'convert', 'pdf', 'wipe', 'archive', 'ocr', 'scan', 'imgedit', 'offline', 'dev', 'data', 'resume'].includes(mode);
   $('hub-view').hidden = !!active || useCases || formatsPage;
   $('usecases-view').hidden = !useCases;
   $('formats-view').hidden = !formatsPage;
@@ -117,6 +121,10 @@ function route() {
   $('wipe-view').hidden = mode !== 'wipe';
   $('archive-view').hidden = mode !== 'archive';
   $('ocr-view').hidden = mode !== 'ocr';
+  $('scan-view').hidden = mode !== 'scan';
+  $('imgedit-view').hidden = mode !== 'imgedit';
+  $('offline-view').hidden = mode !== 'offline';
+  $('dev-view').hidden = mode !== 'dev';
   $('data-view').hidden = mode !== 'data';
   $('resume-view').hidden = mode !== 'resume';
   showOffice(office ? active : null);
@@ -126,9 +134,13 @@ function route() {
   showWipe(mode === 'wipe' ? active : null);
   showArchive(mode === 'archive' ? active : null);
   showOcr(mode === 'ocr' ? active : null);
+  showScan(mode === 'scan' ? active : null);
+  showImageEdit(mode === 'imgedit' ? active : null);
+  showOffline(mode === 'offline' ? active : null);
+  showDev(mode === 'dev' ? active : null);
   showData(mode === 'data' ? active : null);
   showResume(mode === 'resume' ? active : null);
-  const sideViews = { office: 'office-view', image: 'image-view', pdf: 'pdf-view', wipe: 'wipe-view', archive: 'archive-view', ocr: 'ocr-view' };
+  const sideViews = { office: 'office-view', image: 'image-view', pdf: 'pdf-view', wipe: 'wipe-view', archive: 'archive-view', ocr: 'ocr-view', scan: 'scan-view', imgedit: 'imgedit-view', offline: 'offline-view', dev: 'dev-view' };
   const sideView = ready ? (separate ? sideViews[mode] : 'tool-view') : null;
   for (const id of ['tool-view', ...Object.values(sideViews)]) drawAside($(id), id === sideView ? active : null);
   $('upcoming-view').hidden = !active || ready;
@@ -352,8 +364,8 @@ function dialog(title, paragraphs) {
 const privacy = () => dialog('Privacy', [
   'Everything happens in this browser tab. Your text and files are never uploaded, there’s no account, and there are no analytics.',
   'Check it yourself: open your browser’s developer tools (F12), go to the Network tab, then humanize or convert a file. You’ll only see this site’s own scripts loading, never your file going out. The page’s security policy also blocks it from talking to any other server.',
-  'Or load the page, turn on airplane mode, and humanize some pasted text: it still works. PDF, audio, archive and scan tools load extra code the first time you use them, so open them once while you’re online.',
-  'The only thing saved is whether you picked light or dark mode. Reloading the page clears your draft. The site host still sees ordinary page requests, like any website.',
+  'Or load the page, turn on airplane mode, and humanize some pasted text: it still works. Tools you have used once keep working offline too, and “Use offline” downloads the rest in one go.',
+  'This browser keeps your theme, your resume drafts and a copy of the site’s own files so it works offline. None of it leaves your device. Reloading the page clears a text draft. The site host still sees ordinary page requests, like any website.',
 ]);
 $('privacy').addEventListener('click', privacy);
 $('trust-check')?.addEventListener('click', privacy);
@@ -423,6 +435,9 @@ async function runAction(action, files) {
   else if (tool.mode === 'wipe') loadWipe(files);
   else if (tool.mode === 'archive') loadArchive(files);
   else if (tool.mode === 'ocr') loadOcr(files);
+  else if (tool.mode === 'scan') loadScan(files);
+  else if (tool.mode === 'imgedit') loadImageEdit(files);
+  else if (tool.mode === 'dev') loadDev(files);
   else if (tool.mode === 'resume') loadResumeFiles(files);
   else loadFile(files[0]);
 }
@@ -459,4 +474,8 @@ document.addEventListener('drop', (event) => { if (!event.defaultPrevented) even
 
 counts();
 route();
+// Offline copy of the site (see sw.js). Only over HTTPS or on this computer.
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
 

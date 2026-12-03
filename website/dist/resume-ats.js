@@ -383,4 +383,4 @@ function keywordCounts(resumeText, chosen) {
   });
 }
 
-export { findDates };
+export { findDates, keywordCounts as countTerms, ALIASES };

@@ -33,6 +33,22 @@ export async function protect(bytes, password, { allowPrint = true, allowCopy = 
   return qpdf(['/in.pdf', '--encrypt', password, randomPassword(), '256', ...restrict, '--', '/out.pdf'], bytes);
 }
 
+// Opens without a password, but asks readers not to print, copy or change it.
+// Most readers obey; it isn't real protection, which needs an open password.
+export async function restrict(bytes, { allowPrint = false, allowCopy = false, allowEdit = false } = {}) {
+  if (isEncrypted(bytes)) throw new Error('This PDF already has a password or limits. Unlock it first.');
+  if (allowPrint && allowCopy && allowEdit) throw new Error('Everything is allowed, so there’s nothing to limit. Untick something first.');
+  const limits = ['--print=' + (allowPrint ? 'full' : 'none'), '--extract=' + (allowCopy ? 'y' : 'n'), '--modify=' + (allowEdit ? 'all' : 'none')];
+  return qpdf(['/in.pdf', '--encrypt', '', randomPassword(), '256', ...limits, '--', '/out.pdf'], bytes);
+}
+
+// "Fast web view": the first page can show while the rest still downloads.
+export async function linearize(bytes) {
+  if (isEncrypted(bytes)) throw new Error('This PDF has a password. Unlock it first.');
+  try { return await qpdf(['--linearize', '--object-streams=generate', '--compress-streams=y', '/in.pdf', '/out.pdf'], bytes); }
+  catch { throw new Error('This PDF couldn’t be optimised. Try Repair first.'); }
+}
+
 export async function unlock(bytes, password) {
   try { return await qpdf(['--password=' + (password || ''), '--decrypt', '/in.pdf', '/out.pdf'], bytes); }
   catch (error) { throw new Error(/invalid password/i.test(error.message) ? 'That password isn’t right.' : 'This PDF couldn’t be unlocked. It may be damaged.'); }
@@ -92,6 +108,8 @@ function asciiHex(bytes) {
 const UNWRAP = { '/ASCII85Decode': ascii85, '/ASCIIHexDecode': asciiHex, '/FlateDecode': inflate };
 async function unwrap(bytes, wrappers) { for (const f of wrappers) bytes = await UNWRAP[f](bytes); return bytes; }
 export const _test = { ascii85, asciiHex };
+// Undoes only the text wrappers (no unzipping), so the bytes inside stay exact.
+export const unwrapText = (bytes, wrappers) => wrappers.reduce((data, f) => (f === '/ASCII85Decode' ? ascii85 : asciiHex)(data), bytes);
 
 // Shrinks photos inside the PDF. Text, vector drawings and fonts are untouched.
 // Returns { bytes, before, after, images } and never makes the file bigger.

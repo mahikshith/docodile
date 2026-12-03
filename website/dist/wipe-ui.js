@@ -1,7 +1,8 @@
-// Metadata wiper: photos, PDFs and Office files. Each file is wiped, then the
+// Metadata wiper: photos, PDFs, Office files, sound and video. Each file is wiped, then the
 // clean copy is opened again and checked before it is offered for download.
 import { scanImage, wipeImage, verifyWiped } from './image-meta.js';
 import { processOffice } from './office.js';
+import { MEDIA_FILE, wipeMedia } from './media-meta.js';
 import { saveAll, readBytes, formatBytes, dropZone } from './files.js';
 import * as island from './island.js';
 
@@ -19,6 +20,7 @@ export function showWipe(tool) {
 }
 
 async function wipeOne(file, options) {
+  if (MEDIA_FILE.test(file.name)) return wipeMedia(file);
   if (file.size > 100_000_000) throw new Error('Over 100 MB.');
   const extension = file.name.split('.').pop().toLowerCase();
   if (IMAGE.test(file.name)) {
@@ -38,7 +40,7 @@ async function wipeOne(file, options) {
     return { found, remaining: [], bytes: result.bytes, type: OFFICE_MIME[extension] };
   }
   if (TEXT.test(file.name)) return { found: [], remaining: [], note: 'Plain text files don’t carry hidden metadata inside them. Only the file name and your computer’s own records can give anything away.' };
-  throw new Error('Use a photo (JPG, PNG, WebP, GIF), a PDF, or a Word, PowerPoint or Excel file.');
+  throw new Error('Use a photo (JPG, PNG, WebP, GIF), a PDF, a Word, PowerPoint or Excel file, a sound file (MP3, M4A, FLAC, WAV) or a video (MP4, MOV).');
 }
 
 function card(file, result, error, newName) {

@@ -24,7 +24,9 @@ function fromHtml(html) {
     if (!/^(https?:|mailto:)/i.test(a.getAttribute('href') || '')) a.removeAttribute('href');
     else { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
   }
-  for (const s of doc.querySelectorAll('script,iframe,object,embed,form')) s.remove();
+  for (const s of doc.querySelectorAll('script,iframe,object,embed,form,style,link,meta,base,svg,math')) s.remove();
+  // Belt and braces: the security policy already blocks inline handlers.
+  for (const el of doc.body.querySelectorAll('*')) for (const attr of [...el.attributes]) if (/^on/i.test(attr.name) || attr.name === 'srcdoc') el.removeAttribute(attr.name);
   const box = document.createElement('div'); box.className = 'preview-doc';
   box.append(...doc.body.childNodes);
   return box;

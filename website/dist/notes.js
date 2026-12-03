@@ -5,7 +5,7 @@ import { FORMATS, FAMILY, detectFormat } from './convert.js';
 
 const DOCS = ['txt', 'md', 'html', 'docx', 'odt', 'epub', 'pptx', 'rtf'];
 const DATA = ['csv', 'tsv', 'json', 'xlsx', 'ods'];
-const IMAGES = ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'svg', 'tiff', 'ico'];
+const IMAGES = ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic', 'svg', 'tiff', 'ico'];
 const LOSSLESS_AUDIO = ['wav', 'flac'];
 const name = (id) => FORMATS[id]?.name || (id || '').toUpperCase();
 
@@ -26,9 +26,9 @@ export function routeNote(from, to) {
     rows.push(['Keeps', 'Every file and folder path']);
     rows.push(['Drops', 'File dates (set to 1980) and permissions']);
   } else if (IMAGES.includes(from)) {
-    rows.push(['You get', to === 'pdf' ? 'A one-page PDF the size of the image' : to === 'ico' ? 'A Windows icon with six sizes, 16 to 256 px' : 'A ' + name(to) + ' at the same size in pixels']);
+    rows.push(['You get', to === 'pdf' ? (from === 'tiff' ? 'A PDF with one page for each picture in the TIFF' : 'A one-page PDF the size of the image') : to === 'ico' ? 'A Windows icon with six sizes, 16 to 256 px' : 'A ' + name(to) + ' at the same size in pixels']);
     rows.push(['Keeps', 'The picture as you see it']);
-    rows.push(['Drops', (to === 'jpg' || to === 'bmp') && ['png', 'webp', 'gif', 'svg', 'avif'].includes(from) ? 'Transparency (filled with white), animation and camera details' : 'Animation and camera details like location']);
+    rows.push(['Drops', from === 'heic' ? 'Live Photo video, depth data and camera details like location' : (to === 'jpg' || to === 'bmp') && ['png', 'webp', 'gif', 'svg', 'avif'].includes(from) ? 'Transparency (filled with white), animation and camera details' : 'Animation and camera details like location']);
   } else if (from === 'pdf' && ['jpg', 'png', 'webp'].includes(to)) {
     rows.push(['You get', 'One ' + FORMATS[to].label + ' per page at double resolution, zipped if there’s more than one']);
     rows.push(['Keeps', 'Exactly how each page looks']);
@@ -37,6 +37,10 @@ export function routeNote(from, to) {
     rows.push(['You get', 'One PDF page per slide, at the slide’s size']);
     rows.push(['Keeps', 'Layout, backgrounds, pictures, shapes, tables, colours, text sizes and bullets, with text you can select']);
     rows.push(['Drops', 'Animations, video and notes. Text is drawn in Noto Sans, so line breaks can shift a little from your fonts. Charts and SmartArt show their saved preview picture, or a plain box if the deck has none']);
+  } else if (from === 'pdf' && to === 'json') {
+    rows.push(['You get', 'Every page’s text, layout and links as JSON. Also details, bookmarks, labels and form fields']);
+    rows.push(['Keeps', 'Every word in reading order, with where it sits on the page (points from the top-left)']);
+    rows.push(['Drops', 'Pictures and drawings. Scanned pages have no text to read; use Read text from scans first']);
   } else if (from === 'pdf' && to === 'pptx') {
     rows.push(['You get', 'One slide per page, the same size as the page']);
     rows.push(['Keeps', 'How the page looks, as a background picture, with the text on top as real text boxes you can edit']);
@@ -67,7 +71,7 @@ const TOOL = {
   check: { title: 'Spot AI tells', rows: [['You get', 'A list of stock phrases such as “delve into” and where they are'], ['Note', 'Nothing is changed. It is not an AI detector score']] },
   clean: { title: 'Clean', rows: [['You get', 'The same text without odd spaces, hidden hyphens, citation markers and tracking links'], ['Keeps', 'Emoji, accents and every other script']] },
   'pdf-polish': { title: 'Polish PDF text', rows: [['You get', 'The PDF’s text in the polish tool'], ['Note', 'The PDF itself isn’t changed']] },
-  wipe: { title: 'Wipe hidden info', rows: [['Removes', 'Location, camera, author, software, edit history and AI labels'], ['Keeps', 'The content, untouched. Photos aren’t re-compressed'], ['Note', 'The copy is opened again and checked before you get it']] },
+  wipe: { title: 'Wipe hidden info', rows: [['Removes', 'Location, camera, author, software, edit history, AI labels, and tags on sound and video'], ['Keeps', 'The content, untouched. Photos, sound and video aren’t re-compressed'], ['Note', 'The copy is opened again and checked before you get it']] },
   merge: { title: 'Merge PDFs', rows: [['You get', 'One PDF, in the order you choose'], ['Keeps', 'Every page exactly as it was'], ['Drops', 'Bookmarks and form fields']] },
   organize: { title: 'Pages', rows: [['You get', 'A preview of every page to move, rotate or delete']] },
   resize: { title: 'Resize', rows: [['You get', 'Smaller images, in pixels and in file size'], ['Drops', 'Camera details like location']] },

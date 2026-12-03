@@ -17,6 +17,7 @@ export const FORMATS = {
   rtf: { label: 'RTF', name: 'Rich text', mime: 'application/rtf' },
   epub: { label: 'EPUB', name: 'E-book', mime: 'application/epub+zip' },
   pdf: { label: 'PDF', name: 'PDF', mime: 'application/pdf' },
+  cbz: { label: 'CBZ', name: 'Comic book', mime: 'application/vnd.comicbook+zip' },
   pptx: { label: 'PowerPoint', name: 'Slide deck', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' },
   csv: { label: 'CSV', name: 'Comma-separated values', mime: 'text/csv' },
   tsv: { label: 'TSV', name: 'Tab-separated values', mime: 'text/tab-separated-values' },
@@ -36,6 +37,7 @@ export const FORMATS = {
   gif: { label: 'GIF', name: 'GIF image', mime: 'image/gif' },
   bmp: { label: 'BMP', name: 'Bitmap image', mime: 'image/bmp' },
   avif: { label: 'AVIF', name: 'AVIF image', mime: 'image/avif' },
+  heic: { label: 'HEIC', name: 'HEIC photo (iPhone)', mime: 'image/heic' },
   svg: { label: 'SVG', name: 'SVG image', mime: 'image/svg+xml' },
   tiff: { label: 'TIFF', name: 'TIFF image', mime: 'image/tiff' },
   ico: { label: 'ICO', name: 'Icon', mime: 'image/x-icon' },
@@ -67,27 +69,27 @@ export const arrow = (from, to) => FORMATS[from].label + ' → (to) ' + FORMATS[
 
 // How formats are grouped wherever they're listed.
 export const FORMAT_GROUPS = [
-  ['Documents', ['docx', 'pdf', 'md', 'txt', 'html', 'odt', 'epub', 'pptx', 'rtf']],
+  ['Documents', ['docx', 'pdf', 'md', 'txt', 'html', 'odt', 'epub', 'pptx', 'rtf', 'cbz']],
   ['Spreadsheets', ['xlsx', 'csv', 'tsv', 'ods']],
   ['Developer data', ['json', 'yaml', 'toml', 'xml', 'jsonl', 'sql']],
-  ['Images', ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'svg', 'tiff', 'ico']],
+  ['Images', ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic', 'svg', 'tiff', 'ico']],
   ['Audio', ['mp3', 'wav', 'flac', 'ogg', 'opus', 'm4a', 'aac', 'weba']],
   ['Video (sound only)', ['mp4', 'mov', 'mkv', 'webm']],
   ['Subtitles', ['srt', 'vtt']],
   ['Archives', ['zip', '7z', 'rar', 'tar', 'tgz', 'tbz2', 'txz', 'gz', 'bz2', 'xz']],
 ];
 export const FAMILY = (id) => AUDIO_IN.includes(id) ? 'audio' : ARCHIVE_IN.includes(id) ? 'archive' : null;
-const ALIASES = { yml: 'yaml', ndjson: 'jsonl', htm: 'html', xhtml: 'html', markdown: 'md', jpeg: 'jpg', text: 'txt', tif: 'tiff', m4v: 'mp4', oga: 'ogg', wave: 'wav' };
+const ALIASES = { yml: 'yaml', ndjson: 'jsonl', htm: 'html', xhtml: 'html', markdown: 'md', jpeg: 'jpg', heif: 'heic', text: 'txt', tif: 'tiff', m4v: 'mp4', oga: 'ogg', wave: 'wav' };
 // MIME types browsers report that differ from the ones above.
-const MIME_ALIASES = { 'text/xml': 'xml', 'text/yaml': 'yaml', 'application/x-yaml': 'yaml', 'application/x-ndjson': 'jsonl', 'audio/mp3': 'mp3', 'audio/x-wav': 'wav', 'audio/wave': 'wav', 'audio/x-flac': 'flac', 'audio/x-m4a': 'm4a', 'audio/m4a': 'm4a', 'application/x-zip-compressed': 'zip', 'application/x-rar-compressed': 'rar', 'application/x-gzip': 'gz', 'application/x-tar': 'tar' };
+const MIME_ALIASES = { 'image/heif': 'heic', 'image/heic-sequence': 'heic', 'image/heif-sequence': 'heic', 'text/xml': 'xml', 'text/yaml': 'yaml', 'application/x-yaml': 'yaml', 'application/x-ndjson': 'jsonl', 'audio/mp3': 'mp3', 'audio/x-wav': 'wav', 'audio/wave': 'wav', 'audio/x-flac': 'flac', 'audio/x-m4a': 'm4a', 'audio/m4a': 'm4a', 'application/x-zip-compressed': 'zip', 'application/x-rar-compressed': 'rar', 'application/x-gzip': 'gz', 'application/x-tar': 'tar' };
 
-const DOC_IN = ['txt', 'md', 'html', 'docx', 'odt', 'epub', 'pdf', 'pptx'];
+const DOC_IN = ['txt', 'md', 'html', 'docx', 'odt', 'epub', 'pdf', 'pptx', 'rtf'];
 const DOC_OUT = ['pdf', 'docx', 'md', 'html', 'txt', 'odt', 'rtf', 'epub', 'pptx'];
 const DATA_IN = ['csv', 'tsv', 'json', 'xlsx', 'ods'];
 const DATA_OUT = ['xlsx', 'csv', 'tsv', 'json', 'ods', 'md', 'html', 'pdf', 'docx'];
 const TABLE_ONLY = ['csv', 'tsv', 'json', 'xlsx', 'ods'];
 const SUBS = ['srt', 'vtt'];
-const IMAGE_IN = ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'svg'];
+const IMAGE_IN = ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic', 'svg', 'tiff', 'ico'];
 const IMAGE_OUT = ['jpg', 'png', 'webp', 'pdf', 'bmp', 'tiff', 'ico'];
 
 export function detectFormat(file) {
@@ -102,9 +104,12 @@ export function detectFormat(file) {
 export function targets(from) {
   const out = new Set();
   if (DOC_IN.includes(from)) DOC_OUT.forEach((t) => out.add(t));
-  if (from === 'pdf') ['jpg', 'png', 'webp'].forEach((t) => out.add(t));
+  if (from === 'pdf') ['jpg', 'png', 'webp', 'tiff', 'cbz', 'json'].forEach((t) => out.add(t));
+  if (from === 'cbz') out.add('pdf');
   if (DATA_IN.includes(from) || STRUCT_IN.includes(from)) [...DATA_OUT, ...STRUCT_OUT].forEach((t) => out.add(t));
   if (from === 'html' || from === 'md') ['xlsx', 'csv', 'json'].forEach((t) => out.add(t));
+  // Tables found in a PDF or Word file can come out as a spreadsheet.
+  if (from === 'pdf' || from === 'docx') ['xlsx', 'csv'].forEach((t) => out.add(t));
   if (SUBS.includes(from)) [...SUBS, 'txt'].forEach((t) => out.add(t));
   if (IMAGE_IN.includes(from)) IMAGE_OUT.forEach((t) => out.add(t));
   if (AUDIO_IN.includes(from)) AUDIO_OUT.forEach((t) => out.add(t));
@@ -115,7 +120,7 @@ export function targets(from) {
 
 export const conversionCount = () => Object.keys(FORMATS).reduce((sum, id) => sum + targets(id).length, 0);
 export const inputFormats = () => Object.keys(FORMATS).filter((id) => targets(id).length);
-export const acceptList = () => inputFormats().map((id) => '.' + (EXTENSION[id] || id)).concat(['.htm', '.jpeg', '.markdown', '.tgz', '.m4v']).join(',');
+export const acceptList = () => inputFormats().map((id) => '.' + (EXTENSION[id] || id)).concat(['.htm', '.jpeg', '.heif', '.markdown', '.tgz', '.m4v']).join(',');
 
 const baseName = (name) => (name || 'file').replace(/\.[^.]+$/, '') || 'file';
 // UTF-16 files carry a byte-order mark. Anything that isn't valid UTF-8 is
@@ -161,6 +166,7 @@ async function readDoc(file, from, progress) {
   if (from === 'odt') return docs.blocksFromHtml(await docs.htmlFromOdt(await bytesOf(file)));
   if (from === 'epub') return docs.blocksFromEpub(await bytesOf(file));
   if (from === 'pptx') return (await import('./pptx-read.js')).blocksFromPptx(await bytesOf(file));
+  if (from === 'rtf') return (await import('./rtf-read.js')).blocksFromRtf(await text(file));
   if (from === 'pdf') {
     const { extractPages, blocksFromPdfPages } = await import('./pdf-extract.js');
     const doc = blocksFromPdfPages(await extractPages(await bytesOf(file), { onPage: (n, total) => progress?.('Reading page ' + n + ' of ' + total) }));
@@ -185,7 +191,20 @@ export async function readTable(file, from) {
   if (from === 'ods') return data.readOds(await bytesOf(file));
   if (from === 'html') return data.tableFromHtml(docs.inertHtml(await text(file)));
   if (from === 'md') return data.tableFromMarkdown(await text(file));
+  if (from === 'pdf' || from === 'docx') return tablesOf(await readDoc(file, from), file.name);
   throw new Error('Can’t read a table from ' + from + '.');
+}
+
+// Every table in a document, one sheet each. Numbers stay numbers.
+export function tablesOf(doc, name = 'file') {
+  const tables = doc.blocks.filter((b) => b.t === 'table');
+  if (!tables.length) throw new Error('No tables found in this file. Tables drawn as pictures need Read text from scans first.');
+  const cell = (c) => {
+    const t = docs.plain(c).replace(/\s*\n\s*/g, ' ').trim();
+    if (/^-?(\d{1,3}(,\d{3})+|[1-9]\d{0,14}|0)(\.\d+)?$/.test(t)) return Number(t.replace(/,/g, ''));
+    return t;
+  };
+  return { sheets: tables.map((t, i) => ({ name: tables.length === 1 ? baseName(name).slice(0, 31) : 'Table ' + (i + 1), rows: t.rows.map((row) => row.filter((c) => !c.merged).map(cell)) })) };
 }
 
 async function writeDoc(doc, to) {
@@ -212,20 +231,109 @@ function writeTable(table, to) {
 }
 
 // ---------- Images ----------
+async function svgImage(text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode().catch(() => { throw new Error('Couldn’t draw this SVG.'); });
+    return image;
+  } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+}
+function svgLocked(image) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const context = canvas.getContext('2d');
+  context.drawImage(image, 0, 0, 1, 1);
+  try { context.getImageData(0, 0, 1, 1); return false; } catch { return true; }
+}
 async function decodeImage(file, from) {
   if (from === 'svg') {
-    const url = URL.createObjectURL(new Blob([await file.arrayBuffer()], { type: 'image/svg+xml' }));
-    try {
-      const image = new Image();
-      image.src = url;
-      await image.decode().catch(() => { throw new Error('Couldn’t draw this SVG.'); });
-      let width = image.naturalWidth || 1024, height = image.naturalHeight || 1024;
-      const scale = Math.max(1, 1024 / Math.max(width, height));
-      return { source: image, width: Math.round(width * scale), height: Math.round(height * scale) };
-    } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+    const text = await file.text();
+    let image = await svgImage(text);
+    // Web-page content inside an SVG makes the browser refuse to export the
+    // drawing. Draw it again without that part.
+    if (svgLocked(image) && /<foreignObject/i.test(text)) image = await svgImage(text.replace(/<foreignObject\b[\s\S]*?<\/foreignObject\s*>/gi, '').replace(/<foreignObject\b[^>]*\/>/gi, ''));
+    if (svgLocked(image)) throw new Error('This SVG pulls in outside content, so the browser won’t let it be saved as a picture.');
+    let width = image.naturalWidth || 1024, height = image.naturalHeight || 1024;
+    const scale = Math.max(1, 1024 / Math.max(width, height));
+    return { source: image, width: Math.round(width * scale), height: Math.round(height * scale) };
+  }
+  if (from === 'tiff') return (await tiffPages(file, 1))[0];
+  if (from === 'ico') {
+    // An icon file holds several sizes. Take the biggest.
+    const { readIco } = await import('./favicon.js');
+    let best = null;
+    try { best = readIco(await bytesOf(file)).sort((a, b) => b.size - a.size || b.bytes.length - a.bytes.length)[0]; } catch { /* the browser may still read it */ }
+    if (best && best.bytes[0] === 0x89 && best.bytes[1] === 0x50) {
+      try { const bitmap = await createImageBitmap(new Blob([best.bytes], { type: 'image/png' })); return { source: bitmap, width: bitmap.width, height: bitmap.height }; } catch { /* fall through */ }
+    }
+  }
+  if (from === 'heic') {
+    const { heicBitmap } = await import('./heic.js');
+    const bitmap = await heicBitmap(file);
+    return { source: bitmap, width: bitmap.width, height: bitmap.height };
   }
   try { const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }); return { source: bitmap, width: bitmap.width, height: bitmap.height }; }
   catch { throw new Error('Couldn’t read this image. It may be damaged or use a format this browser can’t open.'); }
+}
+
+// Every picture in a TIFF file (scanners save one per page), biggest first
+// when only one is wanted.
+const MAX_TIFF_PAGES = 200;
+async function tiffPages(file, limit = MAX_TIFF_PAGES) {
+  const UTIF = await libs.utif();
+  const buffer = await file.arrayBuffer();
+  let found;
+  try { found = UTIF.decode(buffer).filter((page) => page.t256 && page.t257); } catch { found = []; }
+  if (!found.length) throw new Error('Couldn’t read this TIFF. It may be damaged or use a kind this browser can’t open.');
+  const area = (page) => page.t256[0] * page.t257[0];
+  // Tiny previews stored beside the real picture are left out.
+  const biggest = Math.max(...found.map(area));
+  let pages = found.filter((page) => area(page) * 16 >= biggest);
+  if (limit === 1) pages = [pages.sort((a, b) => area(b) - area(a))[0]];
+  if (pages.length > limit) throw new Error('This TIFF has ' + pages.length + ' pages. Up to ' + limit + ' at a time.');
+  const out = [];
+  for (const page of pages) {
+    if (area(page) > 100_000_000) throw new Error('That image is over 100 megapixels.');
+    const drawn = page.t259?.[0] === 7 ? await tiffJpegPage(buffer, page).catch(() => null) : null;
+    if (drawn) { out.push({ source: drawn, width: drawn.width, height: drawn.height }); continue; }
+    let rgba;
+    try { UTIF.decodeImage(buffer, page); rgba = UTIF.toRGBA8(page); } catch { rgba = null; }
+    if (!rgba || !page.width || !page.height || rgba.length < page.width * page.height * 4) throw new Error('Couldn’t read this TIFF. It may be damaged or use a kind this browser can’t open.');
+    const canvas = document.createElement('canvas');
+    canvas.width = page.width; canvas.height = page.height;
+    canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, page.width * page.height * 4), page.width, page.height), 0, 0);
+    page.data = null;
+    out.push({ source: canvas, width: page.width, height: page.height });
+  }
+  return out;
+}
+
+// A TIFF page stored as JPEG pieces: the browser's own JPEG reader draws each
+// piece. Pieces saved as plain RGB get a marker saying so, or they'd come out pink.
+async function tiffJpegPage(buffer, page) {
+  const width = page.t256[0], height = page.t257[0], data = new Uint8Array(buffer);
+  const tiled = !!page.t324;
+  const offsets = tiled ? page.t324 : page.t273, counts = tiled ? page.t325 : page.t279;
+  if (!offsets || !counts || offsets.length !== counts.length) return null;
+  const pieceW = tiled ? page.t322[0] : width, pieceH = tiled ? page.t323[0] : Math.min(page.t278?.[0] || height, height);
+  const across = tiled ? Math.ceil(width / pieceW) : 1;
+  let tables = page.t347 ? Uint8Array.from(page.t347) : null;
+  if (tables && tables.length >= 4) tables = tables.subarray(2, tables.length - 2); else tables = new Uint8Array(0);
+  const rgb = page.t262?.[0] === 2 && (page.t277?.[0] || 3) === 3;
+  const adobe = rgb ? [0xff, 0xee, 0, 14, 0x41, 0x64, 0x6f, 0x62, 0x65, 0, 100, 0, 0, 0, 0, 0] : [];
+  const canvas = document.createElement('canvas');
+  canvas.width = width; canvas.height = height;
+  const context = canvas.getContext('2d');
+  for (let i = 0; i < offsets.length; i++) {
+    const piece = data.subarray(offsets[i], offsets[i] + counts[i]);
+    if (piece[0] !== 0xff || piece[1] !== 0xd8) return null;
+    const bitmap = await createImageBitmap(new Blob([new Uint8Array([0xff, 0xd8, ...adobe]), tables, piece.subarray(2)], { type: 'image/jpeg' }));
+    context.drawImage(bitmap, (i % across) * pieceW, Math.floor(i / across) * pieceH);
+    bitmap.close();
+  }
+  return canvas;
 }
 
 function canvasFor(image, width = image.width, height = image.height, background) {
@@ -240,7 +348,57 @@ function canvasFor(image, width = image.width, height = image.height, background
 }
 const toBlob = (canvas, type, quality) => new Promise((resolve, reject) => canvas.toBlob((blob) => blob && blob.type === type ? resolve(blob) : reject(new Error('This browser can’t save ' + FORMATS[Object.keys(FORMATS).find((k) => FORMATS[k].mime === type)]?.label + ' files.')), type, quality));
 
+async function pixelsOf(blob) {
+  const bitmap = await createImageBitmap(blob);
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height), context = canvas.getContext('2d');
+  context.drawImage(bitmap, 0, 0); bitmap.close();
+  return context.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+// A comic book is a ZIP of page pictures, read in name order (2 before 10).
+export function comicPages(names) {
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+  return names.filter((n) => /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(n) && !/(^|\/)(__MACOSX|\.)/.test(n)).sort(collator.compare);
+}
+
+async function comicToPdf(bytes, progress) {
+  const [{ unzipSync }, { imagesToPdf }] = await Promise.all([libs.fflate(), import('./conv-pdf.js')]);
+  let files;
+  // Only the pictures are unpacked, and never more than 1 GB of them: a tiny
+  // archive can claim to hold far more than a tab can take.
+  let total = 0, tooBig = false;
+  const wanted = (entry) => {
+    if (!comicPages([entry.name]).length) return false;
+    total += entry.originalSize;
+    if (total > 1_000_000_000) tooBig = true;
+    return !tooBig;
+  };
+  try { files = unzipSync(bytes, { filter: wanted }); } catch { throw new Error('This comic isn’t a ZIP-based CBZ file.'); }
+  if (tooBig) throw new Error('This comic unpacks to more than 1 GB. That’s too much for a browser tab.');
+  const names = comicPages(Object.keys(files));
+  if (!names.length) throw new Error('No page pictures found in this comic.');
+  const images = [];
+  for (const [i, name] of names.entries()) {
+    progress?.('Adding page ' + (i + 1) + ' of ' + names.length);
+    const data = files[name];
+    if (data[0] === 0xff && data[1] === 0xd8) { images.push({ bytes: data, type: 'image/jpeg' }); continue; }
+    if (data[0] === 0x89 && data[1] === 0x50) { images.push({ bytes: data, type: 'image/png' }); continue; }
+    const bitmap = await createImageBitmap(new Blob([data]));
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    canvas.getContext('2d').drawImage(bitmap, 0, 0); bitmap.close();
+    images.push({ bytes: new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 })).arrayBuffer()), type: 'image/jpeg' });
+  }
+  return imagesToPdf(images, { size: 'fit' });
+}
+
 async function writeImage(file, from, to) {
+  if (from === 'tiff' && to === 'pdf') {
+    // A scanned TIFF often holds many pages: one PDF page for each.
+    const images = [];
+    for (const page of await tiffPages(file)) images.push({ bytes: new Uint8Array(await (await toBlob(canvasFor(page, undefined, undefined, '#fff').canvas, 'image/jpeg', 0.92)).arrayBuffer()), type: 'image/jpeg' });
+    const { imagesToPdf } = await import('./conv-pdf.js');
+    return new Blob([await imagesToPdf(images)], { type: FORMATS.pdf.mime });
+  }
   const image = await decodeImage(file, from);
   try {
     if (to === 'jpg' || to === 'png' || to === 'webp') return await toBlob(canvasFor(image, undefined, undefined, to === 'jpg' ? '#fff' : null).canvas, FORMATS[to].mime, 0.9);
@@ -264,7 +422,7 @@ async function writeImage(file, from, to) {
       return new Blob([codecs.encodeICO(pngs)], { type: FORMATS.ico.mime });
     }
     if (to === 'pdf') {
-      const keepPng = from === 'png' || from === 'svg' || from === 'gif' || from === 'webp' || from === 'bmp' || from === 'avif';
+      const keepPng = from === 'png' || from === 'svg' || from === 'gif' || from === 'webp' || from === 'bmp' || from === 'avif' || from === 'ico';
       const bytes = from === 'jpg' ? await bytesOf(file) : new Uint8Array(await (await toBlob(canvasFor(image, undefined, undefined, keepPng ? null : '#fff').canvas, keepPng ? 'image/png' : 'image/jpeg', 0.92)).arrayBuffer());
       const { imagesToPdf } = await import('./conv-pdf.js');
       return new Blob([await imagesToPdf([{ bytes, type: from === 'jpg' ? 'image/jpeg' : keepPng ? 'image/png' : 'image/jpeg' }])], { type: FORMATS.pdf.mime });
@@ -307,6 +465,25 @@ export async function convertFile(file, to, progress) {
     const { images } = await renderPages(await bytesOf(file), { type: FORMATS[to].mime, scale: 2, onPage: (n, total) => progress?.('Drawing page ' + n + ' of ' + total) });
     return images.map((image) => ({ blob: image.blob, name: baseName(file.name) + '-page-' + String(image.page).padStart(String(images.length).length, '0') + '.' + to }));
   }
+  if (from === 'pdf' && to === 'json') {
+    const { pdfToJson } = await import('./pdf-json.js');
+    return wrap(await pdfToJson(await bytesOf(file), { onPage: (n, total) => progress?.('Reading page ' + n + ' of ' + total) }));
+  }
+  if (from === 'pdf' && to === 'tiff') {
+    // One TIFF with every page, the way fax and archive systems want it.
+    const [{ renderPages }, { tiffWriter }] = await Promise.all([import('./conv-pdf.js'), import('./image-codecs.js')]);
+    const writer = tiffWriter({ dpi: 144 });
+    await renderPages(await bytesOf(file), { type: 'image/png', scale: 2, onPage: (n, total) => progress?.('Drawing page ' + n + ' of ' + total), onImage: async (blob) => writer.add(await pixelsOf(blob)) });
+    return wrap(writer.finish());
+  }
+  if (from === 'pdf' && to === 'cbz') {
+    const [{ renderPages }, { zipSync }] = await Promise.all([import('./conv-pdf.js'), libs.fflate()]);
+    const { images } = await renderPages(await bytesOf(file), { type: 'image/jpeg', quality: 0.88, scale: 2, onPage: (n, total) => progress?.('Drawing page ' + n + ' of ' + total) });
+    const entries = {};
+    for (const image of images) entries[String(image.page).padStart(3, '0') + '.jpg'] = [new Uint8Array(await image.blob.arrayBuffer()), { level: 0 }];
+    return wrap(zipSync(entries));
+  }
+  if (from === 'cbz' && to === 'pdf') return wrap(await comicToPdf(await bytesOf(file), progress));
   // Two routes are about how pages look, not how text flows, so they skip the
   // block list: slides are drawn onto PDF pages, and PDF pages become slides.
   if (from === 'pptx' && to === 'pdf') {
@@ -343,6 +520,7 @@ export async function convertFile(file, to, progress) {
   }
   progress?.('Reading ' + FORMATS[from].label);
   const doc = await readDoc(file, from, progress);
+  if (!doc.blocks.length) throw new Error('There’s nothing in this file to convert. It looks empty.');
   if (!doc.title) doc.title = baseName(file.name);
   progress?.('Writing ' + FORMATS[to].label);
   // Markdown can't hold pictures, so they are saved beside it and linked.
