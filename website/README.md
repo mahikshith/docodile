@@ -1,4 +1,4 @@
-# Whitewash writing tools
+# Docodile file tools
 
 A browser-local tool directory with one focused page and primary action per task. No framework, runtime package installation, API key or account is needed to run it locally. Automated tests use a pinned dev-only XML parser (`npm ci`).
 

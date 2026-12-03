@@ -1,4 +1,4 @@
-# How to use Whitewash
+# How to use Docodile
 
 Everything runs in your browser tab. Files are never uploaded.
 
