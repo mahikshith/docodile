@@ -1,4 +1,4 @@
-// Example bullets by kind of job, written for Whitewash. The [brackets] are
+// Example bullets by kind of job, written for this site. The [brackets] are
 // for your own facts: the score flags any left unfilled.
 export const PHRASES = {
   'Software engineering': [

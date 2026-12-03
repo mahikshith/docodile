@@ -1,6 +1,7 @@
 import { proposeEdits, applyEdits, inspectCharacters, inspectWriting, wordCount, MAX_CHARACTERS } from './engine.js';
 import { toolFromHash } from './tools.js';
-import { filterFromHash, categoryOf } from './catalog.js';
+import { filterFromHash, categoryOf, sectionOf, allCards } from './catalog.js';
+import { flowMark } from './flow.js';
 import { readTextFile } from './uploads.js';
 import { showOffice, loadOfficeFile } from './office-ui.js';
 import { showImages, loadImages, quickConvert } from './image-ui.js';
@@ -12,12 +13,12 @@ import { showWipe, loadWipe, quickWipe } from './wipe-ui.js';
 import { showArchive, loadArchive } from './archive-ui.js';
 import * as island from './island.js';
 import { initMenu } from './menu.js';
-import { initNav } from './nav.js';
+import { initSiteNav, markSection } from './site-nav.js';
+import { BRAND } from './brand.js';
 import { USE_CASES, stepLink } from './usecases.js';
 import { showData, loadData } from './data-ui.js';
 import { drawFormats } from './formats-page.js';
 import { drawAside } from './aside.js';
-import { initFormatStrip } from './format-strip.js';
 import { showResume, loadResumeFiles } from './resume-ui.js';
 import './tips.js';
 import { showOcr, loadOcr, setOcrPolishHandler } from './ocr-ui.js';
@@ -49,8 +50,7 @@ function notify(message) {
 }
 
 initMenu();
-initNav();
-initFormatStrip();
+initSiteNav();
 
 function counts() {
   $('input-count').textContent = wordCount($('draft').value).toLocaleString() + ' words';
@@ -81,7 +81,7 @@ function convertView(tool) {
   if (tool.id === 'convert' && FORMATS[from] && !to) return { ...tool, from };
   if (tool.id !== 'convert' || !FORMATS[from] || !FORMATS[to]) return tool;
   const note = routeNote(from, to);
-  return { ...tool, from, to, title: FORMATS[from].label + ' → (to) ' + FORMATS[to].label, description: (note.rows[0]?.[1] || 'Convert on this device') + '. Drop a ' + FORMATS[from].label + ' file and it converts straight away.', action: 'Choose a ' + FORMATS[from].label + ' file' };
+  return { ...tool, from, to, title: FORMATS[from].label + ' to ' + FORMATS[to].label, description: (note.rows[0]?.[1] || 'Convert on this device') + '. Drop a ' + FORMATS[from].label + ' file and it converts straight away.', action: 'Choose a ' + FORMATS[from].label + ' file' };
 }
 
 function route() {
@@ -101,17 +101,18 @@ function route() {
   if (useCases) drawUseCases();
   if (formatsPage) drawFormats();
   showHub(active || useCases || formatsPage ? false : location.hash);
-  const nav = active ? (active.mode === 'convert' && !active.to && active.id === 'convert' ? 'convert' : active.mode === 'resume' ? 'resume' : null) : useCases ? 'use-cases' : formatsPage ? 'convert' : filter ? filter.id : 'home';
-  for (const link of document.querySelectorAll('.tab-link')) {
-    const on = link.dataset.nav === nav;
-    link.classList.toggle('current', on);
-    if (on) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+  // Back links go to the section the tool lives in, and the top bar lights it up.
+  const owner = categoryOf(location.hash), home = owner && sectionOf(owner.id);
+  markSection(active || useCases || formatsPage ? (home ? home.id : formatsPage ? 'files' : null) : filter ? (filter.section || (filter.category && sectionOf(filter.category)?.id) || null) : 'home');
+  // The tool's page opens with the same in-and-out picture as its card.
+  const mine = active && (allCards().find((card) => card.href === location.hash) || allCards().find((card) => card.toolId === active.id));
+  for (const heading of document.querySelectorAll('.tool-heading')) {
+    heading.querySelector('.flow')?.remove();
+    if (mine?.flow) heading.prepend(flowMark(mine.flow, mine.icon));
   }
-  // Back links go to the full tool list, at the group the tool lives in.
-  const owner = categoryOf(location.hash);
   for (const back of document.querySelectorAll('.back-link')) {
-    back.href = '#home';
-    back.lastChild.textContent = owner ? ' All tools · ' + owner.title : ' All tools';
+    back.href = home ? '#' + home.id : '#home';
+    back.lastChild.textContent = home ? ' ' + home.heading : ' All tools';
   }
   $('tool-view').hidden = !ready || separate;
   $('office-view').hidden = !office;
@@ -145,7 +146,7 @@ function route() {
   for (const id of ['tool-view', ...Object.values(sideViews)]) drawAside($(id), id === sideView ? active : null);
   $('upcoming-view').hidden = !active || ready;
   $('tools-menu').open = false;
-  document.title = active ? active.title.replace(' → (to) ', ' to ') + ' · Whitewash' : useCases ? 'Use cases · Whitewash' : formatsPage ? 'Every conversion · Whitewash' : filter ? filter.title + ' tools · Whitewash' : 'Whitewash: every file tool, in your browser';
+  document.title = active ? (mode === 'convert' ? convertView(active).title : active.title) + ' · ' + BRAND : useCases ? 'Use cases · ' + BRAND : formatsPage ? 'Every conversion · ' + BRAND : filter ? (filter.heading || filter.title + ' tools') + ' · ' + BRAND : BRAND + ': every file tool, in your browser';
   if (ready && !separate) {
     $('page-title').textContent = active.title;
     $('page-description').textContent = active.description;

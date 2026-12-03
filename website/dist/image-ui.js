@@ -64,7 +64,7 @@ async function bundle(items) {
   if (items.length === 1) return { blob: items[0].blob, name: items[0].name };
   const entries = new Map();
   for (const item of items) replaceEntry(entries, item.name, new Uint8Array(await item.blob.arrayBuffer()));
-  return { blob: new Blob([writeZip(entries)], { type: 'application/zip' }), name: 'whitewash-images.zip' };
+  return { blob: new Blob([writeZip(entries)], { type: 'application/zip' }), name: 'images.zip' };
 }
 
 function summary(items) {

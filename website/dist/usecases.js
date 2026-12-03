@@ -32,7 +32,7 @@ export function stepLink(step) {
   if (step.includes('>')) {
     const [from, to] = step.split('>');
     if (!FORMATS[from] || !FORMATS[to]) return null;
-    return { href: '#convert?from=' + from + '&to=' + to, title: FORMATS[from].label + ' → (to) ' + FORMATS[to].label, tip: 'Convert ' + FORMATS[from].label + ' to ' + FORMATS[to].label };
+    return { href: '#convert?from=' + from + '&to=' + to, title: FORMATS[from].label + ' to ' + FORMATS[to].label, tip: 'Convert ' + FORMATS[from].label + ' to ' + FORMATS[to].label };
   }
   const tool = byId.get(step);
   if (!tool || tool.state !== 'ready') return null;
