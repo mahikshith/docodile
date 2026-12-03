@@ -1,0 +1,11 @@
+Fonts used by the resume builder. All are under the SIL Open Font License 1.1 (full text in noto-fonts-OFL.txt).
+They are embedded, trimmed to the letters used, in the PDFs people download; they are not modified otherwise.
+
+Copyright (c) 2010-2014 by tyPoland Lukasz Dziedzic (team@latofonts.com) with Reserved Font Name "Lato"
+Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)
+Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)
+Copyright 2010-2020 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. All Rights Reserved. Source is a trademark of Adobe in the United States and/or other countries.
+Copyright 2017 The EB Garamond Project Authors (https://github.com/octaviopardo/EBGaramond12)
+Liberation Sans and Liberation Serif: Digitized data copyright (c) 2010 Google Corporation; Copyright (c) 2012 Red Hat, Inc. Metric-compatible with Arial and Times New Roman.
+Carlito: Copyright 2013 The Carlito Project Authors (https://github.com/googlefonts/carlito). Metric-compatible with Calibri.
+Caladea: Copyright 2012 The Caladea Project Authors (https://github.com/huertatipografica/Caladea). Metric-compatible with Cambria.

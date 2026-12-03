@@ -17,7 +17,7 @@
 <a class="skip-link" href="#content">Skip to content</a>
 <header class="header">
   <a class="brand" href="#home" aria-label="Whitewash home"><img src="./mark.svg" width="28" height="28" alt="">whitewash</a>
-  <nav id="section-tabs" class="section-tabs" aria-label="Sections"><a class="tab-link" data-nav="home" href="#home">All tools</a><button type="button" class="tab-link" data-menu="pdf" data-nav="pdf" aria-expanded="false" aria-controls="format-menu">PDF</button><button type="button" class="tab-link" data-menu="word" data-nav="word" aria-expanded="false" aria-controls="format-menu">Word</button><button type="button" class="tab-link" data-menu="excel" data-nav="excel" aria-expanded="false" aria-controls="format-menu">Excel</button><button type="button" class="tab-link" data-menu="powerpoint" data-nav="powerpoint" aria-expanded="false" aria-controls="format-menu">PowerPoint</button><button type="button" class="tab-link" data-menu="images" data-nav="images" aria-expanded="false" aria-controls="format-menu">Images</button><button type="button" class="tab-link" data-menu="more" data-nav="convert" aria-expanded="false" aria-controls="format-menu">More</button><a class="tab-link" data-nav="humanize" href="#humanize">Humanize</a><a class="tab-link" data-nav="use-cases" href="#use-cases">Use cases</a></nav>
+  <nav id="section-tabs" class="section-tabs" aria-label="Sections"><a class="tab-link" data-nav="home" href="#home">All tools</a><button type="button" class="tab-link" data-menu="pdf" data-nav="pdf" aria-expanded="false" aria-controls="format-menu">PDF</button><button type="button" class="tab-link" data-menu="word" data-nav="word" aria-expanded="false" aria-controls="format-menu">Word</button><button type="button" class="tab-link" data-menu="excel" data-nav="excel" aria-expanded="false" aria-controls="format-menu">Excel</button><button type="button" class="tab-link" data-menu="powerpoint" data-nav="powerpoint" aria-expanded="false" aria-controls="format-menu">PowerPoint</button><button type="button" class="tab-link" data-menu="images" data-nav="images" aria-expanded="false" aria-controls="format-menu">Images</button><button type="button" class="tab-link" data-menu="more" data-nav="convert" aria-expanded="false" aria-controls="format-menu">More</button><a class="tab-link" data-nav="humanize" href="#humanize">Humanize</a><a class="tab-link" data-nav="resume" href="#resume">Resume</a><a class="tab-link" data-nav="use-cases" href="#use-cases">Use cases</a></nav>
   <details id="tools-menu" class="tools-menu"><summary aria-label="Search all tools (Ctrl K)" title="Search all tools (Ctrl K)"><svg aria-hidden="true"><use href="#search"/></svg><span>Search</span><kbd>Ctrl K</kbd></summary>
     <div class="mega" role="dialog" aria-label="All tools">
       <label class="menu-search"><svg aria-hidden="true"><use href="#search"/></svg><input id="menu-search" type="search" placeholder="Search tools or conversions, like “pdf to word”" autocomplete="off" spellcheck="false" aria-label="Search tools and conversions"><kbd>Esc</kbd></label>
@@ -228,6 +228,43 @@
   <div class="tool-heading"><h1>Use cases</h1><p>Real jobs, done in a few clicks. Follow the numbers.</p></div>
   <div id="usecases-list" class="usecase-grid"></div>
 </main>
+<main id="resume-view" class="tool-page wide resume-page" hidden>
+  <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
+  <div class="resume-head">
+    <div class="tool-heading"><h1 id="resume-title"></h1><p id="resume-description"></p></div>
+    <div class="resume-actions">
+      <span class="resume-history" id="resume-history" hidden><button id="resume-undo" class="icon-btn" type="button" aria-label="Undo" data-tip="Undo (Ctrl+Z)" disabled>↶</button><button id="resume-redo" class="icon-btn" type="button" aria-label="Redo" data-tip="Redo (Ctrl+Shift+Z)" disabled>↷</button></span>
+      <button id="resume-download" class="primary small" type="button" hidden>Download PDF</button>
+      <details id="resume-more" class="resume-more" hidden><summary class="text-button">More ▾</summary>
+        <div class="resume-menu">
+          <div class="menu-group"><span>Download as</span><button class="text-button" type="button" data-resume-save="docx">Word</button><button class="text-button" type="button" data-resume-save="md">Markdown</button><button class="text-button" type="button" data-resume-save="txt">Plain text</button><button class="text-button" type="button" data-resume-save="json">JSON backup</button><button class="text-button" type="button" data-resume-save="html">Web page</button></div>
+          <div class="menu-group"><span>Share</span><button class="text-button" type="button" id="resume-share" data-tip="The resume travels inside the link. Nothing is uploaded.">Copy a share link</button></div>
+          <div class="menu-group"><span>Versions</span><div id="resume-versions"></div></div>
+          <div class="menu-group"><button class="text-button" type="button" id="resume-more-import">Import a resume</button><button class="text-button danger" type="button" id="resume-clear">Start over</button></div>
+        </div>
+      </details>
+    </div>
+  </div>
+  <section id="resume-start" class="resume-start-wrap" hidden>
+    <div class="start-look"><h2>1. Pick a look</h2><p>Your details flow into it. Change it any time.</p><div id="resume-start-looks" class="look-chips"></div></div>
+    <h2 class="start-step">2. Bring your details</h2>
+    <div class="resume-start">
+    <button id="resume-import" class="start-card" type="button"><svg aria-hidden="true"><use href="#arrow-up"/></svg><strong>Import my resume</strong><small>PDF, Word, text, JSON or LinkedIn’s data ZIP</small></button>
+    <button id="resume-new" class="start-card" type="button"><svg aria-hidden="true"><use href="#edit"/></svg><strong>Start from scratch</strong><small>Fill in a form</small></button>
+    <button id="resume-sample" class="start-card" type="button"><svg aria-hidden="true"><use href="#eye"/></svg><strong>See an example</strong><small>Edit a filled-in resume</small></button>
+    </div>
+  </section>
+  <section id="resume-app" class="resume-app" hidden>
+    <div id="resume-banner" class="resume-banner" role="status" hidden><span id="resume-banner-text"></span><button id="resume-banner-close" class="icon-btn" type="button" aria-label="Dismiss">×</button></div>
+    <nav id="resume-tabs" class="seg resume-tabs" role="tablist" aria-label="Resume steps"><button type="button" role="tab" data-tab="content">Content</button><button type="button" role="tab" data-tab="design">Design</button><button type="button" role="tab" data-tab="check">Check</button><button type="button" role="tab" data-tab="letter">Cover letter</button><button type="button" role="tab" data-tab="jobs">Jobs</button></nav>
+    <div class="resume-split">
+      <div class="resume-editor"><div id="resume-content"></div><div id="resume-design" hidden></div><div id="resume-check" hidden></div><div id="resume-letter" hidden></div><div id="resume-jobs" hidden></div></div>
+      <aside class="resume-side" aria-label="Preview"><div class="preview-head"><strong>Preview</strong><span class="preview-meta"><span id="resume-status"></span><button id="resume-fit" class="text-button" type="button" data-tip="Shrink text and spacing until it fits" hidden>Fit to one page</button></span></div><div id="resume-preview" class="resume-preview"></div></aside>
+    </div>
+  </section>
+  <input id="resume-input" type="file" hidden accept=".pdf,.docx,.txt,.md,.json,.zip,application/pdf">
+  <input id="resume-check-input" type="file" hidden accept=".pdf,.docx,.txt,.md,application/pdf">
+</main>
 <main id="upcoming-view" class="upcoming-page" hidden><a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a><div class="upcoming-content"><span id="upcoming-status" class="status">Coming soon</span><h1 id="upcoming-title"></h1><p id="upcoming-description"></p><a class="primary" href="#light-edit">Polish a draft instead</a></div></main>
 </div>
 <footer class="footer">
@@ -246,7 +283,7 @@
 </div>
 <dialog id="info-dialog"><div class="dialog-header"><h2 id="dialog-title"></h2><button id="close-dialog" class="icon-button" aria-label="Close">×</button></div><div id="dialog-content"></div></dialog>
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
-<symbol id="file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6"/></symbol>
+<symbol id="resume" viewBox="0 0 24 24"><path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><circle cx="12" cy="10" r="2.5"/><path d="M8 17c.8-1.8 2.2-2.7 4-2.7s3.2.9 4 2.7"/></symbol><symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol><symbol id="letter" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></symbol><symbol id="layout" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/></symbol><symbol id="file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6"/></symbol>
 <symbol id="clean" viewBox="0 0 24 24"><path d="m15 3 6 6M16 4 5 15l4 4L20 8M4 14l6 6M3 20h5M15 15h6M15 19h4"/></symbol>
 <symbol id="edit" viewBox="0 0 24 24"><path d="m16 3 5 5-12 12-6 1 1-6zM14 5l5 5"/></symbol>
 <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
