@@ -19,9 +19,11 @@ The dial is gone (2 December 2026). Users said the round carousel was confusing,
 - **Section pages.** `#pdf`, `#files`, `#images`, `#writing`, `#audio` and `#text` are the homepage showing one section. `#word`, `#excel`, `#powerpoint`, `#archive`, `#data`, `#humanize` and `#resumes` still narrow it, so old links work.
 - **Footer** (`site-nav.js`). About, Contact, every tool and conversion by name under its group, then Use cases, Every conversion, Use it offline, Privacy, Help and the source.
 - **Colours.** A cool grey page, white cards, near-black ink and black primary buttons; green is the brand accent. Dark mode keeps the same roles.
+- **One conversion.** A page for a single conversion (PDF to PowerPoint) shows only a drop zone, what you get, and one button to convert to something else, which opens the full picker.
 - **Convert.** Formats on the left, the formats it can become as plain buttons in the middle, notes and results on the right. If you click a target first, the picker opens and the conversion runs as soon as the file arrives.
 - **Editor.** Draft and result side by side, so the page fits a laptop screen without scrolling.
-- **Phone.** One column; the grid becomes two compact columns of tool names; the section links scroll sideways. The phone layout has not had this pass yet.
+- **Tool pages.** A back button to the tool's section, the in-and-out picture, the title, one line, then the tool. The column beside it (`aside.js`) lists at most three things: what people usually do next, or three neighbours when there is no usual next step. Each is one row with its picture.
+- **Phone.** One column; the grid becomes two compact columns of pictures and names; the section links scroll sideways. In the footer each group of tools is a row that opens when tapped, so the footer is not a second copy of the page.
 - **Keyboard.** `/` or Ctrl/⌘ K opens search, arrows move between tools, Enter opens one, every control is reachable with Tab.
 
 ## One-click Humanize

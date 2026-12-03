@@ -1,6 +1,7 @@
-// The converter: formats on the left, what the chosen format can become on
-// the right. Drop a file (or pick a format first) and click a target: the
-// converted file downloads straight away.
+// The converter: pick the kind of file, then what it becomes. Drop a file (or
+// pick a format first) and click a target: the converted file downloads
+// straight away. A page for one conversion ("PDF to PowerPoint") shows only
+// its drop zone, with one button to open the full picker.
 import { FORMATS, FORMAT_GROUPS as GROUPS, detectFormat, targets, convertFile, acceptList, conversionCount, inputFormats } from './convert.js';
 import { saveAll, listRow, dropZone, formatBytes } from './files.js';
 import { showPreview, hidePreview } from './preview.js';
@@ -10,6 +11,9 @@ import { labelWithName, fromHeading } from './label.js';
 
 const $ = (id) => document.getElementById(id);
 let active = null, files = [], from = null, pending = null, last = null, generation = 0;
+// The one conversion this page is for, until the visitor asks for the others.
+let only = null;
+const focused = () => !!only && from === only.from;
 
 
 function fromPanel() {
@@ -44,6 +48,7 @@ export function showConvert(tool) {
     files = []; last = null; pending = null;
     from = tool.from ? [].concat(tool.from)[0] : null;
     if (tool.to && from) pending = tool.to;
+    only = tool.to && from ? { from, to: tool.to } : null;
     active = { ...tool, key };
     render();
   }
@@ -92,6 +97,13 @@ function render() {
     $('convert-to').replaceChildren(hint);
   } else $('convert-to').replaceChildren(...targets(from).map(targetButton));
   $('convert-pick').textContent = files.length ? 'Choose another file' : from ? 'Choose a ' + FORMATS[from].label + ' file' : 'Choose a file';
+  const one = focused();
+  $('convert-view').classList.toggle('one-route', one);
+  $('convert-hint').hidden = $('convert-more').hidden = !one;
+  if (one) {
+    $('convert-hint').textContent = 'Or drop it anywhere on this page. It converts to ' + FORMATS[only.to].label + ' straight away.';
+    $('convert-more').textContent = 'Convert ' + FORMATS[only.from].label + ' to something else';
+  }
   if (!last) $('convert-output').hidden = true;
   $('convert-error').hidden = true;
   note(null);
@@ -107,6 +119,8 @@ export function loadConvert(list) {
   if (!targets(format).length) return fail('There’s nothing to convert ' + FORMATS[format].label + ' files into yet.');
   if (pending && !targets(format).includes(pending)) pending = null;
   files = chosen; from = format;
+  // On a one-conversion page every file of that kind converts the same way.
+  if (focused() && !pending) pending = only.to;
   render();
   if (files.length === 1) showPreview($('convert-preview'), files[0]); else hidePreview($('convert-preview'));
   if (pending) run(pending);
@@ -172,6 +186,7 @@ export async function quickConvertFile(file, to) {
 fromPanel();
 $('convert-again').addEventListener('click', openPicker);
 $('convert-pick').addEventListener('click', openPicker);
+$('convert-more').addEventListener('click', () => { only = null; render(); document.querySelector('#convert-to button')?.focus(); });
 $('convert-input').addEventListener('change', () => { const list = [...$('convert-input').files]; $('convert-input').value = ''; if (list.length) loadConvert(list); });
 $('convert-download').addEventListener('click', () => { if (last) island.saveBlob(last.blob, last.name); });
 dropZone($('convert-view'), loadConvert);
