@@ -9,15 +9,23 @@ export function initSiteNav() {
   const tab = (id, text) => { const a = link('#' + id, text, 'tab-link'); a.dataset.nav = id; return a; };
   document.getElementById('section-tabs').replaceChildren(tab('home', 'All tools'), ...SECTIONS.map((s) => tab(s.id, s.title)));
 
-  // Every tool and conversion, once, under the group it lives in.
-  document.getElementById('footer-tools').replaceChildren(...SECTIONS.flatMap((s) => s.groups).map((g) => {
+  // Every tool and conversion, once, under the group it lives in. On a wide
+  // screen every list is open; on a phone each group opens when tapped, so the
+  // footer isn't a second copy of the whole page to scroll past.
+  const wide = matchMedia('(min-width: 721px)');
+  const groups = SECTIONS.flatMap((s) => s.groups).map((g) => {
     // Short lists stay in one column, and the longest starts a column of its own.
-    const box = el('div', 'footer-group' + (g.cards.length <= 12 ? ' short' : g.cards.length > 24 ? ' tall' : ''));
+    const box = el('details', 'footer-group' + (g.cards.length <= 12 ? ' short' : g.cards.length > 24 ? ' tall' : ''));
+    const summary = el('summary'); summary.append(el('h3', '', g.title));
     const list = el('ul');
     list.append(...g.cards.map((card) => { const li = el('li'); li.append(link(card.href, card.title)); return li; }));
-    box.append(el('h3', '', g.title), list);
+    box.append(summary, list);
+    box.addEventListener('toggle', () => { if (wide.matches && !box.open) box.open = true; });
     return box;
-  }));
+  });
+  const fit = () => { for (const box of groups) { box.open = wide.matches; box.firstChild.tabIndex = wide.matches ? -1 : 0; } };
+  wide.addEventListener('change', fit); fit();
+  document.getElementById('footer-tools').replaceChildren(...groups);
 }
 
 // Lights up the section the open page belongs to.
