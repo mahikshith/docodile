@@ -229,7 +229,7 @@ export function wipeSound(bytes) {
   const tail = tailTags(bytes, lead.start), body = bytes.subarray(lead.start, tail.end);
   let sound = false;
   for (let i = 0, stop = Math.min(body.length - 1, 262_144); i < stop; i++) if (body[i] === 0xff && (body[i + 1] & 0xe0) === 0xe0 && body[i + 1] !== 0xff) { sound = true; break; }
-  if (!sound) throw new Error('This doesn’t look like a sound file Whitewash can read.');
+  if (!sound) throw new Error('This doesn’t look like a sound file this site can read.');
   return { items: [...lead.items, ...tail.items], bytes: body };
 }
 
@@ -342,7 +342,7 @@ export async function wipeMovie(file) {
     let length = be32(head, 0), header = 8; const type = fourcc(head, 4);
     if (length === 1 && head.length >= 16) { length = be32(head, 8) * 4_294_967_296 + be32(head, 12); header = 16; }
     else if (length === 0) length = file.size - at;
-    if (!/^[\x20-\x7e©]{4}$/.test(type) || length < header) { if (!seen || at === 0) throw new Error('This doesn’t look like a video or sound file Whitewash can read.'); break; }
+    if (!/^[\x20-\x7e©]{4}$/.test(type) || length < header) { if (!seen || at === 0) throw new Error('This doesn’t look like a video or sound file this site can read.'); break; }
     if (at + length > file.size) { if (type !== 'mdat') throw damaged('video'); length = file.size - at; }
     if (type === 'ftyp' && STILL_BRAND.test(fourcc(head, 8))) throw new Error('This is a picture, not a video. Convert it to JPG first, then wipe that.');
     if (type === 'moov') {

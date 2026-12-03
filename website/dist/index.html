@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Free file tools that run in your browser: convert, compress, merge, split, sign and protect PDFs, convert Office files, images and audio, and humanize AI text. No upload, no limits, no sign-up.">
-<meta name="theme-color" content="#17171a">
+<meta name="description" content="Docodile: free file tools that run in your browser. Fast, private and secure: convert, compress, merge, split, sign and protect PDFs, convert Office files, images and audio, and humanize AI text. No upload, no limits, no sign-up.">
+<meta name="theme-color" content="#15171c">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Whitewash: every file tool, in your browser</title>
+<title>Docodile: every file tool, in your browser</title>
 <script src="./theme.js"></script>
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
 <link rel="manifest" href="./manifest.webmanifest">
@@ -18,28 +18,27 @@
 <body>
 <a class="skip-link" href="#content">Skip to content</a>
 <header class="header">
-  <a class="brand" href="#home" aria-label="Whitewash home"><img src="./mark.svg" width="28" height="28" alt="">whitewash</a>
-  <nav id="section-tabs" class="section-tabs" aria-label="Sections"><a class="tab-link" data-nav="home" href="#home">All tools</a><button type="button" class="tab-link" data-menu="pdf" data-nav="pdf" aria-expanded="false" aria-controls="format-menu">PDF</button><button type="button" class="tab-link" data-menu="word" data-nav="word" aria-expanded="false" aria-controls="format-menu">Word</button><button type="button" class="tab-link" data-menu="excel" data-nav="excel" aria-expanded="false" aria-controls="format-menu">Excel</button><button type="button" class="tab-link" data-menu="powerpoint" data-nav="powerpoint" aria-expanded="false" aria-controls="format-menu">PowerPoint</button><button type="button" class="tab-link" data-menu="images" data-nav="images" aria-expanded="false" aria-controls="format-menu">Images</button><button type="button" class="tab-link" data-menu="more" data-nav="convert" aria-expanded="false" aria-controls="format-menu">More</button><a class="tab-link" data-nav="humanize" href="#humanize">Humanize</a><a class="tab-link" data-nav="resume" href="#resume">Resume</a><a class="tab-link" data-nav="use-cases" href="#use-cases">Use cases</a></nav>
-  <details id="tools-menu" class="tools-menu"><summary aria-label="Search all tools (Ctrl K)" title="Search all tools (Ctrl K)"><svg aria-hidden="true"><use href="#search"/></svg><span>Search</span><kbd>Ctrl K</kbd></summary>
-    <div class="mega" role="dialog" aria-label="All tools">
-      <label class="menu-search"><svg aria-hidden="true"><use href="#search"/></svg><input id="menu-search" type="search" placeholder="Search tools or conversions, like “pdf to word”" autocomplete="off" spellcheck="false" aria-label="Search tools and conversions"><kbd>Esc</kbd></label>
-            <nav id="menu-results" class="menu-results" aria-label="Search results" hidden></nav>
+  <a class="brand" href="#home" aria-label="Docodile home"><img src="./mark.svg" width="30" height="30" alt="">Docodile</a>
+  <nav id="section-tabs" class="section-tabs" aria-label="Sections"></nav>
+  <details id="tools-menu" class="tools-menu"><summary aria-label="Search all tools (Ctrl K)"><svg aria-hidden="true"><use href="#search"/></svg><span>Search tools</span><kbd>Ctrl K</kbd></summary>
+    <div class="mega" role="dialog" aria-label="Search tools">
+      <label class="menu-search"><svg aria-hidden="true"><use href="#search"/></svg><input id="menu-search" type="search" placeholder="Search, like “pdf to word” or “merge”" autocomplete="off" spellcheck="false" aria-label="Search tools and conversions"><kbd>Esc</kbd></label>
+      <nav id="menu-results" class="menu-results" aria-label="Search results" hidden></nav>
     </div>
   </details>
   <div class="theme-menu"><button id="theme-toggle" class="theme-button" type="button" aria-label="Colour theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z"/></svg></button><div id="theme-list" class="theme-list" role="group" aria-label="Colour theme" hidden></div></div>
-  <div id="format-menu" class="format-menu" role="region" aria-label="File type menu" hidden></div>
 </header>
 <div id="content" tabindex="-1">
 <main id="hub-view" class="home">
   <section class="home-top">
     <h1 id="hub-title"></h1>
     <p id="hub-lede" class="lede"></p>
-    <label class="home-search"><svg aria-hidden="true"><use href="#search"/></svg><input id="home-search" type="search" placeholder="Search tools, like “pdf to word”, “merge” or “compress”" autocomplete="off" spellcheck="false" aria-label="Search tools" aria-controls="hub-tools"><kbd>/</kbd></label>
     <div id="drop-card" class="drop-card">
       <div id="hub-intro" class="drop-idle">
-        <svg aria-hidden="true"><use href="#arrow-up"/></svg>
-        <div><strong>Drop any file here</strong><span>PDF, Word, slides, sheets, photos, audio, ZIPs… we’ll show you what it can become.</span></div>
-        <button class="primary" id="hub-pick" type="button">Choose a file</button>
+        <span class="drop-files" aria-hidden="true"><span class="fb" data-kind="pdf">PDF</span><span class="fb" data-kind="word">DOC</span><span class="fb" data-kind="excel">XLS</span><span class="fb" data-kind="slides">PPT</span><span class="fb" data-kind="image">IMG</span><span class="fb glyph" data-kind="audio">♪</span><span class="fb" data-kind="zip">ZIP</span></span>
+        <strong>Drop any file here</strong>
+        <button class="primary large" id="hub-pick" type="button">Choose a file</button>
+        <span class="drop-hint">We’ll show you everything it can become.</span>
       </div>
       <div id="hub-work" class="hub-work" hidden>
         <div class="file-chip"><svg aria-hidden="true"><use href="#file"/></svg><span><strong id="hub-file"></strong><small id="hub-file-size"></small></span><button class="text-button" id="hub-preview" data-tip="Look inside the file" type="button">Preview</button><button class="text-button" id="hub-change" data-tip="Pick a different file" type="button">Change file</button><button class="text-button" id="hub-clear" data-tip="Clear the file and go back" type="button">Start over</button></div>
@@ -51,16 +50,12 @@
       </div>
       <p id="hub-error" class="office-error" role="alert" hidden></p>
     </div>
-    <nav class="format-strip" aria-label="Formats"><span class="format-strip-label">Formats</span><button type="button" class="strip-scroll" data-dir="-1" aria-label="Scroll formats left" data-tip="More formats">‹</button><div id="format-strip" class="format-strip-chips"></div><button type="button" class="strip-scroll" data-dir="1" aria-label="Scroll formats right" data-tip="More formats">›</button><a class="format-strip-all" href="#formats" data-tip="Every format and every conversion">All formats</a></nav>
-    <section id="format-strip-panel" class="format-strip-panel" aria-live="polite" hidden></section>
-    <ul class="trust" aria-label="Why it’s safe">
-      <li><svg aria-hidden="true"><use href="#lock"/></svg><span><strong>Never uploaded</strong>Runs in this tab. <button type="button" id="trust-check" data-tip="See how to confirm nothing is uploaded" class="link-button">Check it yourself</button></span></li>
-      <li><svg aria-hidden="true"><use href="#check"/></svg><span><strong>No limits, no account</strong>No daily cap, no sign-up, no watermark.</span></li>
-      <li><svg aria-hidden="true"><use href="#shield"/></svg><span><strong>No tracking</strong>No analytics or ads on the page.</span></li>
+    <ul class="promise" aria-label="Fast, private and secure">
+      <li><svg aria-hidden="true"><use href="#bolt"/></svg><span><strong>Fast</strong>Nothing to upload, so work starts the moment you drop a file.</span></li>
+      <li><svg aria-hidden="true"><use href="#lock"/></svg><span><strong>Private</strong>Your files never leave this device. <button type="button" id="trust-check" data-tip="See how to confirm nothing is uploaded" class="text-button small">Check it yourself</button></span></li>
+      <li><svg aria-hidden="true"><use href="#shield"/></svg><span><strong>Secure</strong>No account, no ads, no tracking. The page can’t send your files anywhere.</span></li>
     </ul>
   </section>
-  <nav id="home-filters" class="filter-pills" aria-label="Show tools for"></nav>
-  <div id="home-popular" class="popular-row"></div>
   <section id="hub-tools" class="hub-tools" aria-label="Tools" aria-live="polite"></section>
   <input id="hub-input" type="file" multiple hidden>
 </main>
@@ -405,8 +400,20 @@
 <main id="upcoming-view" class="upcoming-page" hidden><a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a><div class="upcoming-content"><span id="upcoming-status" class="status">Coming soon</span><h1 id="upcoming-title"></h1><p id="upcoming-description"></p><a class="primary" href="#light-edit">Polish a draft instead</a></div></main>
 </div>
 <footer class="footer">
-  <div class="footer-brand"><a class="brand" href="#home"><img src="./mark.svg" width="22" height="22" alt="">whitewash</a><p>Runs in your browser. Your text and files never leave this tab.</p></div>
-  <nav class="footer-links" aria-label="Footer"><a href="#humanize">Humanize</a><a href="#pdf">PDF</a><a href="#convert">Convert</a><a href="#metadata">Wipe metadata</a><a href="https://github.com/mahikshith/whitewash" rel="noopener">Source on GitHub</a><button id="privacy" class="text-button">Privacy</button><button id="help" class="text-button">Help</button></nav>
+  <a class="brand" href="#home"><img src="./mark.svg" width="26" height="26" alt="">Docodile</a>
+  <div class="footer-top">
+    <section class="footer-about" aria-labelledby="about-title">
+      <h2 id="about-title">About</h2>
+      <p>Docodile is a free set of file tools that work inside your browser. It is fast because nothing is uploaded, private because your files stay on your device, and secure because there is no account and no server holding your files.</p>
+    </section>
+    <section class="footer-contact" aria-labelledby="contact-title">
+      <h2 id="contact-title">Contact</h2>
+      <p>Found a problem, or want a tool we don’t have yet? Tell us.</p>
+      <a class="text-button" href="https://github.com/mahikshith/whitewash/issues/new" rel="noopener">Write to us on GitHub</a>
+    </section>
+  </div>
+  <nav class="footer-tools-wrap" aria-labelledby="footer-tools-title"><h2 id="footer-tools-title">Every tool</h2><div id="footer-tools" class="footer-tools"></div></nav>
+  <nav class="footer-links" aria-label="More"><a class="text-button" href="#use-cases">Use cases</a><a class="text-button" href="#formats">Every conversion</a><a class="text-button" href="#offline">Use it offline</a><button id="privacy" class="text-button">Privacy</button><button id="help" class="text-button">Help</button><a class="text-button" href="https://github.com/mahikshith/whitewash" rel="noopener">Source on GitHub</a></nav>
 </footer>
 <div id="notice" class="notice" role="status" aria-live="polite"></div>
 
@@ -448,6 +455,8 @@
 <symbol id="wrench" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0 5 5L21 13l-8 8-3-3 8-8-1.5-1.5a4 4 0 0 1-5-5L13 2l1.5 4.5zM3 21l4-4"/></symbol>
 <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 <symbol id="arrow-up" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+<symbol id="arrow-right" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+<symbol id="bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
 <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
 <symbol id="back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
 <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>

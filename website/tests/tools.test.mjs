@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tools, groups, toolFromHash, statusLabel } from '../dist/tools.js';
-import { categories, popular, allCards, cardsFor, filterFromHash, categoryOf, matchCards, FILTERS } from '../dist/catalog.js';
+import { categories, SECTIONS, sectionOf, allCards, cardsFor, filterFromHash, categoryOf, readFlow, FILTERS } from '../dist/catalog.js';
 import { targets } from '../dist/convert.js';
 
 test('root and Home show the directory; unknown tools never launch a processor', () => {
@@ -43,18 +43,47 @@ test('the grid lists every ready tool exactly once, and only real tools and rout
     else { assert.match(card.href, /^#convert\?from=\w+&to=\w+$/); assert.ok(targets(card.from).includes(card.to), card.key); }
   }
   for (const c of categories) assert.ok(c.cards.length >= 3, c.id + ' has enough tools to be a group');
-  assert.equal(popular.length, 8);
+});
+
+test('the six sections hold every group and every card once', () => {
+  assert.deepEqual(SECTIONS.map((s) => s.id), ['pdf', 'files', 'images', 'writing', 'audio', 'text']);
+  const grouped = SECTIONS.flatMap((s) => s.groups);
+  assert.ok(grouped.every(Boolean), 'every section names real groups');
+  assert.deepEqual(grouped.map((g) => g.id).sort(), categories.map((c) => c.id).sort());
+  assert.equal(grouped.flatMap((g) => g.cards).length, allCards().length);
+  // The top bar, the homepage and the footer all read these, so each section
+  // also has a page of its own.
+  for (const s of SECTIONS) { assert.equal(filterFromHash('#' + s.id)?.section, s.id); assert.ok(s.title && s.heading && s.blurb, s.id); }
+  assert.equal(sectionOf('compress').id, 'pdf');
+  assert.equal(sectionOf('resume').id, 'writing');
+  assert.equal(sectionOf('nothing'), null);
+});
+
+test('cards carry an in-and-out picture that matches what the tool does', () => {
+  assert.deepEqual(readFlow('pdf+pdf>pdf'), { in: [{ label: 'PDF', kind: 'pdf' }, { label: 'PDF', kind: 'pdf' }], out: [{ label: 'PDF', kind: 'pdf' }] });
+  assert.deepEqual(readFlow('pdf>pdf.small').out, [{ label: 'PDF', kind: 'pdf', small: true }]);
+  assert.deepEqual(readFlow('docx'), { in: [{ label: 'DOC', kind: 'word' }], out: [] });
+  const byKey = Object.fromEntries(allCards().map((c) => [c.key, c]));
+  assert.equal(byKey['pdf-merge'].flow.in.length, 2);
+  assert.equal(byKey['pdf-split'].flow.out.length, 2);
+  assert.equal(byKey['offline'].flow, null, 'no file goes in or out of Use it offline');
+  // A conversion card shows the two formats in its name, in that order.
+  for (const card of allCards().filter((c) => !c.toolId)) {
+    assert.equal(card.flow.in.length, 1, card.key); assert.equal(card.flow.out.length, 1, card.key);
+    assert.notEqual(card.flow.in[0].label, card.flow.out[0].label, card.key + ' shows a change');
+  }
+  for (const card of allCards()) for (const badge of [...(card.flow?.in || []), ...(card.flow?.out || [])]) assert.ok(badge.label.length <= 4 && badge.kind, card.key);
 });
 
 test('old format pages open the grid narrowed to that kind of file', () => {
-  for (const id of ['pdf', 'word', 'excel', 'powerpoint', 'images', 'audio', 'archive', 'humanize']) assert.equal(filterFromHash('#' + id)?.id, id);
+  for (const id of ['word', 'excel', 'powerpoint', 'archive', 'humanize', 'resumes', 'data']) assert.equal(filterFromHash('#' + id)?.id, id);
   assert.equal(filterFromHash('#home'), null);
   assert.equal(filterFromHash('#pdf-merge'), null);
   assert.equal(filterFromHash('#constructor'), null, 'object keys are not filters');
-  const pdf = cardsFor(FILTERS.pdf.formats).flatMap((c) => c.cards).map((c) => c.key);
+  const pdf = cardsFor(['pdf']).flatMap((c) => c.cards).map((c) => c.key);
   for (const key of ['pdf-merge', 'pdf-compress', 'pdf-to-word', 'pdf-sign', 'pdf-polish', 'metadata']) assert.ok(pdf.includes(key), key);
   assert.ok(!pdf.includes('word-to-pdf'), 'Word to PDF does not take a PDF');
-  const word = cardsFor(['docx']).flatMap((c) => c.cards).map((c) => c.key);
+  const word = cardsFor(FILTERS.word.formats).flatMap((c) => c.cards).map((c) => c.key);
   assert.ok(word.includes('word-to-pdf') && word.includes('word-humanize') && !word.includes('pdf-merge'));
 });
 
@@ -62,33 +91,6 @@ test('back links find the group a tool or conversion lives in', () => {
   assert.equal(categoryOf('#pdf-compress').id, 'compress');
   assert.equal(categoryOf('#convert?from=pdf&to=pptx').id, 'from-pdf');
   assert.equal(categoryOf('#nothing'), null);
-});
-
-test('the grid search matches every word', () => {
-  assert.ok(matchCards('merge').some((c) => c.toolId === 'pdf-merge'));
-  for (const card of matchCards('compress pdf')) assert.match((card.title + ' ' + card.description + ' ' + card.tags).toLowerCase(), /compress|shrink/);
-  assert.equal(matchCards('zzzz').length, 0);
-  assert.equal(matchCards('').length, allCards().length);
-});
-
-test('format menus list real tools and routes, each once', async () => {
-  const { formatMenu, MENUS } = await import('../dist/catalog.js');
-  const { targets } = await import('../dist/convert.js');
-  for (const id of Object.keys(MENUS)) {
-    const menu = formatMenu(id);
-    const items = [menu.tools, menu.from, menu.into].flatMap((c) => c.items);
-    assert.ok(menu.tools.items.length && menu.from.items.length && menu.into.items.length, id + ' has all three columns');
-    assert.equal(new Set(items.map((i) => i.href)).size, items.length, id + ' lists nothing twice');
-    for (const item of items) {
-      const route = /^#convert\?from=(\w+)&to=(\w+)$/.exec(item.href);
-      if (route) assert.ok(targets(route[1]).includes(route[2]), item.href);
-      else assert.equal(tools.find((t) => '#' + t.id === item.href)?.state, 'ready', item.href);
-      assert.ok(item.tip && item.tip.length <= 120, item.href + ' has a short tip');
-    }
-  }
-  assert.ok(formatMenu('word').into.items.some((i) => i.href === '#images-to-docx'));
-  assert.ok(formatMenu('powerpoint').into.items.some((i) => i.href === '#images-to-pptx'));
-  assert.equal(formatMenu('nope'), null);
 });
 
 test('every use case step opens a ready tool or a real conversion', async () => {
@@ -101,12 +103,8 @@ test('every use case step opens a ready tool or a real conversion', async () => 
   }
 });
 
-test('the More menu and the Every conversion page leave no format out', async () => {
-  const { formatMenu } = await import('../dist/catalog.js');
+test('the Every conversion page leaves no format out', async () => {
   const { FORMATS, FORMAT_GROUPS, inputFormats, targets } = await import('../dist/convert.js');
-  const more = formatMenu('more');
-  assert.ok(more.columns.length >= 3 && more.columns.every((c) => c.items.length));
-  for (const item of more.columns.flatMap((c) => c.items)) assert.ok(item.tip, item.href);
   // Every format that converts to or from anything sits in a group on the page.
   const grouped = new Set(FORMAT_GROUPS.flatMap(([, ids]) => ids));
   for (const id of Object.keys(FORMATS)) {
