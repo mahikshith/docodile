@@ -242,7 +242,7 @@ Stop or change direction if users prefer a generic prompt, if preservation error
 
 ## Skills and repository setup
 
-The local folder is linked to the private [mahikshith/whitewash repository](https://github.com/mahikshith/whitewash). The repository currently contains discovery documentation and project guidance, not an application.
+The local folder is linked to the private [mahikshith/docodile repository](https://github.com/mahikshith/docodile). The repository currently contains discovery documentation and project guidance, not an application.
 
 Ponytail is the active lean-development preference. Additional skills were installed after inspecting their instructions:
 
