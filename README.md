@@ -1,6 +1,6 @@
 # Docodile
 
-The site is called Docodile. The repository, its URL and the internal names in the code still say whitewash.
+The site is called Docodile and lives at https://mahikshith.github.io/docodile/. The repository was renamed from whitewash on 4 December 2026. Internal names in the code (storage keys, event names) still say whitewash on purpose, so saved work keeps loading.
 
 Product discovery for a web and mobile writing tool that improves clarity, cleans text artifacts, and helps users review changes while preserving meaning and supported document structure.
 
