@@ -1,9 +1,11 @@
 name: Publish site to GitHub Pages
 
+# The workflow file is in the path list so a change to how the site is
+# published also publishes it.
 on:
   push:
     branches: [main]
-    paths: ['website/dist/**']
+    paths: ['website/dist/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -15,17 +17,26 @@ concurrency:
   group: pages
   cancel-in-progress: true
 
+# Two jobs on purpose. In one job the publish step asked GitHub for the upload
+# a third of a second after it was saved, and now and then GitHub answered
+# "no such upload" and the publish failed. A second job starts a few seconds
+# later, which is enough.
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: website/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
