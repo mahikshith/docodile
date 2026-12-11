@@ -42,9 +42,9 @@ export function walkOps({ fnArray, argsArray }, OPS, base, fontOf = () => null) 
   // A painted path: its box on the page, whether it is one plain rectangle,
   // and whether it was only filled with white (a mask, not a drawing).
   const paint = (filled, stroked) => {
-    for (const { box, rect } of pending) {
+    for (const { box, rect, plain } of pending) {
       if (filled && !stroked && s.fill === 'FFFFFF') continue;
-      paths.push({ ...box, rect, filled, stroked });
+      paths.push({ ...box, rect, plain, filled, stroked });
     }
     pending = [];
   };
@@ -97,7 +97,28 @@ export function walkOps({ fnArray, argsArray }, OPS, base, fontOf = () => null) 
         const xs = [], ys = [];
         for (const [u, v] of [[mm[0], mm[1]], [mm[2], mm[1]], [mm[0], mm[3]], [mm[2], mm[3]]]) { const [x, y] = at(s.ctm, u, v); xs.push(x); ys.push(y); }
         const ops = Array.from(a[0] || []);
-        pending.push({ box: { x: Math.min(...xs), y: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }, rect: ops.length > 0 && ops.every((o) => o === OPS.rectangle) });
+        // The box pdf.js reports can leave a curve's reach out (a dot drawn as four curves comes back as a point), so every point given is counted too.
+        { const pts = a[1] || []; let k = 0;
+          for (const o of ops) {
+            const n = o === OPS.rectangle ? 4 : o === OPS.moveTo || o === OPS.lineTo ? 2 : o === OPS.curveTo ? 6 : o === OPS.curveTo2 || o === OPS.curveTo3 ? 4 : 0;
+            if (k + n > pts.length) break;
+            const pairs = o === OPS.rectangle ? [[pts[k], pts[k + 1]], [pts[k] + pts[k + 2], pts[k + 1] + pts[k + 3]]] : Array.from({ length: n / 2 }, (_, j) => [pts[k + j * 2], pts[k + j * 2 + 1]]);
+            for (const [u, v] of pairs) if (Number.isFinite(u) && Number.isFinite(v)) { const [x, y] = at(s.ctm, u, v); xs.push(x); ys.push(y); }
+            k += n;
+          } }
+        // A box is a box however it was drawn: the rectangle operator, or
+        // straight strokes that only run across and down (pdf-lib and Word
+        // draw table cells that way). Without this a ruled table reads as a drawing.
+        let boxy = ops.length > 0;
+        { const pts = a[1] || []; let at = 0, px = null, py = null;
+          for (const o of ops) {
+            if (o === OPS.rectangle) { at += 4; px = py = null; }
+            else if (o === OPS.moveTo) { px = pts[at]; py = pts[at + 1]; at += 2; }
+            else if (o === OPS.lineTo) { const nx = pts[at], ny = pts[at + 1]; at += 2; if (px !== null && Math.abs(nx - px) > 0.05 && Math.abs(ny - py) > 0.05) { boxy = false; break; } px = nx; py = ny; }
+            else if (o === OPS.closePath) { /* back to the start */ }
+            else { boxy = false; break; }
+          } }
+        pending.push({ box: { x: Math.min(...xs), y: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }, rect: boxy, plain: ops.length > 0 && ops.every((o) => o === OPS.rectangle) });
         break;
       }
       case OPS.stroke: case OPS.closeStroke: paint(false, true); break;
@@ -398,9 +419,11 @@ export function findFigures(lines, page, paths, placed = []) {
   const area = page.width * page.height;
   const boxes = paths.map((p) => ({ ...p, w: p.right - p.x, h: p.bottom - p.y })).filter((p) => p.w * p.h < area * 0.6 && p.right > 0 && p.bottom > 0 && p.x < page.width && p.y < page.height && (p.w > 0.5 || p.h > 0.5));
   const thin = (p) => Math.min(p.w, p.h) < 1.5;
+  // Drawn with the rectangle operator (tests pass paths with only `rect`).
+  const isPlain = (p) => p.plain ?? p.rect;
   // Seeds: anything that isn't a straight rule or a plain box.
-  const seeds = boxes.filter((p) => !p.rect);
-  const cells = boxes.filter((p) => p.rect && !thin(p) && p.w * p.h < area * 0.02);
+  const seeds = boxes.filter((p) => !isPlain(p));
+  const cells = boxes.filter((p) => isPlain(p) && !thin(p) && p.w * p.h < area * 0.02);
   const near = (a, b, d) => a.x < b.right + d && a.right > b.x - d && a.y < b.bottom + d && a.bottom > b.y - d;
   const cluster = (items, d) => {
     const groups = [];
@@ -460,6 +483,119 @@ export function findFigures(lines, page, paths, placed = []) {
   }
   for (const f of out) { f.lines = [...new Set([...f.lines, ...lines.filter((l) => !l.angle && inside(l, f.box))])]; f.text = f.lines.sort((a, b) => a.y - b.y || a.x - b.x).map(lineText).join(' ').replace(new RegExp(NAMELESS.source, 'g'), '').replace(/\s+/g, ' ').trim().slice(0, 300); }
   return out;
+}
+
+// Bullets drawn as a small dot, ring or square instead of typed. Each becomes
+// a "•" at the start of its line, so lists read the same either way, and the
+// dots are not mistaken for parts of a drawing.
+export function drawnBullets(lines, paths) {
+  const dots = paths.filter((p) => { const w = p.right - p.x, h = p.bottom - p.y; return w >= 1.5 && w <= 7 && h >= 1.5 && h <= 7 && Math.abs(w - h) < 1.5; });
+  if (!dots.length) return { lines, paths };
+  const used = new Set(), marked = new Set();
+  for (const dot of dots) {
+    const cy = (dot.y + dot.bottom) / 2;
+    const line = lines.filter((l) => !l.angle && l.spans?.length && !marked.has(l) && dot.right <= l.x - 1.5 && l.x - dot.right < 30 && cy > l.y - l.size * 0.8 && cy < l.y + l.size * 0.1).sort((a, b) => a.x - b.x)[0];
+    if (!line) continue;
+    // A dot between two columns of text belongs to neither as a bullet.
+    if (lines.some((l) => l !== line && !l.angle && Math.abs(l.y - line.y) < 2 && l.x + l.width > dot.x - 12 && l.x < dot.x)) continue;
+    const first = line.spans[0];
+    Object.assign(line, lineOf([{ ...first, text: '•', x: dot.x, width: dot.right - dot.x, ops: undefined }, ...line.spans]));
+    marked.add(line); used.add(dot);
+  }
+  return { lines, paths: paths.filter((p) => !used.has(p)) };
+}
+
+// Tables drawn with rules. The rules say exactly where each cell is, so the
+// words are sorted into cells by position instead of guessed from gaps.
+// Returns the tables, the lines left over and the paths left over.
+export function findRuledTables(lines, page, paths) {
+  const none = { tables: [], lines, paths };
+  const rects = paths.filter((p) => p.rect && p.right > 0 && p.bottom > 0 && p.x < page.width && p.y < page.height);
+  if (rects.length < 3) return none;
+  const H = [], V = [];
+  for (const p of rects) {
+    const w = p.right - p.x, h = p.bottom - p.y;
+    if (h < 1.6 && w >= 8) H.push({ y: (p.y + p.bottom) / 2, a: p.x, b: p.right });
+    else if (w < 1.6 && h >= 6) V.push({ x: (p.x + p.right) / 2, a: p.y, b: p.bottom });
+    else if (p.stroked && w >= 8 && h >= 6 && w * h < page.width * page.height * 0.7) { H.push({ y: p.y, a: p.x, b: p.right }, { y: p.bottom, a: p.x, b: p.right }); V.push({ x: p.x, a: p.y, b: p.bottom }, { x: p.right, a: p.y, b: p.bottom }); }
+  }
+  if (H.length < 2 || V.length < 2) return none;
+  // Rules that touch belong to one table.
+  const segs = [...H.map((h) => ({ h, box: { x: h.a, right: h.b, y: h.y, bottom: h.y } })), ...V.map((v) => ({ v, box: { x: v.x, right: v.x, y: v.a, bottom: v.b } }))];
+  const touch = (a, b) => a.x < b.right + 2 && a.right > b.x - 2 && a.y < b.bottom + 2 && a.bottom > b.y - 2;
+  const groups = [];
+  for (const seg of segs) {
+    const hit = groups.filter((g) => touch(g.box, seg.box) && g.items.some((o) => touch(o.box, seg.box)));
+    const items = [seg, ...hit.flatMap((g) => g.items)];
+    for (const g of hit) groups.splice(groups.indexOf(g), 1);
+    groups.push({ items, box: { x: Math.min(...items.map((i) => i.box.x)), y: Math.min(...items.map((i) => i.box.y)), right: Math.max(...items.map((i) => i.box.right)), bottom: Math.max(...items.map((i) => i.box.bottom)) } });
+  }
+  const distinct = (values) => { const out = []; for (const v of [...values].sort((a, b) => a - b)) if (!out.length || v - out[out.length - 1] > 2.5) out.push(v); return out; };
+  const tables = [], taken = new Set(), usedPaths = new Set();
+  let rest = lines;
+  for (const g of groups.sort((a, b) => a.box.y - b.box.y)) {
+    const hs = g.items.filter((i) => i.h).map((i) => i.h), vs = g.items.filter((i) => i.v).map((i) => i.v);
+    const xs = distinct(vs.map((v) => v.x)), bands = distinct(hs.map((h) => h.y));
+    if (xs.length < 3 || bands.length < 2 || xs.length > 40 || bands.length > 400) continue;
+    const box = { x: xs[0], right: xs[xs.length - 1], y: bands[0], bottom: bands[bands.length - 1] };
+    if (box.right - box.x < 40 || box.bottom - box.y < 12) continue;
+    // In a table the rules run most of the way across and down. Boxes of a
+    // flow chart joined by arrows make a lattice too, but each edge is short.
+    const cover = (list, at, key, lo, hi) => { const parts = list.filter((r) => Math.abs(r[key] - at) <= 2.5).map((r) => [Math.max(lo, r.a), Math.min(hi, r.b)]).filter(([a, b]) => b > a).sort((p, q) => p[0] - q[0]); let sum = 0, end = lo; for (const [a, b] of parts) { if (b > end) { sum += b - Math.max(a, end); end = b; } } return sum / (hi - lo); };
+    const longX = xs.filter((x) => cover(vs, x, 'x', box.y, box.bottom) >= 0.5).length, longY = bands.filter((y) => cover(hs, y, 'y', box.x, box.right) >= 0.5).length;
+    if (longX < xs.length * 0.75 || longY < bands.length * 0.75) continue;
+    // A chart with grid lines has curves or slanted strokes inside. A table has none.
+    if (paths.filter((p) => !p.rect && p.x > box.x - 1 && p.right < box.right + 1 && p.y > box.y - 1 && p.bottom < box.bottom + 1 && (p.right - p.x > 3 || p.bottom - p.y > 3)).length > 1) continue;
+    const spans = [];
+    for (const l of rest) { if (l.angle || !l.spans) continue; for (const sp of l.spans) { const cx = sp.x + sp.width / 2, cy = sp.y - sp.size * 0.3; if (cx > box.x && cx < box.right && cy > box.y && cy < box.bottom) spans.push({ sp, l, cx, cy }); } }
+    if (spans.length < 2) continue;
+    const colOf = (x) => { let c = 0; while (c < xs.length - 2 && x > xs[c + 1]) c++; return c; };
+    // Rows: the bands between rules, and inside a band with no rules, the shared baselines.
+    let rows = [];
+    for (let r = 0; r < bands.length - 1; r++) {
+      const inBand = spans.filter((s) => s.cy > bands[r] && s.cy <= bands[r + 1]);
+      const lines0 = distinct(inBand.map((s) => s.sp.y));
+      const shared = lines0.filter((y) => new Set(inBand.filter((s) => Math.abs(s.sp.y - y) <= 2.5).map((s) => colOf(s.cx))).size >= 2);
+      // Several lines that line up across most columns are rows with no rule between them (rules every fifth row, or only round the outside). Text that wrapped in one cell does not line up.
+      const busy = new Set(inBand.map((s) => colOf(s.cx))).size;
+      const across = shared.filter((y) => new Set(inBand.filter((s) => Math.abs(s.sp.y - y) <= 2.5).map((s) => colOf(s.cx))).size >= Math.max(2, busy * 0.5));
+      if (lines0.length >= 2 && across.length >= lines0.length * 0.8 && busy >= 2 && (lines0.length >= 3 || busy >= 3)) {
+        shared.forEach((y, k) => rows.push({ top: k ? (shared[k - 1] + y) / 2 : bands[r], bottom: k < shared.length - 1 ? (y + shared[k + 1]) / 2 : bands[r + 1], spans: [] }));
+      } else rows.push({ top: bands[r], bottom: bands[r + 1], spans: [] });
+    }
+    for (const s of spans) { const row = rows.find((r) => s.cy > r.top && s.cy <= r.bottom) || rows[rows.length - 1]; row.spans.push(s); }
+    rows = rows.filter((r) => r.spans.length);
+    const width = xs.length - 1;
+    if (rows.length < 2 && width < 2) continue;
+    const grid = rows.map((row) => {
+      const mid = (row.top + row.bottom) / 2;
+      const walled = (c) => vs.some((v) => Math.abs(v.x - xs[c]) <= 2.5 && v.a < mid && v.b > mid);
+      const cells = [];
+      for (let c = 0; c < width;) {
+        let span = 1;
+        while (c + span < width && !walled(c + span)) span++;
+        const mine = row.spans.filter((s) => { const k = colOf(s.cx); return k >= c && k < c + span; }).map((s) => s.sp);
+        const byLine = [];
+        for (const sp of mine.sort((a, b) => a.y - b.y || a.x - b.x)) { const last = byLine[byLine.length - 1]; if (last && Math.abs(last[0].y - sp.y) <= 2.5) last.push(sp); else byLine.push([sp]); }
+        cells.push({ span, lines: byLine.map((list) => lineOf(list.sort((a, b) => a.x - b.x))) });
+        c += span;
+      }
+      return cells;
+    });
+    const filled = grid.flat().filter((c) => c.lines.length).length;
+    if (filled < 2 || filled < grid.flat().length * 0.3 || grid.filter((row) => row.filter((c) => c.lines.length).length >= 2).length < 2) continue;
+    // Lines give up the words that went into cells; a line with nothing left goes.
+    const gone = new Set(spans.map((s) => s.sp));
+    rest = rest.flatMap((l) => {
+      if (!l.spans || !l.spans.some((sp) => gone.has(sp))) return [l];
+      const kept = l.spans.filter((sp) => !gone.has(sp));
+      taken.add(l);
+      return kept.length ? [Object.assign(l, lineOf(kept))] : [];
+    });
+    for (const p of paths) if (p.x > box.x - 3 && p.right < box.right + 3 && p.y > box.y - 3 && p.bottom < box.bottom + 3) usedPaths.add(p);
+    tables.push({ box, xs, rows: grid });
+  }
+  return tables.length ? { tables, lines: rest, paths: paths.filter((p) => !usedPaths.has(p)) } : none;
 }
 
 // ---------- pdf.js ----------
@@ -582,7 +718,9 @@ export async function extractPage(page, pdfjs, { images = true, formulas = image
   matchShows(items, walked.shows);
   const size = { width: round(view.width), height: round(view.height) };
   const placedBoxes = walked.images.map((p) => imageBox(p.ctm)).map((b) => ({ x: b.x, y: b.y, right: b.x + b.width, bottom: b.y + b.height }));
-  const read = formulas ? readLayout(groupLines(items), size, { paths: walked.paths || [], pictures: placedBoxes, hint }) : { lines: groupLines(items), regions: [], figures: [] };
+  const dotted = formulas ? drawnBullets(groupLines(items), walked.paths || []) : { lines: groupLines(items), paths: [] };
+  const ruled = formulas ? findRuledTables(dotted.lines, size, dotted.paths) : { tables: [], lines: dotted.lines, paths: [] };
+  const read = formulas ? readLayout(ruled.lines, size, { paths: ruled.paths, pictures: placedBoxes, hint }) : { lines: ruled.lines, regions: [], figures: [] };
   const lines = read.lines;
   const within = (img, f) => img.x + img.width / 2 > f.box.x && img.x + img.width / 2 < f.box.right && img.y + img.height / 2 > f.box.y && img.y + img.height / 2 < f.box.bottom;
   const found = (images ? await pictures(page, walked.images, size, lines.length > 0) : []).filter((img) => !read.figures.some((f) => within(img, f)));
@@ -623,7 +761,7 @@ export async function extractPage(page, pdfjs, { images = true, formulas = image
     }
   } else for (const region of [...read.regions, ...read.figures]) lines.push(...region.lines);
   // `shows` counts the page's show-text operators; span.ops index into them.
-  return { ...size, lines, images: found.sort((a, b) => a.y - b.y || a.x - b.x), shows: walked.shows.length, column: read.left !== undefined && read.right ? { left: read.left, right: read.right } : null };
+  return { ...size, lines, tables: ruled.tables, images: found.sort((a, b) => a.y - b.y || a.x - b.x), shows: walked.shows.length, column: read.left !== undefined && read.right ? { left: read.left, right: read.right } : null };
 }
 
 // Cuts a box out of the drawn page, pulled in to the ink inside it.
@@ -993,6 +1131,28 @@ function codeLine(line, left) {
   return text;
 }
 
+// A ruled table as a block: each cell's lines joined into one run list.
+function ruledBlock(grid, stats, textWidth) {
+  const width = grid.xs.length - 1;
+  const rows = grid.rows.map((cells) => {
+    const row = [];
+    for (const cell of cells) {
+      const runs = [];
+      for (const line of cell.lines) { const more = runsOf(line.spans, { ...stats, size: line.size }); if (runs.length) join(runs, more); else runs.push(...more); }
+      if (cell.span > 1) runs.span = cell.span;
+      row.push(runs);
+      for (let n = 1; n < cell.span; n++) { const filler = []; filler.merged = true; row.push(filler); }
+    }
+    while (row.length < width) row.push([]);
+    return row;
+  });
+  const bold = (row) => { const runs = row.flat(); return runs.length > 0 && runs.every((r) => r.b || !r.text.trim()); };
+  const head = rows.length > 1 && bold(rows[0]) && !rows.slice(1).every(bold) ? 1 : 0;
+  if (head) for (const r of rows[0].flat()) delete r.b;
+  const total = grid.xs[width] - grid.xs[0], share = Math.min(1, total / Math.max(total, textWidth || total));
+  return { t: 'table', rows, head, widths: Array.from({ length: width }, (_, c) => Math.round((grid.xs[c + 1] - grid.xs[c]) / total * share * 1000) / 1000) };
+}
+
 export function blocksFromPdfPages(pages) {
   const stats = bodyStats(pages), drop = repeated(pages), blocks = [];
   const lead = (size) => stats.leading * size / stats.size;
@@ -1009,6 +1169,7 @@ export function blocksFromPdfPages(pages) {
     const entries = [
       ...page.lines.filter((l) => !l.angle && !l.aside && !drop.has(l) && l.spans.length),
       ...(page.images || []).map((img) => ({ img, x: img.x, y: img.y + img.height, width: img.width, size: 0 })),
+      ...(page.tables || []).map((grid) => ({ grid, x: grid.box.x, y: grid.box.y + 1, width: grid.box.right - grid.box.x, size: 0 })),
     ].sort((a, b) => a.y - b.y || a.x - b.x);
     // Where a picture sits across the column: centred, or its own distance in from the left.
     let colLeft = page.column?.left ?? stats.left, colRight = page.column?.right || stats.right;
@@ -1041,6 +1202,7 @@ export function blocksFromPdfPages(pages) {
         // Notes beside this line go in before the paragraph it belongs to.
         if (notes.length && notes[0].y <= line.y + 2) { const at = para && blocks[blocks.length - 1] === para ? blocks.length - 1 : undefined; placeNotes(line.y + 2, at); }
         if (table) { blocks.push(table.block); table.beside.forEach(picture); n = table.to; para = prev = null; first = false; continue; }
+        if (line.grid) { blocks.push(ruledBlock(line.grid, stats, colRight - colLeft)); para = prev = null; first = false; continue; }
         if (line.img) { picture(line); para = prev = null; first = false; continue; }
         const text = lineText(line);
         if (!text) continue;

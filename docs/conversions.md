@@ -136,3 +136,13 @@ A reader and a writer on the block list, so `.tex` reaches every document format
 **Lines set to both margins.** `\hfill` in a plain line and the two-cell `tabular*` both give a paragraph with a tab and `spread: true`. The PDF writer draws the second half at the right margin (`spreadLines`, falls back to a normal paragraph if a half would wrap) and the Word writer adds one right tab stop. Only the LaTeX reader sets `spread`.
 
 **The editor (`latex-ui.js`).** A single-page tool in `dev-ui.js`'s `BUILD` map. Its preview is the real PDF from `convertFile`, drawn with `renderPages`, so what is shown is what is saved.
+
+## Ruled tables and drawn bullets in a PDF (11 December 2026)
+
+Found by converting real Word, HTML, EPUB, RTF and PowerPoint files to every document format and counting what survived (`matrix.mjs` in the container harness).
+
+- **Ruled tables were lifted as pictures.** pdf-lib and Word draw a cell as four straight strokes, not with the rectangle operator, so the figure finder saw a drawing. Paths now carry `rect` (any box made of strokes that only run across and down) and `plain` (the rectangle operator, which the figure finder still uses). `findRuledTables` runs first: rules that touch form a lattice, words are sorted into cells by position, a missing wall merges cells, and rows with no rule between them are split on baselines shared across columns. A lattice only counts when its rules run most of the way across and down and at least two rows have two filled cells, which keeps flow charts as figures.
+- **Drawn bullets.** Our own PDF writer (and some others) draws a dot instead of typing one. `drawnBullets` turns each into a typed bullet at the start of its line.
+- **Curves had no size.** The box pdf.js reports for a path made of curves can be a single point; every point of the path is now counted.
+
+Checked on 17 real PDFs before and after: a statistics table with a rule every fifth row went from 56 broken rows to one table, a 23-page report keeps its header row, and a paper full of flow charts reads exactly as before. Still open: OpenDocument output is re-read without pictures and lists (not yet checked whether the writer or our reader is at fault), tables with only horizontal rules are still found from gaps, and row spans are not modelled.

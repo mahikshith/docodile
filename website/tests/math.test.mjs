@@ -5,7 +5,7 @@ import { ommlToMml, mmlToOmml, mmlToTex, mathText } from '../dist/math.js';
 import { toDocx } from '../dist/docx-write.js';
 import { blocksFromDocx } from '../dist/docx-read.js';
 import { toMarkdown, toHtmlBody, tidy } from '../dist/conv-doc.js';
-import { readLayout, findFigures, groupLines, lineText, blocksFromPdfPages } from '../dist/pdf-extract.js';
+import { readLayout, findFigures, findRuledTables, drawnBullets, groupLines, lineText, blocksFromPdfPages } from '../dist/pdf-extract.js';
 import { readZip, unpack } from '../dist/office-zip.js';
 
 globalThis.DOMParser = DOMParser; globalThis.XMLSerializer = XMLSerializer;
@@ -140,4 +140,41 @@ test('a drawing with its labels is one figure; a ruled table is not', () => {
   assert.ok(figures[0].box.x <= 200 && figures[0].box.right >= 360 && figures[0].box.bottom < 430);
   const rules = Array.from({ length: 8 }, (_, n) => shape(72, 300 + n * 14, 400, 0)).concat(Array.from({ length: 4 }, (_, n) => shape(72 + n * 133, 300, 0, 98)));
   assert.equal(findFigures(text, PAGE, rules).length, 0);
+});
+
+test('a table drawn with rules is read cell by cell, however the boxes were drawn', () => {
+  const box = (x, y, w, h) => ({ x, y, right: x + w, bottom: y + h, rect: true, plain: false, filled: false, stroked: true });
+  // Three columns, three rows of cells, each cell its own stroked box (how pdf-lib and Word draw them).
+  const xs = [72, 172, 272, 372], ys = [100, 120, 140, 160];
+  const paths = [];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) paths.push(box(xs[c], ys[r], 100, 20));
+  const words = [['Name', 'Game', 'Fame'], ['Lebron', 'Basketball', 'High'], ['Ryan', 'Baseball', 'Low']];
+  // Words on one baseline arrive as one line with a span per cell.
+  const lines = [line('Before the table', 72, 80), ...words.map((row, r) => groupLines(row.map((w, c) => item(w, xs[c] + 4, ys[r] + 14)))[0]), line('After the table', 72, 190)];
+  const read = findRuledTables(lines, PAGE, paths);
+  assert.equal(read.tables.length, 1);
+  assert.deepEqual(read.tables[0].rows.map((row) => row.map((cell) => cell.lines.map(lineText).join(' '))), words);
+  assert.deepEqual(read.lines.map(lineText), ['Before the table', 'After the table']);
+  assert.equal(read.paths.length, 0, 'the rules are used up, so they are not also lifted as a drawing');
+  const blocks = blocksFromPdfPages([{ ...PAGE, lines: read.lines, tables: read.tables, images: [] }]);
+  const table = blocks.blocks ? blocks.blocks.find((b) => b.t === 'table') : blocks.find((b) => b.t === 'table');
+  assert.deepEqual(table.rows.map((row) => row.map((cell) => cell.map((r) => r.text).join(''))), words);
+
+  // Rules round the outside only: rows come from the shared baselines.
+  const outer = [box(72, 100, 300, 60), { x: 172, y: 100, right: 172.5, bottom: 160, rect: true, filled: true }, { x: 272, y: 100, right: 272.5, bottom: 160, rect: true, filled: true }];
+  const open = findRuledTables(lines.map((l) => ({ ...l })), PAGE, outer);
+  assert.equal(open.tables[0]?.rows.length, 3);
+
+  // Boxes of a flow chart joined by a short line are not a table.
+  const chart = [box(100, 300, 60, 30), box(260, 300, 60, 30), box(180, 400, 60, 30), { x: 160, y: 315, right: 260, bottom: 315.5, rect: true, stroked: true }];
+  const labels = [line('Start', 110, 320), line('End', 270, 320), line('Check', 190, 420)];
+  assert.equal(findRuledTables(labels, PAGE, chart).tables.length, 0);
+});
+
+test('a bullet drawn as a dot becomes a typed bullet on its line', () => {
+  const dot = (x, y) => ({ x, y: y - 5, right: x + 3.4, bottom: y - 1.6, rect: false, filled: true });
+  const lines = [line('First point', 90, 200), line('Second point', 90, 216), line('Not a list', 72, 240)];
+  const read = drawnBullets(lines, [dot(76, 200), dot(76, 216), { x: 300, y: 400, right: 360, bottom: 440, rect: false, stroked: true }]);
+  assert.deepEqual(read.lines.map(lineText), ['• First point', '• Second point', 'Not a list']);
+  assert.equal(read.paths.length, 1);
 });
