@@ -99,6 +99,9 @@ test('a resume built from the file’s own commands reads as lines and bullets',
   const lines = blocks.map((b) => b.t + ':' + text(b));
   assert.deepEqual(lines, ['p:Jo Doe\n555-0100 | jo@example.org', 'h:Experience', 'p:Acme\tJan 2020 – Present', 'p:Bachelor of Things\tAustin, TX', 'li:Built a thing', 'li:Fixed 20% of bugs']);
   assert.ok(blocks[0].runs.some((r) => r.href === 'mailto:jo@example.org'));
+  // The date half of a line is marked so PDF and Word set it at the right margin.
+  assert.deepEqual(blocks.map((b) => !!b.spread), [false, false, true, true, false, false]);
+  assert.equal(blocksFromTex('Left \\hfill Right').blocks[0].spread, true);
 });
 
 test('odd input never throws or hangs', () => {

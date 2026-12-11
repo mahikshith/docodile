@@ -1,5 +1,5 @@
 {
- "version": "09e921a3bcff",
+ "version": "f5cd01c31912",
  "shell": [
   "./",
   "./.nojekyll",
@@ -57,6 +57,7 @@
   "./index.html",
   "./island.js",
   "./label.js",
+  "./latex-ui.js",
   "./libs.js",
   "./limits.js",
   "./manifest.webmanifest",

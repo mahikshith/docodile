@@ -142,7 +142,7 @@ export function blocksFromTex(source) {
   const budget = { left: 20000 };
   // The file's own commands are put in place first, so a list opened by one command and closed by another still pairs up.
   src = showCode(expand(src, macros, budget), kept);
-  const notes = [];
+  const notes = [], unknown = new Set();
   // Numbers the way LaTeX gives them: sections, formulas, figures, tables, theorems, sources.
   const count = { sec: [0, 0, 0, 0], eq: 0, figure: 0, table: 0 };
   const labels = new Map(), cites = new Map();
@@ -170,7 +170,9 @@ export function blocksFromTex(source) {
       if (item && !item.used) { item.used = true; emit({ t: 'li', ordered: item.ordered, depth: lists.length - 1, n: item.n, runs: item.label ? [...item.label, { text: ' ' }, ...mine] : mine }); return; }
       if (item) { emit({ t: 'p', runs: mine, indent: lists.length }); return; }
       if (quote) { emit({ t: 'quote', runs: mine }); return; }
-      emit({ t: 'p', runs: mine, ...(align ? { align } : {}) });
+      // \hfill in a plain line pushes what follows to the right margin.
+      const spread = !align && mine.some((r) => !r.math && r.text.includes('\t'));
+      emit({ t: 'p', runs: mine, ...(align ? { align } : {}), ...(spread ? { spread: true } : {}) });
     }
     const math = (tex, display, tag = '') => {
       const clean = expand(tex, macros, budget).replace(/\\label\s*\{[^}]*\}/g, '').replace(/\\(?:nonumber|notag)\b/g, '').trim();
@@ -226,7 +228,7 @@ export function blocksFromTex(source) {
       const width = Math.max(0, ...rows.map((r) => r.length));
       if (!width) return;
       // Two cells pushed to the two margins are one line with its date on the right, not a table.
-      if (width === 2 && /extracolsep\s*\{\s*\\fill/.test(spec)) { flush(); for (const r of rows) { const line = r[1] && r[1].length ? [...r[0], { text: '\t' }, ...r[1]] : r[0]; if (line.length) emit({ t: 'p', runs: line }); } return; }
+      if (width === 2 && /extracolsep\s*\{\s*\\fill/.test(spec)) { flush(); for (const r of rows) { const two = r[1] && r[1].length; const line = two ? [...r[0], { text: '\t' }, ...r[1]] : r[0]; if (line.length) emit({ t: 'p', runs: line, ...(two ? { spread: true } : {}) }); } return; }
       for (const r of rows) while (r.length < width) r.push([]);
       flush();
       // A one-cell table is a box around a paragraph, not a table.
@@ -380,6 +382,7 @@ export function blocksFromTex(source) {
           if (name in SYMBOLS) { text += SYMBOLS[name]; i = /\s/.test(s[k] || '') && /[a-zA-Z]$/.test(m[0]) ? skipSpace(s, k) : k; if (s[k] === '{' && s[k + 1] === '}') i = k + 2; continue; }
           if (name in SILENT) { [, k] = readOpt(s, k); for (let n = 0; n < SILENT[name]; n++) { [, k] = readOpt(s, k); [, k] = readArg(s, k); } if (/skip|kern/.test(name) || ['textwidth', 'linewidth', 'columnwidth', 'baselineskip', 'parskip', 'parindent', 'columnsep', 'tabcolsep', 'arraystretch'].includes(name)) { const dim = /^\s*=?\s*-?(?:\d+\.?\d*|\.\d+)\s*(?:pt|em|ex|cm|mm|in|bp|pc|sp|\\(?:textwidth|linewidth|baselineskip|columnwidth))?(?:\s*(?:plus|minus)\s*[\d.]+\s*(?:pt|em|ex|fil+)?)*/.exec(s.slice(k)); if (dim) k += dim[0].length; } if (name === 'par') { put(); flush(); } i = k; continue; }
           // Unknown: its effect is lost, its braced words stay.
+          if (unknown.size < 200) unknown.add(name);
           put(); [, k] = readOpt(s, k);
           while (s[k] === '{') { const [arg, a] = readArg(s, k); walk(arg); k = a; }
           put(); i = /\s/.test(s[k] || '') ? skipSpace(s, k) : k; continue;
@@ -442,7 +445,7 @@ export function blocksFromTex(source) {
   const fill = (runs) => { for (const r of runs || []) if (!r.math && r.text.includes(REF)) r.text = r.text.replace(/\u0001([^\u0001]*)\u0001/g, (all, key) => labels.get(key) || '?'); };
   for (const b of blocks) { fill(b.runs); if (b.t === 'table') for (const row of b.rows) for (const cell of row) fill(cell); }
   const first = blocks.find((b) => b.t === 'h' && b.level === 1) || blocks.find((b) => b.runs && b.runs.some((r) => r.text.trim()));
-  return { title: first ? first.runs.map((r) => r.math ? '' : r.text).join('').replace(/\s+/g, ' ').trim().slice(0, 120) : '', blocks };
+  return { title: first ? first.runs.map((r) => r.math ? '' : r.text).join('').replace(/\s+/g, ' ').trim().slice(0, 120) : '', blocks, unknown: [...unknown] };
 }
 
 // ---------- Writing ----------

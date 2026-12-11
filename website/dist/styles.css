@@ -1055,6 +1055,12 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
 .dev-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; font-size:14px; }
 .dev-row label { display:flex; align-items:center; gap:6px; }
 .dev-two { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.latex-two { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; align-items:stretch; }
+.latex-source { min-height:560px; height:100%; resize:vertical; font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; tab-size:2; white-space:pre; overflow:auto; }
+.latex-pages { display:grid; gap:12px; align-content:start; max-height:760px; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:14px; background:var(--soft); }
+.latex-pages img { display:block; width:100%; height:auto; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.18); }
+.latex-inserts { gap:6px 8px; }
+@media (max-width:820px) { .latex-two { grid-template-columns:1fr; } .latex-source { min-height:320px; } }
 .dev-table { width:100%; border-collapse:collapse; font-size:13.5px; }
 .dev-table th, .dev-table td { text-align:left; padding:8px 10px; border-top:1px solid var(--border); vertical-align:top; }
 .dev-table th { width:1%; white-space:nowrap; color:var(--muted); font-weight:600; }

@@ -202,6 +202,31 @@ export async function toPdf(doc, libs) {
     return lines.length;
   }
 
+  // A line with its second half at the right margin (a job and its dates).
+  // Returns false, drawing nothing, when any line is too long for that.
+  function spreadLines(runs, { x, width, color }) {
+    const rows = [[[], []]];
+    for (const r of runs) {
+      if (r.math || r.pic || !/[\t\n]/.test(r.text || '')) { { const row = rows[rows.length - 1]; row[row.done ? 1 : 0].push(r); } continue; }
+      r.text.split('\n').forEach((line, n) => {
+        if (n) rows.push([[], []]);
+        line.split('\t').forEach((part, k) => { const row = rows[rows.length - 1]; if (k && row.length === 2 && !row[1].length && !row.done) row.done = true; if (part) row[row.done ? 1 : 0].push({ ...r, text: part }); });
+      });
+    }
+    for (const [left, right] of rows) {
+      const a = left.length ? layout(left, width, { color }) : [], b = right.length ? layout(right, width, { color }) : [];
+      if (a.length > 1 || b.length > 1 || (a[0]?.w || 0) + (b[0]?.w || 0) + 12 > width) return false;
+    }
+    for (const [left, right] of rows) {
+      if (!left.length && !right.length) continue;
+      let top = null;
+      if (left.length) paragraph(left, { x, width, color, before: (i, at) => { if (!i) top = at; } });
+      const after = y;
+      if (right.length) { if (top !== null) y = top; paragraph(right, { x, width, color, align: 'right' }); y = Math.min(y, after); }
+    }
+    return true;
+  }
+
   const embedded = new Map();
   async function embed(block) {
     if (!embedded.has(block.bytes)) embedded.set(block.bytes, (block.mime === 'image/jpeg' ? pdf.embedJpg(block.bytes) : pdf.embedPng(block.bytes)).catch(() => null));
@@ -349,6 +374,7 @@ export async function toPdf(doc, libs) {
       y -= h;
       gap(10, nextDepth);
     } else if (b.t === 'table') { ensure(40); table(b, x, width); gap(12, nextDepth); }
+    else if (b.spread && spreadLines(b.runs, { x, width, color })) gap(7, nextDepth);
     else { paragraph(b.runs, { x, width, align: b.align, color }); gap(7, nextDepth); }
   }
   tracker.trim();

@@ -27,7 +27,7 @@ const ACCEPTS = {
   ocr: ['pdf', ...IMAGES], 'pdf-watermark': ['pdf'], 'pdf-stamp': ['pdf'], 'pdf-halve': ['pdf'], 'pdf-invert': ['pdf'], 'pdf-numbers': ['pdf'], 'pdf-labels': ['pdf'], 'pdf-reverse': ['pdf'], 'pdf-insert-blank': ['pdf'], 'pdf-interleave': ['pdf'], 'pdf-remove-blank': ['pdf'], 'pdf-crop': ['pdf'], 'pdf-straighten': ['pdf'], 'pdf-header-footer': ['pdf'], 'pdf-bates': ['pdf'], 'pdf-letterhead': ['pdf'], 'pdf-nup': ['pdf'], 'pdf-booklet': ['pdf'], 'pdf-page-size': ['pdf'], 'pdf-details': ['pdf'], 'pdf-bookmarks': ['pdf'], 'pdf-form': ['pdf'], 'pdf-flatten': ['pdf'], 'pdf-remove-markup': ['pdf'], 'pdf-sanitize': ['pdf'], 'pdf-redact': ['pdf'], 'pdf-logo': ['pdf'], 'pdf-attach': ['pdf'], 'pdf-extract-images': ['pdf'], 'pdf-greyscale': ['pdf'], 'pdf-compare': ['pdf'],
   metadata: ['jpg', 'png', 'webp', 'gif', 'pdf', 'docx', 'pptx', 'xlsx', 'mp3', 'm4a', 'flac', 'wav', 'mp4', 'mov'],
   'image-convert': IMAGES, 'image-compress': ['jpg', 'png', 'webp'], 'image-resize': IMAGES, 'image-crop': IMAGES, 'image-rotate': IMAGES, 'image-watermark': IMAGES, 'image-blur': IMAGES, 'image-adjust': IMAGES, 'image-frame': IMAGES, favicon: ['png', 'jpg', 'webp', 'svg'],
-  offline: [], 'dev-count': [], 'dev-diff': [], 'dev-case': [], 'dev-base64': [], 'dev-hash': [], 'dev-jwt': [], 'dev-uuid': [], 'dev-time': [], 'dev-json': ['json'], 'dev-sql': [], 'dev-password': [], 'dev-color': [], 'dev-cron': [], 'dev-chmod': [], 'dev-base': [], 'dev-bytes': [], 'dev-lorem': [], 'dev-entities': ['html'], 'dev-url': [], 'dev-regex': [], 'qr-make': [], 'qr-read': IMAGES,
+  offline: [], latex: ['tex'], 'dev-count': [], 'dev-diff': [], 'dev-case': [], 'dev-base64': [], 'dev-hash': [], 'dev-jwt': [], 'dev-uuid': [], 'dev-time': [], 'dev-json': ['json'], 'dev-sql': [], 'dev-password': [], 'dev-color': [], 'dev-cron': [], 'dev-chmod': [], 'dev-base': [], 'dev-bytes': [], 'dev-lorem': [], 'dev-entities': ['html'], 'dev-url': [], 'dev-regex': [], 'qr-make': [], 'qr-read': IMAGES,
   resume: ['pdf', 'docx', 'txt', 'md', 'json'], 'resume-check': ['pdf', 'docx', 'txt', 'md'], 'resume-tailor': [],
   'audio-convert': AUDIO, 'video-to-audio': VIDEO, 'audio-cut': AUDIO, 'audio-join': AUDIO, barcode: [], 'image-join': IMAGES, 'image-split': IMAGES, 'audio-volume': AUDIO, archives: ARCHIVES,
 };
@@ -44,7 +44,7 @@ const FLOWS = {
   'images-to-docx': 'img>docx', 'images-to-pptx': 'img>pptx', ocr: 'img>txt', 'pdf-attach': 'pdf+any>pdf', 'pdf-compare': 'pdf+pdf', 'pdf-nup': 'pdf+pdf>pdf', 'pdf-polish': 'pdf',
   'image-compress': 'img>img.small', 'image-resize': 'img>img.small', 'image-join': 'img+img>img', 'image-split': 'img>img+img', favicon: 'img>ico',
   'audio-join': 'audio+audio>audio', 'video-to-audio': 'mp4>mp3', 'excel-to-csv': 'xlsx>csv', convert: 'any', archives: 'any+any>zip', ebook: 'docx>epub', 'data-convert': 'json>yaml',
-  'word-humanize': 'docx', presentations: 'pptx', spreadsheets: 'xlsx', 'text-file': 'txt', metadata: 'any', 'qr-read': 'img>txt', 'qr-make': 'txt>img', barcode: 'txt>img', offline: '',
+  'word-humanize': 'docx', presentations: 'pptx', spreadsheets: 'xlsx', 'text-file': 'txt', metadata: 'any', 'qr-read': 'img>txt', 'qr-make': 'txt>img', latex: 'txt>pdf', barcode: 'txt>img', offline: '',
 };
 // The icon on the corner of a card's file, where the tool's own icon doesn't say what happens to it.
 const CARD_ICON = { 'word-humanize': 'sparkle', presentations: 'sparkle', spreadsheets: 'sparkle', 'text-file': 'sparkle', 'pdf-polish': 'sparkle', 'pdf-header-footer': 'layout', 'image-convert': 'swap', 'audio-convert': 'swap', 'audio-cut': 'split' };
@@ -122,7 +122,7 @@ export const categories = [
   },
   {
     id: 'developer', title: 'Text and developer tools', blurb: 'Data formats, Base64, hashes, tokens, IDs, QR codes and text helpers.',
-    cards: [T('data-convert'), T('dev-count'), T('dev-diff'), T('dev-case'), T('dev-base64'), T('dev-hash'), T('dev-jwt'), T('dev-json'), T('dev-password'), T('dev-uuid'), T('dev-time'), T('dev-url'), T('dev-regex'), T('dev-sql'), T('dev-color'), T('dev-cron'), T('dev-chmod'), T('dev-base'), T('dev-bytes'), T('dev-lorem'), T('dev-entities'), T('qr-make'), T('qr-read'), T('barcode'), R('json', 'yaml', 'code'), R('yaml', 'json', 'code'), R('json', 'csv', 'code'), R('csv', 'json', 'code'), R('xml', 'json', 'code'), R('json', 'xml', 'code'), R('toml', 'json', 'code'), R('csv', 'sql', 'code')],
+    cards: [T('data-convert'), T('latex'), T('dev-count'), T('dev-diff'), T('dev-case'), T('dev-base64'), T('dev-hash'), T('dev-jwt'), T('dev-json'), T('dev-password'), T('dev-uuid'), T('dev-time'), T('dev-url'), T('dev-regex'), T('dev-sql'), T('dev-color'), T('dev-cron'), T('dev-chmod'), T('dev-base'), T('dev-bytes'), T('dev-lorem'), T('dev-entities'), T('qr-make'), T('qr-read'), T('barcode'), R('json', 'yaml', 'code'), R('yaml', 'json', 'code'), R('json', 'csv', 'code'), R('csv', 'json', 'code'), R('xml', 'json', 'code'), R('json', 'xml', 'code'), R('toml', 'json', 'code'), R('csv', 'sql', 'code')],
   },
   {
     id: 'media', title: 'Audio and video', blurb: 'Convert sound files, or pull the sound out of a video.',

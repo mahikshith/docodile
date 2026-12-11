@@ -132,3 +132,7 @@ A reader and a writer on the block list, so `.tex` reaches every document format
 **Writing.** A plain `article`. `iftex` picks `fontenc`/`inputenc` for pdfLaTeX and `fontspec` otherwise. pdfLaTeX stops at any character it has no glyph for, so every character above U+017F that the file uses gets a `\DeclareUnicodeCharacter` line: Greek and maths symbols as real symbols, anything else as a bold question mark, with a comment at the top saying XeLaTeX prints them all. PNG and JPEG pictures are saved beside the file and linked; other kinds leave a comment. No author, date or producer is written.
 
 **Not checked.** There is no TeX in the test container, so the written file has been read back by our own reader and checked by eye, never compiled. Not read: `\input`/`\include`, `.bib` files, TikZ and other drawings, `\if` logic, counters set by hand, `\newtheorem` names, per-chapter formula numbers.
+
+**Lines set to both margins.** `\hfill` in a plain line and the two-cell `tabular*` both give a paragraph with a tab and `spread: true`. The PDF writer draws the second half at the right margin (`spreadLines`, falls back to a normal paragraph if a half would wrap) and the Word writer adds one right tab stop. Only the LaTeX reader sets `spread`.
+
+**The editor (`latex-ui.js`).** A single-page tool in `dev-ui.js`'s `BUILD` map. Its preview is the real PDF from `convertFile`, drawn with `renderPages`, so what is shown is what is saved.

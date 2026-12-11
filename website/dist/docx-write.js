@@ -47,8 +47,8 @@ export async function toDocx(doc) {
   const jc = (align) => align === 'center' ? '<w:jc w:val="center"/>' : align === 'right' ? '<w:jc w:val="right"/>' : align === 'justify' ? '<w:jc w:val="both"/>' : '';
   // Paragraph properties have a fixed order in the file format: style, keep,
   // numbering, borders, shading, spacing, indent, alignment.
-  const para = (inner, { style = '', frame = '', num = '', border = '', shade = '', spacing = '', indent = '', align = '' } = {}) => {
-    const props = (style ? '<w:pStyle w:val="' + style + '"/>' : '') + frame + num + border + shade + spacing + indent + jc(align);
+  const para = (inner, { style = '', frame = '', num = '', border = '', shade = '', tabs = '', spacing = '', indent = '', align = '' } = {}) => {
+    const props = (style ? '<w:pStyle w:val="' + style + '"/>' : '') + frame + num + border + shade + tabs + spacing + indent + jc(align);
     return '<w:p>' + (props ? '<w:pPr>' + props + '</w:pPr>' : '') + inner + '</w:p>';
   };
   const quoteProps = (depth) => depth ? { border: '<w:pBdr><w:left w:val="single" w:sz="18" w:space="8" w:color="C8C8C8"/></w:pBdr>', indent: '<w:ind w:left="' + 360 * depth + '"/>' } : {};
@@ -134,7 +134,9 @@ export async function toDocx(doc) {
     if (depth) return para(runs(b.runs), { style: 'Quote', align: b.align, ...q, indent: '<w:ind w:left="' + left + '"/>' });
     // A line holding a picture or a formula must be free to grow to fit it.
     const tall = lineRule < 240 && (b.runs || []).some((r) => r.pic || r.math);
-    return para(runs(b.runs), { align: b.align, indent: left ? '<w:ind w:left="' + left + '"/>' : '', spacing: tall ? '<w:spacing w:line="240" w:lineRule="auto"/>' : '' });
+    // A line with its second half at the right margin (a job and its dates): one right tab stop.
+    const tabs = b.spread ? '<w:tabs><w:tab w:val="right" w:pos="' + TEXT_WIDTH_HERE + '"/></w:tabs>' : '';
+    return para(runs(b.runs), { align: b.align, tabs, indent: left ? '<w:ind w:left="' + left + '"/>' : '', spacing: tall ? '<w:spacing w:line="240" w:lineRule="auto"/>' : '' });
   }
 
   const heading = (n, size, color) => '<w:style w:type="paragraph" w:styleId="Heading' + n + '"><w:name w:val="heading ' + n + '"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="' + (n === 1 ? 360 : 280) + '" w:after="100"/><w:outlineLvl w:val="' + (n - 1) + '"/></w:pPr><w:rPr><w:b/><w:color w:val="' + color + '"/><w:sz w:val="' + Math.round(size * bodySize / 22) + '"/></w:rPr></w:style>';
