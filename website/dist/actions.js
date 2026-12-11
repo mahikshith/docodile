@@ -3,7 +3,7 @@
 import { detectFormat, targets, FORMATS } from './convert.js';
 
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp', 'image/avif'];
-export const PICKER_ACCEPT = '.txt,.md,.markdown,.html,.htm,.docx,.pptx,.xlsx,.odt,.ods,.epub,.pdf,.csv,.tsv,.json,.srt,.vtt,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif,.svg,.mp3,.wav,.flac,.ogg,.opus,.m4a,.aac,.weba,.mp4,.m4v,.mov,.mkv,.webm,.zip,.7z,.rar,.tar,.tgz,.gz,.bz2,.xz';
+export const PICKER_ACCEPT = '.txt,.md,.markdown,.tex,.html,.htm,.docx,.pptx,.xlsx,.odt,.ods,.epub,.pdf,.csv,.tsv,.json,.srt,.vtt,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif,.svg,.mp3,.wav,.flac,.ogg,.opus,.m4a,.aac,.weba,.mp4,.m4v,.mov,.mkv,.webm,.zip,.7z,.rar,.tar,.tgz,.gz,.bz2,.xz';
 const IMAGES = ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic'];
 const WIPEABLE = ['jpg', 'png', 'webp', 'gif', 'pdf', 'docx', 'pptx', 'xlsx', 'mp3', 'm4a', 'flac', 'wav', 'mp4', 'mov'];
 const AUDIO = ['mp3', 'wav', 'flac', 'ogg', 'opus', 'm4a', 'aac', 'weba'];
@@ -84,6 +84,7 @@ function single(format) {
   if (AUDIO.includes(format)) return [...['mp3', 'wav', 'flac', 'm4a', 'ogg', 'opus'].filter((f) => f !== format).map((f) => to(f)), ...(WIPEABLE.includes(format) ? [wipe] : []), more];
   if (VIDEO.includes(format)) return [to('mp3', 'Save the sound as MP3'), to('m4a', 'Save the sound as M4A'), to('wav', 'Save the sound as WAV'), to('flac', 'Save the sound as FLAC'), ...(WIPEABLE.includes(format) ? [wipe] : []), more];
   if (ARCHIVES.includes(format)) return [tool('open', 'Open', 'See and save what’s inside', 'archives'), ...['zip', 'tgz', 'tar'].filter((f) => f !== format).map((f) => to(f)), more];
+  if (format === 'tex') return [to('pdf'), to('docx', 'Formulas become Word equations you can edit'), to('html'), to('md'), more];
   if (['html', 'odt', 'epub'].includes(format)) return [...writingActions(format), ...targets(format).filter((f) => ['pdf', 'docx', 'md', 'txt'].includes(f)).map((f) => to(f)), more];
   return null;
 }

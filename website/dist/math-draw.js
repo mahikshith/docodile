@@ -57,7 +57,7 @@ export async function prepareMath(doc, to, libs) {
     const m = r.math;
     try {
       if (!m.mml && m.tex !== undefined && (needMml || to === 'txt')) m.mml = await texToMml(m.tex, m.display, libs);
-      if (to === 'md' && m.tex === undefined && m.mml) m.tex = mmlToTex(m.mml);
+      if ((to === 'md' || to === 'tex') && m.tex === undefined && m.mml) m.tex = mmlToTex(m.mml);
       if (needPic) m.pic = await mathPicture(m, libs, { color: r.color || '1A1A1F' });
     } catch { /* the plain reading in r.text is used */ }
     if (m.mml && (!r.text || r.text === m.tex)) r.text = mathText(m.mml) || r.text;

@@ -3,7 +3,7 @@
 // format chips, so nobody has to guess what they're about to download.
 import { FORMATS, FAMILY, detectFormat } from './convert.js';
 
-const DOCS = ['txt', 'md', 'html', 'docx', 'odt', 'epub', 'pptx', 'rtf'];
+const DOCS = ['txt', 'md', 'html', 'docx', 'odt', 'epub', 'pptx', 'rtf', 'tex'];
 const DATA = ['csv', 'tsv', 'json', 'xlsx', 'ods'];
 const IMAGES = ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic', 'svg', 'tiff', 'ico'];
 const LOSSLESS_AUDIO = ['wav', 'flac'];
@@ -59,9 +59,9 @@ export function routeNote(from, to) {
     if (to !== 'txt') rows.push(['Drops', 'Styling and position tags']);
   } else if (DOCS.includes(from)) {
     const flat = to === 'txt';
-    rows.push(['You get', to === 'pdf' ? 'A clean PDF with real, selectable text and working links' : to === 'epub' ? 'An e-book with a chapter for each main heading' : to === 'pptx' ? 'A deck with a slide for each heading' : to === 'md' ? 'Markdown, with any pictures saved beside it in a ZIP' : 'A ' + name(to)]);
-    rows.push(['Keeps', flat ? 'The words, in order, with list markers' : from === 'pptx' ? 'Slide titles as headings, bullets with their levels, tables, pictures and speaker notes' : 'Headings, real lists with their levels and numbers, tables, links, bold, italic, underline, strikethrough, code blocks, quotes and pictures' + (to === 'docx' ? '. Formulas become real Word equations you can edit' : to === 'md' ? '. Formulas are written as LaTeX' : ['pdf', 'html', 'epub'].includes(to) ? '. Formulas are drawn properly' : '')]);
-    rows.push(['Drops', flat ? 'All formatting and pictures' : from === 'pptx' ? 'Slide design and positions. For a copy that looks like the slides, pick PDF' : (from === 'docx' ? (to === 'pdf' ? 'Headers, footers, text boxes’ positions and columns. The page size, margins and font are kept (Calibri, Cambria, Times and Arial are set in look-alike free fonts)' : 'Fonts, headers, footers, text boxes’ positions and page margins') : from === 'md' ? 'Pictures that are web links or separate files (their caption stays)' : 'Fonts, colours from style sheets and page layout') + (to === 'pdf' && from !== 'docx' ? '. Text is set in Noto Sans' : '')]);
+    rows.push(['You get', to === 'pdf' ? 'A clean PDF with real, selectable text and working links' : to === 'epub' ? 'An e-book with a chapter for each main heading' : to === 'pptx' ? 'A deck with a slide for each heading' : to === 'md' ? 'Markdown, with any pictures saved beside it in a ZIP' : to === 'tex' ? 'A plain LaTeX article you can compile or keep editing, with any pictures saved beside it in a ZIP' : 'A ' + name(to)]);
+    rows.push(['Keeps', flat ? 'The words, in order, with list markers' : from === 'pptx' ? 'Slide titles as headings, bullets with their levels, tables, pictures and speaker notes' : (from === 'tex' ? 'Sections, formulas, figures and tables with the numbers LaTeX gives them, references filled in, lists, tables, links, footnotes, code, and the commands the file defines for itself' : 'Headings, real lists with their levels and numbers, tables, links, bold, italic, underline, strikethrough, code blocks, quotes and pictures') + (to === 'docx' ? '. Formulas become real Word equations you can edit' : to === 'md' || to === 'tex' ? '. Formulas are written as LaTeX' : ['pdf', 'html', 'epub'].includes(to) ? '. Formulas are drawn properly' : '')]);
+    rows.push(['Drops', flat ? 'All formatting and pictures' : from === 'pptx' ? 'Slide design and positions. For a copy that looks like the slides, pick PDF' : (from === 'docx' ? (to === 'pdf' ? 'Headers, footers, text boxes’ positions and columns. The page size, margins and font are kept (Calibri, Cambria, Times and Arial are set in look-alike free fonts)' : 'Fonts, headers, footers, text boxes’ positions and page margins') : from === 'md' ? 'Pictures that are web links or separate files (their caption stays)' : from === 'tex' ? 'Pictures, bibliography files and other files the document pulls in, TikZ drawings, page layout and fonts. Packages are not run, so their special commands leave only their words' : 'Fonts, colours from style sheets and page layout') + (to === 'pdf' && from !== 'docx' ? '. Text is set in Noto Sans' : '')]);
   }
   return { title, rows, foot: 'Runs on this device. Nothing is uploaded.' };
 }

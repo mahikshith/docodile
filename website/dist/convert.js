@@ -11,6 +11,7 @@ import { ARCHIVE_IN, ARCHIVE_OUT, EXTENSION, archiveFormat, stripArchiveExtensio
 export const FORMATS = {
   txt: { label: 'TXT', name: 'Plain text', mime: 'text/plain' },
   md: { label: 'Markdown', name: 'Markdown', mime: 'text/markdown' },
+  tex: { label: 'LaTeX', name: 'LaTeX', mime: 'application/x-tex' },
   html: { label: 'HTML', name: 'Web page', mime: 'text/html' },
   docx: { label: 'Word', name: 'Word document', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
   odt: { label: 'ODT', name: 'OpenDocument text', mime: 'application/vnd.oasis.opendocument.text' },
@@ -69,7 +70,7 @@ export const arrow = (from, to) => FORMATS[from].label + ' to ' + FORMATS[to].la
 
 // How formats are grouped wherever they're listed.
 export const FORMAT_GROUPS = [
-  ['Documents', ['docx', 'pdf', 'md', 'txt', 'html', 'odt', 'epub', 'pptx', 'rtf', 'cbz']],
+  ['Documents', ['docx', 'pdf', 'md', 'txt', 'html', 'odt', 'epub', 'pptx', 'rtf', 'tex', 'cbz']],
   ['Spreadsheets', ['xlsx', 'csv', 'tsv', 'ods']],
   ['Developer data', ['json', 'yaml', 'toml', 'xml', 'jsonl', 'sql']],
   ['Images', ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic', 'svg', 'tiff', 'ico']],
@@ -79,12 +80,12 @@ export const FORMAT_GROUPS = [
   ['Archives', ['zip', '7z', 'rar', 'tar', 'tgz', 'tbz2', 'txz', 'gz', 'bz2', 'xz']],
 ];
 export const FAMILY = (id) => AUDIO_IN.includes(id) ? 'audio' : ARCHIVE_IN.includes(id) ? 'archive' : null;
-const ALIASES = { yml: 'yaml', ndjson: 'jsonl', htm: 'html', xhtml: 'html', markdown: 'md', jpeg: 'jpg', heif: 'heic', text: 'txt', tif: 'tiff', m4v: 'mp4', oga: 'ogg', wave: 'wav' };
+const ALIASES = { yml: 'yaml', ndjson: 'jsonl', htm: 'html', xhtml: 'html', markdown: 'md', latex: 'tex', ltx: 'tex', jpeg: 'jpg', heif: 'heic', text: 'txt', tif: 'tiff', m4v: 'mp4', oga: 'ogg', wave: 'wav' };
 // MIME types browsers report that differ from the ones above.
 const MIME_ALIASES = { 'image/heif': 'heic', 'image/heic-sequence': 'heic', 'image/heif-sequence': 'heic', 'text/xml': 'xml', 'text/yaml': 'yaml', 'application/x-yaml': 'yaml', 'application/x-ndjson': 'jsonl', 'audio/mp3': 'mp3', 'audio/x-wav': 'wav', 'audio/wave': 'wav', 'audio/x-flac': 'flac', 'audio/x-m4a': 'm4a', 'audio/m4a': 'm4a', 'application/x-zip-compressed': 'zip', 'application/x-rar-compressed': 'rar', 'application/x-gzip': 'gz', 'application/x-tar': 'tar' };
 
-const DOC_IN = ['txt', 'md', 'html', 'docx', 'odt', 'epub', 'pdf', 'pptx', 'rtf'];
-const DOC_OUT = ['pdf', 'docx', 'md', 'html', 'txt', 'odt', 'rtf', 'epub', 'pptx'];
+const DOC_IN = ['txt', 'md', 'html', 'docx', 'odt', 'epub', 'pdf', 'pptx', 'rtf', 'tex'];
+const DOC_OUT = ['pdf', 'docx', 'md', 'html', 'txt', 'odt', 'rtf', 'epub', 'pptx', 'tex'];
 const DATA_IN = ['csv', 'tsv', 'json', 'xlsx', 'ods'];
 const DATA_OUT = ['xlsx', 'csv', 'tsv', 'json', 'ods', 'md', 'html', 'pdf', 'docx'];
 const TABLE_ONLY = ['csv', 'tsv', 'json', 'xlsx', 'ods'];
@@ -167,6 +168,7 @@ async function readDoc(file, from, progress) {
   if (from === 'epub') return docs.blocksFromEpub(await bytesOf(file));
   if (from === 'pptx') return (await import('./pptx-read.js')).blocksFromPptx(await bytesOf(file));
   if (from === 'rtf') return (await import('./rtf-read.js')).blocksFromRtf(await text(file));
+  if (from === 'tex') return (await import('./tex.js')).blocksFromTex(await text(file));
   if (from === 'pdf') {
     const { extractPages, blocksFromPdfPages } = await import('./pdf-extract.js');
     const doc = blocksFromPdfPages(await extractPages(await bytesOf(file), { onPage: (n, total) => progress?.('Reading page ' + n + ' of ' + total) }));
@@ -213,6 +215,7 @@ async function writeDoc(doc, to) {
   if (!['docx', 'pdf', 'html', 'epub'].includes(to) && doc.blocks.some((b) => (b.runs || []).some((r) => r.pic))) (await import('./math-draw.js')).liftPictures(doc);
   if (to === 'txt') return docs.toText(doc);
   if (to === 'md') return docs.toMarkdown(doc);
+  if (to === 'tex') return (await import('./tex.js')).toTex(doc);
   if (to === 'html') return docs.toHtml(doc);
   if (to === 'docx') return docs.toDocx(doc);
   if (to === 'odt') return docs.toOdt(doc);
@@ -533,6 +536,15 @@ export async function convertFile(file, to, progress) {
     const names = pictures.map((b, i) => stem + '-image-' + (i + 1) + (b.mime === 'image/jpeg' ? '.jpg' : '.png'));
     const markdown = docs.toMarkdown(doc, { image: (_, i) => names[i] });
     return [...wrap(markdown), ...pictures.map((b, i) => ({ blob: new Blob([b.bytes], { type: b.mime }), name: names[i] }))];
+  }
+  // LaTeX keeps pictures as files too. pdfLaTeX reads PNG and JPEG, so only those are linked.
+  if (to === 'tex' && doc.blocks.some((b) => b.t === 'img' && /^image\/(png|jpeg)$/.test(b.mime || ''))) {
+    const math = await import('./math-draw.js');
+    await math.prepareMath(doc, to, libs); math.liftPictures(doc);
+    const stem = baseName(file.name).replace(/[^\w-]+/g, '-') || 'file';
+    const kept = [];
+    const tex = (await import('./tex.js')).toTex(doc, { image: (b) => { if (!/^image\/(png|jpeg)$/.test(b.mime || '') || !b.bytes) return null; kept.push(b); return stem + '-image-' + kept.length + (b.mime === 'image/jpeg' ? '.jpg' : '.png'); } });
+    return [...wrap(tex), ...kept.map((b, i) => ({ blob: new Blob([b.bytes], { type: b.mime }), name: stem + '-image-' + (i + 1) + (b.mime === 'image/jpeg' ? '.jpg' : '.png') }))];
   }
   return wrap(await writeDoc(doc, to));
 }

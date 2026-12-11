@@ -1,5 +1,5 @@
 {
- "version": "f04c7772811e",
+ "version": "09e921a3bcff",
  "shell": [
   "./",
   "./.nojekyll",
@@ -103,6 +103,7 @@
   "./search.js",
   "./site-nav.js",
   "./styles.css",
+  "./tex.js",
   "./theme.js",
   "./tips.js",
   "./tools.js",

@@ -50,7 +50,7 @@ const FLOWS = {
 const CARD_ICON = { 'word-humanize': 'sparkle', presentations: 'sparkle', spreadsheets: 'sparkle', 'text-file': 'sparkle', 'pdf-polish': 'sparkle', 'pdf-header-footer': 'layout', 'image-convert': 'swap', 'audio-convert': 'swap', 'audio-cut': 'split' };
 // The kind of file a group's tools work on, when a tool has no entry above.
 const GROUP_FILE = { organize: 'pdf', edit: 'pdf', protect: 'pdf', compress: 'pdf', 'to-pdf': 'pdf', 'from-pdf': 'pdf', images: 'img', media: 'audio' };
-const KIND = { pdf: 'pdf', docx: 'word', odt: 'word', rtf: 'word', xlsx: 'excel', ods: 'excel', csv: 'excel', tsv: 'excel', pptx: 'slides', epub: 'book', cbz: 'book', md: 'text', txt: 'text', html: 'text', srt: 'text', vtt: 'text', any: 'any', img: 'image', audio: 'audio', mp4: 'video', mov: 'video', mkv: 'video', webm: 'video' };
+const KIND = { pdf: 'pdf', docx: 'word', odt: 'word', rtf: 'word', tex: 'text', xlsx: 'excel', ods: 'excel', csv: 'excel', tsv: 'excel', pptx: 'slides', epub: 'book', cbz: 'book', md: 'text', txt: 'text', html: 'text', srt: 'text', vtt: 'text', any: 'any', img: 'image', audio: 'audio', mp4: 'video', mov: 'video', mkv: 'video', webm: 'video' };
 const BADGE = { docx: 'DOC', xlsx: 'XLS', pptx: 'PPT', img: 'IMG', audio: '♪', any: 'FILE', md: 'MD', tgz: 'TGZ', jsonl: 'JSON', tbz2: 'TAR', txz: 'TAR', heic: 'HEIC', weba: 'WEBA' };
 const fileKind = (f) => KIND[f] || (IMAGES.includes(f) || ['svg', 'ico', 'tiff'].includes(f) ? 'image' : AUDIO.includes(f) ? 'audio' : ARCHIVES.includes(f) ? 'zip' : 'code');
 export function fileBadge(spec) {
@@ -90,7 +90,7 @@ export const categories = [
   },
   {
     id: 'to-pdf', title: 'Convert to PDF', blurb: 'Clean PDFs with real, selectable text.',
-    cards: [T('word-to-pdf'), R('pptx', 'pdf'), R('xlsx', 'pdf'), T('images-to-pdf'), T('scan-pages'), T('markdown-to-pdf'), R('html', 'pdf'), R('txt', 'pdf'), R('epub', 'pdf'), R('tiff', 'pdf', 'image'), R('rtf', 'pdf')],
+    cards: [T('word-to-pdf'), R('pptx', 'pdf'), R('xlsx', 'pdf'), T('images-to-pdf'), T('scan-pages'), T('markdown-to-pdf'), R('html', 'pdf'), R('txt', 'pdf'), R('epub', 'pdf'), R('tex', 'pdf'), R('tiff', 'pdf', 'image'), R('rtf', 'pdf')],
   },
   {
     id: 'from-pdf', title: 'Convert from PDF', blurb: 'Get your words, pages and pictures back out.',
@@ -118,7 +118,7 @@ export const categories = [
   },
   {
     id: 'office', title: 'Documents and data', blurb: 'Word, PowerPoint, Excel, Markdown, e-books and more, into each other.',
-    cards: [T('convert', 'Convert any file'), R('docx', 'md'), R('md', 'docx'), R('pptx', 'docx'), R('docx', 'pptx'), R('rtf', 'docx'), T('excel-to-csv'), R('csv', 'xlsx'), R('json', 'xlsx'), T('ebook')],
+    cards: [T('convert', 'Convert any file'), R('docx', 'md'), R('md', 'docx'), R('pptx', 'docx'), R('docx', 'pptx'), R('rtf', 'docx'), R('tex', 'docx'), R('docx', 'tex'), R('md', 'tex'), T('excel-to-csv'), R('csv', 'xlsx'), R('json', 'xlsx'), T('ebook')],
   },
   {
     id: 'developer', title: 'Text and developer tools', blurb: 'Data formats, Base64, hashes, tokens, IDs, QR codes and text helpers.',

@@ -42,6 +42,8 @@ When a job finishes, a green card says what was saved. **Use it for another job*
 
 **PDF to Word.** Drop the PDF, click Word. The text is rebuilt into headings, paragraphs, lists and tables that you can edit. A scanned PDF is read with OCR automatically, which is slower.
 
+**LaTeX to Word or PDF, and back.** Drop a `.tex` file and pick Word, PDF, a web page or Markdown. Sections, formulas, figures and tables get the numbers LaTeX would give them, references and citations are filled in, and the commands the file defines for itself are followed, so a resume built from its own commands comes out as lines and bullets. In Word the formulas are real equations. Pictures and other files the document pulls in can't be read from one file, so a "[Picture: …]" line marks each. Going the other way, any document saves as a plain LaTeX article with its pictures beside it; it is set up for pdfLaTeX, XeLaTeX and LuaLaTeX. No TeX engine runs here: the file is read, not compiled, so package tricks and TikZ drawings don't come through.
+
 **Scan or photo to Word.** Open "Read text from scans" and choose the picture. "Save as Word" and "Save as Markdown" keep the headings, columns, lists and simple tables found on the page. The text box, Copy and ".txt" give plain text you can fix first.
 
 **Photos into one PDF, Word file or deck.** Open Images to PDF, Images to Word or Images to PowerPoint. Choose several photos at once, or on a phone tap "Take a photo" for each shot, and mix both. Use the arrows to reorder, then pick what to make: one PDF (one photo per page), one Word file (one photo per page) or one PowerPoint (one photo per slide, wide or shaped like the first photo). Phone photos stored sideways come out upright, and location and camera details are removed.
