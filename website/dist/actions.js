@@ -3,7 +3,7 @@
 import { detectFormat, targets, FORMATS } from './convert.js';
 
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp', 'image/avif'];
-export const PICKER_ACCEPT = '.txt,.md,.markdown,.html,.htm,.docx,.pptx,.xlsx,.odt,.ods,.epub,.pdf,.csv,.tsv,.json,.srt,.vtt,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif,.svg,.mp3,.wav,.flac,.ogg,.opus,.m4a,.aac,.weba,.mp4,.m4v,.mov,.mkv,.webm,.zip,.7z,.rar,.tar,.tgz,.gz,.bz2,.xz';
+export const PICKER_ACCEPT = '.txt,.md,.markdown,.tex,.html,.htm,.docx,.pptx,.xlsx,.odt,.ods,.epub,.pdf,.csv,.tsv,.json,.srt,.vtt,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif,.svg,.mp3,.wav,.flac,.ogg,.opus,.m4a,.aac,.weba,.mp4,.m4v,.mov,.mkv,.webm,.zip,.7z,.rar,.tar,.tgz,.gz,.bz2,.xz';
 const IMAGES = ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic'];
 const WIPEABLE = ['jpg', 'png', 'webp', 'gif', 'pdf', 'docx', 'pptx', 'xlsx', 'mp3', 'm4a', 'flac', 'wav', 'mp4', 'mov'];
 const AUDIO = ['mp3', 'wav', 'flac', 'ogg', 'opus', 'm4a', 'aac', 'weba'];
@@ -51,9 +51,10 @@ const group = (id, label, hint, icon, children) => ({ id, label, hint, icon, chi
 // then Convert, Pages, Secure and Fix.
 const PDF_LAYERED = () => [
   { ...writingActions('pdf')[0] }, to('docx', 'Turn it into an editable Word file'),
+  tool('edit-pdf', 'Edit PDF', 'Change text, add words, pictures or a signature', 'pdf-edit'),
   tool('compress', 'Compress', 'Make the file smaller for email', 'pdf-compress'),
   edit,
-  group('convert', 'Convert', 'Turn it into another format', 'swap', [to('pptx', 'Each page as a slide you can edit'), tool('to-images', 'JPG', 'Save each page as an image', 'pdf-to-images'), to('png', 'Each page as a PNG'), to('md'), to('txt'), to('html'), to('epub')]),
+  group('convert', 'Convert', 'Turn it into another format', 'swap', [to('pptx', 'Each page as a slide you can edit'), tool('to-images', 'JPG', 'Save each page as an image', 'pdf-to-images'), tool('invoice-excel', 'Invoice to Excel', 'Pull the numbers and lines out of an invoice', 'invoice-to-excel'), to('png', 'Each page as a PNG'), to('md'), to('txt'), to('html'), to('epub')]),
   group('pages', 'Pages', 'Reorder, split, number or stamp', 'grid', [tool('organize', 'Reorder', 'Move, turn or delete pages', 'pdf-organize'), tool('split', 'Split', 'Pull out pages or save each one', 'pdf-split'), tool('numbers', 'Numbers', 'Add page numbers', 'pdf-numbers'), tool('watermark', 'Stamp', 'Add a watermark', 'pdf-watermark')]),
   group('secure', 'Secure', 'Sign it, lock it or unlock it', 'lock', [tool('sign', 'Sign', 'Draw your signature on it', 'pdf-sign'), tool('protect', 'Lock', 'Add a password', 'pdf-protect'), tool('unlock', 'Unlock', 'Remove a password', 'pdf-unlock')]),
   group('fix', 'Fix', 'Read a scan or repair a broken file', 'wrench', [tool('ocr', 'OCR', 'Read text from a scanned PDF', 'ocr'), tool('repair', 'Repair', 'Fix a PDF that won’t open', 'pdf-repair')]),
@@ -61,7 +62,7 @@ const PDF_LAYERED = () => [
 ];
 
 // Icons for the job buttons.
-const ICONS = { humanize: 'sparkle', edit: 'edit', wipe: 'shield', compress: 'compress', squeeze: 'compress', resize: 'resize', zip: 'archive', open: 'archive', merge: 'merge', 'to-pdf': 'file', 'to-docx': 'file', ocr: 'eye', more: 'plus', convert: 'swap', organize: 'grid', split: 'split', numbers: 'hash', watermark: 'stamp', sign: 'pen', protect: 'lock', unlock: 'unlock', repair: 'wrench', 'to-images': 'image', 'to-jpg': 'image', 'to-png': 'image', 'to-webp': 'image' };
+const ICONS = { humanize: 'sparkle', edit: 'edit', 'invoice-excel': 'table', 'edit-pdf': 'edit', wipe: 'shield', compress: 'compress', squeeze: 'compress', resize: 'resize', zip: 'archive', open: 'archive', merge: 'merge', 'to-pdf': 'file', 'to-docx': 'file', ocr: 'eye', more: 'plus', convert: 'swap', organize: 'grid', split: 'split', numbers: 'hash', watermark: 'stamp', sign: 'pen', protect: 'lock', unlock: 'unlock', repair: 'wrench', 'to-images': 'image', 'to-jpg': 'image', 'to-png': 'image', 'to-webp': 'image' };
 const withIcons = (list) => list.map((a) => ({ ...a, icon: a.icon || ICONS[a.id] || (a.to || a.convert ? 'swap' : undefined), ...(a.children ? { children: withIcons(a.children) } : {}) }));
 
 // More than eight options: put the conversions in their own "Convert" row.
@@ -84,6 +85,7 @@ function single(format) {
   if (AUDIO.includes(format)) return [...['mp3', 'wav', 'flac', 'm4a', 'ogg', 'opus'].filter((f) => f !== format).map((f) => to(f)), ...(WIPEABLE.includes(format) ? [wipe] : []), more];
   if (VIDEO.includes(format)) return [to('mp3', 'Save the sound as MP3'), to('m4a', 'Save the sound as M4A'), to('wav', 'Save the sound as WAV'), to('flac', 'Save the sound as FLAC'), ...(WIPEABLE.includes(format) ? [wipe] : []), more];
   if (ARCHIVES.includes(format)) return [tool('open', 'Open', 'See and save what’s inside', 'archives'), ...['zip', 'tgz', 'tar'].filter((f) => f !== format).map((f) => to(f)), more];
+  if (format === 'tex') return [to('pdf'), to('docx', 'Formulas become Word equations you can edit'), to('html'), to('md'), more];
   if (['html', 'odt', 'epub'].includes(format)) return [...writingActions(format), ...targets(format).filter((f) => ['pdf', 'docx', 'md', 'txt'].includes(f)).map((f) => to(f)), more];
   return null;
 }

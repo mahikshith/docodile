@@ -143,7 +143,7 @@ function route() {
   showResume(mode === 'resume' ? active : null);
   const sideViews = { office: 'office-view', image: 'image-view', pdf: 'pdf-view', wipe: 'wipe-view', archive: 'archive-view', ocr: 'ocr-view', scan: 'scan-view', imgedit: 'imgedit-view', offline: 'offline-view', dev: 'dev-view' };
   const sideView = ready ? (separate ? sideViews[mode] : 'tool-view') : null;
-  for (const id of ['tool-view', ...Object.values(sideViews)]) drawAside($(id), id === sideView ? active : null);
+  for (const id of ['tool-view', ...Object.values(sideViews)]) drawAside($(id), id === sideView && active?.id !== 'pdf-edit' && active?.id !== 'invoice' ? active : null);
   $('upcoming-view').hidden = !active || ready;
   $('tools-menu').open = false;
   document.title = active ? (mode === 'convert' ? convertView(active).title : active.title) + ' · ' + BRAND : useCases ? 'Use cases · ' + BRAND : formatsPage ? 'Every conversion · ' + BRAND : filter ? (filter.heading || filter.title + ' tools') + ' · ' + BRAND : BRAND + ': every file tool, in your browser';

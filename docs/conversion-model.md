@@ -5,7 +5,10 @@ target from it. Add a reader or a writer, never a pairwise converter. Two
 routes skip the block list because they are about page layout, not text flow:
 PowerPoint to PDF (`pptx-render.js`) and PDF to PowerPoint (`pdf-to-pptx.js`).
 
-A document is `{ title, blocks, page? }`.
+A document is `{ title, blocks, page?, font?, bodySize?, leading? }`. `page` is
+`{ width, height, top, right, bottom, left }` in points, `font` is the body
+font's name (or just `serif` / `sans` from a PDF), and `bodySize` and `leading`
+are the body text's size and line pitch in points (PDF sources only).
 
 ## Runs
 
@@ -21,7 +24,10 @@ Inline text is a list of runs. A run is `{ text }` plus any of:
 | `mark` | highlighted text |
 | `size` | font size in points, only when the source sets one that matters |
 
-A `\n` inside `text` is a line break.
+| `math` | a formula: `{ mml, tex?, display? }`. `mml` is MathML, `tex` is LaTeX when the source had it, `display` marks a formula on its own line. `text` holds a plain reading (`x=(a+b)/2`) for writers that can't draw maths |
+| `pic` | a small picture set inside the line: `{ bytes, mime, width, height, depth }` in CSS pixels. `depth` is how far it hangs below the baseline. `text` holds its alt text |
+
+A `\n` inside `text` is a line break. Runs with `math` or `pic` are never merged with their neighbours.
 
 ## Blocks
 
@@ -38,6 +44,11 @@ A `\n` inside `text` is a line break.
 | `break` | | page break |
 
 Any block may carry `quote: n`, the depth of the block quote it sits in.
+A block from a PDF may carry `cols: 2` or `3` (it was set in that many
+columns), and a paragraph may carry `aside: { x, width }` (a note in the page
+margin, in points from the page's left edge). A picture may carry `formula`
+(it is a formula lifted from a PDF) and `left` (points in from the column's
+left edge). Only the Word writer uses these; the others ignore them.
 `align` is `left`, `center`, `right` or `justify`.
 
 Writers must accept every block type and never throw on an unknown field.

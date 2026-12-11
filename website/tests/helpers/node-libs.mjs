@@ -18,3 +18,5 @@ export const fontkit = () => kit ||= (async () => {
 })();
 
 export const fontBytes = (name) => readFile(new URL('fonts/' + name, vendor));
+
+export const qr = () => import('../../dist/vendor/qr/qrcode.mjs').then((m) => { const qrcode = m.default; qrcode.stringToBytes = (text) => [...new TextEncoder().encode(text)]; return qrcode; });

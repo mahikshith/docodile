@@ -62,6 +62,18 @@ export const heif = () => once('heif', async () => {
     });
   });
 });
+// MathJax (Apache 2.0) draws formulas. It reads its settings from a global
+// before it starts, and fetches rarely used LaTeX commands from its own folder.
+export const mathjax = () => once('mathjax', () => new Promise((resolve, reject) => {
+  globalThis.MathJax = { startup: { typeset: false }, options: { enableMenu: false, enableAssistiveMml: false, enableEnrichment: false }, svg: { fontCache: 'none' } };
+  const tag = document.createElement('script');
+  tag.src = new URL('mathjax/tex-mml-svg.js', base).href;
+  tag.onload = () => globalThis.MathJax?.startup?.promise ? globalThis.MathJax.startup.promise.then(() => resolve(globalThis.MathJax), reject) : reject(new Error('Couldn’t start the formula engine.'));
+  tag.onerror = () => reject(new Error('Couldn’t load the formula engine. Check your connection and try again.'));
+  document.head.append(tag);
+}));
+// QR codes: text goes in as UTF-8, so accents survive.
+export const qr = () => once('qr', () => import('./vendor/qr/qrcode.mjs').then((m) => { const qrcode = m.default; qrcode.stringToBytes = (text) => [...new TextEncoder().encode(text)]; return qrcode; }));
 export const fflate = () => once('fflate', () => import('./vendor/fflate.mjs'));
 // TIFF reader (UTIF.js, MIT). It expects a global "pako" for squeezed files;
 // fflate does that job here.

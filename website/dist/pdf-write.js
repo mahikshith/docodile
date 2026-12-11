@@ -7,6 +7,7 @@ import { fontTracker } from './font-trim.js';
 const quoteOf = (b) => b.quote || (b.t === 'quote' ? 1 : 0);
 const hexColor = (rgb, hex) => rgb(parseInt(hex.slice(0, 2), 16) / 255, parseInt(hex.slice(2, 4), 16) / 255, parseInt(hex.slice(4, 6), 16) / 255);
 const graphemes = (text) => typeof Intl !== 'undefined' && Intl.Segmenter ? Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), (s) => s.segment) : Array.from(text);
+const FAMILIES = [[/calibri|carlito/i, 'Carlito'], [/cambria|caladea/i, 'Caladea'], [/times|liberation serif|^serif$/i, 'LiberationSerif'], [/arial|helvetica|liberation sans/i, 'LiberationSans'], [/garamond/i, 'EBGaramond'], [/lato/i, 'Lato'], [/open sans/i, 'OpenSans'], [/roboto/i, 'Roboto'], [/source sans/i, 'SourceSans3'], [/noto serif|georgia|palatino|book antiqua/i, 'NotoSerif']];
 const INVISIBLE = /[​-‍⁠︀-️]/g;
 
 export async function toPdf(doc, libs) {
@@ -20,15 +21,24 @@ export async function toPdf(doc, libs) {
   const needBold = doc.blocks.some((b) => b.t === 'h' || b.t === 'table' || runsOf(b).some((r) => r.b));
   const needMono = doc.blocks.some((b) => b.t === 'code' || runsOf(b).some((r) => r.code));
   const tracker = fontTracker();
-  const load = async (name) => pdf.embedFont(await libs.fontBytes(name), { subset: false });
-  const regular = await load('NotoSans-Regular.ttf');
-  const bold = needBold ? await load('NotoSans-Bold.ttf') : regular, mono = needMono ? await load('NotoSansMono-Regular.ttf') : regular;
+  // Ligatures off: an "fi" glyph reads back as nothing when the text is copied or parsed.
+  const load = async (name) => pdf.embedFont(await libs.fontBytes(name), { subset: false, features: { liga: false, clig: false, dlig: false, calt: false } });
+  // A Word file set in Calibri, Cambria, Times or Arial is drawn in the free
+  // font with the same letter widths, so lines break where Word broke them.
+  const family = FAMILIES.find(([test]) => test.test(doc.font || ''))?.[1] || 'NotoSans';
+  const needItalic = family !== 'NotoSans' && doc.blocks.some((b) => runsOf(b).some((r) => r.i));
+  const regular = await load(family + '-Regular.ttf');
+  const bold = needBold ? await load(family + '-Bold.ttf') : regular, mono = needMono ? await load('NotoSansMono-Regular.ttf') : regular;
+  const italic = needItalic ? await load(family + '-Italic.ttf') : null;
   if (doc.title) pdf.setTitle(doc.title);
 
   // A very wide table gets landscape pages so its columns stay readable.
   const wide = doc.blocks.some((b) => b.t === 'table' && Math.max(...b.rows.map((r) => r.length)) > 7);
-  const [W, H] = wide ? [841.89, 595.28] : [595.28, 841.89];
-  const M = 56, CONTENT = W - M * 2, TOP = H - M;
+  // The source's own page size and side margins when it has them.
+  const pg = doc.page && doc.page.width > 100 && doc.page.height > 100 ? doc.page : null;
+  const [W, H] = pg ? (wide && pg.height > pg.width ? [pg.height, pg.width] : [pg.width, pg.height]) : wide ? [841.89, 595.28] : [595.28, 841.89];
+  const M = pg ? Math.max(28, Math.min(pg.left, pg.right, pg.top, pg.bottom, W / 4)) : 56, CONTENT = W - M * 2, TOP = H - M;
+  const LEAD = pg ? 1.34 : 1.45;
   const INK = rgb(0.1, 0.1, 0.12), MUTED = rgb(0.36, 0.36, 0.4), LINK = rgb(0.02, 0.35, 0.75), RULE = rgb(0.78, 0.78, 0.78), SHADE = rgb(0.96, 0.96, 0.955), HEAD = rgb(0.95, 0.95, 0.95);
   let page, y;
   const newPage = () => { page = pdf.addPage([W, H]); y = TOP; };
@@ -67,7 +77,15 @@ export async function toPdf(doc, libs) {
       }
     }
   }
-  const fontFor = (r, boldAll) => r.code ? mono : r.b || boldAll ? bold : regular;
+  const fontFor = (r, boldAll) => r.code ? mono : r.b || boldAll ? bold : r.i && italic ? italic : regular;
+  // Formulas arrive as pictures (math-draw.js) with their size in em.
+  const formulas = new Map();
+  async function prepareFormulas() {
+    for (const b of doc.blocks) for (const r of runsOf(b)) {
+      const pic = r.math?.pic || r.pic;
+      if (pic && !formulas.has(pic.bytes)) formulas.set(pic.bytes, await (pic.mime === 'image/jpeg' ? pdf.embedJpg(pic.bytes) : pdf.embedPng(pic.bytes)).catch(() => null));
+    }
+  }
 
   // ----- Line layout -----
   // Breaks runs into pieces, measures them and wraps them to a width.
@@ -77,6 +95,20 @@ export async function toPdf(doc, libs) {
     for (const r of runs || []) {
       const font = fontFor(r, boldAll), scale = r.sup || r.sub ? 0.68 : 1, s = (r.size || size) * scale;
       const style = { font, size: s, run: r, color: r.href ? LINK : r.color ? hexColor(rgb, r.color) : color, rise: r.sup ? size * 0.36 : r.sub ? -size * 0.14 : 0 };
+      const formula = r.math?.pic && formulas.get(r.math.pic.bytes);
+      if (formula) {
+        // Shrunk to fit when it is wider than the line.
+        const k = Math.min(s * 1.04, width / r.math.pic.w);
+        pieces.push({ ...style, formula, text: '', pad: s * 0.08, w: r.math.pic.w * k + s * 0.16, up: (r.math.pic.h - r.math.pic.d) * k, down: r.math.pic.d * k });
+        continue;
+      }
+      // A small picture set in the line (sizes in CSS pixels, 0.75 points each).
+      const inlined = r.pic && formulas.get(r.pic.bytes);
+      if (inlined) {
+        const k = Math.min(0.75, width / r.pic.width), down = (r.pic.depth || 0) * k;
+        pieces.push({ ...style, formula: inlined, text: '', pad: 1, w: r.pic.width * k + 2, up: r.pic.height * k - down, down });
+        continue;
+      }
       for (const [n, part] of r.text.replace(/\t/g, '    ').split('\n').entries()) {
         if (n > 0) pieces.push({ br: true });
         for (const word of part.split(/(\s+)/)) {
@@ -129,8 +161,9 @@ export async function toPdf(doc, libs) {
       const r = item.run;
       if (r.mark) page.drawRectangle({ x, y: base - size * 0.24, width: item.w, height: size * 1.16, color: rgb(1, 0.93, 0.55) });
       if (r.code && !line.block) page.drawRectangle({ x: x - 0.8, y: base - size * 0.26, width: item.w + 1.6, height: size * 1.2, color: SHADE });
-      if (item.glyph) { const k = item.size / item.glyph.em; page.drawImage(item.glyph.image, { x: x - 2 * k, y: base + item.rise - (item.glyph.height - item.glyph.baseline) * k, width: item.glyph.canvasWidth * k, height: item.glyph.height * k }); }
-      else if (!item.space) { tracker.use(item.font, item.text); page.drawText(item.text, { x, y: base + item.rise, size: item.size, font: item.font, color: item.color, ...(r.i ? { ySkew: degrees(12) } : {}) }); }
+      if (item.formula) page.drawImage(item.formula, { x: x + item.pad, y: base - item.down, width: item.w - item.pad * 2, height: item.up + item.down });
+      else if (item.glyph) { const k = item.size / item.glyph.em; page.drawImage(item.glyph.image, { x: x - 2 * k, y: base + item.rise - (item.glyph.height - item.glyph.baseline) * k, width: item.glyph.canvasWidth * k, height: item.glyph.height * k }); }
+      else if (!item.space) { tracker.use(item.font, item.text); page.drawText(item.text, { x, y: base + item.rise, size: item.size, font: item.font, color: item.color, ...(r.i && item.font !== italic ? { ySkew: degrees(12) } : {}) }); }
       if (r.u || r.href) page.drawLine({ start: { x, y: base - size * 0.13 }, end: { x: x + item.w, y: base - size * 0.13 }, thickness: Math.max(0.5, size * 0.055), color: item.color });
       if (r.s) page.drawLine({ start: { x, y: base + size * 0.3 }, end: { x: x + item.w, y: base + size * 0.3 }, thickness: Math.max(0.5, size * 0.055), color: item.color });
       if (r.href) link(x, base - size * 0.25, item.w, size * 1.2, r.href);
@@ -145,10 +178,16 @@ export async function toPdf(doc, libs) {
 
   // Lays out and draws a paragraph. `before(lineIndex, top, lineHeight)` lets
   // the caller paint a background or a list marker for a line.
-  function paragraph(runs, { size = 11, lead = 1.45, x = M, width = CONTENT, align, boldAll, color, before, block } = {}) {
+  function paragraph(runs, { size = 11, lead = LEAD, x = M, width = CONTENT, align, boldAll, color, before, block } = {}) {
     const lines = layout(runs, width, { size, boldAll, color, keepSpaces: block });
     lines.forEach((line, i) => {
-      const lineHeight = Math.max(size, ...line.items.map((item) => item.run.sup || item.run.sub ? 0 : item.size)) * lead;
+      let lineHeight = Math.max(size, ...line.items.map((item) => item.run.sup || item.run.sub ? 0 : item.size)) * lead;
+      // A tall formula (a fraction, a matrix) opens the line up to fit.
+      const tall = line.items.filter((item) => item.formula);
+      const up = Math.max(0, ...tall.map((item) => item.up)), down = Math.max(0, ...tall.map((item) => item.down));
+      const normal = (lineHeight - size) / 2 + size * 0.22;
+      let drop = normal;
+      if (tall.length) { drop = Math.max(normal, down + 2); lineHeight = Math.max(lineHeight, drop + up + 2); }
       ensure(lineHeight);
       line.block = block;
       before?.(i, y, lineHeight);
@@ -157,10 +196,35 @@ export async function toPdf(doc, libs) {
       // Justified text: wrapped lines share the spare room between their spaces.
       const spaces = align === 'justify' && line.wrapped ? line.items.filter((item) => item.space) : [];
       if (spaces.length && width - line.w < width * 0.25) { const extra = (width - line.w) / spaces.length; for (const item of spaces) item.w += extra; }
-      drawLine(line, x + Math.max(0, shift), y - lineHeight + (lineHeight - size) / 2 + size * 0.22, size);
+      drawLine(line, x + Math.max(0, shift), y - lineHeight + drop, size);
       y -= lineHeight;
     });
     return lines.length;
+  }
+
+  // A line with its second half at the right margin (a job and its dates).
+  // Returns false, drawing nothing, when any line is too long for that.
+  function spreadLines(runs, { x, width, color }) {
+    const rows = [[[], []]];
+    for (const r of runs) {
+      if (r.math || r.pic || !/[\t\n]/.test(r.text || '')) { { const row = rows[rows.length - 1]; row[row.done ? 1 : 0].push(r); } continue; }
+      r.text.split('\n').forEach((line, n) => {
+        if (n) rows.push([[], []]);
+        line.split('\t').forEach((part, k) => { const row = rows[rows.length - 1]; if (k && row.length === 2 && !row[1].length && !row.done) row.done = true; if (part) row[row.done ? 1 : 0].push({ ...r, text: part }); });
+      });
+    }
+    for (const [left, right] of rows) {
+      const a = left.length ? layout(left, width, { color }) : [], b = right.length ? layout(right, width, { color }) : [];
+      if (a.length > 1 || b.length > 1 || (a[0]?.w || 0) + (b[0]?.w || 0) + 12 > width) return false;
+    }
+    for (const [left, right] of rows) {
+      if (!left.length && !right.length) continue;
+      let top = null;
+      if (left.length) paragraph(left, { x, width, color, before: (i, at) => { if (!i) top = at; } });
+      const after = y;
+      if (right.length) { if (top !== null) y = top; paragraph(right, { x, width, color, align: 'right' }); y = Math.min(y, after); }
+    }
+    return true;
   }
 
   const embedded = new Map();
@@ -239,6 +303,7 @@ export async function toPdf(doc, libs) {
     });
   }
 
+  await prepareFormulas();
   await prepare(doc.blocks.flatMap((b) => b.t === 'table' ? b.rows.flatMap((row, r) => row.map((cell) => ({ runs: cell, boldAll: r < (b.head ?? 1) }))) : b.t === 'code' ? [{ runs: [{ text: b.text, code: true }] }] : [{ runs: b.runs, boldAll: b.t === 'h' }]));
 
   for (const [i, b] of doc.blocks.entries()) {
@@ -309,6 +374,7 @@ export async function toPdf(doc, libs) {
       y -= h;
       gap(10, nextDepth);
     } else if (b.t === 'table') { ensure(40); table(b, x, width); gap(12, nextDepth); }
+    else if (b.spread && spreadLines(b.runs, { x, width, color })) gap(7, nextDepth);
     else { paragraph(b.runs, { x, width, align: b.align, color }); gap(7, nextDepth); }
   }
   tracker.trim();

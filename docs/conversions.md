@@ -1,6 +1,6 @@
 # How the conversions work
 
-12 November 2026. Written after the conversion rewrite. For the block format itself see [conversion-model.md](conversion-model.md); for the projects this was learned from see [the teardown](../research/conversion-teardown.md).
+12 November 2026, updated 11 December 2026 (formulas, PDF page reading). Written after the conversion rewrite. For the block format itself see [conversion-model.md](conversion-model.md); for the projects this was learned from see [the teardown](../research/conversion-teardown.md).
 
 ## Two kinds of conversion
 
@@ -29,18 +29,23 @@
 | `conv-data.js` | Spreadsheets, CSV, JSON |
 | `conv-struct.js` | JSON, YAML, TOML, XML, JSON Lines and SQL inserts, nesting kept (vendored `yaml`, `smol-toml`) |
 | `office-zip.js` | The ZIP reader and writer every Office format uses |
+| `math.js` | Formulas: Word equations (OMML) to MathML and back, MathML to LaTeX, and a plain reading |
+| `math-draw.js` | Draws a formula as a picture with MathJax (vendored), and gets every formula ready for the format being written |
 
 ## What each route keeps
 
 | Route | Keeps | Does not keep |
 | --- | --- | --- |
 | Markdown to Word / PDF / ODT / HTML | Heading levels, nested bullet and numbered lists (real Word numbering), task lists, tables with alignment, code blocks with indentation, quotes and nested quotes, links, bold, italic, strikethrough, inline code, rules, embedded pictures | Pictures that are web links or separate files (a caption line stays) |
-| Word to PDF | Text, heading sizes and colours, bold/italic/underline/colour, lists with their numbers, tables with column widths, merged cells and column alignment, pictures (also those inside table cells), footnotes, page breaks, justified and centred text | Page-for-page layout, columns, headers and footers, text boxes in place (their text becomes paragraphs), charts, shapes, fonts (set in Noto Sans). Near-white text is shown dark so it stays readable |
+| Word to PDF | Text, heading sizes and colours, bold/italic/underline/colour, lists with their numbers, tables with column widths, merged cells and column alignment, pictures (also those inside table cells and small ones inside a line), footnotes, page breaks, justified and centred text, **equations** (drawn with MathJax), the page size and margins, and the body font when it is Calibri, Cambria, Times or Arial (set in Carlito, Caladea and Liberation, which have the same letter widths) | Page-for-page layout, columns, headers and footers, text boxes in place (their text becomes paragraphs), charts, shapes. Near-white text is shown dark so it stays readable |
+| Word to Markdown / HTML / EPUB | As above. Equations become LaTeX in Markdown (`$…$`, `$$…$$`) and MathML in HTML and e-books | As above |
+| Markdown / HTML to Word | LaTeX between dollar signs and MathML become real Word equations that can be edited | LaTeX commands MathJax doesn't know |
 | Word to Markdown / HTML / ODT / EPUB / RTF | The same content as above, in that format's terms | As above |
 | PowerPoint to PDF | Slide size, backgrounds, theme colours and font sizes, master and layout shapes, pictures with cropping, about 40 preset shapes plus custom shapes, gradients, lines and arrows, tables, bullets and numbering, text fitting, rotation | Charts (a labelled box), SmartArt without its fallback picture, WordArt warping, shadows and glows, embedded fonts (Noto Sans is used), clickable links |
 | PowerPoint to Word / Markdown / text | Slide titles as headings, bullets with levels, tables, pictures, speaker notes as quotes | Positions and design |
 | PDF to PowerPoint | Every page as a slide of the same shape; text as editable boxes with size, colour, bold and italic; everything else as a background picture with the text removed from it | Editable shapes and tables, justified spacing, fonts (not embedded), links |
-| PDF to Word / Markdown / HTML / text | Reading order across columns, headings by size, paragraphs, bullet and numbered lists, simple tables, bold and italic, pictures | Exact layout, complex or tightly packed tables, links, running headers. Scanned pages are read with OCR |
+| PDF to Word | Reading order, headings by size, paragraphs (justified ones stay justified), lists, simple tables, bold and italic, raised and lowered text, pictures in their place. The page size and margins, two- and three-column text as Word columns, margin notes as frames in the margin, a page break after a page that ends early. **Formulas set on their own lines, formulas standing in a sentence that can't be typed (small matrices, glyphs with no letter behind them) and drawn figures are cut out of the page at 216 dpi and placed as pictures** | Editable formulas (they are pictures), complex or tightly packed tables, links, running headers. Fonts are swapped for the nearest Word font. Scanned pages are read with OCR |
+| PDF to Markdown / HTML / text | The same reading, without the page set-up | As above |
 | Markdown / Word / HTML to PowerPoint | A slide per heading, bullets, tables, pictures, code | Design: the slides are plain |
 | Scan or photo to Word / Markdown | Reading order across columns, headings, paragraphs, lists, ruled and simple borderless tables | Bold and italic, pictures, tables with merged or multi-line cells, handwriting, languages other than English |
 | Spreadsheet routes | Cell values, sheets, header row | Formatting, charts, formulas (their last value is used) |
@@ -57,6 +62,21 @@ Nothing written by the site carries a producer, author or date.
 - **Unwrapped slide text** (`wrap="none"`) is still aligned inside its box.
 - **PDF to PowerPoint text removal** relies on a private pdf.js method (`_renderPageChunk`, pdf.js 4.10.38). If it disappears after an upgrade the slides fall back to a full picture with no text boxes. Re-check after any pdf.js update.
 - **OCR** uses automatic page segmentation and rebuilds reading order from line positions; Tesseract's own block order is wrong on multi-column pages.
+
+## How a PDF page is read (11 December 2026)
+
+`readLayout` in `pdf-extract.js` looks at each page before any text is copied out, and picks a way to carry each part across:
+
+1. **Drawn figures** (`findFigures`). Painted paths from the page's operator list are grouped by nearness. A group with three or more real shapes (not straight rules, not plain boxes), or six or more small filled cells with next to no text in them, is a figure. Its labels (lines inside it, short lines just outside, and the words of a longer line that only pass through) go with it, and the whole box becomes one picture. A group holding several full lines of prose is a decorated text box, not a figure; rules alone are a table.
+2. **The main column.** The right edge most long lines share, and the left edge of those lines. A page with too little text borrows the column width of the pages before it.
+3. **Margin notes.** Spans wholly outside the column after a clear gap. They become `aside` paragraphs.
+4. **Raised and lowered symbols** that pdf.js reported as lines of their own are put back on the line they belong to, so `A⊤` and `R^{n×n}` come out as superscripts.
+5. **Formulas.** A line is a display formula when it is set in from the column edge, has at most two ordinary words and has glyphs from a maths font (`MATH_FONT`), or when a third of it is glyphs with no Unicode behind them (the "diamond with a question mark" case). Rows of bare numbers and symbols next to one join it (matrix rows, limits). A formula whose rows straddle a line of prose is an inline formula: it is cut out and set in that line as a `pic` run.
+6. Regions are rendered once per page at 3× and cropped to their ink.
+
+Nothing here guesses a formula's structure. Recovering editable equations from PDF glyph positions is unreliable without machine learning, and a wrong equation is worse than a picture of the right one.
+
+Things that are easy to get wrong here: TeX's big-bracket font (CMEX) has its baseline at the top of the glyph, so a formula's box is grown to the ink, bounded by the text lines around it; text in the next column often shares a baseline with a figure label and arrives as one line; LibreOffice clips a picture in a paragraph whose line spacing is under 100%, so picture paragraphs set their own.
 
 ## How it was tested
 
@@ -81,10 +101,83 @@ That pass found and fixed:
 
 ## Known gaps
 
-- Word to PDF is a clean reflow, not a copy of Word's page layout. A layout-faithful version would need a full Word layout engine.
+- Word to PDF is a clean reflow, not a copy of Word's page layout. It now uses the file's page size, margins and a font with the same letter widths, so page counts are close, but a layout-faithful version would need a full Word layout engine.
+- Formulas from a PDF are pictures. They look right and can't be edited.
+- Formulas inside table cells in Word to PDF are not given extra row height.
+- ODT, RTF and PowerPoint get display formulas as pictures and inline ones as a plain reading (`x^2`).
+- Word equation arrays lose their alignment points; MathML `mlabeledtr` numbers are dropped.
 - Charts are not drawn from their data in any route.
 - Markdown tables written to Word can give a short first column less width than it needs.
 - PDF to Word can put a full-width abstract after the first column on two-column papers.
 - OCR was measured on synthetic scans (0 to 2% word errors at 100 dpi and up) and spot-checked on 11 real ones; phone photos taken at an angle do badly.
 - The outputs were checked in LibreOffice and with python-docx and python-pptx. They were not opened in Microsoft Office or Keynote.
 - CSV files with more than about ten thousand rows take 10 to 25 seconds to turn into a PDF.
+
+## Hyphens that pdf.js drops
+
+pdf.js removes every soft hyphen (U+00AD) from the text it returns. Some fonts, LaTeX's Awesome-CV among them, draw their ordinary hyphen with that character, so "high-impact" came out as "highimpact" and "2021 - 2023" lost its dash. `restoreHyphens` in `pdf-extract.js` walks the drawing operators beside the text items and puts each one back: a hyphen inside a run, a soft hyphen at the end of one. If the two streams ever disagree it changes nothing.
+
+## Reading a resume (`resume-import.js`)
+
+The importer is rules over lines, not a model. What it learns from each file: the size and capitals of the headings it knows by name (unknown headings must match, so a bold school name is not a section), where a bullet's words start (a line that lines up with them is the bullet running on), which side of a gutter is a real column, and which lines repeat at the page edge (running heads, page numbers). Dates and places set at the right edge beside a bullet go to the entry's heading. Icon fonts are dropped; a logo that names a network becomes its label. `detectLook` reads columns, typeface, colour, name position and heading capitals and picks the nearest template.
+
+Checked on 20 public sample resumes (Awesome-CV, Deedy, AltaCV, RenderCV themes, sb2nov, OpenResume samples, latexcv, Friggeri, Twenty Seconds). On the ten used while writing the rules, 141 of 145 hand-read facts come out right (65 before). Known weak spots: sidebars whose text is centred, year-grouped lists (Friggeri), skill bars and charts, and Word files, which were not tested on real resumes.
+
+## LaTeX (`tex.js`)
+
+A reader and a writer on the block list, so `.tex` reaches every document format and every document reaches `.tex`. Nothing is compiled: no TeX engine ships.
+
+**Reading.** Code blocks and `\verb` are hidden first so `%` inside them is not a comment. The file's own `\newcommand`, `\renewcommand`, `\def`, `\DeclareMathOperator` and `\newenvironment` are collected and put in place across the whole body before anything is read; that order matters, because resume templates open a list in one command and close it in another. Arguments are filled the way TeX does it (`\small#1` must not become `\smallWord`). Expansion is bounded (a budget, a depth limit), and braces nested past 150 deep keep their words only. Sections, display formulas (one number per line of `align`, minus `\nonumber` lines), figures, tables and theorems are numbered; `\label` records the number, and `\ref`, `\eqref` and `\cite` are filled in at the end because a label may come later. Numbers are only added for the standard classes and never when the file uses `\titleformat` (resumes). A two-column `tabular*` with `\extracolsep{\fill}` is a line with its date at the right margin, so it becomes one paragraph with a tab, not a table. A list with `label={}` is only indentation. `$|$` and `$\cdot$` are punctuation, not formulas. Formulas travel as `math` runs with `tex`; MathJax makes the MathML for Word.
+
+**Writing.** A plain `article`. `iftex` picks `fontenc`/`inputenc` for pdfLaTeX and `fontspec` otherwise. pdfLaTeX stops at any character it has no glyph for, so every character above U+017F that the file uses gets a `\DeclareUnicodeCharacter` line: Greek and maths symbols as real symbols, anything else as a bold question mark, with a comment at the top saying XeLaTeX prints them all. PNG and JPEG pictures are saved beside the file and linked; other kinds leave a comment. No author, date or producer is written.
+
+**Not checked.** There is no TeX in the test container, so the written file has been read back by our own reader and checked by eye, never compiled. Not read: `\input`/`\include`, `.bib` files, TikZ and other drawings, `\if` logic, counters set by hand, `\newtheorem` names, per-chapter formula numbers.
+
+**Lines set to both margins.** `\hfill` in a plain line and the two-cell `tabular*` both give a paragraph with a tab and `spread: true`. The PDF writer draws the second half at the right margin (`spreadLines`, falls back to a normal paragraph if a half would wrap) and the Word writer adds one right tab stop. Only the LaTeX reader sets `spread`.
+
+**The editor (`latex-ui.js`).** A single-page tool in `dev-ui.js`'s `BUILD` map. Its preview is the real PDF from `convertFile`, drawn with `renderPages`, so what is shown is what is saved.
+
+## Ruled tables and drawn bullets in a PDF (11 December 2026)
+
+Found by converting real Word, HTML, EPUB, RTF and PowerPoint files to every document format and counting what survived (`matrix.mjs` in the container harness).
+
+- **Ruled tables were lifted as pictures.** pdf-lib and Word draw a cell as four straight strokes, not with the rectangle operator, so the figure finder saw a drawing. Paths now carry `rect` (any box made of strokes that only run across and down) and `plain` (the rectangle operator, which the figure finder still uses). `findRuledTables` runs first: rules that touch form a lattice, words are sorted into cells by position, a missing wall merges cells, and rows with no rule between them are split on baselines shared across columns. A lattice only counts when its rules run most of the way across and down and at least two rows have two filled cells, which keeps flow charts as figures.
+- **Drawn bullets.** Our own PDF writer (and some others) draws a dot instead of typing one. `drawnBullets` turns each into a typed bullet at the start of its line.
+- **Curves had no size.** The box pdf.js reports for a path made of curves can be a single point; every point of the path is now counted.
+
+Checked on 17 real PDFs before and after: a statistics table with a rule every fifth row went from 56 broken rows to one table, a 23-page report keeps its header row, and a paper full of flow charts reads exactly as before. Still open: tables with only horizontal rules are still found from gaps, and row spans are not modelled.
+
+The same pass found three more losses, all fixed:
+
+- **OpenDocument in.** The reader dropped every picture and read numbered lists as bullets. It now reads `draw:frame` pictures from the package and takes numbered or bulleted from the list style, level by level.
+- **OpenDocument out.** Lists were paragraphs with a typed "1." or "•". They are real `text:list` items now, each ordered item carrying its own `text:start-value`, so restarts survive and LibreOffice keeps numbering them.
+- **Pictures in table cells** of HTML, EPUB and OpenDocument files were dropped. Like the Word reader, they are handed back and placed straight after the table.
+- **LaTeX out.** A line break, list item or table row followed by "[" would have read the bracket as an option. An empty group goes between.
+
+After these, 13 real files (Word, RTF, HTML, EPUB, PowerPoint, OpenDocument from LibreOffice) to all ten document formats lose no pictures, tables, headings or list items by count.
+
+## PDF editor (`pdf-edit.js`, `pdf-edit-ui.js`)
+
+Not a conversion: the file is changed in place. `applyEdits(sources, pages, items)` edits the first PDF as it is when the page list is untouched (form fields, bookmarks and details stay) and builds a new file of copied pages otherwise. Items are in the page's view, in points from the top-left, and are drawn under the matrix from `viewOf` so turned pages work.
+
+- The page's own content is wrapped in `q … Q` before anything is added. Without that, a page that leaves a scaled or shifted state behind bends everything drawn after it.
+- Edit text: the page is read with `extractPage` (no pictures), columns come from `regions`, and lines join into a paragraph when the type and pitch match and the line above was full (the next word would not have fitted). The paragraph is covered with the paper colour sampled from the drawn page and a text item is set over it in Liberation Sans, Liberation Serif or Noto Sans Mono. The browser wraps the text; the line breaks it shows are read back with Range rectangles and written exactly, so the saved file breaks where the screen did. Justified paragraphs are set word by word.
+- Making room: when a changed paragraph is taller or shorter, everything under it in its column band is a `shift` item. The engine embeds the page as it was as a form clipped to that box (`embedPage` then `embed()` straight away, before anything is drawn, or the copy would contain itself), paints the old place over and draws the copy lower or higher. On screen the same thing is done with pieces of the page canvas.
+- Known gaps: the old words are still in the file under the cover and a copy of moved text exists twice, so search and copy can find both. Links and form fields in a moved part do not move. Nothing flows to the next page. Things the user added by hand do not move with the page. Text on a page turned in the editor is not editable. Fonts are look-alikes.
+- Formula: `plainToTex` turns calculator-style typing into LaTeX, `mathPicture` draws it, and it is placed as a picture that remembers what was typed. Table: one line per cell, equal columns and rows; words that do not fit a cell are cut, not wrapped.
+
+## Write (`write-ui.js`)
+
+No format code of its own. A file is read with `readDocument`, shown as the HTML `toHtmlBody` writes (style attributes are not allowed by the CSP, so alignment is carried as `data-align`), edited in a contenteditable page, and saved by handing that HTML to `convertFile`. Formulas are MathML nodes from `texToMml`, which the HTML reader already turns into `math` runs. Blocks are inserted with a Range, not `insertHTML`, which mangles MathML in Chromium. Pasted content is stripped to plain structure.
+
+## Invoices (`invoice-model.js`, `invoice-pdf.js`, `invoice-read.js`)
+
+**Making.** `invoice-model.js` holds the invoice shape, `normalize` (anything saved or imported is made safe to draw) and `totals`, which counts in whole minor units (cents) so sums never drift: line discount, then a share of the invoice discount, then each tax on its base (a tax marked compound is charged on the earlier taxes too), inclusive or exclusive, taxed shipping, reverse charge, cash rounding, part payment. `invoice-pdf.js` draws from those numbers only. Plain Latin text uses the standard PDF fonts, so a file is 3 to 5 KB; any other script embeds Liberation or Noto, and a currency sign the font lacks is written as its code. `payString` builds the EPC (SEPA) and UPI texts; the QR is drawn as squares, not a picture. `linesFromRows` and `invoicesFromRows` read sheets by their heading words.
+
+**Reading.** `invoice-read.js` works on rows of cells with positions, built by `rowsFromItems` (pdf.js text), `rowsFromOcr` (Tesseract words) or `rowsFromText`. `readInvoice` then: (1) decides how the page writes numbers and which way round its dates are; (2) finds the lines table by its heading row (`HEADS`; two headings that came out as one cell are cut apart), assigns each cell to the heading it lines up with by left edge, right edge or middle, joins description lines that wrap, skips subtotal rows, and on a new page jumps to the repeated headings; (3) finds sums by label (`SUMMARY`), taking the amount to the right, else in the label's cell, else below; (4) checks lines against subtotal and subtotal, tax and total against each other; (5) finds number, dates, PO, buyer (label, then the column under it), seller (label, else a company suffix, else the largest words at the top, flagged as a guess), tax IDs, IBAN (check digits verified). Nothing is corrected silently: a value that was worked out is flagged, and sums that do not agree set `status: 'check'`.
+
+**Measured (11 December 2026).** Twelve real invoices from the invoice2data test set (MIT; used as test data only, not shipped): invoice number, date and total right on 33 of 36 fields, and of the three misses one has no total in its answer file, one is a booking reference the paper never calls an invoice number, and one is a longer number than the answer file's. Seller is right on 8 of 12, buyer on 6 of 12. Our own eight looks read back exactly, including 63 lines over four pages. A page of ours rendered to a picture, turned 0.6 degrees and saved as a JPEG reads back exactly through OCR.
+
+**Traps.** `\b` in a JavaScript regular expression does not see accented letters, so label patterns use `(?<![\p{L}\d])` and `(?![\p{L}\d])`. A line row is an item only if it has an amount, or a quantity and a price: a "Tax: 0.2%" note under a line has no money and must not end the table. Rows between the headings and the sums are never read as sums (a second heading line "MwSt." once became the tax). The site can build a tool page twice in one move, and an earlier page can be off screen: `handToInvoice` checks `isConnected`.
+
+**Gaps.** No e-invoice output (XRechnung, Factur-X, UBL) yet. No learning from corrections. Receipts with no headings are read as lines only when they end in money, and are flagged. Accounting-package CSV layouts (QuickBooks, Xero) are not written because their column lists could not be confirmed from primary documents.

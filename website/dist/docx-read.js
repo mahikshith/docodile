@@ -3,6 +3,7 @@
 // tables, alignment, colours, pictures, footnotes and page breaks come through.
 import { readZip, unpack } from './office-zip.js';
 import { tidy, imageBlock } from './conv-doc.js';
+import { ommlToMml, mathText } from './math.js';
 
 const decoder = new TextDecoder();
 const kids = (node) => Array.from(node?.childNodes || []).filter((c) => c.nodeType === 1);
@@ -140,6 +141,15 @@ export async function blocksFromDocx(bytes) {
             if (note) { notes.push(note); out.push({ text: String(notes.length), sup: true }); }
           }
         }
+      } else if (name === 'oMath' || name === 'oMathPara') {
+        // Word equations. One on its own line (oMathPara) is kept as a display formula.
+        const display = name === 'oMathPara';
+        for (const [n, m] of (display ? all(c, 'oMath') : [c]).entries()) {
+          const mml = ommlToMml(m, display), text = mathText(mml);
+          if (!text) continue;
+          if (n) out.push({ text: '\n' });
+          out.push({ text, math: { mml, ...(display ? { display } : {}) } });
+        }
       } else if (name === 'hyperlink') {
         const rel = rels.get(attr(c, 'id'));
         const target = rel?.external && /^(https?:|mailto:)/i.test(rel.target) ? rel.target : null;
@@ -191,7 +201,10 @@ export async function blocksFromDocx(bytes) {
   async function emit(out, runs, make) {
     let pending = [];
     const flush = () => { const text = tidy(pending); pending = []; if (text.length) out.push(make(text)); };
+    // A small picture in the middle of a sentence (an icon, a symbol) stays in its line.
+    const worded = runs.some((r) => !r.img && !r.pageBreak && !r.box && r.text.trim());
     for (const run of runs) {
+      if (run.img && worded && run.img.height <= 72 && run.img.width <= 240 && run.img.bytes) { pending.push({ text: run.img.alt || '\u2009', pic: { bytes: run.img.bytes, mime: run.img.mime, width: run.img.width, height: run.img.height, depth: 0 } }); continue; }
       if (run.img) { flush(); out.push(run.img); }
       else if (run.pageBreak) { flush(); out.push({ t: 'break' }); }
       else if (run.box) { flush(); await blocksOf(run.box, out); }
@@ -236,7 +249,8 @@ export async function blocksFromDocx(bytes) {
         if (kind.t === 'li') { let n; await emit(out, runs, (text) => ({ t: 'li', ordered: kind.ordered, depth: Math.min(kind.depth, 8), n: n ?? (n = nextNumber(kind.numId, kind.depth)), runs: text })); continue; }
         if (kind.t === 'h') { await emit(out, runs, (text) => ({ t: 'h', level: kind.level, runs: text.map(({ b, size, ...rest }) => rest), ...align, ...(kind.font.size ? { size: relative(kind.font.size) } : {}), ...(kind.font.color && kind.font.color !== '000000' && !pale(kind.font.color) ? { color: kind.font.color } : {}) })); continue; }
         const scaled = kind.font.size && Math.abs(kind.font.size - baseSize) >= 1.5 ? relative(kind.font.size) : 0;
-        await emit(out, runs, (text) => ({ t: kind.t, runs: scaled ? text.map((r) => r.size ? r : { ...r, size: scaled }) : text, ...align }));
+        const formula = !kind.align && runs.some((r) => r.math?.display) && runs.every((r) => r.math?.display || !r.text.trim()) ? { align: 'center' } : {};
+        await emit(out, runs, (text) => ({ t: kind.t, runs: scaled ? text.map((r) => r.size ? r : { ...r, size: scaled }) : text, ...align, ...formula }));
       } else if (name === 'tbl') {
         const rows = [], loose = [], votes = [];
         let head = 0;
@@ -285,5 +299,16 @@ export async function blocksFromDocx(bytes) {
   for (const block of blocks) delete block.fromStyle;
   while (blocks.length && blocks[blocks.length - 1].t === 'break') blocks.pop();
   const heading = blocks.find((b) => b.t === 'h');
-  return { title: heading ? heading.runs.map((r) => r.text).join('') : '', blocks };
+  // The page the file was set up for, in points, and its everyday font.
+  const twip = (node, name, fallback) => { const v = Number(attr(node, name)); return (Number.isFinite(v) && attr(node, name) !== undefined ? v : fallback) / 20; };
+  const page = pgSz ? { width: twip(pgSz, 'w', 12240), height: twip(pgSz, 'h', 15840), top: Math.abs(twip(pgMar, 'top', 1440)), right: twip(pgMar, 'right', 1440), bottom: Math.abs(twip(pgMar, 'bottom', 1440)), left: twip(pgMar, 'left', 1440) } : null;
+  const fonts = child(child(child(stylesDoc && deep(stylesDoc, 'docDefaults')[0], 'rPrDefault'), 'rPr'), 'rFonts');
+  const normalFonts = child(chain(styles.normal).find((st) => child(st.rPr, 'rFonts'))?.rPr, 'rFonts');
+  let font = attr(normalFonts, 'ascii') || attr(fonts, 'ascii') || '';
+  if (!font && (attr(normalFonts, 'asciiTheme') || attr(fonts, 'asciiTheme') || !fonts)) {
+    const theme = await xml('word/theme/theme1.xml').catch(() => null);
+    const minor = theme && deep(theme, 'minorFont')[0];
+    font = attr(child(minor, 'latin'), 'typeface') || '';
+  }
+  return { title: heading ? heading.runs.map((r) => r.text).join('') : '', blocks, ...(page && page.width > 100 && page.height > 100 ? { page } : {}), ...(font ? { font } : {}), size: baseSize };
 }

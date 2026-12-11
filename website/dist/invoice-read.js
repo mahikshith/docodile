@@ -1,0 +1,581 @@
+// Reads an invoice somebody else made: number, dates, who it is from and for,
+// the sums and the lines. No templates and no guessing machine: labels are
+// found by their words in several languages, values by their place next to or
+// under the label, and the sums are then checked against each other. What
+// does not add up is flagged, never silently "fixed".
+//
+// Everything here works on plain rows of cells, so the same code reads a PDF
+// with text, a scan after OCR, and pasted text.
+import { CURRENCIES, emptyInvoice, emptyLine } from './invoice-model.js';
+
+// ---------- Rows of cells ----------
+
+const cut = (cells) => cells.flatMap((c) => {
+  // One drawn string can hold a whole row ("Widget      2     10.00"): three or more spaces start a new cell.
+  if (!/\s{3,}/.test(c.text)) return [c];
+  const unit = (c.right - c.x) / (c.text.length || 1), out = [];
+  for (const m of c.text.matchAll(/\S(?:.*?\S)??(?=\s{3,}|$)/g)) out.push({ text: m[0], x: c.x + m.index * unit, right: c.x + (m.index + m[0].length) * unit });
+  return out;
+});
+
+// items: [{ str, x, y, size, width }] as pdf.js gives them, y measured up from the foot of the page.
+export function rowsFromItems(items) {
+  const live = (items || []).filter((i) => i.str && i.str.trim()).map((i) => ({ ...i, size: i.size || 10 }));
+  const lines = [];
+  for (const item of [...live].sort((a, b) => b.y - a.y || a.x - b.x)) {
+    const home = lines.find((l) => Math.abs(l.y - item.y) < Math.max(l.size, item.size) * 0.45);
+    if (home) home.items.push(item); else lines.push({ y: item.y, size: item.size, items: [item] });
+  }
+  let width = 0;
+  const rows = lines.map((line) => {
+    const cells = [];
+    let prev = null;
+    for (const item of line.items.sort((a, b) => a.x - b.x)) {
+      const lead = item.str.length - item.str.trimStart().length, text = item.str.trim(), per = item.width / (item.str.length || 1);
+      const x = item.x + lead * per, right = x + text.length * per, gap = prev ? x - prev.right : 0, last = cells[cells.length - 1];
+      if (last && gap < item.size * 0.75) { last.text += (gap > item.size * 0.12 || /\s$/.test(prev.str) || lead ? ' ' : '') + text; last.right = Math.max(last.right, right); }
+      else cells.push({ text, x, right });
+      prev = { right, str: item.str };
+      width = Math.max(width, right);
+    }
+    return { y: -line.y, size: line.size, cells: cut(cells) };
+  });
+  return { rows, width: width || 600 };
+}
+
+// lines: [{ words: [{ text, x0, x1, y0, y1 }] }] from the scan reader, y measured down.
+export function rowsFromOcr(lines) {
+  // A table rule is often read as a stray | or _ : those are not words.
+  const words = (lines || []).flatMap((l) => l.words || []).map((w) => ({ ...w, text: String(w.text || '').replace(/^[|_~]+|[|_~]+$/g, '').trim() })).filter((w) => w.text);
+  const heights = words.map((w) => w.y1 - w.y0).sort((a, b) => a - b), h = heights[heights.length >> 1] || 12;
+  const groups = [];
+  for (const w of [...words].sort((a, b) => (a.y0 + a.y1) - (b.y0 + b.y1))) {
+    const cy = (w.y0 + w.y1) / 2, home = groups.find((g) => Math.abs(g.y - cy) < h * 0.55);
+    if (home) { home.words.push(w); home.y = (home.y * (home.words.length - 1) + cy) / home.words.length; } else groups.push({ y: cy, words: [w] });
+  }
+  let width = 0;
+  const rows = groups.map((g) => {
+    const cells = [];
+    for (const w of g.words.sort((a, b) => a.x0 - b.x0)) {
+      const last = cells[cells.length - 1];
+      if (last && w.x0 - last.right < h * 1.1) { last.text += ' ' + w.text.trim(); last.right = w.x1; } else cells.push({ text: w.text.trim(), x: w.x0, right: w.x1 });
+      width = Math.max(width, w.x1);
+    }
+    return { y: g.y, size: h, cells };
+  });
+  return { rows, width: width || 1000 };
+}
+
+// Pasted text: a tab or two spaces start a new cell.
+export function rowsFromText(text) {
+  let width = 0;
+  const rows = String(text || '').replace(/\r/g, '').split('\n').map((line, n) => {
+    const cells = [];
+    for (const m of line.replace(/\t/g, '    ').matchAll(/\S(?:.*?\S)??(?=\s{2,}|$)/g)) { cells.push({ text: m[0], x: m.index, right: m.index + m[0].length }); width = Math.max(width, m.index + m[0].length); }
+    return { y: n * 12, size: 10, cells };
+  }).filter((r) => r.cells.length);
+  return { rows, width: Math.max(width, 60) };
+}
+
+// ---------- Dates ----------
+
+const MONTH_WORDS = ['jan january januar janvier enero gennaio januari janeiro jän', 'feb february februar février fevrier febrero febbraio februari fevereiro', 'mar march märz maerz mars marzo maart março marco mrz',
+  'apr april avril abril aprile', 'may mai mayo maggio mei maio', 'jun june juni juin junio giugno junho', 'jul july juli juillet julio luglio julho', 'aug august août aout agosto augustus ago',
+  'sep sept september septembre septiembre settembre setembro set', 'oct october okt oktober octobre octubre ottobre outubro out', 'nov november novembre noviembre novembro', 'dec december dez dezember déc décembre decembre diciembre dic dicembre dezembro'];
+const MONTHS = new Map(MONTH_WORDS.flatMap((words, i) => words.split(' ').map((w) => [w, i + 1])));
+const iso = (y, m, d) => { y = Number(y); m = Number(m); d = Number(d); if (y < 100) y += y < 70 ? 2000 : 1900; if (!(y > 1900 && y < 2200 && m >= 1 && m <= 12 && d >= 1 && d <= new Date(y, m, 0).getDate())) return null; return y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0'); };
+const DATE_SHAPES = [
+  [/(?<!\d)(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)/u, (m) => ({ iso: iso(m[1], m[2], m[3]) })],
+  [/(?<![\d.,])(\d{1,2})([-/.])\s?(\d{1,2})\2\s?(\d{4}|\d{2})(?![\d])/u, (m, order) => {
+    const a = Number(m[1]), b = Number(m[3]);
+    if (a > 12 && b <= 12) return { iso: iso(m[4], b, a) };
+    if (b > 12 && a <= 12) return { iso: iso(m[4], a, b) };
+    // 03/04/2026 could be either: read it the way the rest of the paper says, and say it was a choice.
+    return { iso: order === 'mdy' ? iso(m[4], a, b) : iso(m[4], b, a), other: order === 'mdy' ? iso(m[4], b, a) : iso(m[4], a, b), ambiguous: a !== b, sep: m[2] };
+  }],
+  [/(?<![\d\p{L}])(\d{1,2})(?:st|nd|rd|th|\.|er)?[\s-]+(?:de\s+|of\s+)?(\p{L}{3,})\.?,?[\s-]+(?:de\s+)?(\d{4}|\d{2})(?!\d)/u, (m) => MONTHS.has(m[2].toLowerCase()) ? { iso: iso(m[3], MONTHS.get(m[2].toLowerCase()), m[1]) } : null],
+  [/(?<!\p{L})(\p{L}{3,})\.?\s+(\d{1,2})(?:st|nd|rd|th)?\s?,?\s+(\d{4})(?!\d)/u, (m) => MONTHS.has(m[1].toLowerCase()) ? { iso: iso(m[3], MONTHS.get(m[1].toLowerCase()), m[2]) } : null],
+];
+// The first date in a piece of text, or null. { iso, ambiguous?, other?, index, length }
+export function parseDate(text, order = 'dmy') {
+  let best = null;
+  for (const [re, make] of DATE_SHAPES) {
+    const m = re.exec(String(text || ''));
+    if (!m) continue;
+    const got = make(m, order);
+    if (got && got.iso && (!best || m.index < best.index)) best = { ...got, index: m.index, length: m[0].length };
+  }
+  return best;
+}
+const stripDates = (text) => { let s = String(text); for (let k = 0; k < 4; k++) { const d = parseDate(s); if (!d) break; s = s.slice(0, d.index) + ' '.repeat(d.length) + s.slice(d.index + d.length); } return s; };
+
+// ---------- Numbers ----------
+
+const NUMBER = /(?<![\p{L}\d/#]-?)(?<![\p{L}\d/#.,])[(]?[-−–]?\s?(?:[$€£₹¥]\s?)?(?:\d{1,3}(?:[.,'’]\d{3})+|\d+)(?:[.,]\d{1,4})?\)?(?:\s?%)?(?![\p{L}\d/]|[-.,]\d)/gu;
+const NUMBER_SPACED = /(?<![\p{L}\d/#]-?)(?<![\p{L}\d/#.,])[(]?[-−–]?\s?(?:[$€£₹¥]\s?)?(?:\d{1,3}(?:[.,'’   ]\d{3})+|\d+)(?:[.,]\d{1,4})?\)?(?:\s?%)?(?![\p{L}\d/]|[-.,]\d)/gu;
+// One written number as a value. style 'eu' reads "1.234" as a thousand and "1,5" as one and a half.
+export function amountOf(token, style = 'en') {
+  let s = String(token || '').trim();
+  const negative = /^\(.*\)$/.test(s) || /^[-−–]/.test(s.replace(/^[($€£₹¥\s]+/, (m) => m.replace(/[^-−–]/g, ''))) || /[-−]$/.test(s) || /\bCR\b/.test(s);
+  s = s.replace(/[^\d.,]/g, '');
+  if (!/\d/.test(s)) return null;
+  const dots = (s.match(/\./g) || []).length, commas = (s.match(/,/g) || []).length;
+  let point = '';
+  if (dots && commas) point = s.lastIndexOf('.') > s.lastIndexOf(',') ? '.' : ',';
+  else if (dots + commas === 1) {
+    const sep = dots ? '.' : ',', after = s.length - s.lastIndexOf(sep) - 1, thousands = style === 'eu' ? '.' : ',';
+    point = after === 3 && sep === thousands && !/^0/.test(s) ? '' : after === 3 && style !== 'eu' && sep === '.' ? '.' : after === 3 && sep === ',' && style === 'eu' ? ',' : after === 3 ? '' : sep;
+  }
+  const at = point ? s.lastIndexOf(point) : -1;
+  const n = Number(at < 0 ? s.replace(/[.,]/g, '') : s.slice(0, at).replace(/[.,]/g, '') + '.' + s.slice(at + 1));
+  return Number.isFinite(n) ? (negative ? -n : n) : null;
+}
+// A scan often reads 0 as O and 1 as l: put them right only where the cell is plainly a number.
+const fixDigits = (text) => /\d/.test(text) && /^[\dOoIl|SsBZ.,'’\s$€£₹¥%()-]+$/.test(text) ? text.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1').replace(/[Ss]/g, '5').replace(/B/g, '8').replace(/Z/g, '2') : text;
+function numbersIn(text, style, spaced = false) {
+  const out = [];
+  for (const m of stripDates(fixDigits(text)).matchAll(spaced ? NUMBER_SPACED : NUMBER)) {
+    const value = amountOf(m[0], style);
+    if (value !== null) out.push({ value, percent: /%\s*$/.test(m[0]), index: m.index, text: m[0].trim() });
+  }
+  return out;
+}
+const money = (list) => list.filter((n) => !n.percent);
+const round2 = (n) => Math.round(n * 100) / 100;
+const near = (a, b, slack = 0.011) => Math.abs(a - b) <= slack + 1e-9;
+
+// ---------- Labels ----------
+
+const letters = (text) => String(text).toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[\d%$€£₹¥.,:;#*()/\\+=|_-]+/g, ' ').replace(/\b(usd|eur|gbp|inr|chf|cad|aud)\b/g, ' ').replace(/\s+/g, ' ').trim();
+const SUMMARY = [
+  ['subtotal', /^(sub ?total( \w+){0,2}|exclusief btw|excl btw|wartość netto|net (amount|total|value|sum)|total (net|excl\w*|before|ex|without)( \w+){0,3}|taxable (amount|value)|amount before tax|zwischensumme|nettobetrag|netto(summe)?|summe netto|total h ?t|sous total|montant h ?t|total hors taxes?|base imponible|imponibile|subtotaal|totaal excl\w*( \w+)?)$/],
+  ['balance', /^(balance due|(total )?amount due( on( \w+)?)?|total due|somme à payer|montant à payer|należność ogółem|do zapłaty|balance|amount payable|net payable|total payable|amount to pay|to pay|please pay|pay this amount|offener betrag|zahlbetrag|zu zahlen|net à payer|reste à payer|solde( dû)?|saldo|importe a pagar|total a pagar|te betalen)$/],
+  ['paid', /^(amount paid|paid|paid to date|payments?( received)?|less (payment|deposit)s?|deposit( paid| received)?|anzahlung|bereits bezahlt|bezahlt|acompte|déjà payé|payé|pagado|pagato|betaald)$/],
+  ['total', /^(grand total|invoice total|total for this invoice|total facture|factuur totaal|totaal factuur|rechnungssumme|razem|total amount|total (incl\w*|inc|with)( \w+){0,3}|total t ?t ?c|montant t ?t ?c|gesamtbetrag|gesamtsumme|rechnungsbetrag|endbetrag|bruttobetrag|gesamt|summe|brutto|totale|totaal( incl\w*( \w+)?)?|importe total|total factura|total( \w{3})?)$/],
+  ['tax', /^((total |sales |state |local |output )?(tax|vat|v a t|gst|hst|pst|qst|cgst|sgst|igst|ust|mwst|umsatzsteuer|mehrwertsteuer|tva|t v a|iva|i v a|btw|imposto|impuestos?)( amount| total| bedrag| betrag| montant)?( incl\w*| included)?|kwota vat|(zzgl|inkl|incl|plus|dont|davon) (mwst|ust|tva|iva|btw|vat|umsatzsteuer|mehrwertsteuer)|(tax|vat|gst|tva|iva|mwst|btw) (on|sur|auf)( \w+)?)$/],
+  ['discount', /^((total |less )?(discount|rabatt|remise|descuento|sconto|korting|desconto|nachlass)s?)$/],
+  ['shipping', /^(shipping( (and|&) handling)?|shipping cost|delivery( fee| charge)?|freight|postage|carriage|p & p|handling|versand(kosten)?|porto|livraison|frais de (port|livraison)|env[ií]o|gastos de env[ií]o|spedizione|verzendkosten)$/],
+];
+// What a summary cell is about ("Sales tax (8.5%)" is tax; "Tax consulting" is nothing).
+export function summaryKind(text) {
+  if (/\b(id|no|number|nr|reg|registration|nummer|identification|numéro)\b|gstin/i.test(String(text).replace(/[\d.,%]+/g, ' ')) && /\b(tax|vat|gst|tva|iva|ust|mwst|btw)\b/i.test(text)) return null;
+  const clean = letters(text);
+  if (!clean || clean.length > 40) return null;
+  for (const [kind, re] of SUMMARY) if (re.test(clean)) return kind;
+  return null;
+}
+
+const HEADS = [
+  ['code', /^(item (no|code|number)|sku|code|art ?nr|artikel ?nr|artikelnummer|product code|part (no|number)|hsn( sac)?|ref|pos|no|s no|sr no|sl no|line|position|référence|reference)$/],
+  ['description', /^(description|title|nazwa towaru|lp nazwa towaru|item|items|item description|product|products|product name|service|services|particulars|details|name|article|bezeichnung|beschreibung|leistung|artikel|désignation|designation|libellé|descripci[oó]n|concepto|descrizione|omschrijving|descri[cç][aã]o|description of (goods|services|work)( \w+){0,3}|goods|work|task|activity)$/],
+  ['quantity', /^(qty|quantity|qnty|hoeveelheid|nombre|ilość|hours|hrs|units|count|menge|anzahl|quantité|qté|cantidad|cant|quantità|aantal|qtd|pcs|days|nos)$/],
+  ['unit', /^(unit|uom|einheit|unité|unidad)$/],
+  ['rate', /^(rate|price|vk preis|verkaufspreis|prijs per stuk|stukprijs|cena|unit price|unit cost|cost|price each|each|einzelpreis|preis|e preis|stückpreis|prix( unitaire)?|p u( h ?t)?|precio( unitario)?|prezzo( unitario)?|prijs|stuksprijs|pre[cç]o( unit[aá]rio)?|unit rate|hourly rate|mrp|net price|list price)$/],
+  ['discount', /^(discount|disc|rabatt|rabat|remise|descuento|sconto|korting)$/],
+  ['tax', /^((tax|taxes|vat|gst|mwst|ust|tva|iva|btw)( rate)?)$/],
+  ['amount', /^(amount|total|zeilenbetrag|gesamtpreis|prijs( incl\w*( btw)?)?|totaalprijs|wartość brutto|line total|sum|net|net amount|subtotal|sub total|betrag|gesamt(preis)?|summe|montant( h ?t)?|total h ?t|importe|importo|totale|bedrag|totaal|valor|extended( price)?|ext price|value|total price|price total)$/],
+];
+const headKind = (text) => { const clean = letters(text); if (!clean || clean.length > 36) return null; for (const [kind, re] of HEADS) if (re.test(clean)) return kind; return null; };
+
+const L = {
+  number: /\b(?:(?:tax\s+)?invoice|inv|bill|receipt|credit\s*note|facture|rechnungs?|factura|fattura|factuur|fatura|faktura|document|beleg)\s*[-.]?\s*(?:(?:no|nos|num|number|nr|nummer|numéro|numero|número|id)(?![\p{L}\d])\.?|n[°º])|\b(?:invoice|inv|facture|rechnung|factura)\s*#|\b(?:rechnungsnummer|rechnungsnr|factuurnummer|belegnummer|fakturanummer)(?![\p{L}\d])\.?/iu,
+  numberBare: /^(?:no|number|nr|#|n[°º]|invoice|factuur|rechnung|facture|factura|fattura)\.?\s*:?$/i,
+  numberLoose: /\b(?:invoice|rechnung|facture|factura|fattura|receipt)[ \t]+#?[ \t]?([A-Z]{0,6}[-/]?\d[\w\-/]*)/i,
+  date: /(?<![\p{L}\d])(?:invoice\s*date|date\s*of\s*(?:issue|invoice)|issue\s*date|issued(?:\s*on)?|bill(?:ing)?\s*date|receipt\s*date|rechnungsdatum|belegdatum|date\s*de\s*(?:la\s*)?factur(?:e|ation)|date\s*d[’']émission|fecha\s*de\s*(?:emisi[oó]n|factura)|data\s*(?:fattura|de\s*emiss[aã]o|emissione|documento)|factuur\s*datum|data\s*wystawienia|dated)(?![\p{L}\d])/iu,
+  dateWeak: /(?<![\p{L}])(?:date|datum|fecha|data)(?![\p{L}\d])/iu,
+  notInvoiceDate: /(?<![\p{L}\d])(?:due|deliver\w*|ship\w*|order|payment|fällig\w*|liefer\w*|échéance|venc\w*|scadenza|period|from|to|until|service)(?![\p{L}\d])/iu,
+  due: /(?<![\p{L}\d])(?:due\s*date|date\s*limite(?:\s*de\s*paiement)?|termin\s*płatności|payment\s*due(?:\s*date)?|date\s*due|due\s*(?:by|on)|pay\s*by|payable\s*by|due|fällig(?:keit)?(?:sdatum)?(?:\s*am)?|zahlbar\s*bis|zahlungsziel|(?:date\s*d[’'])?échéance|echeance|(?:fecha\s*de\s*)?vencimiento|scadenza|vervaldatum|vencimento)(?![\p{L}\d])/iu,
+  po: /(?<![\p{L}\d])(?:p\.?\s?o\.?\s*(?:number|no|nr|#)|p\.?o\.?(?=\s*[:#])|purchase\s*order(?:\s*(?:number|no|#))?|order\s*(?:number|no|nr|#|ref(?:erence)?)|your\s*(?:order|ref(?:erence)?)|bestellnummer|bestell-?nr|bon\s*de\s*commande|n[°º]\s*de\s*commande|n[°º]\s*pedido|ordine)(?![\p{L}\d])\.?/iu,
+  buyer: /^(?:bill(?:ed)?\s*to|billing\s*address|invoice(?:d)?\s*to|sold\s*to|customer(?:\s*name)?|client(?:\s*name)?|recipient|to|buyer|rechnung\s*an|rechnungsadresse|rechnungsempfänger|kunde|facturé\s*à|facturer\s*à|destinataire|adressé\s*à|facturar\s*a|cliente|destinatario|aan|klant|para|nabywca|factuuradres)(?![\p{L}])(?:\s*address)?\s*:?\s*/iu,
+  seller: /^(?:from|seller|vendor|supplier|issued\s*by|sold\s*by|payee|remit\s*to|von|absender|lieferant|de|émetteur|vendeur|proveedor|emisor|fornitore|van|sprzedawca)\s*:\s*|^(?:from|seller|vendor|supplier|issued\s*by|sold\s*by|absender|lieferant|émetteur|vendeur|proveedor|emisor|fornitore)$/iu,
+  kind: /^(?:tax\s*invoice|invoice|proforma(?:\s*invoice)?|pro\s*forma(?:\s*invoice)?|(?:payment\s*)?receipt|credit\s*note|quote|quotation|estimate|rechnung|gutschrift|angebot|facture|avoir|devis|factura|presupuesto|fattura|preventivo|factuur|offerte|fatura|original|copy|page\s*\d+.*)$/iu,
+  company: /\b(?:inc|llc|ltd|limited|gmbh|ag|s\.?a\.?s?|s\.?r\.?l|s\.?l|pty|plc|corp(?:oration)?|co|company|b\.?v|oy|ab|kg|ug|sarl|pvt|llp|lda|e\.?k|ohg)(?![\p{L}\d])\.?/iu,
+  taxId: /\b(?:VAT|TVA|USt\.?-?\s?Id\.?(?:-?\s?Nr\.?)?|UID|GSTIN|GST|ABN|ACN|EIN|TIN|NIF|CIF|NIP|P\.?\s?IVA|Partita\s*IVA|BTW|Steuernummer|Steuer-?Nr\.?|St\.?-?Nr\.?|Tax\s*(?:ID|No|Number|Reg\w*)|SIRET|SIREN|CNPJ|RFC|Company\s*(?:No|Number|Reg\w*))\b[\s.:#\-–A-Za-zÀ-ÿ°]{0,24}?((?:[A-Z]{2}\s?)?\d[\dA-Z .\-/]{5,20}[\dA-Z]|\d{2}[A-Z]{5}\d{4}[A-Z]\d[A-Z\d]{2})/u,
+  iban: /\b([A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?)\b/,
+  email: /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/,
+  skipRow: /^(?:page\s*\d+(\s*(?:of|\/)\s*\d+)?|seite\s*\d+.*|continued.*|carried\s*(?:forward|over).*|brought\s*forward.*|übertrag.*|report.*|à\s*reporter.*|suma\s*y\s*sigue.*)$/iu,
+};
+
+export function ibanOk(text) {
+  const s = String(text).replace(/\s/g, '').toUpperCase();
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(s)) return false;
+  let rem = 0;
+  for (const ch of s.slice(4) + s.slice(0, 4)) for (const d of String(/[A-Z]/.test(ch) ? ch.charCodeAt(0) - 55 : ch)) rem = (rem * 10 + Number(d)) % 97;
+  return rem === 1;
+}
+
+const SIGNS = [['€', 'EUR'], ['£', 'GBP'], ['₹', 'INR'], ['¥', 'JPY'], ['₩', 'KRW'], ['₽', 'RUB'], ['₺', 'TRY'], ['₪', 'ILS'], ['₫', 'VND'], ['฿', 'THB'], ['zł', 'PLN'], ['R$', 'BRL'], ['CA$', 'CAD'], ['C$', 'CAD'], ['AU$', 'AUD'], ['A$', 'AUD'], ['S$', 'SGD'], ['HK$', 'HKD'], ['NZ$', 'NZD'], ['Rs.', 'INR'], ['Rs ', 'INR'], ['CHF', 'CHF'], ['Fr.', 'CHF']];
+function currencyIn(text) {
+  const votes = new Map(), add = (code, n) => votes.set(code, (votes.get(code) || 0) + n);
+  for (const c of CURRENCIES) { const n = (text.match(new RegExp('(?<![A-Za-z])' + c.code + '(?![A-Za-z])', 'g')) || []).length; if (n) add(c.code, n * 2); }
+  for (const [sign, code] of SIGNS) { const n = text.split(sign).length - 1; if (n) add(code, n * (sign.length > 1 ? 2 : 1)); }
+  const dollars = text.split('$').length - 1;
+  if (dollars && ![...votes.keys()].some((k) => ['CAD', 'AUD', 'SGD', 'HKD', 'NZD', 'BRL', 'MXN', 'USD'].includes(k))) add('USD', dollars);
+  return [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+}
+
+// ---------- Reading ----------
+
+const textOf = (row) => row.cells.map((c) => c.text).join('  ');
+const anchor = (a, b) => Math.min(Math.abs(a.x - b.x), Math.abs(a.right - b.right), Math.abs((a.x + a.right) / 2 - (b.x + b.right) / 2));
+
+// pages: [{ rows, width }] from one of the builders above. options.dates: 'auto' | 'dmy' | 'mdy'.
+export function readInvoice(pages, options = {}) {
+  pages = (pages || []).filter((p) => p && p.rows && p.rows.length);
+  const flags = {}, checks = [], fields = { kind: 'Invoice', number: '', date: '', due: '', po: '', seller: '', sellerTaxId: '', buyer: '', buyerAddress: '', buyerTaxId: '', email: '', iban: '', currency: '', subtotal: null, discount: null, shipping: null, tax: null, taxRate: null, total: null, paid: null, balance: null };
+  if (!pages.length) return { fields, lines: [], checks, flags: { total: 'missing' }, status: 'empty' };
+  const all = pages.flatMap((p, n) => p.rows.map((row, i) => ({ ...row, page: n, index: i, width: p.width })));
+  const whole = all.map(textOf).join('\n');
+
+  // How this paper writes numbers: 1,234.56 or 1.234,56.
+  const tails = { en: (whole.match(/\d\.\d{2}(?!\d)/g) || []).length, eu: (whole.match(/\d,\d{2}(?!\d)/g) || []).length };
+  const style = options.numbers && options.numbers !== 'auto' ? options.numbers : tails.eu > tails.en ? 'eu' : 'en';
+
+  // Which way round 03/04/2026 is. A date that can only be read one way settles it for the page.
+  let order = options.dates && options.dates !== 'auto' ? options.dates : '', sure = !!order;
+  if (!order) {
+    let dmy = 0, mdy = 0;
+    for (const m of whole.matchAll(/(?<![\d.,])(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})(?!\d)/g)) { const a = Number(m[1]), b = Number(m[3]); if (a > 12 && b <= 12) dmy++; else if (b > 12 && a <= 12) mdy++; else if (m[2] === '.') dmy += 0.5; }
+    const code = currencyIn(whole);
+    sure = mdy !== dmy;
+    order = mdy > dmy ? 'mdy' : dmy > mdy ? 'dmy' : code === 'USD' && /\d\/\d/.test(whole) ? 'mdy' : 'dmy';
+  }
+  fields.currency = currencyIn(whole);
+
+  // ---- The lines table ----
+  const used = new Set(), key = (row) => row.page + ':' + row.index;
+  const headerOf = (row) => {
+    const cols = [], add = (kind, x, right) => {
+      if (kind === 'description' && cols.some((c) => c.key === 'description') && !cols.some((c) => c.key === 'code')) cols.find((c) => c.key === 'description').key = 'code';
+      if (kind && !cols.some((c) => c.key === kind)) cols.push({ key: kind, x, right });
+    };
+    for (const cell of row.cells) {
+      const kind = headKind(cell.text);
+      if (kind) { add(kind, cell.x, cell.right); continue; }
+      // Two headings set so close that they came out as one cell ("Disc.% Taxes"): try every place to cut it.
+      const words = cell.text.split(/\s+/), per = (cell.right - cell.x) / (cell.text.length || 1);
+      for (let k = 1; k < words.length; k++) {
+        const left = words.slice(0, k).join(' '), right = words.slice(k).join(' '), a = headKind(left), b = headKind(right);
+        if (a && b) { add(a, cell.x, cell.x + left.length * per); add(b, cell.right - right.length * per, cell.right); break; }
+      }
+    }
+    const has = (k) => cols.some((c) => c.key === k);
+    return (has('description') || has('code')) && (has('amount') || has('rate')) && cols.length >= 2 || (has('quantity') && has('rate') && has('amount')) ? cols : null;
+  };
+  const lines = [];
+  let cols = null, ended = false, pending = '', tableStart = -1, lastPage = -1;
+  const slack = (row) => row.width * 0.09;
+  for (let i = 0; i < all.length && !ended; i++) {
+    let row = all[i];
+    if (cols && lastPage >= 0 && i && all[i - 1].page !== row.page) {
+      // A new page: letterhead and addresses come before the table carries on. If the headings are printed again, go straight to them.
+      pending = '';
+      const again = all.findIndex((r, k) => k >= i && k < i + 25 && r.page === row.page && headerOf(r));
+      if (again > i) { i = again; row = all[i]; }
+    }
+    const head = headerOf(row);
+    if (head) { if (!cols) tableStart = i; cols = head; used.add(key(row)); pending = ''; lastPage = row.page; continue; }
+    if (!cols) continue;
+    const text = textOf(row).trim();
+    if (L.skipRow.test(text)) { used.add(key(row)); continue; }
+    const kinds = row.cells.map((c) => summaryKind(c.text));
+    const hasMoney = row.cells.some((c) => money(numbersIn(c.text, style, true)).length);
+    if (kinds.some((k) => k === 'total' || k === 'balance') || (hasMoney && kinds.some((k) => k === 'tax' || k === 'paid'))) { ended = true; break; }
+    if (hasMoney && kinds.some(Boolean)) continue;
+    // Everything else between the headings and the sums belongs to the table (second heading lines, notes under a line): it is never a sum.
+    used.add(key(row));
+    // Each cell goes to the heading it lines up with: by its left edge, its right edge or its middle.
+    const got = {};
+    for (const cell of row.cells) {
+      let best = null, bestD = Infinity;
+      for (const c of cols) { const d = anchor(cell, c); if (d < bestD) { best = c; bestD = d; } }
+      const wide = cols.find((c) => c.key === 'description');
+      if (wide && cell.x >= wide.x - slack(row) * 0.3 && cell.right <= (cols[cols.indexOf(wide) + 1]?.x ?? Infinity) - 1 && best.key !== 'code') best = wide, bestD = 0;
+      if (bestD > slack(row)) continue;
+      got[best.key] = got[best.key] ? got[best.key] + ' ' + cell.text : cell.text;
+    }
+    const n = (k) => { if (!got[k]) return null; const list = numbersIn(got[k], style, true); return list.length ? list[list.length - 1] : null; };
+    const qty = n('quantity'), rate = n('rate'), amount = n('amount'), tax = n('tax'), disc = n('discount');
+    const words = (got.description || '').trim(), code = (got.code || '').trim();
+    if ((amount || (qty && rate)) && (words || code || pending)) {
+      const unitIn = got.quantity ? (got.quantity.replace(/[\d.,\s]+/, '').trim().match(/^\p{L}[\p{L}.]{0,8}$/u) || [''])[0] : '';
+      const line = { description: (pending ? pending + ' ' : '') + (words || code), code: words ? code : '', quantity: qty ? qty.value : 1, unit: (got.unit || unitIn || '').trim(), rate: rate ? rate.value : null, discount: disc ? got.discount.trim() : '', tax: tax ? tax.value : null, amount: amount ? amount.value : null, page: row.page + 1 };
+      if (line.rate === null && line.amount !== null) line.rate = line.quantity ? round2(line.amount / line.quantity) : line.amount;
+      if (line.amount === null) line.amount = round2(line.quantity * line.rate);
+      lines.push(line); used.add(key(row)); pending = ''; lastPage = row.page;
+    } else if (words && !qty && !rate && !amount && Object.keys(got).every((k) => k === 'description' || k === 'code')) {
+      // Words with no numbers: the rest of a long description, or a description written above its numbers.
+      const prev = lines[lines.length - 1], before = all[i - 1];
+      if (row.page !== lastPage && !lines.length) continue;
+      if (prev && before && used.has(key(before)) && before.page === row.page && row.y - before.y < row.size * 3.2) { prev.description += ' ' + words; used.add(key(row)); }
+      else if (row.page === lastPage || lines.length) { pending = words; used.add(key(row)); }
+    }
+  }
+  // No headed table: take rows that end in money, between the top and the sums, if they look like lines.
+  if (!lines.length) {
+    const firstSum = all.findIndex((row) => row.cells.some((c) => summaryKind(c.text)));
+    const body = all.slice(0, firstSum < 0 ? all.length : firstSum).filter((row) => row.cells.length >= 2 && !L.kind.test(row.cells[0].text));
+    const loose = [];
+    for (const row of body) {
+      const last = row.cells[row.cells.length - 1], first = row.cells[0];
+      const tail = money(numbersIn(last.text, style, true));
+      if (!tail.length || !/[.,]\d{2}\)?$/.test(last.text.replace(/[^\d.,)]/g, '')) || !/\p{L}{2}/u.test(first.text) || parseDate(textOf(row)) || L.number.test(first.text) || L.due.test(first.text) || L.po.test(first.text)) continue;
+      const mid = row.cells.slice(1, -1).flatMap((c) => money(numbersIn(c.text, style, true))), amount = tail[tail.length - 1].value;
+      const q = mid.length >= 2 ? mid[0].value : mid.length === 1 && Number.isInteger(mid[0].value) && mid[0].value < 1000 ? mid[0].value : 1, rate = mid.length >= 2 ? mid[mid.length - 1].value : q ? round2(amount / q) : amount;
+      loose.push({ row, line: { description: first.text + row.cells.slice(1, -1).filter((c) => !numbersIn(c.text, style).length).map((c) => ' ' + c.text).join(''), code: '', quantity: q, unit: '', rate, discount: '', tax: null, amount, page: row.page + 1 } });
+    }
+    if (loose.length) { for (const { row, line } of loose) { lines.push(line); used.add(key(row)); } flags.lines = 'guess'; }
+  }
+
+  // ---- Sums ----
+  const found = { subtotal: [], total: [], tax: [], discount: [], shipping: [], paid: [], balance: [] };
+  for (let i = 0; i < all.length; i++) {
+    const row = all[i];
+    if (used.has(key(row))) continue;
+    row.cells.forEach((cell, c) => {
+      const kind = summaryKind(cell.text);
+      if (!kind) return;
+      const own = numbersIn(cell.text, style, true), rate = own.find((n) => n.percent);
+      // The amount is to the right, up to the next label; failing that, in the label's own cell; failing that, straight below.
+      let value = null;
+      for (let k = c + 1; k < row.cells.length; k++) { if (summaryKind(row.cells[k].text)) break; const got = money(numbersIn(row.cells[k].text, style, true)).pop(); if (got) value = got; }
+      if (!value) value = money(own).pop();
+      if (!value) for (let d = 1; d <= 2 && !value; d++) { const below = all[i + d]; if (!below || below.page !== row.page) break; const under = below.cells.filter((b) => anchor(b, cell) < slack(row) * 0.6).map((b) => money(numbersIn(b.text, style, true)).pop()).find(Boolean); if (under) value = under; }
+      const rightRate = rate || row.cells.slice(c + 1).flatMap((x) => numbersIn(x.text, style)).find((n) => n.percent);
+      if (value) found[kind].push({ value: Math.abs(value.value) === 0 ? 0 : value.value, rate: rightRate ? rightRate.value : null, at: i });
+    });
+  }
+  const pick = (k, how) => found[k].length ? how(found[k]) : null;
+  fields.subtotal = pick('subtotal', (l) => l[l.length - 1].value);
+  fields.discount = pick('discount', (l) => Math.abs(l[0].value));
+  fields.shipping = pick('shipping', (l) => l[0].value);
+  fields.paid = pick('paid', (l) => Math.abs(l[l.length - 1].value));
+  fields.total = pick('total', (l) => Math.max(...l.map((x) => x.value)));
+  fields.balance = pick('balance', (l) => l[l.length - 1].value);
+  if (fields.total === null && fields.balance !== null) { fields.total = round2(fields.balance + (fields.paid || 0)); }
+  const lineSum = lines.length ? round2(lines.reduce((s, l) => s + (l.amount || 0), 0)) : null;
+  if (found.tax.length) {
+    const sum = round2(found.tax.reduce((s, t) => s + t.value, 0)), base = fields.subtotal ?? lineSum;
+    const need = fields.total !== null && base !== null ? round2(fields.total - base - (fields.shipping || 0) + (fields.discount || 0)) : null;
+    const one = need !== null ? found.tax.find((t) => near(t.value, need, 0.02)) : null;
+    fields.tax = need === null || near(sum, need, 0.02) ? sum : one ? one.value : found.tax[0].value;
+    const rates = [...new Set(found.tax.map((t) => t.rate).filter((r) => r !== null))];
+    fields.taxRate = rates.length === 1 ? rates[0] : rates.length > 1 && near(sum, fields.tax) ? round2(rates.reduce((a, b) => a + b, 0)) : null;
+  }
+
+  if (found.subtotal.length > 1 && fields.total !== null) { const fit = found.subtotal.find((c) => near(c.value + (fields.tax || 0) + (fields.shipping || 0) - (fields.discount || 0), fields.total, 0.021)); if (fit) fields.subtotal = fit.value; }
+  // ---- Do the sums agree? ----
+  const tol = (n) => 0.011 * Math.max(1, n);
+  if (lines.length) {
+    const bad = lines.filter((l) => l.rate !== null && l.amount !== null && !near(l.quantity * l.rate, l.amount, 0.011 + Math.abs(l.amount) * 0.0005) && !l.discount).length;
+    const base = fields.subtotal ?? (fields.total !== null ? round2(fields.total - (fields.tax || 0) - (fields.shipping || 0) + (fields.discount || 0)) : null);
+    let added = null;
+    if (base !== null) {
+      const gross = fields.total !== null && near(lineSum, fields.total, tol(lines.length));
+      added = near(lineSum, base, tol(lines.length)) || gross || (fields.discount !== null && near(lineSum - fields.discount, base, tol(lines.length)));
+      checks.push({ id: 'lines', ok: added, text: added ? 'The lines add up' : 'The lines add up to ' + lineSum.toFixed(2) + ', the paper says ' + (fields.total !== null && Math.abs(lineSum - fields.total) < Math.abs(lineSum - base) ? fields.total : base).toFixed(2) });
+    }
+    // A line that is not quantity times price is normal when it carries a discount or tax; it only matters if the lines don't add up either.
+    if (bad && !added) checks.push({ id: 'rows', ok: false, text: bad + (bad === 1 ? ' line does' : ' lines do') + ' not equal quantity times price' });
+  }
+  if (fields.subtotal === null && lineSum !== null && (fields.total === null || lineSum <= fields.total + 0.011)) { fields.subtotal = lineSum; flags.subtotal = 'worked out'; }
+  if (fields.total !== null && fields.subtotal !== null) {
+    const rest = round2(fields.total - fields.subtotal - (fields.shipping || 0) + (fields.discount || 0));
+    if (fields.tax === null) {
+      if (near(rest, 0, 0.011)) fields.tax = null;
+      else if (rest > 0 && rest < fields.subtotal * 0.5) { fields.tax = rest; flags.tax = 'worked out'; }
+    }
+    const ok = near(fields.subtotal - (fields.discount || 0) + (fields.shipping || 0) + (fields.tax || 0), fields.total, 0.021) || (fields.tax !== null && near(fields.subtotal, fields.total, 0.021));
+    checks.push({ id: 'sum', ok, text: ok ? 'Subtotal, tax and total agree' : 'Subtotal, tax and total do not agree' });
+    if (fields.tax && fields.taxRate === null && fields.subtotal > 0) { const r = fields.tax / (fields.subtotal - (fields.discount || 0)) * 100, snap = Math.round(r * 4) / 4; if (Math.abs(r - snap) < 0.06 && snap > 0 && snap <= 40) { fields.taxRate = snap; flags.taxRate = 'worked out'; } }
+  } else if (fields.total === null && fields.subtotal !== null) { fields.total = round2(fields.subtotal - (fields.discount || 0) + (fields.shipping || 0) + (fields.tax || 0)); flags.total = 'worked out'; }
+  if (fields.balance === null && fields.total !== null && fields.paid !== null) fields.balance = round2(fields.total - fields.paid);
+
+  // ---- Number, dates, order number ----
+  const candidates = (i, c, match) => {
+    const row = all[i], cell = row.cells[c], out = [];
+    const rest = cell.text.slice(match.index + match[0].length).replace(/^[\s:#.\-–]+/, '');
+    if (rest) out.push(rest);
+    for (let k = c + 1; k < row.cells.length; k++) out.push(row.cells[k].text);
+    for (let d = 1; d <= 2; d++) { const below = all[i + d]; if (!below || below.page !== row.page) break; for (const b of below.cells) if (anchor(b, cell) < slack(row) * 0.6) out.push(b.text); }
+    return out;
+  };
+  const seek = (re, test, { skip } = {}) => {
+    for (let i = 0; i < all.length; i++) for (let c = 0; c < all[i].cells.length; c++) {
+      const cell = all[i].cells[c], m = re.exec(cell.text);
+      if (!m || (skip && skip(cell.text, m))) continue;
+      for (const cand of candidates(i, c, m)) { const got = test(cand); if (got) return got; }
+    }
+    return null;
+  };
+  const token = (text) => { const t = String(text).replace(/^[#:\s]+/, ''); if (parseDate(t) && parseDate(t).index === 0) return null; const m = /^(?:[A-Z]{1,3} )?[A-Z0-9][\w\-/.]*\d[\w\-/]*|^\d+/i.exec(t); return m && m[0].length <= 30 ? m[0].replace(/[.]+$/, '') : null; };
+  const loose = (L.numberLoose.exec(whole) || [])[1] || '';
+  fields.number = seek(L.number, token) || (loose && !(parseDate(loose)?.index === 0) ? loose : '') || seek(L.numberBare, token) || '';
+  if (!fields.number) flags.number = 'missing';
+  const dated = (text) => parseDate(text, order);
+  const notes = [];
+  const mainDate = seek(L.date, dated) || seek(L.dateWeak, dated, { skip: (text, m) => L.notInvoiceDate.test(text.slice(0, m.index)) || L.due.test(text.slice(Math.max(0, m.index - 14), m.index + m[0].length + 24)) });
+  const dueDate = seek(L.due, dated);
+  let first = mainDate;
+  if (!first) { for (const row of all.slice(0, 40)) { const d = dated(textOf(row)); if (d && !L.due.test(textOf(row))) { first = d; flags.date = 'guess'; break; } } }
+  if (first) fields.date = first.iso; else flags.date = 'missing';
+  if (dueDate) fields.due = dueDate.iso;
+  // A due date before the invoice date means the day and month were read the wrong way round.
+  if (first && dueDate && fields.due < fields.date && (first.other || dueDate.other)) {
+    const a = first.other || first.iso, b = dueDate.other || dueDate.iso;
+    if (b >= a) { fields.date = a; fields.due = b; notes.push('swapped'); }
+  }
+  if ((first && first.ambiguous) || (dueDate && dueDate.ambiguous)) { if (!sure && !notes.length) flags.date = flags.date || 'day or month first?'; }
+  fields.po = seek(L.po, (text) => { if (/^\s*box\b/i.test(text)) return null; const m = /^[#:\s]*([\w\-/.]*\d[\w\-/]*)/.exec(text); return m ? m[1] : null; }) || '';
+
+  // ---- Who it is from and for ----
+  const top = all.filter((row) => row.page === 0 && (tableStart < 0 || row.index < all[tableStart].index || all[tableStart].page > 0));
+  const zone = top.length ? top : all.filter((row) => row.page === 0).slice(0, 25);
+  const isLabel = (text) => L.number.test(text) || L.date.test(text) || L.due.test(text) || L.po.test(text) || L.dateWeak.test(text) || summaryKind(text) || /^(?:terms|payment terms|currency|page|tel|phone|fax|email|e-mail|web|www|ship\s*to|deliver\s*to|lieferadresse|afleveradres|factuuradres|(?:delivery|shipping|billing)\s*address|nip|adres)\b/i.test(text);
+  const column = (i, c, name) => {
+    const row = zone[i], cell = row.cells[c], out = [];
+    if (name) out.push(name);
+    let prevY = row.y;
+    for (let d = i + 1; d < zone.length && out.length < 6; d++) {
+      const below = zone[d];
+      if (below.y - prevY > below.size * 3.4) break;
+      const b = below.cells.find((x) => Math.abs(x.x - cell.x) < slack(row) * 0.5);
+      if (!b) { if (out.length) break; continue; }
+      if (isLabel(b.text) || L.buyer.test(b.text) && b.text.length < 30) { if (out.length) break; prevY = below.y; continue; }
+      out.push(b.text); prevY = below.y;
+    }
+    return out;
+  };
+  let buyerCell = null;
+  outer: for (let i = 0; i < zone.length; i++) for (let c = 0; c < zone[i].cells.length; c++) {
+    const cell = zone[i].cells[c], m = L.buyer.exec(cell.text);
+    if (!m || (/^to\s*:?\s*/i.test(m[0]) && !/^to\s*:?\s*$/i.test(cell.text) && !/^to\s*:/i.test(cell.text))) continue;
+    const rest = cell.text.slice(m[0].length).trim(), beside = zone[i].cells[c + 1];
+    // The name can sit beside the label ("Customer:  Pine Co") with the address under the name.
+    const side = !rest && beside && /\p{L}{2}/u.test(beside.text) && !isLabel(beside.text) && !L.buyer.test(beside.text) && !parseDate(beside.text);
+    const got = side ? column(i, c + 1, beside.text) : column(i, c, rest && !isLabel(rest) ? rest : '');
+    if (got.length) { fields.buyer = got[0]; fields.buyerAddress = got.slice(1).filter((t) => !L.taxId.test(t) && !L.email.test(t)).join(', '); buyerCell = { x: cell.x, from: zone[i].y, to: zone[i].y + (got.length + 1) * zone[i].size * 2.2, texts: got }; break outer; }
+  }
+  const inBuyer = (row, cell) => buyerCell && buyerCell.texts.includes(cell.text);
+  let seller = '';
+  for (let i = 0; i < zone.length && !seller; i++) for (let c = 0; c < zone[i].cells.length && !seller; c++) {
+    const cell = zone[i].cells[c], m = L.seller.exec(cell.text);
+    if (!m) continue;
+    const rest = cell.text.slice(m[0].length).trim();
+    seller = column(i, c, rest)[0] || '';
+    // A look that prints the name elsewhere leaves the address first under From: that is not a name.
+    if (/^\d/.test(seller) || !/\p{L}{2}/u.test(seller)) seller = '';
+  }
+  if (!seller) {
+    const pool = zone.slice(0, 18).flatMap((row) => row.cells.filter((cell) => /\p{L}{2}/u.test(cell.text) && !L.kind.test(cell.text.trim()) && !/^(?:tax\s+)?(?:invoice|receipt|rechnung|facture|factura|fattura|factuur|faktura|kopie|copy)(?![\p{L}])/iu.test(cell.text.trim()) && !isLabel(cell.text) && !L.buyer.test(cell.text) && !inBuyer(row, cell) && !parseDate(cell.text) && !L.email.test(cell.text) && !/^\+?[\d\s()./-]{7,}$/.test(cell.text) && cell.text.length <= 70).map((cell) => ({ cell, row })));
+    const sizes = zone.map((r) => r.size).sort((a, b) => a - b), usual = sizes[sizes.length >> 1] || 10;
+    const firm = pool.filter((p) => p.row.index < 12).find((p) => L.company.test(p.cell.text)), big = [...pool].filter((p) => p.row.size > usual * 1.25).sort((a, b) => b.row.size - a.row.size)[0];
+    seller = (firm || big || pool[0])?.cell.text || '';
+    if (seller && !firm && !big) flags.seller = 'guess';
+  }
+  fields.seller = seller.replace(/\s+(?:tax\s+)?(?:invoice|rechnung|facture|factura)$/i, '').replace(/[,;:]+$/, '');
+  if (!seller) flags.seller = 'missing';
+  if (!fields.buyer) flags.buyer = 'missing';
+  for (const row of all) for (const cell of row.cells) {
+    const id = L.taxId.exec(cell.text);
+    if (id) { const value = id[1].trim().replace(/[\s.]+$/, ''); if (inBuyer(row, cell)) fields.buyerTaxId ||= value; else if (!fields.sellerTaxId) fields.sellerTaxId = value; else if (!fields.buyerTaxId && value !== fields.sellerTaxId && buyerCell && Math.abs(cell.x - buyerCell.x) < slack(row)) fields.buyerTaxId = value; }
+    const bank = L.iban.exec(cell.text.toUpperCase());
+    if (bank && !fields.iban && ibanOk(bank[1])) fields.iban = bank[1].replace(/\s/g, '');
+    const mail = L.email.exec(cell.text);
+    if (mail && !fields.email && !inBuyer(row, cell)) fields.email = mail[0];
+  }
+  const kind = zone.slice(0, 12).flatMap((r) => r.cells).map((c) => c.text.trim()).find((t) => L.kind.test(t) && !/^(page|original|copy)/i.test(t));
+  if (kind) fields.kind = /credit|gutschrift|avoir/i.test(kind) ? 'Credit note' : /receipt/i.test(kind) ? 'Receipt' : /quot|estimate|angebot|devis|presupuesto|preventivo|offerte/i.test(kind) ? 'Quote' : /pro\s*forma/i.test(kind) ? 'Proforma' : 'Invoice';
+
+  if (fields.total === null) flags.total = 'missing';
+  const failed = checks.filter((c) => !c.ok).length, proved = checks.some((c) => c.ok);
+  const status = fields.total === null && !lines.length ? 'empty' : failed || fields.total === null || flags.number || flags.date === 'missing' || flags.lines === 'guess' && !proved ? 'check' : proved ? 'ok' : 'check';
+  if (!checks.length && fields.total !== null) checks.push({ id: 'none', ok: false, text: 'Only a total was found, so nothing could be checked against it' });
+  return { fields, lines, checks, flags, status, style, order };
+}
+
+// ---------- Out to a spreadsheet ----------
+
+export const INVOICE_COLUMNS = ['File', 'Type', 'Invoice number', 'Invoice date', 'Due date', 'PO number', 'Seller', 'Seller tax ID', 'Buyer', 'Buyer address', 'Buyer tax ID', 'Currency', 'Subtotal', 'Discount', 'Shipping', 'Tax', 'Tax rate %', 'Total', 'Paid', 'Balance due', 'IBAN', 'Email', 'Checked'];
+export const READ_LINE_COLUMNS = ['File', 'Invoice number', 'Line', 'Code', 'Description', 'Quantity', 'Unit', 'Unit price', 'Tax %', 'Amount'];
+const blank = (v) => v === null || v === undefined ? '' : v;
+const verdict = (r) => r.status === 'ok' ? 'Sums agree' : r.status === 'empty' ? 'Nothing found' : 'Check: ' + ([...r.checks.filter((c) => !c.ok).map((c) => c.text), ...Object.entries(r.flags).map(([k, v]) => k + ' ' + v)].join('; ') || 'not proven');
+export const invoiceRow = (r) => { const f = r.fields; return [r.file || '', f.kind, f.number, f.date, f.due, f.po, f.seller, f.sellerTaxId, f.buyer, f.buyerAddress, f.buyerTaxId, f.currency, blank(f.subtotal), blank(f.discount), blank(f.shipping), blank(f.tax), blank(f.taxRate), blank(f.total), blank(f.paid), blank(f.balance), f.iban, f.email, verdict(r)]; };
+export const lineRows = (r) => r.lines.map((l, i) => [r.file || '', r.fields.number, i + 1, l.code || '', l.description, blank(l.quantity), l.unit || '', blank(l.rate), blank(l.tax), blank(l.amount)]);
+
+// layout 'book': one workbook, an Invoices sheet and a Lines sheet. 'flat': one sheet, a row per line with the invoice beside it.
+// 'tabs': one workbook, a sheet per invoice. 'each': a workbook per invoice (returns several).
+export function invoiceBooks(list, layout = 'book') {
+  const single = (r) => [['Field', 'Value'], ...INVOICE_COLUMNS.map((name, i) => [name, invoiceRow(r)[i]]), [], READ_LINE_COLUMNS.slice(2), ...lineRows(r).map((row) => row.slice(2))];
+  const nameOf = (r, i) => (r.fields.number || (r.file || '').replace(/\.[^.]+$/, '') || 'Invoice ' + (i + 1)).replace(/[\\/?*[\]:]/g, '-').slice(0, 28);
+  if (layout === 'each') return list.map((r, i) => ({ name: nameOf(r, i) + '.xlsx', sheets: [{ name: 'Invoice', rows: single(r) }] }));
+  if (layout === 'tabs') return [{ name: 'invoices.xlsx', sheets: list.map((r, i) => ({ name: nameOf(r, i), rows: single(r) })) }];
+  if (layout === 'flat') {
+    const keep = INVOICE_COLUMNS.slice(0, -1), rows = [[...keep, ...READ_LINE_COLUMNS.slice(2), 'Checked']];
+    for (const r of list) { const head = invoiceRow(r), body = lineRows(r); for (const line of body.length ? body : [Array(READ_LINE_COLUMNS.length).fill('')]) rows.push([...head.slice(0, -1), ...line.slice(2), head[head.length - 1]]); }
+    return [{ name: 'invoices.xlsx', sheets: [{ name: 'Invoice lines', rows }] }];
+  }
+  return [{ name: 'invoices.xlsx', sheets: [{ name: 'Invoices', rows: [INVOICE_COLUMNS, ...list.map(invoiceRow)] }, { name: 'Lines', rows: [READ_LINE_COLUMNS, ...list.flatMap(lineRows)] }] }];
+}
+
+// Adds new invoices to a workbook made here before (or any sheet whose first row uses these column names, in any order).
+// An invoice already in the sheet (same seller and number) is left out and counted.
+export function appendToBook(book, list) {
+  const sheets = (book?.sheets || []).map((s) => ({ name: s.name, rows: s.rows.map((r) => [...r]) }));
+  const norm = (v) => String(v ?? '').trim().toLowerCase();
+  const find = (columns, must) => sheets.find((s) => { const head = (s.rows[0] || []).map(norm); return must.every((m) => head.includes(norm(m))); });
+  let main = find(INVOICE_COLUMNS, ['Invoice number', 'Total']), detail = sheets.find((s) => s !== main && (s.rows[0] || []).map(norm).includes('description') && (s.rows[0] || []).map(norm).includes('invoice number'));
+  if (!main) { main = { name: 'Invoices', rows: [INVOICE_COLUMNS] }; sheets.push(main); }
+  if (!detail) { detail = { name: 'Lines', rows: [READ_LINE_COLUMNS] }; sheets.push(detail); }
+  const place = (sheet, names, row) => { const head = sheet.rows[0].map(norm), out = Array(head.length).fill(''); names.forEach((name, i) => { const at = head.indexOf(norm(name)); if (at >= 0) out[at] = row[i]; }); return out; };
+  const head = main.rows[0].map(norm), nAt = head.indexOf('invoice number'), sAt = head.indexOf('seller');
+  const seen = new Set(main.rows.slice(1).map((r) => norm(r[nAt]) + '|' + (sAt >= 0 ? norm(r[sAt]) : '')));
+  let added = 0, skipped = 0;
+  for (const r of list) {
+    const id = norm(r.fields.number) + '|' + (sAt >= 0 ? norm(r.fields.seller) : '');
+    if (r.fields.number && seen.has(id)) { skipped++; continue; }
+    seen.add(id); added++;
+    main.rows.push(place(main, INVOICE_COLUMNS, invoiceRow(r)));
+    for (const line of lineRows(r)) detail.rows.push(place(detail, READ_LINE_COLUMNS, line));
+  }
+  return { book: { sheets }, added, skipped };
+}
+
+// What was read, as an invoice the maker can open and change.
+export function toMakerInvoice(result, today = new Date()) {
+  const f = result.fields, inv = emptyInvoice(today);
+  const kinds = { 'Credit note': 'credit', Receipt: 'receipt', Quote: 'quote', Proforma: 'proforma' };
+  Object.assign(inv, { kind: kinds[f.kind] || 'invoice', number: f.number || inv.number, date: f.date || inv.date, terms: 'custom', due: f.due || '', po: f.po, currency: f.currency || inv.currency });
+  inv.from.name = f.seller; inv.from.taxId = f.sellerTaxId; inv.from.email = f.email;
+  inv.to.name = f.buyer; inv.to.address = f.buyerAddress.replace(/, /g, '\n'); inv.to.taxId = f.buyerTaxId;
+  if (f.iban) inv.payment = 'IBAN: ' + f.iban;
+  const rate = f.taxRate ?? 0;
+  inv.taxes = [{ id: 't1', name: 'Tax', rate }];
+  inv.lines = result.lines.length ? result.lines.map((l) => ({ ...emptyLine(), description: l.description, quantity: l.quantity ?? 1, unit: l.unit || '', rate: l.rate ?? l.amount ?? 0 })) : [{ ...emptyLine(), description: 'Total as read', quantity: 1, rate: f.subtotal ?? f.total ?? 0 }];
+  inv.shipping = f.shipping || 0; inv.discount = f.discount || 0; inv.discountType = 'amount'; inv.paid = f.paid || 0;
+  return inv;
+}
+
+// After a person corrects a field: do the sums agree now? Changes nothing but checks and status.
+export function audit(result) {
+  const v = (x) => x === null || x === undefined || x === '' || !Number.isFinite(Number(x)) ? null : Number(x);
+  const f = result.fields, lines = result.lines, checks = [], total = v(f.total), subtotal = v(f.subtotal), tax = v(f.tax), ship = v(f.shipping) || 0, disc = v(f.discount) || 0;
+  const tol = 0.011 * Math.max(1, lines.length), sum = lines.length ? round2(lines.reduce((n, l) => n + (v(l.amount) || 0), 0)) : null;
+  if (lines.length) {
+    const bad = lines.filter((l) => v(l.rate) !== null && v(l.amount) !== null && !near(v(l.quantity) * v(l.rate), v(l.amount), 0.011 + Math.abs(v(l.amount)) * 0.0005) && !l.discount).length;
+    if (bad) checks.push({ id: 'rows', ok: false, text: bad + (bad === 1 ? ' line does' : ' lines do') + ' not equal quantity times price' });
+    const base = subtotal ?? (total !== null ? round2(total - (tax || 0) - ship + disc) : null);
+    if (base !== null) { const ok = near(sum, base, tol) || (total !== null && near(sum, total, tol)) || (disc && near(sum - disc, base, tol)); checks.push({ id: 'lines', ok: !!ok, text: ok ? 'The lines add up' : 'The lines add up to ' + sum.toFixed(2) + ', the paper says ' + (total !== null && Math.abs(sum - total) < Math.abs(sum - base) ? total : base).toFixed(2) }); }
+  }
+  if (total !== null && subtotal !== null) { const ok = near(subtotal - disc + ship + (tax || 0), total, 0.021) || (tax !== null && near(subtotal, total, 0.021)); checks.push({ id: 'sum', ok, text: ok ? 'Subtotal, tax and total agree' : 'Subtotal, tax and total do not agree' }); }
+  if (!checks.length && total !== null) checks.push({ id: 'none', ok: false, text: 'Only a total was found, so nothing could be checked against it' });
+  const flags = { ...result.flags };
+  if (f.number) delete flags.number; else flags.number = 'missing';
+  if (f.date) { if (flags.date === 'missing') delete flags.date; } else flags.date = 'missing';
+  if (total !== null) delete flags.total; else flags.total = 'missing';
+  if (f.seller) delete flags.seller;
+  if (f.buyer) delete flags.buyer;
+  const failed = checks.some((c) => !c.ok), proved = checks.some((c) => c.ok);
+  const status = total === null && !lines.length ? 'empty' : failed || total === null || flags.number || flags.date === 'missing' ? 'check' : proved ? 'ok' : 'check';
+  return { ...result, checks, flags, status };
+}

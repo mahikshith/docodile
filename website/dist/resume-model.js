@@ -4,6 +4,8 @@
 // section order, hidden sections, renamed headings and custom sections.
 // Everything here is plain data and runs the same in Node and the browser.
 
+import { texEscape } from './tex.js';
+
 export const TEMPLATES = [
   { id: 'classic', name: 'Classic', note: 'Centred name, ruled headings. Reads well everywhere.', font: 'serif', accent: '1F2937', columns: 1 },
   { id: 'modern', name: 'Modern', note: 'Left-aligned, coloured headings, clean sans-serif.', font: 'sans', accent: '1D4ED8', columns: 1 },
@@ -15,8 +17,17 @@ export const TEMPLATES = [
   { id: 'newgrad', name: 'New grad', note: 'The Big Tech format with education and projects first. For students and first jobs.', font: 'serif', accent: '111111', columns: 1 },
   { id: 'harvard', name: 'Harvard', note: 'The careers-office classic: serif, centred name, education first. Banks and consulting like it.', font: 'serif', accent: '111111', columns: 1 },
   { id: 'minimal', name: 'Minimal', note: 'No lines, no colour, lots of air. Lets the words do the work.', font: 'sans', accent: '3F3F46', columns: 1 },
+  { id: 'plain', name: 'Plain', note: 'Black text, capital headings, nothing else. The safest thing to feed an upload portal.', font: 'arial', accent: '111111', columns: 1 },
+  { id: 'shaded', name: 'Shaded', note: 'Each heading sits on a soft tinted bar. Easy to scan.', font: 'sans', accent: '1F4E79', columns: 1 },
+  { id: 'elegant', name: 'Elegant', note: 'Centred, light spaced headings, Garamond. For law, writing and the arts.', font: 'garamond', accent: '7A1F3D', columns: 1 },
+  { id: 'bold', name: 'Bold', note: 'A very large name and a colour bar by each heading.', font: 'roboto', accent: 'B91C1C', columns: 1 },
+  { id: 'band', name: 'Band', note: 'Your name on a coloured band, one column underneath.', font: 'lato', accent: '0F4C5C', columns: 1 },
+  { id: 'timeline', name: 'Dates first', note: 'Dates run down the left edge, as in the LaTeX ModernCV style. Common in Europe.', font: 'sourcesans', accent: '2563EB', columns: 1 },
+  { id: 'europe', name: 'Europe CV', note: 'Dates on the left, ruled headings, room for a photo. The layout Europass readers expect.', font: 'arial', accent: '1E4E9D', columns: 1 },
+  { id: 'latex', name: 'LaTeX', note: 'The look of the popular LaTeX resume templates: Times, ruled headings, tight lines.', font: 'times', accent: '111111', columns: 1 },
   { id: 'sidebar', name: 'Sidebar', note: 'Two columns. For handing to people, not upload portals.', font: 'sans', accent: '334155', columns: 2 },
   { id: 'banner', name: 'Banner', note: 'Coloured header band, two columns. For people, not upload portals.', font: 'sans', accent: '4338CA', columns: 2 },
+  { id: 'rightbar', name: 'Sidebar right', note: 'Two columns with the short sections on the right. For people, not upload portals.', font: 'opensans', accent: '0F766E', columns: 2 },
 ];
 
 // Every section, in the default order, with the fields its entries have.
@@ -25,7 +36,7 @@ export const SECTIONS = [
   { key: 'summary', title: 'Summary', kind: 'text' },
   { key: 'work', title: 'Experience', kind: 'entry', fields: ['position', 'name', 'location', 'startDate', 'endDate', 'url', 'summary', 'highlights'], labels: { position: 'Job title', name: 'Company' } },
   { key: 'projects', title: 'Projects', kind: 'entry', fields: ['name', 'description', 'startDate', 'endDate', 'url', 'highlights'], labels: { name: 'Project', description: 'One-line description' } },
-  { key: 'education', title: 'Education', kind: 'entry', fields: ['studyType', 'area', 'institution', 'location', 'startDate', 'endDate', 'score', 'courses'], labels: { studyType: 'Degree', area: 'Subject', institution: 'School', score: 'Grade', courses: 'Courses' } },
+  { key: 'education', title: 'Education', kind: 'entry', fields: ['studyType', 'area', 'institution', 'location', 'startDate', 'endDate', 'score', 'courses', 'highlights'], labels: { studyType: 'Degree', area: 'Subject', institution: 'School', score: 'Grade', courses: 'Courses', highlights: 'Notes (thesis, honours, activities)' } },
   { key: 'skills', title: 'Skills', kind: 'keywords', fields: ['name', 'keywords'], labels: { name: 'Group', keywords: 'Skills' } },
   { key: 'certificates', title: 'Certifications', kind: 'entry', fields: ['name', 'issuer', 'date', 'url'], labels: { name: 'Certificate', issuer: 'Issued by' } },
   { key: 'awards', title: 'Awards', kind: 'entry', fields: ['title', 'awarder', 'date', 'summary'], labels: { title: 'Award', awarder: 'From' } },
@@ -39,6 +50,7 @@ export const sectionInfo = (key) => SECTIONS.find((s) => s.key === key) || { key
 export const CUSTOM_FIELDS = ['title', 'subtitle', 'location', 'date', 'url', 'summary', 'highlights'];
 
 const DEFAULT_ORDER = { classic: null, modern: null, compact: null, sidebar: null, banner: null,
+  latex: ['summary', 'education', 'work', 'projects', 'skills', 'awards', 'certificates', 'publications', 'volunteer', 'languages', 'interests', 'references'],
   technical: ['summary', 'skills', 'work', 'projects', 'education', 'certificates', 'awards', 'publications', 'volunteer', 'languages', 'interests', 'references'],
   executive: ['summary', 'work', 'education', 'awards', 'certificates', 'skills', 'volunteer', 'languages', 'publications', 'projects', 'interests', 'references'],
   academic: ['summary', 'education', 'publications', 'work', 'awards', 'projects', 'skills', 'certificates', 'languages', 'volunteer', 'interests', 'references'],
@@ -82,7 +94,7 @@ export const SIZES = [9, 9.5, 10, 10.5, 11, 11.5, 12];
 export const MARGINS = { narrow: 36, normal: 54, wide: 72 };
 export const LINE_HEIGHTS = [1, 1.15, 1.3, 1.5];
 
-export const spacingFor = (template) => ['compact', 'bigtech', 'newgrad'].includes(template) ? 'tight' : ['executive', 'minimal'].includes(template) ? 'roomy' : 'normal';
+export const spacingFor = (template) => ['compact', 'bigtech', 'newgrad', 'latex', 'plain'].includes(template) ? 'tight' : ['executive', 'minimal', 'elegant'].includes(template) ? 'roomy' : 'normal';
 
 export function settingsOf(resume) {
   const s = resume?.meta?.whitewash || {};
@@ -260,7 +272,7 @@ export function entryParts(key, item, style = 'mon-yyyy', lang = 'en') {
     case 'work': return { title: item.position, sub: item.name, where: item.location, when: range(item.startDate, item.endDate), url: item.url, text: item.summary, bullets: item.highlights };
     case 'volunteer': return { title: item.position, sub: item.organization, when: range(item.startDate, item.endDate), text: item.summary, bullets: item.highlights };
     case 'projects': return { title: item.name, sub: item.description, when: item.startDate || item.endDate ? range(item.startDate, item.endDate) : '', url: item.url, bullets: item.highlights };
-    case 'education': return { title: [item.studyType, item.area].filter(Boolean).join(', ') || item.institution, sub: item.studyType || item.area ? item.institution : '', where: item.location, when: range(item.startDate, item.endDate, { present: false }), text: [item.score ? L.grade + ': ' + item.score : '', item.courses?.length ? L.courses + ': ' + item.courses.join(', ') : ''].filter(Boolean).join('\n') };
+    case 'education': return { title: [item.studyType, item.area].filter(Boolean).join(', ') || item.institution, sub: item.studyType || item.area ? item.institution : '', where: item.location, when: range(item.startDate, item.endDate, { present: false }), text: [item.score ? L.grade + ': ' + item.score : '', item.courses?.length ? L.courses + ': ' + item.courses.join(', ') : ''].filter(Boolean).join('\n'), bullets: item.highlights };
     case 'certificates': return { title: item.name, sub: item.issuer, when: date(item.date), url: item.url };
     case 'awards': return { title: item.title, sub: item.awarder, when: date(item.date), text: item.summary };
     case 'publications': return { title: item.name, sub: item.publisher, when: date(item.releaseDate), url: item.url, text: item.summary };
@@ -367,6 +379,41 @@ export function toMarkdown(resume) {
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }
 
+// The resume as a LaTeX file that compiles on its own with pdfLaTeX or
+// XeLaTeX and uses only packages every TeX install has.
+export function toLatex(resume) {
+  const r = normalize(resume), s = settingsOf(r);
+  const esc = texEscape, url = (h) => safeHref(h).replace(/[%#\\{}]/g, (c) => '\\' + c);
+  const rich = (t) => inlineRuns(t).map((x) => x.b ? '\\textbf{' + esc(x.text) + '}' : x.i ? '\\textit{' + esc(x.text) + '}' : x.href ? '\\href{' + url(x.href) + '}{' + esc(x.text) + '}' : esc(x.text)).join('');
+  const out = ['\\documentclass[10pt]{article}', '\\usepackage[margin=0.7in]{geometry}', '\\usepackage{iftex}', '\\ifPDFTeX\\usepackage[T1]{fontenc}\\usepackage[utf8]{inputenc}\\fi', '\\usepackage{enumitem}', '\\usepackage[hidelinks]{hyperref}', '\\pagestyle{empty}', '\\setlength{\\parindent}{0pt}', '\\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt,parsep=0pt}',
+    '\\newcommand{\\resumesection}[1]{\\vspace{8pt}{\\large\\bfseries\\scshape #1}\\\\[-6pt]\\rule{\\linewidth}{0.4pt}\\vspace{2pt}}',
+    '\\newcommand{\\resumeentry}[2]{\\textbf{#1}\\hfill #2\\par}', '', '\\begin{document}', ''];
+  out.push('\\begin{center}');
+  if (r.basics.name) out.push('{\\Huge\\bfseries ' + esc(r.basics.name) + '}\\\\[4pt]');
+  if (r.basics.label) out.push('{\\large ' + esc(r.basics.label) + '}\\\\[3pt]');
+  const contact = contactParts(r.basics).map((p) => p.href ? '\\href{' + url(p.href) + '}{' + esc(p.text) + '}' : esc(p.text));
+  if (contact.length) out.push(contact.join(' \\textbar{} '));
+  out.push('\\end{center}');
+  for (const sec of visibleSections(r)) {
+    out.push('', sec.title ? '\\resumesection{' + esc(sec.title) + '}' : '', '');
+    if (sec.kind === 'text') { out.push(rich(sec.text).replace(/\n\s*\n/g, '\n\n')); continue; }
+    if (sec.kind === 'keywords') { out.push('\\begin{itemize}', ...sec.items.map((i) => '  \\item ' + (i.name ? '\\textbf{' + esc(i.name) + ':} ' : '') + i.keywords.map(esc).join(', ')), '\\end{itemize}'); continue; }
+    if (sec.kind === 'pairs') { out.push(sec.items.map((i) => esc(i.language) + (i.fluency ? ' (' + esc(i.fluency) + ')' : '')).join(', ')); continue; }
+    for (const i of sec.items) {
+      const p = entryParts(sec.custom ? 'custom' : sec.key, i, s.dates, s.lang);
+      const head = [p.title, p.sub].filter(Boolean).map(esc).join(', ');
+      if (head || p.when) out.push('\\resumeentry{' + head + '}{' + esc(p.when || '') + '}');
+      if (p.where) out.push('\\textit{' + esc(p.where) + '}\\par');
+      if (p.text) out.push(rich(p.text), '');
+      if (p.bullets?.length) out.push('\\begin{itemize}', ...p.bullets.map((b) => '  \\item ' + rich(b)), '\\end{itemize}');
+      if (p.url) out.push('\\url{' + url(p.url) + '}\\par');
+      out.push('\\vspace{4pt}');
+    }
+  }
+  out.push('', '\\end{document}', '');
+  return out.join('\n').replace(/\n{3,}/g, '\n\n');
+}
+
 // A cover letter as a resume with one section: the same header and look as
 // the resume, so the two match. Two-column looks become Modern, since a letter
 // is one column of prose. The section has no heading.
@@ -379,6 +426,7 @@ export function coverLetterResume(resume, letter = {}) {
   s.order = ['custom:letter'];
   s.hidden = SECTIONS.map((x) => x.key);
   if (TEMPLATES.find((t) => t.id === s.template).columns === 2) s.template = 'modern';
+  if (['timeline', 'europe'].includes(s.template)) s.template = 'classic';
   r.meta.whitewash = s;
   return r;
 }

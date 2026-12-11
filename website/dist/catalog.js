@@ -22,13 +22,13 @@ const ACCEPTS = {
   'word-to-pdf': ['docx'], 'pdf-to-word': ['pdf'], 'markdown-to-pdf': ['md'], 'excel-to-csv': ['xlsx', 'csv', 'tsv', 'json', 'ods'],
   'data-convert': ['json', 'yaml', 'toml', 'xml', 'jsonl', 'csv', 'tsv'],
   ebook: ['docx', 'md', 'html', 'txt', 'odt', 'srt', 'vtt', 'epub'],
-  'pdf-merge': ['pdf'], 'pdf-split': ['pdf'], 'pdf-organize': ['pdf'], 'images-to-pdf': IMAGES, 'scan-pages': IMAGES, 'images-to-docx': IMAGES, 'images-to-pptx': IMAGES, 'pdf-to-images': ['pdf'],
+  'pdf-edit': ['pdf'], 'pdf-merge': ['pdf'], 'pdf-split': ['pdf'], 'pdf-organize': ['pdf'], 'images-to-pdf': IMAGES, 'scan-pages': IMAGES, 'images-to-docx': IMAGES, 'images-to-pptx': IMAGES, 'pdf-to-images': ['pdf'],
   'pdf-compress': ['pdf'], 'pdf-sign': ['pdf'], 'pdf-protect': ['pdf'], 'pdf-unlock': ['pdf'], 'pdf-repair': ['pdf'], 'pdf-permissions': ['pdf'], 'pdf-web': ['pdf'],
   ocr: ['pdf', ...IMAGES], 'pdf-watermark': ['pdf'], 'pdf-stamp': ['pdf'], 'pdf-halve': ['pdf'], 'pdf-invert': ['pdf'], 'pdf-numbers': ['pdf'], 'pdf-labels': ['pdf'], 'pdf-reverse': ['pdf'], 'pdf-insert-blank': ['pdf'], 'pdf-interleave': ['pdf'], 'pdf-remove-blank': ['pdf'], 'pdf-crop': ['pdf'], 'pdf-straighten': ['pdf'], 'pdf-header-footer': ['pdf'], 'pdf-bates': ['pdf'], 'pdf-letterhead': ['pdf'], 'pdf-nup': ['pdf'], 'pdf-booklet': ['pdf'], 'pdf-page-size': ['pdf'], 'pdf-details': ['pdf'], 'pdf-bookmarks': ['pdf'], 'pdf-form': ['pdf'], 'pdf-flatten': ['pdf'], 'pdf-remove-markup': ['pdf'], 'pdf-sanitize': ['pdf'], 'pdf-redact': ['pdf'], 'pdf-logo': ['pdf'], 'pdf-attach': ['pdf'], 'pdf-extract-images': ['pdf'], 'pdf-greyscale': ['pdf'], 'pdf-compare': ['pdf'],
   metadata: ['jpg', 'png', 'webp', 'gif', 'pdf', 'docx', 'pptx', 'xlsx', 'mp3', 'm4a', 'flac', 'wav', 'mp4', 'mov'],
   'image-convert': IMAGES, 'image-compress': ['jpg', 'png', 'webp'], 'image-resize': IMAGES, 'image-crop': IMAGES, 'image-rotate': IMAGES, 'image-watermark': IMAGES, 'image-blur': IMAGES, 'image-adjust': IMAGES, 'image-frame': IMAGES, favicon: ['png', 'jpg', 'webp', 'svg'],
-  offline: [], 'dev-count': [], 'dev-diff': [], 'dev-case': [], 'dev-base64': [], 'dev-hash': [], 'dev-jwt': [], 'dev-uuid': [], 'dev-time': [], 'dev-json': ['json'], 'dev-sql': [], 'dev-password': [], 'dev-color': [], 'dev-cron': [], 'dev-chmod': [], 'dev-base': [], 'dev-bytes': [], 'dev-lorem': [], 'dev-entities': ['html'], 'dev-url': [], 'dev-regex': [], 'qr-make': [], 'qr-read': IMAGES,
-  resume: ['pdf', 'docx', 'txt', 'md', 'json'], 'resume-check': ['pdf', 'docx', 'txt', 'md'], 'resume-tailor': [],
+  offline: [], invoice: ['json', 'xlsx', 'csv'], 'invoice-to-excel': ['pdf', ...IMAGES], write: ['docx', 'pdf', 'tex', 'md', 'html', 'odt', 'rtf', 'epub', 'txt'], latex: ['tex'], 'dev-count': [], 'dev-diff': [], 'dev-case': [], 'dev-base64': [], 'dev-hash': [], 'dev-jwt': [], 'dev-uuid': [], 'dev-time': [], 'dev-json': ['json'], 'dev-sql': [], 'dev-password': [], 'dev-color': [], 'dev-cron': [], 'dev-chmod': [], 'dev-base': [], 'dev-bytes': [], 'dev-lorem': [], 'dev-entities': ['html'], 'dev-url': [], 'dev-regex': [], 'qr-make': [], 'qr-read': IMAGES,
+  resume: ['pdf', 'docx', 'tex', 'txt', 'md', 'json'], 'resume-check': ['pdf', 'docx', 'txt', 'md'], 'resume-tailor': [],
   'audio-convert': AUDIO, 'video-to-audio': VIDEO, 'audio-cut': AUDIO, 'audio-join': AUDIO, barcode: [], 'image-join': IMAGES, 'image-split': IMAGES, 'audio-volume': AUDIO, archives: ARCHIVES,
 };
 
@@ -44,13 +44,13 @@ const FLOWS = {
   'images-to-docx': 'img>docx', 'images-to-pptx': 'img>pptx', ocr: 'img>txt', 'pdf-attach': 'pdf+any>pdf', 'pdf-compare': 'pdf+pdf', 'pdf-nup': 'pdf+pdf>pdf', 'pdf-polish': 'pdf',
   'image-compress': 'img>img.small', 'image-resize': 'img>img.small', 'image-join': 'img+img>img', 'image-split': 'img>img+img', favicon: 'img>ico',
   'audio-join': 'audio+audio>audio', 'video-to-audio': 'mp4>mp3', 'excel-to-csv': 'xlsx>csv', convert: 'any', archives: 'any+any>zip', ebook: 'docx>epub', 'data-convert': 'json>yaml',
-  'word-humanize': 'docx', presentations: 'pptx', spreadsheets: 'xlsx', 'text-file': 'txt', metadata: 'any', 'qr-read': 'img>txt', 'qr-make': 'txt>img', barcode: 'txt>img', offline: '',
+  'word-humanize': 'docx', presentations: 'pptx', spreadsheets: 'xlsx', 'text-file': 'txt', metadata: 'any', 'qr-read': 'img>txt', 'qr-make': 'txt>img', latex: 'txt>pdf', write: 'txt>docx', invoice: 'txt>pdf', 'invoice-to-excel': 'pdf+pdf>xlsx', barcode: 'txt>img', offline: '',
 };
 // The icon on the corner of a card's file, where the tool's own icon doesn't say what happens to it.
 const CARD_ICON = { 'word-humanize': 'sparkle', presentations: 'sparkle', spreadsheets: 'sparkle', 'text-file': 'sparkle', 'pdf-polish': 'sparkle', 'pdf-header-footer': 'layout', 'image-convert': 'swap', 'audio-convert': 'swap', 'audio-cut': 'split' };
 // The kind of file a group's tools work on, when a tool has no entry above.
 const GROUP_FILE = { organize: 'pdf', edit: 'pdf', protect: 'pdf', compress: 'pdf', 'to-pdf': 'pdf', 'from-pdf': 'pdf', images: 'img', media: 'audio' };
-const KIND = { pdf: 'pdf', docx: 'word', odt: 'word', rtf: 'word', xlsx: 'excel', ods: 'excel', csv: 'excel', tsv: 'excel', pptx: 'slides', epub: 'book', cbz: 'book', md: 'text', txt: 'text', html: 'text', srt: 'text', vtt: 'text', any: 'any', img: 'image', audio: 'audio', mp4: 'video', mov: 'video', mkv: 'video', webm: 'video' };
+const KIND = { pdf: 'pdf', docx: 'word', odt: 'word', rtf: 'word', tex: 'text', xlsx: 'excel', ods: 'excel', csv: 'excel', tsv: 'excel', pptx: 'slides', epub: 'book', cbz: 'book', md: 'text', txt: 'text', html: 'text', srt: 'text', vtt: 'text', any: 'any', img: 'image', audio: 'audio', mp4: 'video', mov: 'video', mkv: 'video', webm: 'video' };
 const BADGE = { docx: 'DOC', xlsx: 'XLS', pptx: 'PPT', img: 'IMG', audio: '♪', any: 'FILE', md: 'MD', tgz: 'TGZ', jsonl: 'JSON', tbz2: 'TAR', txz: 'TAR', heic: 'HEIC', weba: 'WEBA' };
 const fileKind = (f) => KIND[f] || (IMAGES.includes(f) || ['svg', 'ico', 'tiff'].includes(f) ? 'image' : AUDIO.includes(f) ? 'audio' : ARCHIVES.includes(f) ? 'zip' : 'code');
 export function fileBadge(spec) {
@@ -90,7 +90,7 @@ export const categories = [
   },
   {
     id: 'to-pdf', title: 'Convert to PDF', blurb: 'Clean PDFs with real, selectable text.',
-    cards: [T('word-to-pdf'), R('pptx', 'pdf'), R('xlsx', 'pdf'), T('images-to-pdf'), T('scan-pages'), T('markdown-to-pdf'), R('html', 'pdf'), R('txt', 'pdf'), R('epub', 'pdf'), R('tiff', 'pdf', 'image'), R('rtf', 'pdf')],
+    cards: [T('word-to-pdf'), R('pptx', 'pdf'), R('xlsx', 'pdf'), T('images-to-pdf'), T('scan-pages'), T('markdown-to-pdf'), R('html', 'pdf'), R('txt', 'pdf'), R('epub', 'pdf'), R('tex', 'pdf'), R('tiff', 'pdf', 'image'), R('rtf', 'pdf')],
   },
   {
     id: 'from-pdf', title: 'Convert from PDF', blurb: 'Get your words, pages and pictures back out.',
@@ -102,7 +102,7 @@ export const categories = [
   },
   {
     id: 'edit', title: 'Edit and sign PDF', blurb: 'Sign, stamp, number pages and read scans.',
-    cards: [T('pdf-sign'), T('pdf-form'), T('pdf-stamp'), T('pdf-watermark'), T('pdf-logo'), T('pdf-numbers'), T('pdf-bookmarks'), T('pdf-labels'), T('pdf-header-footer'), T('pdf-letterhead'), T('pdf-bates'), T('ocr'), T('pdf-flatten'), T('pdf-remove-markup')],
+    cards: [T('pdf-edit'), T('pdf-sign'), T('pdf-form'), T('pdf-stamp'), T('pdf-watermark'), T('pdf-logo'), T('pdf-numbers'), T('pdf-bookmarks'), T('pdf-labels'), T('pdf-header-footer'), T('pdf-letterhead'), T('pdf-bates'), T('ocr'), T('pdf-flatten'), T('pdf-remove-markup')],
   },
   {
     id: 'protect', title: 'Protect and privacy', blurb: 'Lock files, unlock them, and strip what they say about you.',
@@ -118,11 +118,11 @@ export const categories = [
   },
   {
     id: 'office', title: 'Documents and data', blurb: 'Word, PowerPoint, Excel, Markdown, e-books and more, into each other.',
-    cards: [T('convert', 'Convert any file'), R('docx', 'md'), R('md', 'docx'), R('pptx', 'docx'), R('docx', 'pptx'), R('rtf', 'docx'), T('excel-to-csv'), R('csv', 'xlsx'), R('json', 'xlsx'), T('ebook')],
+    cards: [T('convert', 'Convert any file'), T('invoice'), T('invoice-to-excel'), R('docx', 'md'), R('md', 'docx'), R('pptx', 'docx'), R('docx', 'pptx'), R('rtf', 'docx'), R('tex', 'docx'), R('docx', 'tex'), R('md', 'tex'), T('excel-to-csv'), R('csv', 'xlsx'), R('json', 'xlsx'), T('ebook')],
   },
   {
     id: 'developer', title: 'Text and developer tools', blurb: 'Data formats, Base64, hashes, tokens, IDs, QR codes and text helpers.',
-    cards: [T('data-convert'), T('dev-count'), T('dev-diff'), T('dev-case'), T('dev-base64'), T('dev-hash'), T('dev-jwt'), T('dev-json'), T('dev-password'), T('dev-uuid'), T('dev-time'), T('dev-url'), T('dev-regex'), T('dev-sql'), T('dev-color'), T('dev-cron'), T('dev-chmod'), T('dev-base'), T('dev-bytes'), T('dev-lorem'), T('dev-entities'), T('qr-make'), T('qr-read'), T('barcode'), R('json', 'yaml', 'code'), R('yaml', 'json', 'code'), R('json', 'csv', 'code'), R('csv', 'json', 'code'), R('xml', 'json', 'code'), R('json', 'xml', 'code'), R('toml', 'json', 'code'), R('csv', 'sql', 'code')],
+    cards: [T('data-convert'), T('write'), T('latex'), T('dev-count'), T('dev-diff'), T('dev-case'), T('dev-base64'), T('dev-hash'), T('dev-jwt'), T('dev-json'), T('dev-password'), T('dev-uuid'), T('dev-time'), T('dev-url'), T('dev-regex'), T('dev-sql'), T('dev-color'), T('dev-cron'), T('dev-chmod'), T('dev-base'), T('dev-bytes'), T('dev-lorem'), T('dev-entities'), T('qr-make'), T('qr-read'), T('barcode'), R('json', 'yaml', 'code'), R('yaml', 'json', 'code'), R('json', 'csv', 'code'), R('csv', 'json', 'code'), R('xml', 'json', 'code'), R('json', 'xml', 'code'), R('toml', 'json', 'code'), R('csv', 'sql', 'code')],
   },
   {
     id: 'media', title: 'Audio and video', blurb: 'Convert sound files, or pull the sound out of a video.',

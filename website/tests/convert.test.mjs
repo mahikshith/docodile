@@ -199,3 +199,16 @@ test('written packages deflate their parts but keep the mimetype entry stored', 
   const table = await data.readXlsx(await data.writeXlsx({ sheets: [{ name: 'S', rows }] }));
   assert.equal(table.sheets[0].rows[2000][0], 'row 1999');
 });
+
+test('OpenDocument: lists are written as real lists and read back with their numbers and levels', async () => {
+  const blocks = [
+    { t: 'li', ordered: true, depth: 0, n: 1, runs: [{ text: 'one' }] }, { t: 'li', ordered: true, depth: 0, n: 2, runs: [{ text: 'two' }] },
+    { t: 'li', ordered: true, depth: 1, n: 1, runs: [{ text: 'inner' }] }, { t: 'li', ordered: false, depth: 0, n: 1, runs: [{ text: 'dot' }] },
+    { t: 'li', ordered: false, depth: 2, n: 1, runs: [{ text: 'deep' }] }, { t: 'p', runs: [{ text: 'After' }] },
+  ];
+  const bytes = await doc.toOdt({ title: 'T', blocks });
+  const html = await doc.htmlFromOdt(bytes);
+  assert.match(html, /<ol><li value="2">two<\/li><\/ol>/);
+  // A step in is a wrapper the reader marks, so it is not read as an empty item.
+  assert.equal(html, '<ol><li value="1">one</li></ol><ol><li value="2">two</li></ol><ol><li data-step="1"><ol><li value="1">inner</li></ol></li></ol><ul><li>dot</li></ul><ul><li data-step="1"><ul><li data-step="1"><ul><li>deep</li></ul></li></ul></li></ul><p>After</p>');
+});

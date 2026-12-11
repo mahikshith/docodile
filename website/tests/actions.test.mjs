@@ -49,7 +49,7 @@ test('image output names, types and sizes', () => {
 
 test('a PDF gets its main jobs first, then labelled groups', () => {
   const actions = fileActions([{ name: 'a.pdf' }]).actions;
-  assert.deepEqual(actions.map((a) => a.id), ['humanize', 'to-docx', 'compress', 'edit', 'convert', 'pages', 'secure', 'fix', 'wipe']);
+  assert.deepEqual(actions.map((a) => a.id), ['humanize', 'to-docx', 'edit-pdf', 'compress', 'edit', 'convert', 'pages', 'secure', 'fix', 'wipe']);
   const child = (group, id) => actions.find((a) => a.id === group).children.find((c) => c.id === id);
   assert.equal(child('secure', 'sign').tool, 'pdf-sign');
   assert.equal(child('pages', 'split').tool, 'pdf-split');

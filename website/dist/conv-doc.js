@@ -2,6 +2,7 @@
 // paragraphs, lists, code, quotes, tables, pictures) and every output is
 // written from that list. The model is described in docs/conversion-model.md.
 // Readers live here; the Word and PDF writers have their own files.
+import { mathText, mmlToTex } from './math.js';
 import { readZip, unpack, deflateEntry, writeZip } from './office-zip.js';
 export { toDocx } from './docx-write.js';
 export { toPdf } from './pdf-write.js';
@@ -23,13 +24,14 @@ export function tidy(runs) {
   for (const run of runs) {
     if (run.img) { out.push(run); continue; }
     const last = out[out.length - 1];
-    if (last && !last.img && sameStyle(last, run)) last.text += run.text;
+    if (last && !last.img && !last.math && !last.pic && !run.math && !run.pic && sameStyle(last, run)) last.text += run.text;
     else out.push({ ...run });
   }
   const text = out.filter((r) => !r.img);
-  if (text.length) { text[0].text = text[0].text.replace(/^[ \n]+/, ''); text[text.length - 1].text = text[text.length - 1].text.replace(/[ \n]+$/, ''); }
+  const words = (r) => !r.math && !r.pic;
+  if (text.length) { if (words(text[0])) text[0].text = text[0].text.replace(/^[ \n]+/, ''); if (words(text[text.length - 1])) text[text.length - 1].text = text[text.length - 1].text.replace(/[ \n]+$/, ''); }
   for (let i = 1; i < out.length; i++) if (!out[i].img && !out[i - 1].img && /[ \n]$/.test(out[i - 1].text) && out[i].text.startsWith(' ')) out[i].text = out[i].text.replace(/^ +/, '');
-  return out.filter((r) => r.img || r.text);
+  return out.filter((r) => r.img || r.math || r.pic || r.text);
 }
 
 // ---------- Pictures ----------
@@ -135,6 +137,8 @@ function inline(node, style = {}, runs = [], flat = false) {
       const { pre, ...rest } = style;
       if (tag === 'BR') { runs.push({ text: '\n', ...rest }); continue; }
       if (tag === 'IMG') { runs.push({ img: imgOf(child), text: '' }); continue; }
+      if (tag === 'MATH') { const mml = new XMLSerializer().serializeToString(child).replace(/ xmlns="http:\/\/www\.w3\.org\/1999\/xhtml"/g, ''); const display = child.getAttribute('display') === 'block'; const note = Array.from(child.getElementsByTagName('annotation')).find((n) => /tex/i.test(n.getAttribute('encoding') || '')); runs.push({ text: mathText(mml) || ' ', math: { mml, ...(note ? { tex: note.textContent.trim() } : {}), ...(display ? { display } : {}) } }); continue; }
+      if (child.hasAttribute('data-math')) { const tex = child.getAttribute('data-math'), display = child.hasAttribute('data-display'); runs.push({ text: tex, math: { tex, ...(display ? { display } : {}) } }); continue; }
       if (tag === 'INPUT') { if ((child.getAttribute('type') || '').toLowerCase() === 'checkbox') runs.push({ text: child.hasAttribute('checked') ? '☑ ' : '☐ ' }); continue; }
       if (tag === 'UL' || tag === 'OL' || tag === 'TABLE') {
         if (!flat) continue;
@@ -185,7 +189,7 @@ function walk(node, out, context = {}) {
     }
     else if (tag === 'BLOCKQUOTE') { flush(); walk(child, out, { ...context, quote: (context.quote || 0) + 1 }); }
     else if (tag === 'HR') { flush(); out.push({ t: 'hr', ...extra }); }
-    else if (tag === 'TABLE') { flush(); const block = table(child); if (block) out.push({ ...block, ...extra }); }
+    else if (tag === 'TABLE') { flush(); const loose = []; const block = table(child, loose); if (block) out.push({ ...block, ...extra }); for (const img of loose) out.push({ t: 'img', ...img, ...extra }); }
     else if (tag === 'DT') { flush(); emit(out, inline(child, { b: true }), para, extra); }
     else if (tag === 'DD') { flush(); walk(child, out, { ...context, indent: (context.indent ?? 0) + 1 }); }
     else if (BLOCK.has(tag) || tag === 'LI') {
@@ -216,7 +220,7 @@ function list(node, out, ordered, depth, context) {
         if (child.nodeType !== 1) continue;
         const tag = tagOf(child);
         if (tag === 'INPUT' && (child.getAttribute('type') || '').toLowerCase() === 'checkbox' && !started && !pending.some((r) => r.text.trim())) { task = child.hasAttribute('checked'); continue; }
-        if (tag === 'UL' || tag === 'OL') { flush(); if (!started) { out.push({ t: 'li', ordered, depth, n: number, runs: [], ...extra }); started = true; } list(child, out, tag === 'OL', depth + 1, context); }
+        if (tag === 'UL' || tag === 'OL') { flush(); if (!started) { if (!item.hasAttribute('data-step')) out.push({ t: 'li', ordered, depth, n: number, runs: [], ...extra }); started = true; } list(child, out, tag === 'OL', depth + 1, context); }
         else if (tag === 'P' || tag === 'DIV') { flush(); take(child); flush(); }
         else if (STRUCT.test(tag) || BLOCK.has(tag)) { flush(); walk({ childNodes: [child] }, out, { ...context, indent: depth + 1 }); started = true; }
         else pending.push(...inline({ childNodes: [child] }));
@@ -227,7 +231,7 @@ function list(node, out, ordered, depth, context) {
   }
 }
 
-function table(node) {
+function table(node, loose = []) {
   const rows = [], align = [];
   let head = 0, body = false;
   const visit = (holder, inHead) => {
@@ -240,7 +244,10 @@ function table(node) {
         if (!cells.length) continue;
         const row = [];
         for (const cell of cells) {
-          const runs = tidy(inline(cell, {}, [], true).filter((r) => !r.img || r.img.alt).map((r) => r.img ? { text: '[' + r.img.alt + ']' } : r));
+          // A cell holds text only, so its pictures are handed back and placed straight after the table.
+          const found = inline(cell, {}, [], true);
+          for (const r of found) if (r.img?.src) loose.push(r.img);
+          const runs = tidy(found.filter((r) => !r.img || (r.img.alt && !r.img.src)).map((r) => r.img ? { text: '[' + r.img.alt + ']' } : r));
           const span = Math.min(50, Number(cell.getAttribute('colspan')) || 1);
           if (span > 1) runs.span = span;
           const a = alignOf(cell);
@@ -295,8 +302,25 @@ export function splitFrontMatter(source) {
   return { body: source.slice(match[0].length), title };
 }
 
+// LaTeX between dollar signs, the way Pandoc, GitHub and Obsidian read it:
+// $x^2$ inside a line (no space just inside the dollars, no digit straight
+// after), $$…$$ or \\[…\\] for a formula on its own line. Code is left alone.
+const escAttr = (t) => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const mathSpan = (tex, display) => '<span data-math="' + escAttr(tex.trim()) + '"' + (display ? ' data-display=""' : '') + '></span>';
+const MATH_MD = { extensions: [
+  { name: 'mathBlock', level: 'block', start: (src) => src.match(/^ {0,3}(\$\$|\\\[)/m)?.index,
+    tokenizer(src) { const m = /^ {0,3}\$\$([\s\S]+?)\$\$[ \t]*(?:\n|$)/.exec(src) || /^ {0,3}\\\[([\s\S]+?)\\\][ \t]*(?:\n|$)/.exec(src); if (m && m[1].trim()) return { type: 'mathBlock', raw: m[0], tex: m[1] }; },
+    renderer: (token) => '<p data-align="center">' + mathSpan(token.tex, true) + '</p>\n' },
+  { name: 'mathInline', level: 'inline', start: (src) => src.match(/\$|\\\(/)?.index,
+    tokenizer(src) { const m = /^\$\$([^$]+?)\$\$/.exec(src) || /^\$((?:\\.|[^\\$\n])+?)\$(?!\d)/.exec(src) || /^\\\(([\s\S]+?)\\\)/.exec(src); if (!m) return; const single = m[0][0] === '$' && m[0][1] !== '$';
+      // Money ("$5 and $10", "US$3 … $4") is not a formula: one needs a maths sign or to be a short symbol.
+      if (single && (/^\s|\s$|`/.test(m[1]) || !(/[\\^_=+\-*/<>{}|]/.test(m[1]) || /^[\p{L}\d]{1,3}$/u.test(m[1])) || /^\d+([.,]\d+)?$/.test(m[1]))) return; return { type: 'mathInline', raw: m[0], tex: m[1], display: m[0].startsWith('$$') }; },
+    renderer: (token) => mathSpan(token.tex, token.display) },
+] };
+const taught = new WeakSet();
 export function blocksFromMarkdown(source, marked) {
   const { body, title } = splitFrontMatter(source.replace(/\r\n?/g, '\n'));
+  if (/\$|\\[([]/.test(body) && marked.use && !taught.has(marked)) { marked.use(MATH_MD); taught.add(marked); }
   const doc = blocksFromHtml(marked.parse(body, { gfm: true }));
   if (title) doc.title = title;
   return doc;
@@ -372,6 +396,12 @@ export async function htmlFromOdt(bytes) {
     styles.set(style.getAttribute('style:name'), { b: get(text, 'font-weight') === 'bold', i: get(text, 'font-style') === 'italic', u: !!get(text, 'text-underline-style') && get(text, 'text-underline-style') !== 'none', s: !!get(text, 'text-line-through-style') && get(text, 'text-line-through-style') !== 'none', align: ALIGN[get(para, 'text-align')] });
   }
   const attr = (node, name) => Array.from(node.attributes || []).find((a) => a.localName === name)?.value;
+  // Pictures stored in the file, ready to sit in the HTML as data links.
+  const pictures = new Map();
+  for (const [name, entry] of entries) {
+    const kind = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp' }[(name.split('.').pop() || '').toLowerCase()];
+    if (kind && /^Pictures\//.test(name) && pictures.size < 500) pictures.set(name, 'data:' + kind + ';base64,' + toBase64(await unpack(entry)));
+  }
   const text = (node) => kids(node).map((c) => {
     if (c.nodeType === 3) return esc(c.nodeValue);
     if (c.nodeType !== 1) return '';
@@ -381,13 +411,22 @@ export async function htmlFromOdt(bytes) {
     if (c.localName === 'a') return '<a href="' + esc(attr(c, 'href') || '') + '">' + text(c) + '</a>';
     if (c.localName === 'span') { const st = styles.get(attr(c, 'style-name')) || {}; let inner = text(c); if (st.b) inner = '<b>' + inner + '</b>'; if (st.i) inner = '<i>' + inner + '</i>'; if (st.u) inner = '<u>' + inner + '</u>'; if (st.s) inner = '<s>' + inner + '</s>'; return inner; }
     if (c.localName === 'note' || c.localName === 'annotation') return '';
+    // A picture: the first image in a frame (the others are fallbacks for the same picture).
+    if (c.localName === 'frame') { const image = elements(c).find((n) => n.localName === 'image' && pictures.has(attr(n, 'href'))); if (!image) return text(c); const size = (name) => { const m = /^([\d.]+)(in|cm|mm|pt|px)$/.exec(attr(c, name) || ''); return m ? Math.round(Number(m[1]) * { in: 96, cm: 37.8, mm: 3.78, pt: 96 / 72, px: 1 }[m[2]]) : 0; }; const w = size('width'), h = size('height'); return '<img src="' + pictures.get(attr(image, 'href')) + '"' + (w && h ? ' width="' + w + '" height="' + h + '"' : '') + ' alt="' + esc(byLocal(c, 'desc')[0]?.textContent || '') + '">'; }
     return text(c);
   }).join('');
+  // Numbered or bulleted: the list style says, level by level.
+  const numbered = new Map();
+  for (const style of byLocal(doc, 'list-style')) numbered.set(attr(style, 'name'), elements(style).map((level) => level.localName === 'list-level-style-number'));
+  const list = (node, style, depth) => {
+    const mine = attr(node, 'style-name') || style, tag = numbered.get(mine)?.[depth] ? 'ol' : 'ul';
+    return '<' + tag + '>' + elements(node).filter((li) => li.localName === 'list-item' || li.localName === 'list-header').map((li) => { const inner = elements(li).map((n) => n.localName === 'list' ? list(n, mine, depth + 1) : text(n)).join(''); /* An item that only holds a deeper list is a step in, not an item. */ const bare = elements(li).every((n) => n.localName === 'list'); return bare ? '<li data-step="1">' + inner + '</li>' : '<li' + (Number(attr(li, 'start-value')) ? ' value="' + Number(attr(li, 'start-value')) + '"' : '') + '>' + inner + '</li>'; }).join('') + '</' + tag + '>';
+  };
   const aligned = (node) => { const a = styles.get(attr(node, 'style-name'))?.align; return a && a !== 'left' ? ' align="' + a + '"' : ''; };
   const convert = (node) => elements(node).map((c) => {
     if (c.localName === 'h') { const level = Math.min(6, Number(attr(c, 'outline-level') || 1)); return '<h' + level + aligned(c) + '>' + text(c) + '</h' + level + '>'; }
     if (c.localName === 'p') return '<p' + aligned(c) + '>' + text(c) + '</p>';
-    if (c.localName === 'list') return '<ul>' + elements(c).filter((li) => li.localName === 'list-item').map((li) => '<li>' + elements(li).map((n) => n.localName === 'list' ? convert({ childNodes: [n] }) : text(n)).join('') + '</li>').join('') + '</ul>';
+    if (c.localName === 'list') return list(c, '', 0);
     if (c.localName === 'table') return '<table>' + byLocal(c, 'table-row').map((r) => '<tr>' + byLocal(r, 'table-cell').filter((cell) => cell.parentNode === r).map((cell) => '<td>' + elements(cell).map(text).join('<br>') + '</td>').join('') + '</tr>').join('') + '</table>';
     if (c.localName === 'section') return convert(c);
     return '';
@@ -421,6 +460,7 @@ export function toText({ blocks }) {
 
 function mdRuns(runs, start = false) {
   let out = runs.map((r) => {
+    if (r.math) { const tex = r.math.tex ?? (r.math.mml ? mmlToTex(r.math.mml) : r.text); return r.math.display ? '$$' + tex + '$$' : '$' + tex + '$'; }
     if (r.code) { const ticks = '`'.repeat(Math.max(0, ...(r.text.match(/`+/g) || []).map((t) => t.length)) + 1); return ticks + (r.text.startsWith('`') || ticks.length > 1 ? ' ' : '') + r.text.replace(/\n/g, ' ') + (r.text.endsWith('`') || ticks.length > 1 ? ' ' : '') + ticks; }
     const text = r.text.replace(/([\\*_`[\]<])/g, '\\$1').replace(/\n/g, '  \n');
     const pad = text.match(/^\s*/)[0], end = text.slice(pad.length).match(/\s*$/)[0];
@@ -475,6 +515,8 @@ export function toMarkdown({ blocks }, { image } = {}) {
 
 function htmlRuns(runs) {
   return runs.map((r) => {
+    if (r.math?.mml) return r.math.mml.replace(/<math(?![^>]*xmlns)/, '<math xmlns="http://www.w3.org/1998/Math/MathML"').replace(/&#x([0-9A-Fa-f]+);/g, (_, h) => esc(String.fromCodePoint(parseInt(h, 16))));
+    if (r.pic) return '<img src="data:' + r.pic.mime + ';base64,' + toBase64(r.pic.bytes) + '" alt="' + esc(r.text) + '" width="' + Math.round(r.pic.width) + '" height="' + Math.round(r.pic.height) + '" style="vertical-align:' + (-(r.pic.depth || 0)).toFixed(1) + 'px" />';
     let text = esc(r.text).replace(/\n/g, '<br />');
     if (r.code) text = '<code>' + text + '</code>';
     if (r.b) text = '<strong>' + text + '</strong>';
@@ -558,7 +600,9 @@ export async function toOdt(doc) {
   const para = (b, fallback = 'Body') => (quoteOf(b) ? 'Quote' : b.align === 'center' ? 'Center' : b.align === 'right' ? 'Right' : b.align === 'justify' ? 'Justify' : b.indent ? 'List' + Math.min(b.indent, 3) : fallback);
   const body = doc.blocks.map((b) => {
     if (b.t === 'h') return '<text:h text:outline-level="' + b.level + '"' + (b.align === 'center' ? ' text:style-name="HCenter"' : '') + '>' + runs(b.runs) + '</text:h>';
-    if (b.t === 'li') return '<text:p text:style-name="List' + Math.min(b.depth, 3) + '">' + (b.task !== undefined ? (b.task ? '☑ ' : '☐ ') : b.ordered ? b.n + '. ' : '• ') + runs(b.runs) + '</text:p>';
+    if (b.t === 'li' && b.task !== undefined) return '<text:p text:style-name="List' + Math.min(b.depth, 3) + '">' + (b.task ? '☑ ' : '☐ ') + runs(b.runs) + '</text:p>';
+    // A real list item, so the word processor keeps numbering it. Each carries its own number, which keeps restarts right.
+    if (b.t === 'li') { const depth = Math.min(b.depth || 0, 3); return '<text:list text:style-name="' + (b.ordered ? 'LN' : 'LB') + '">' + '<text:list-item><text:list>'.repeat(depth) + '<text:list-item' + (b.ordered ? ' text:start-value="' + (Number(b.n) || 1) + '"' : '') + '><text:p text:style-name="ListItem">' + runs(b.runs) + '</text:p></text:list-item>' + '</text:list></text:list-item>'.repeat(depth) + '</text:list>'; }
     if (b.t === 'code') return b.text.split('\n').map((l) => '<text:p text:style-name="Code">' + esc(l).replace(/\t/g, '<text:tab/>').replace(/^ +| {2,}/g, (m) => '<text:s text:c="' + m.length + '"/>') + '</text:p>').join('');
     if (b.t === 'hr') return '<text:p text:style-name="Rule"/>';
     if (b.t === 'break') return '<text:p text:style-name="Break"/>';
@@ -592,6 +636,11 @@ export async function toOdt(doc) {
     + [0, 1, 2, 3].map((d) => paraStyle('List' + d, 'fo:margin-left="' + (0.25 + d * 0.25) + 'in" fo:margin-top="0in" fo:margin-bottom="0.04in"')).join('')
     + '<style:style style:name="Table" style:family="table"><style:table-properties table:align="left" table:border-model="collapsing"/></style:style>'
     + '<style:style style:name="Cell" style:family="table-cell"><style:table-cell-properties ' + border + '/></style:style><style:style style:name="HeadCell" style:family="table-cell"><style:table-cell-properties ' + border + ' fo:background-color="#f2f2f2"/></style:style>'
+    + paraStyle('ListItem', 'fo:margin-top="0in" fo:margin-bottom="0.04in"')
+    + ['LB', 'LN'].map((name) => '<text:list-style style:name="' + name + '">' + [1, 2, 3, 4].map((level) => {
+      const props = '<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="' + (0.25 + level * 0.25) + 'in" fo:text-indent="-0.25in" fo:margin-left="' + (0.25 + level * 0.25) + 'in"/></style:list-level-properties>';
+      return name === 'LB' ? '<text:list-level-style-bullet text:level="' + level + '" text:bullet-char="' + ['•', '◦', '▪', '•'][level - 1] + '">' + props + '</text:list-level-style-bullet>' : '<text:list-level-style-number text:level="' + level + '" style:num-suffix="." style:num-format="1">' + props + '</text:list-level-style-number>';
+    }).join('') + '</text:list-style>').join('')
     + '</office:automatic-styles>';
   return zip([
     ['mimetype', 'application/vnd.oasis.opendocument.text'],
