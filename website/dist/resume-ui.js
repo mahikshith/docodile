@@ -2,7 +2,7 @@
 // download it. The resume is kept in this browser's storage so it survives a
 // reload; nothing leaves the tab.
 import * as libs from './libs.js';
-import { TEMPLATES, FONTS, SIZES, LINE_HEIGHTS, LABELS as LANGS, sectionTitle, bulletKey, SECTIONS, CUSTOM_FIELDS, sectionInfo, settingsOf, defaultOrder, spacingFor, normalize, emptyResume, sampleResume, formatDate, parseDate, toJsonResume, toPlainText, toMarkdown, newId } from './resume-model.js';
+import { TEMPLATES, FONTS, SIZES, LINE_HEIGHTS, LABELS as LANGS, sectionTitle, bulletKey, SECTIONS, CUSTOM_FIELDS, sectionInfo, settingsOf, defaultOrder, spacingFor, normalize, emptyResume, sampleResume, formatDate, parseDate, toJsonResume, toPlainText, toMarkdown, toLatex, newId } from './resume-model.js';
 import { resumePdf, coverLetterPdf } from './resume-pdf.js';
 import { resumeDocx, coverLetterDocx } from './resume-docx.js';
 import { importResume, lookSettings } from './resume-import.js';
@@ -731,6 +731,7 @@ async function download(kind) {
     if (kind === 'pdf') island.saveBlob(new Blob([(await resumePdf(state.resume, libs)).bytes], { type: PDF }), name + '.pdf');
     else if (kind === 'docx') island.saveBlob(new Blob([await resumeDocx(state.resume)], { type: DOCX }), name + '.docx');
     else if (kind === 'md') island.saveBlob(new Blob([toMarkdown(state.resume)], { type: 'text/markdown;charset=utf-8' }), name + '.md');
+    else if (kind === 'tex') island.saveBlob(new Blob([toLatex(state.resume)], { type: 'application/x-tex;charset=utf-8' }), name + '.tex');
     else if (kind === 'txt') island.saveBlob(new Blob([toPlainText(state.resume)], { type: 'text/plain;charset=utf-8' }), name + '.txt');
     else if (kind === 'html') island.saveBlob(new Blob([toHtml(state.resume)], { type: 'text/html;charset=utf-8' }), name + '.html');
     else if (kind === 'json') island.saveBlob(new Blob([JSON.stringify(toJsonResume(state.resume), null, 2)], { type: 'application/json' }), name + '.json');

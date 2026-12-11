@@ -4,6 +4,8 @@
 // section order, hidden sections, renamed headings and custom sections.
 // Everything here is plain data and runs the same in Node and the browser.
 
+import { texEscape } from './tex.js';
+
 export const TEMPLATES = [
   { id: 'classic', name: 'Classic', note: 'Centred name, ruled headings. Reads well everywhere.', font: 'serif', accent: '1F2937', columns: 1 },
   { id: 'modern', name: 'Modern', note: 'Left-aligned, coloured headings, clean sans-serif.', font: 'sans', accent: '1D4ED8', columns: 1 },
@@ -375,6 +377,41 @@ export function toMarkdown(resume) {
     }
   }
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
+// The resume as a LaTeX file that compiles on its own with pdfLaTeX or
+// XeLaTeX and uses only packages every TeX install has.
+export function toLatex(resume) {
+  const r = normalize(resume), s = settingsOf(r);
+  const esc = texEscape, url = (h) => safeHref(h).replace(/[%#\\{}]/g, (c) => '\\' + c);
+  const rich = (t) => inlineRuns(t).map((x) => x.b ? '\\textbf{' + esc(x.text) + '}' : x.i ? '\\textit{' + esc(x.text) + '}' : x.href ? '\\href{' + url(x.href) + '}{' + esc(x.text) + '}' : esc(x.text)).join('');
+  const out = ['\\documentclass[10pt]{article}', '\\usepackage[margin=0.7in]{geometry}', '\\usepackage{iftex}', '\\ifPDFTeX\\usepackage[T1]{fontenc}\\usepackage[utf8]{inputenc}\\fi', '\\usepackage{enumitem}', '\\usepackage[hidelinks]{hyperref}', '\\pagestyle{empty}', '\\setlength{\\parindent}{0pt}', '\\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt,parsep=0pt}',
+    '\\newcommand{\\resumesection}[1]{\\vspace{8pt}{\\large\\bfseries\\scshape #1}\\\\[-6pt]\\rule{\\linewidth}{0.4pt}\\vspace{2pt}}',
+    '\\newcommand{\\resumeentry}[2]{\\textbf{#1}\\hfill #2\\par}', '', '\\begin{document}', ''];
+  out.push('\\begin{center}');
+  if (r.basics.name) out.push('{\\Huge\\bfseries ' + esc(r.basics.name) + '}\\\\[4pt]');
+  if (r.basics.label) out.push('{\\large ' + esc(r.basics.label) + '}\\\\[3pt]');
+  const contact = contactParts(r.basics).map((p) => p.href ? '\\href{' + url(p.href) + '}{' + esc(p.text) + '}' : esc(p.text));
+  if (contact.length) out.push(contact.join(' \\textbar{} '));
+  out.push('\\end{center}');
+  for (const sec of visibleSections(r)) {
+    out.push('', sec.title ? '\\resumesection{' + esc(sec.title) + '}' : '', '');
+    if (sec.kind === 'text') { out.push(rich(sec.text).replace(/\n\s*\n/g, '\n\n')); continue; }
+    if (sec.kind === 'keywords') { out.push('\\begin{itemize}', ...sec.items.map((i) => '  \\item ' + (i.name ? '\\textbf{' + esc(i.name) + ':} ' : '') + i.keywords.map(esc).join(', ')), '\\end{itemize}'); continue; }
+    if (sec.kind === 'pairs') { out.push(sec.items.map((i) => esc(i.language) + (i.fluency ? ' (' + esc(i.fluency) + ')' : '')).join(', ')); continue; }
+    for (const i of sec.items) {
+      const p = entryParts(sec.custom ? 'custom' : sec.key, i, s.dates, s.lang);
+      const head = [p.title, p.sub].filter(Boolean).map(esc).join(', ');
+      if (head || p.when) out.push('\\resumeentry{' + head + '}{' + esc(p.when || '') + '}');
+      if (p.where) out.push('\\textit{' + esc(p.where) + '}\\par');
+      if (p.text) out.push(rich(p.text), '');
+      if (p.bullets?.length) out.push('\\begin{itemize}', ...p.bullets.map((b) => '  \\item ' + rich(b)), '\\end{itemize}');
+      if (p.url) out.push('\\url{' + url(p.url) + '}\\par');
+      out.push('\\vspace{4pt}');
+    }
+  }
+  out.push('', '\\end{document}', '');
+  return out.join('\n').replace(/\n{3,}/g, '\n\n');
 }
 
 // A cover letter as a resume with one section: the same header and look as

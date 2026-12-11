@@ -139,3 +139,18 @@ test('writes LaTeX that reads back the same', () => {
   assert.deepEqual(back[7].rows.map((r) => r.map((c) => c.map((x) => x.text).join(''))), [['A', 'B'], ['1 & 2', '3']]);
   assert.equal(texEscape('a_b 100%'), 'a\\_b 100\\%');
 });
+
+test('a resume saved as LaTeX reads back with the same people, jobs and dates', async () => {
+  const { sampleResume, toLatex } = await import('../dist/resume-model.js');
+  const { importResume } = await import('../dist/resume-import.js');
+  const first = sampleResume(), tex = toLatex(first);
+  assert.match(tex, /\\begin\{document\}[\s\S]*\\end\{document\}/);
+  assert.ok(!/[^\\]%|[^\\]&/.test(tex.split('\\begin{document}')[1].replace(/\\href\{[^}]*\}/g, '')), 'percent and ampersand are escaped');
+  const { resume } = await importResume({ name: 'resume.tex', arrayBuffer: async () => new TextEncoder().encode(tex).buffer });
+  assert.equal(resume.basics.name, first.basics.name);
+  assert.equal(resume.basics.email, first.basics.email);
+  assert.equal(resume.work.length, first.work.length);
+  assert.equal(resume.work[0].startDate, first.work[0].startDate);
+  assert.equal(resume.work[0].highlights.length, first.work[0].highlights.length);
+  assert.equal(resume.education.length, first.education.length);
+});

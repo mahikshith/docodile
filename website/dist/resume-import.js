@@ -6,6 +6,7 @@
 // Everything is plain functions over lines of text, so it runs the same in
 // Node tests and the browser. Each line is { text, b, size, x, gap, bullet,
 // heading } where only `text` is required.
+import { blocksFromTex } from './tex.js';
 import { normalize, parseDate, formatDate, SECTIONS, SIZES } from './resume-model.js';
 
 // ---------- Headings ----------
@@ -813,7 +814,8 @@ export async function importResume(file, { extractPages, blocksFromDocx, readZip
     lines = linesFromPages(pages);
     try { look = detectLook(pages, lines); } catch { look = null; }
   } else if (name.endsWith('.docx')) lines = linesFromBlocks((await blocksFromDocx(bytes)).blocks);
+  else if (/\.(tex|latex|ltx)$/.test(name)) lines = linesFromBlocks(blocksFromTex(new TextDecoder().decode(bytes)).blocks);
   else if (/\.(txt|md|markdown|text)$/.test(name) || !name.includes('.')) lines = linesFromText(new TextDecoder().decode(bytes));
-  else throw new Error('Import a PDF, Word (.docx), text, Markdown or JSON Resume file, or LinkedIn’s data ZIP.');
+  else throw new Error('Import a PDF, Word (.docx), LaTeX (.tex), text, Markdown or JSON Resume file, or LinkedIn’s data ZIP.');
   return { resume: parseResume(lines), from: name.split('.').pop(), look };
 }

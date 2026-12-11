@@ -370,7 +370,7 @@
       <button id="resume-download" class="primary small" type="button" hidden>Download PDF</button>
       <details id="resume-more" class="resume-more" hidden><summary class="text-button">More ▾</summary>
         <div class="resume-menu">
-          <div class="menu-group"><span>Download as</span><button class="text-button" type="button" data-resume-save="docx">Word</button><button class="text-button" type="button" data-resume-save="md">Markdown</button><button class="text-button" type="button" data-resume-save="txt">Plain text</button><button class="text-button" type="button" data-resume-save="json">JSON backup</button><button class="text-button" type="button" data-resume-save="html">Web page</button></div>
+          <div class="menu-group"><span>Download as</span><button class="text-button" type="button" data-resume-save="docx">Word</button><button class="text-button" type="button" data-resume-save="md">Markdown</button><button class="text-button" type="button" data-resume-save="tex">LaTeX</button><button class="text-button" type="button" data-resume-save="txt">Plain text</button><button class="text-button" type="button" data-resume-save="json">JSON backup</button><button class="text-button" type="button" data-resume-save="html">Web page</button></div>
           <div class="menu-group"><span>Share</span><button class="text-button" type="button" id="resume-share" data-tip="The resume travels inside the link. Nothing is uploaded.">Copy a share link</button></div>
           <div class="menu-group"><span>Versions</span><div id="resume-versions"></div></div>
           <div class="menu-group"><button class="text-button" type="button" id="resume-more-import">Import a resume</button><button class="text-button danger" type="button" id="resume-clear">Start over</button></div>
@@ -395,7 +395,7 @@
       <aside class="resume-side" aria-label="Preview"><div class="preview-head"><strong>Preview</strong><span class="preview-meta"><span id="resume-status"></span><button id="resume-fit" class="text-button" type="button" data-tip="Shrink text and spacing until it fits" hidden>Fit to one page</button></span></div><div id="resume-preview" class="resume-preview"></div></aside>
     </div>
   </section>
-  <input id="resume-input" type="file" hidden accept=".pdf,.docx,.txt,.md,.json,.zip,application/pdf">
+  <input id="resume-input" type="file" hidden accept=".pdf,.docx,.tex,.txt,.md,.json,.zip,application/pdf">
   <input id="resume-check-input" type="file" hidden accept=".pdf,.docx,.txt,.md,application/pdf">
 </main>
 <main id="upcoming-view" class="upcoming-page" hidden><a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a><div class="upcoming-content"><span id="upcoming-status" class="status">Coming soon</span><h1 id="upcoming-title"></h1><p id="upcoming-description"></p><a class="primary" href="#light-edit">Polish a draft instead</a></div></main>
