@@ -208,6 +208,9 @@ export function tablesOf(doc, name = 'file') {
 }
 
 async function writeDoc(doc, to) {
+  // Formulas are made ready for the format: Word equations, MathML, LaTeX or a picture.
+  if (doc.blocks.some((b) => (b.t === 'table' ? b.rows.flat(2) : b.runs || []).some((r) => r.math))) await (await import('./math-draw.js')).prepareMath(doc, to, libs);
+  if (!['docx', 'pdf', 'html', 'epub'].includes(to) && doc.blocks.some((b) => (b.runs || []).some((r) => r.pic))) (await import('./math-draw.js')).liftPictures(doc);
   if (to === 'txt') return docs.toText(doc);
   if (to === 'md') return docs.toMarkdown(doc);
   if (to === 'html') return docs.toHtml(doc);

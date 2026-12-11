@@ -182,7 +182,8 @@ test('centred lines, code and pictures', () => {
   assert.deepEqual(doc.blocks.map((b) => b.t), ['h', 'p', 'p', 'code', 'img', 'p']);
   assert.equal(doc.blocks[0].align, 'center');
   assert.equal(doc.blocks[1].align, 'center');
-  assert.equal(doc.blocks[2].align, undefined);
+  // Three full lines and a short last one read as justified text, never as centred.
+  assert.notEqual(doc.blocks[2].align, 'center');
   assert.equal(doc.blocks[3].text, 'def area(w, h):\n    return w * h');
   assert.deepEqual([doc.blocks[4].mime, doc.blocks[4].width, doc.blocks[4].height, doc.blocks[4].bytes], ['image/png', 192, 48, png]);
 });

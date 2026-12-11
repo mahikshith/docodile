@@ -47,8 +47,8 @@ export function routeNote(from, to) {
     rows.push(['Drops', 'Drawings and tables stay part of the background picture, so only the text can be edited. Fonts fall back to ones on your computer']);
   } else if (from === 'pdf') {
     rows.push(['You get', 'An editable ' + name(to) + ' rebuilt from the PDF']);
-    rows.push(['Keeps', 'Headings, paragraphs, bold and italic, lists, simple tables, pictures and two-column reading order']);
-    rows.push(['Drops', 'Exact page layout and fonts. Complex tables can come out as plain lines. Scanned pages are read with OCR (English), which is slower and can misread words']);
+    rows.push(['Keeps', to === 'docx' ? 'Headings, paragraphs, bold and italic, lists, simple tables and pictures. Page size, margins, two columns, margin notes and justified text. Formulas and drawn diagrams, as sharp pictures in their place' : 'Headings, paragraphs, bold and italic, lists, simple tables, pictures, formulas and drawn diagrams (as pictures) and two-column reading order']);
+    rows.push(['Drops', 'Formulas can’t be edited: they are pictures. Fonts are swapped for the nearest Word has. Complex tables can come out as plain lines. Scanned pages are read with OCR (English), which is slower and can misread words']);
   } else if (DATA.includes(from) || (['html', 'md'].includes(from) && DATA.includes(to))) {
     rows.push(['You get', to === 'csv' || to === 'tsv' ? 'One ' + FORMATS[to].label + ' per sheet' : to === 'json' ? 'A list of rows keyed by the header row. Numbers stay numbers' : to === 'pdf' || to === 'docx' ? 'Each sheet as a table' : 'A ' + name(to) + ' with every sheet']);
     rows.push(['Keeps', 'Cell values as shown']);
@@ -60,8 +60,8 @@ export function routeNote(from, to) {
   } else if (DOCS.includes(from)) {
     const flat = to === 'txt';
     rows.push(['You get', to === 'pdf' ? 'A clean PDF with real, selectable text and working links' : to === 'epub' ? 'An e-book with a chapter for each main heading' : to === 'pptx' ? 'A deck with a slide for each heading' : to === 'md' ? 'Markdown, with any pictures saved beside it in a ZIP' : 'A ' + name(to)]);
-    rows.push(['Keeps', flat ? 'The words, in order, with list markers' : from === 'pptx' ? 'Slide titles as headings, bullets with their levels, tables, pictures and speaker notes' : 'Headings, real lists with their levels and numbers, tables, links, bold, italic, underline, strikethrough, code blocks, quotes and pictures']);
-    rows.push(['Drops', flat ? 'All formatting and pictures' : from === 'pptx' ? 'Slide design and positions. For a copy that looks like the slides, pick PDF' : (from === 'docx' ? 'Fonts, headers, footers, text boxes’ positions and page margins' : from === 'md' ? 'Pictures that are web links or separate files (their caption stays)' : 'Fonts, colours from style sheets and page layout') + (to === 'pdf' ? '. Text is set in Noto Sans' : '')]);
+    rows.push(['Keeps', flat ? 'The words, in order, with list markers' : from === 'pptx' ? 'Slide titles as headings, bullets with their levels, tables, pictures and speaker notes' : 'Headings, real lists with their levels and numbers, tables, links, bold, italic, underline, strikethrough, code blocks, quotes and pictures' + (to === 'docx' ? '. Formulas become real Word equations you can edit' : to === 'md' ? '. Formulas are written as LaTeX' : ['pdf', 'html', 'epub'].includes(to) ? '. Formulas are drawn properly' : '')]);
+    rows.push(['Drops', flat ? 'All formatting and pictures' : from === 'pptx' ? 'Slide design and positions. For a copy that looks like the slides, pick PDF' : (from === 'docx' ? (to === 'pdf' ? 'Headers, footers, text boxes’ positions and columns. The page size, margins and font are kept (Calibri, Cambria, Times and Arial are set in look-alike free fonts)' : 'Fonts, headers, footers, text boxes’ positions and page margins') : from === 'md' ? 'Pictures that are web links or separate files (their caption stays)' : 'Fonts, colours from style sheets and page layout') + (to === 'pdf' && from !== 'docx' ? '. Text is set in Noto Sans' : '')]);
   }
   return { title, rows, foot: 'Runs on this device. Nothing is uploaded.' };
 }

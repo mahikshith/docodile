@@ -2,6 +2,7 @@
 // paragraphs, lists, code, quotes, tables, pictures) and every output is
 // written from that list. The model is described in docs/conversion-model.md.
 // Readers live here; the Word and PDF writers have their own files.
+import { mathText, mmlToTex } from './math.js';
 import { readZip, unpack, deflateEntry, writeZip } from './office-zip.js';
 export { toDocx } from './docx-write.js';
 export { toPdf } from './pdf-write.js';
@@ -23,13 +24,14 @@ export function tidy(runs) {
   for (const run of runs) {
     if (run.img) { out.push(run); continue; }
     const last = out[out.length - 1];
-    if (last && !last.img && sameStyle(last, run)) last.text += run.text;
+    if (last && !last.img && !last.math && !last.pic && !run.math && !run.pic && sameStyle(last, run)) last.text += run.text;
     else out.push({ ...run });
   }
   const text = out.filter((r) => !r.img);
-  if (text.length) { text[0].text = text[0].text.replace(/^[ \n]+/, ''); text[text.length - 1].text = text[text.length - 1].text.replace(/[ \n]+$/, ''); }
+  const words = (r) => !r.math && !r.pic;
+  if (text.length) { if (words(text[0])) text[0].text = text[0].text.replace(/^[ \n]+/, ''); if (words(text[text.length - 1])) text[text.length - 1].text = text[text.length - 1].text.replace(/[ \n]+$/, ''); }
   for (let i = 1; i < out.length; i++) if (!out[i].img && !out[i - 1].img && /[ \n]$/.test(out[i - 1].text) && out[i].text.startsWith(' ')) out[i].text = out[i].text.replace(/^ +/, '');
-  return out.filter((r) => r.img || r.text);
+  return out.filter((r) => r.img || r.math || r.pic || r.text);
 }
 
 // ---------- Pictures ----------
@@ -135,6 +137,8 @@ function inline(node, style = {}, runs = [], flat = false) {
       const { pre, ...rest } = style;
       if (tag === 'BR') { runs.push({ text: '\n', ...rest }); continue; }
       if (tag === 'IMG') { runs.push({ img: imgOf(child), text: '' }); continue; }
+      if (tag === 'MATH') { const mml = new XMLSerializer().serializeToString(child).replace(/ xmlns="http:\/\/www\.w3\.org\/1999\/xhtml"/g, ''); const display = child.getAttribute('display') === 'block'; const note = Array.from(child.getElementsByTagName('annotation')).find((n) => /tex/i.test(n.getAttribute('encoding') || '')); runs.push({ text: mathText(mml) || ' ', math: { mml, ...(note ? { tex: note.textContent.trim() } : {}), ...(display ? { display } : {}) } }); continue; }
+      if (child.hasAttribute('data-math')) { const tex = child.getAttribute('data-math'), display = child.hasAttribute('data-display'); runs.push({ text: tex, math: { tex, ...(display ? { display } : {}) } }); continue; }
       if (tag === 'INPUT') { if ((child.getAttribute('type') || '').toLowerCase() === 'checkbox') runs.push({ text: child.hasAttribute('checked') ? '☑ ' : '☐ ' }); continue; }
       if (tag === 'UL' || tag === 'OL' || tag === 'TABLE') {
         if (!flat) continue;
@@ -295,8 +299,25 @@ export function splitFrontMatter(source) {
   return { body: source.slice(match[0].length), title };
 }
 
+// LaTeX between dollar signs, the way Pandoc, GitHub and Obsidian read it:
+// $x^2$ inside a line (no space just inside the dollars, no digit straight
+// after), $$…$$ or \\[…\\] for a formula on its own line. Code is left alone.
+const escAttr = (t) => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const mathSpan = (tex, display) => '<span data-math="' + escAttr(tex.trim()) + '"' + (display ? ' data-display=""' : '') + '></span>';
+const MATH_MD = { extensions: [
+  { name: 'mathBlock', level: 'block', start: (src) => src.match(/^ {0,3}(\$\$|\\\[)/m)?.index,
+    tokenizer(src) { const m = /^ {0,3}\$\$([\s\S]+?)\$\$[ \t]*(?:\n|$)/.exec(src) || /^ {0,3}\\\[([\s\S]+?)\\\][ \t]*(?:\n|$)/.exec(src); if (m && m[1].trim()) return { type: 'mathBlock', raw: m[0], tex: m[1] }; },
+    renderer: (token) => '<p data-align="center">' + mathSpan(token.tex, true) + '</p>\n' },
+  { name: 'mathInline', level: 'inline', start: (src) => src.match(/\$|\\\(/)?.index,
+    tokenizer(src) { const m = /^\$\$([^$]+?)\$\$/.exec(src) || /^\$((?:\\.|[^\\$\n])+?)\$(?!\d)/.exec(src) || /^\\\(([\s\S]+?)\\\)/.exec(src); if (!m) return; const single = m[0][0] === '$' && m[0][1] !== '$';
+      // Money ("$5 and $10", "US$3 … $4") is not a formula: one needs a maths sign or to be a short symbol.
+      if (single && (/^\s|\s$|`/.test(m[1]) || !(/[\\^_=+\-*/<>{}|]/.test(m[1]) || /^[\p{L}\d]{1,3}$/u.test(m[1])) || /^\d+([.,]\d+)?$/.test(m[1]))) return; return { type: 'mathInline', raw: m[0], tex: m[1], display: m[0].startsWith('$$') }; },
+    renderer: (token) => mathSpan(token.tex, token.display) },
+] };
+const taught = new WeakSet();
 export function blocksFromMarkdown(source, marked) {
   const { body, title } = splitFrontMatter(source.replace(/\r\n?/g, '\n'));
+  if (/\$|\\[([]/.test(body) && marked.use && !taught.has(marked)) { marked.use(MATH_MD); taught.add(marked); }
   const doc = blocksFromHtml(marked.parse(body, { gfm: true }));
   if (title) doc.title = title;
   return doc;
@@ -421,6 +442,7 @@ export function toText({ blocks }) {
 
 function mdRuns(runs, start = false) {
   let out = runs.map((r) => {
+    if (r.math) { const tex = r.math.tex ?? (r.math.mml ? mmlToTex(r.math.mml) : r.text); return r.math.display ? '$$' + tex + '$$' : '$' + tex + '$'; }
     if (r.code) { const ticks = '`'.repeat(Math.max(0, ...(r.text.match(/`+/g) || []).map((t) => t.length)) + 1); return ticks + (r.text.startsWith('`') || ticks.length > 1 ? ' ' : '') + r.text.replace(/\n/g, ' ') + (r.text.endsWith('`') || ticks.length > 1 ? ' ' : '') + ticks; }
     const text = r.text.replace(/([\\*_`[\]<])/g, '\\$1').replace(/\n/g, '  \n');
     const pad = text.match(/^\s*/)[0], end = text.slice(pad.length).match(/\s*$/)[0];
@@ -475,6 +497,8 @@ export function toMarkdown({ blocks }, { image } = {}) {
 
 function htmlRuns(runs) {
   return runs.map((r) => {
+    if (r.math?.mml) return r.math.mml.replace(/<math(?![^>]*xmlns)/, '<math xmlns="http://www.w3.org/1998/Math/MathML"').replace(/&#x([0-9A-Fa-f]+);/g, (_, h) => esc(String.fromCodePoint(parseInt(h, 16))));
+    if (r.pic) return '<img src="data:' + r.pic.mime + ';base64,' + toBase64(r.pic.bytes) + '" alt="' + esc(r.text) + '" width="' + Math.round(r.pic.width) + '" height="' + Math.round(r.pic.height) + '" style="vertical-align:' + (-(r.pic.depth || 0)).toFixed(1) + 'px" />';
     let text = esc(r.text).replace(/\n/g, '<br />');
     if (r.code) text = '<code>' + text + '</code>';
     if (r.b) text = '<strong>' + text + '</strong>';

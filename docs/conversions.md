@@ -1,6 +1,6 @@
 # How the conversions work
 
-12 November 2026. Written after the conversion rewrite. For the block format itself see [conversion-model.md](conversion-model.md); for the projects this was learned from see [the teardown](../research/conversion-teardown.md).
+12 November 2026, updated 11 December 2026 (formulas, PDF page reading). Written after the conversion rewrite. For the block format itself see [conversion-model.md](conversion-model.md); for the projects this was learned from see [the teardown](../research/conversion-teardown.md).
 
 ## Two kinds of conversion
 
@@ -29,18 +29,23 @@
 | `conv-data.js` | Spreadsheets, CSV, JSON |
 | `conv-struct.js` | JSON, YAML, TOML, XML, JSON Lines and SQL inserts, nesting kept (vendored `yaml`, `smol-toml`) |
 | `office-zip.js` | The ZIP reader and writer every Office format uses |
+| `math.js` | Formulas: Word equations (OMML) to MathML and back, MathML to LaTeX, and a plain reading |
+| `math-draw.js` | Draws a formula as a picture with MathJax (vendored), and gets every formula ready for the format being written |
 
 ## What each route keeps
 
 | Route | Keeps | Does not keep |
 | --- | --- | --- |
 | Markdown to Word / PDF / ODT / HTML | Heading levels, nested bullet and numbered lists (real Word numbering), task lists, tables with alignment, code blocks with indentation, quotes and nested quotes, links, bold, italic, strikethrough, inline code, rules, embedded pictures | Pictures that are web links or separate files (a caption line stays) |
-| Word to PDF | Text, heading sizes and colours, bold/italic/underline/colour, lists with their numbers, tables with column widths, merged cells and column alignment, pictures (also those inside table cells), footnotes, page breaks, justified and centred text | Page-for-page layout, columns, headers and footers, text boxes in place (their text becomes paragraphs), charts, shapes, fonts (set in Noto Sans). Near-white text is shown dark so it stays readable |
+| Word to PDF | Text, heading sizes and colours, bold/italic/underline/colour, lists with their numbers, tables with column widths, merged cells and column alignment, pictures (also those inside table cells and small ones inside a line), footnotes, page breaks, justified and centred text, **equations** (drawn with MathJax), the page size and margins, and the body font when it is Calibri, Cambria, Times or Arial (set in Carlito, Caladea and Liberation, which have the same letter widths) | Page-for-page layout, columns, headers and footers, text boxes in place (their text becomes paragraphs), charts, shapes. Near-white text is shown dark so it stays readable |
+| Word to Markdown / HTML / EPUB | As above. Equations become LaTeX in Markdown (`$…$`, `$$…$$`) and MathML in HTML and e-books | As above |
+| Markdown / HTML to Word | LaTeX between dollar signs and MathML become real Word equations that can be edited | LaTeX commands MathJax doesn't know |
 | Word to Markdown / HTML / ODT / EPUB / RTF | The same content as above, in that format's terms | As above |
 | PowerPoint to PDF | Slide size, backgrounds, theme colours and font sizes, master and layout shapes, pictures with cropping, about 40 preset shapes plus custom shapes, gradients, lines and arrows, tables, bullets and numbering, text fitting, rotation | Charts (a labelled box), SmartArt without its fallback picture, WordArt warping, shadows and glows, embedded fonts (Noto Sans is used), clickable links |
 | PowerPoint to Word / Markdown / text | Slide titles as headings, bullets with levels, tables, pictures, speaker notes as quotes | Positions and design |
 | PDF to PowerPoint | Every page as a slide of the same shape; text as editable boxes with size, colour, bold and italic; everything else as a background picture with the text removed from it | Editable shapes and tables, justified spacing, fonts (not embedded), links |
-| PDF to Word / Markdown / HTML / text | Reading order across columns, headings by size, paragraphs, bullet and numbered lists, simple tables, bold and italic, pictures | Exact layout, complex or tightly packed tables, links, running headers. Scanned pages are read with OCR |
+| PDF to Word | Reading order, headings by size, paragraphs (justified ones stay justified), lists, simple tables, bold and italic, raised and lowered text, pictures in their place. The page size and margins, two- and three-column text as Word columns, margin notes as frames in the margin, a page break after a page that ends early. **Formulas set on their own lines, formulas standing in a sentence that can't be typed (small matrices, glyphs with no letter behind them) and drawn figures are cut out of the page at 216 dpi and placed as pictures** | Editable formulas (they are pictures), complex or tightly packed tables, links, running headers. Fonts are swapped for the nearest Word font. Scanned pages are read with OCR |
+| PDF to Markdown / HTML / text | The same reading, without the page set-up | As above |
 | Markdown / Word / HTML to PowerPoint | A slide per heading, bullets, tables, pictures, code | Design: the slides are plain |
 | Scan or photo to Word / Markdown | Reading order across columns, headings, paragraphs, lists, ruled and simple borderless tables | Bold and italic, pictures, tables with merged or multi-line cells, handwriting, languages other than English |
 | Spreadsheet routes | Cell values, sheets, header row | Formatting, charts, formulas (their last value is used) |
@@ -57,6 +62,21 @@ Nothing written by the site carries a producer, author or date.
 - **Unwrapped slide text** (`wrap="none"`) is still aligned inside its box.
 - **PDF to PowerPoint text removal** relies on a private pdf.js method (`_renderPageChunk`, pdf.js 4.10.38). If it disappears after an upgrade the slides fall back to a full picture with no text boxes. Re-check after any pdf.js update.
 - **OCR** uses automatic page segmentation and rebuilds reading order from line positions; Tesseract's own block order is wrong on multi-column pages.
+
+## How a PDF page is read (11 December 2026)
+
+`readLayout` in `pdf-extract.js` looks at each page before any text is copied out, and picks a way to carry each part across:
+
+1. **Drawn figures** (`findFigures`). Painted paths from the page's operator list are grouped by nearness. A group with three or more real shapes (not straight rules, not plain boxes), or six or more small filled cells with next to no text in them, is a figure. Its labels (lines inside it, short lines just outside, and the words of a longer line that only pass through) go with it, and the whole box becomes one picture. A group holding several full lines of prose is a decorated text box, not a figure; rules alone are a table.
+2. **The main column.** The right edge most long lines share, and the left edge of those lines. A page with too little text borrows the column width of the pages before it.
+3. **Margin notes.** Spans wholly outside the column after a clear gap. They become `aside` paragraphs.
+4. **Raised and lowered symbols** that pdf.js reported as lines of their own are put back on the line they belong to, so `A⊤` and `R^{n×n}` come out as superscripts.
+5. **Formulas.** A line is a display formula when it is set in from the column edge, has at most two ordinary words and has glyphs from a maths font (`MATH_FONT`), or when a third of it is glyphs with no Unicode behind them (the "diamond with a question mark" case). Rows of bare numbers and symbols next to one join it (matrix rows, limits). A formula whose rows straddle a line of prose is an inline formula: it is cut out and set in that line as a `pic` run.
+6. Regions are rendered once per page at 3× and cropped to their ink.
+
+Nothing here guesses a formula's structure. Recovering editable equations from PDF glyph positions is unreliable without machine learning, and a wrong equation is worse than a picture of the right one.
+
+Things that are easy to get wrong here: TeX's big-bracket font (CMEX) has its baseline at the top of the glyph, so a formula's box is grown to the ink, bounded by the text lines around it; text in the next column often shares a baseline with a figure label and arrives as one line; LibreOffice clips a picture in a paragraph whose line spacing is under 100%, so picture paragraphs set their own.
 
 ## How it was tested
 
@@ -81,7 +101,11 @@ That pass found and fixed:
 
 ## Known gaps
 
-- Word to PDF is a clean reflow, not a copy of Word's page layout. A layout-faithful version would need a full Word layout engine.
+- Word to PDF is a clean reflow, not a copy of Word's page layout. It now uses the file's page size, margins and a font with the same letter widths, so page counts are close, but a layout-faithful version would need a full Word layout engine.
+- Formulas from a PDF are pictures. They look right and can't be edited.
+- Formulas inside table cells in Word to PDF are not given extra row height.
+- ODT, RTF and PowerPoint get display formulas as pictures and inline ones as a plain reading (`x^2`).
+- Word equation arrays lose their alignment points; MathML `mlabeledtr` numbers are dropped.
 - Charts are not drawn from their data in any route.
 - Markdown tables written to Word can give a short first column less width than it needs.
 - PDF to Word can put a full-width abstract after the first column on two-column papers.
