@@ -36,7 +36,7 @@ export function imageBox(ctm) {
 // every "show text" starts and ends on the page (with its colour and render
 // mode) and where every picture is painted. `base` is the viewport transform.
 export function walkOps({ fnArray, argsArray }, OPS, base, fontOf = () => null) {
-  const shows = [], images = [], paths = [];
+  const shows = [], images = [], paths = [], glyphs = [];
   const I = [1, 0, 0, 1, 0, 0];
   let pending = [];
   // A painted path: its box on the page, whether it is one plain rectangle,
@@ -82,6 +82,7 @@ export function walkOps({ fnArray, argsArray }, OPS, base, fontOf = () => null) 
         const m = mul(s.ctm, s.tm), unit = s.size * (s.font?.fontMatrix?.[0] || 0.001), vertical = !!s.font?.vertical;
         let advance = 0;
         for (const glyph of a[0] || []) {
+          if (glyph && typeof glyph.unicode === 'string') glyphs.push(glyph.unicode);
           if (typeof glyph === 'number') advance += (vertical ? 1 : -1) * glyph * s.size / 1000;
           else if (glyph && !vertical) advance += (glyph.width || 0) * unit + ((glyph.isSpace ? s.ws : 0) + s.cs) * s.dir;
         }
@@ -109,7 +110,7 @@ export function walkOps({ fnArray, argsArray }, OPS, base, fontOf = () => null) 
       default:
     }
   }
-  return { shows, images, paths };
+  return { shows, images, paths, glyphs: glyphs.includes('\u00AD') ? glyphs.join('') : '' };
 }
 
 // Ties each "show text" to the text items it draws, so an item knows its
@@ -530,6 +531,37 @@ async function pictures(page, placed, size, hasText) {
   return out.sort((a, b) => a.y - b.y || a.x - b.x);
 }
 
+// pdf.js drops every soft hyphen from the text it returns, but some fonts
+// (LaTeX's Awesome-CV among them) draw their ordinary hyphen with that
+// character, so "high-impact" and "2021 - 2023" lose it. The drawing
+// operators still have it: walk both in step and put each one back, as a
+// hyphen inside a run of text and as a soft hyphen at the end of one (a word
+// broken at the line end). If the two ever disagree, nothing is changed.
+export function restoreHyphens(items, glyphs) {
+  const squash = (t) => Array.from(t).filter((c) => /\S/.test(c));
+  const G = Array.from(glyphs).filter((c) => /\S/.test(c) || c === '\u00AD').flatMap((c) => c === '\u00AD' ? [c] : squash(c.normalize('NFKC')));
+  const fixed = [];
+  let g = 0;
+  for (const it of items) {
+    if (typeof it.str !== 'string') { fixed.push(null); continue; }
+    let out = '';
+    for (const c of Array.from(it.str)) {
+      if (!/\S/.test(c)) { out += c; continue; }
+      // After a space it was set apart ("2021 - 2023"); otherwise it joins two words.
+      while (G[g] === '\u00AD') { out += /\s$/.test(out) ? '- ' : '-'; g++; }
+      const want = squash(c.normalize('NFKC'));
+      for (const w of want) { if (G[g] !== w) return false; g++; }
+      out += c;
+    }
+    fixed.push(out);
+  }
+  const tail = [];
+  items.forEach((it, i) => { if (fixed[i] !== null) tail.push(i); });
+  // Soft hyphens left over after an item's last letter end that item.
+  items.forEach((it, i) => { if (fixed[i] !== null) it.str = fixed[i].replace(/^-(?=\S)/, (m) => { const prev = tail[tail.indexOf(i) - 1]; if (prev !== undefined && /[\p{L}]$/u.test(items[prev].str)) { items[prev].str += '\u00AD'; return ''; } return m; }); });
+  return true;
+}
+
 // One page. `page` is a pdf.js page, `pdfjs` the library (for its OPS table).
 export async function extractPage(page, pdfjs, { images = true, formulas = images, hint = null } = {}) {
   const view = page.getViewport({ scale: 1 });
@@ -537,6 +569,7 @@ export async function extractPage(page, pdfjs, { images = true, formulas = image
   let walked = { shows: [], images: [] };
   const fontOf = (id) => { try { return page.commonObjs.has(id) ? page.commonObjs.get(id) : null; } catch { return null; } };
   try { walked = walkOps(await page.getOperatorList(), pdfjs.OPS, view.transform, fontOf); } catch { /* text without colours or pictures is still worth having */ }
+  if (walked.glyphs) { try { restoreHyphens(content.items, walked.glyphs); } catch { /* keep the text as read */ } }
   const items = [];
   for (const it of content.items) {
     if (typeof it.str !== 'string' || !it.str) continue;

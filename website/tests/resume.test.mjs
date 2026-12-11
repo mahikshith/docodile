@@ -161,3 +161,77 @@ test('every font, size, margin and line spacing draws and keeps its text', async
   for (const [name, entry] of await readZip(new Uint8Array(docx instanceof Uint8Array ? docx : await docx.arrayBuffer()))) parts.set(name, await unpack(entry));
   assert.match(new TextDecoder().decode(parts.get('word/styles.xml')), /Times New Roman/);
 });
+
+// ---------- Importing real-world layouts (December 2026) ----------
+
+test('a bullet in front of every entry is a heading, not a bullet', async () => {
+  const { parseResume } = await import('../dist/resume-import.js');
+  const L = (text, x, size, extra = {}) => ({ text, x, size, ...extra });
+  const r = parseResume([
+    L('Ada Lovelace', 36, 16), L('ada@example.com', 36, 10),
+    L('Education', 36, 12), L('Georgia Institute of Technology\tAtlanta, GA', 36, 10, { bullet: true }), L('Master of Science in Computer Science; GPA: 4.00\tAug 2012 – Dec 2013', 47, 10),
+    L('Experience', 36, 12), L('Google\tMountain View, CA', 36, 10, { bullet: true }), L('Software Engineer\tOct 2016 – Present', 47, 10), L('Built the thing people use every day', 60, 10, { bullet: true }),
+    L('Coursera\tMountain View, CA', 36, 10, { bullet: true }), L('Senior Software Engineer\tJan 2014 – Oct 2016', 47, 10), L('Ran the data platform', 60, 10, { bullet: true }),
+  ]);
+  assert.equal(r.work.length, 2);
+  assert.deepEqual([r.work[0].position, r.work[0].name, r.work[0].location, r.work[0].startDate], ['Software Engineer', 'Google', 'Mountain View, CA', '2016-10']);
+  assert.deepEqual(r.work[0].highlights, ['Built the thing people use every day']);
+  assert.deepEqual([r.education[0].institution, r.education[0].studyType, r.education[0].area, r.education[0].score], ['Georgia Institute of Technology', 'Master of Science', 'Computer Science', '4.00']);
+  // The sections stay in the order the file had them.
+  assert.deepEqual(r.meta.whitewash.order.slice(0, 2), ['education', 'work']);
+});
+
+test('a bold line in capitals under a bigger heading is an entry, not a new section', async () => {
+  const { parseResume } = await import('../dist/resume-import.js');
+  const L = (text, size, extra = {}) => ({ text, x: 35, size, ...extra });
+  const r = parseResume([
+    L('Ada Lovelace', 30), L('ada@example.com', 10),
+    L('EDUCATION', 16), L('CORNELL UNIVERSITY', 12, { b: true }), L('MENG IN COMPUTER SCIENCE', 11), L('Dec 2014 | Ithaca, NY', 10),
+    L('CORNELL UNIVERSITY', 12, { b: true }), L('BS IN COMPUTER SCIENCE', 11), L('May 2014 | Ithaca, NY', 10), L('Magna Cum Laude', 10), L('Cum. GPA: 3.83 / 4.0', 10),
+    L('EXPERIENCE', 16), L('FACEBOOK | SOFTWARE ENGINEER', 12), L('Jan 2015 - Present | New York, NY', 10),
+    L('COURSERA | SOFTWARE ENGINEERING INTERN', 12), L('June 2014 – Sep 2014 | Mountain View, CA', 10), L('Shipped the admin interface', 10, { bullet: true }),
+    L('COURSEWORK', 16), L('GRADUATE', 12, { b: true }), L('Advanced Machine Learning', 10),
+  ]);
+  assert.equal(r.education.length, 2);
+  assert.equal(r.education[1].score, '3.83 / 4.0');
+  assert.equal(r.work.length, 2, 'an entry with no bullets still ends where the next one starts');
+  assert.equal(r.work[1].startDate, '2014-06');
+  assert.deepEqual(r.meta.whitewash.custom.map((c) => c.title), ['Coursework']);
+});
+
+test('dates: a year that names something is not a date, and odd ranges read', async () => {
+  const { findDates } = await import('../dist/resume-import.js');
+  assert.equal(findDates('10.1234/neurips.2023.1234 (NeurIPS 2023)'), null);
+  assert.deepEqual([findDates('Sep. 2023 - Mar. 2024').start, findDates('Sep. 2023 - Mar. 2024').end], ['2023-09', '2024-03']);
+  assert.equal(findDates('Mar. 2016 - Exp. Jun. 2017').end, '2017-06');
+  assert.equal(findDates('Fellowship in Machine Learning (2020 – 2023)').start, '2020');
+});
+
+test('skills: a grid of single words is one list; labelled lines are groups', async () => {
+  const { parseResume } = await import('../dist/resume-import.js');
+  const r = parseResume([{ text: 'Ada Lovelace' }, { text: 'SKILLS' }, { text: 'HTML\tCSS\tPython' }, { text: 'TypeScript\tReact\tC++' }, { text: 'Tech: GraphQL, Node.js', bullet: true },
+    { text: 'Over 5000 lines:' }, { text: 'Java • Shell' }, { text: 'OCaml • Rails' }]);
+  assert.deepEqual(r.skills.map((s) => [s.name, s.keywords.join(',')]), [['', 'HTML,CSS,Python,TypeScript,React,C++'], ['Tech', 'GraphQL,Node.js'], ['Over 5000 lines', 'Java,Shell,OCaml,Rails']]);
+});
+
+test('school notes and a course list are kept', async () => {
+  const { parseResume } = await import('../dist/resume-import.js');
+  const { toPlainText } = await import('../dist/resume-model.js');
+  const r = parseResume([{ text: 'Ada Lovelace' }, { text: 'EDUCATION' }, { text: 'XYZ University' }, { text: 'Bachelor of Science in Computer Science - 3.8 GPA\tSep 2019 - May 2023' },
+    { text: 'Won 1st place in the 2022 hackathon', bullet: true }, { text: 'Coursework: Algorithms (A), Cloud Computing', bullet: true }]);
+  const e = r.education[0];
+  assert.deepEqual([e.institution, e.studyType, e.area, e.score], ['XYZ University', 'Bachelor of Science', 'Computer Science', '3.8']);
+  assert.deepEqual(e.highlights, ['Won 1st place in the 2022 hackathon']);
+  assert.deepEqual(e.courses, ['Algorithms (A)', 'Cloud Computing']);
+  assert.match(toPlainText(r), /- Won 1st place/);
+});
+
+test('hyphens pdf.js drops are put back from the drawing operators', async () => {
+  const { restoreHyphens } = await import('../dist/pdf-extract.js');
+  const items = [{ str: 'seeking highimpact roles in multi' }, { str: 'account set-ups' }, { str: 'Sep. 2023 Mar. 2024' }];
+  assert.equal(restoreHyphens(items, 'seeking high­impact roles in multi­account set-ups Sep. 2023 ­ Mar. 2024'), true);
+  assert.deepEqual(items.map((i) => i.str), ['seeking high-impact roles in multi­', 'account set-ups', 'Sep. 2023 - Mar. 2024']);
+  const same = [{ str: 'different text' }];
+  assert.equal(restoreHyphens(same, 'some­thing else'), false);
+  assert.equal(same[0].str, 'different text');
+});

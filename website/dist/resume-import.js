@@ -6,38 +6,41 @@
 // Everything is plain functions over lines of text, so it runs the same in
 // Node tests and the browser. Each line is { text, b, size, x, gap, bullet,
 // heading } where only `text` is required.
-import { normalize, parseDate, SECTIONS } from './resume-model.js';
+import { normalize, parseDate, formatDate, SECTIONS, SIZES } from './resume-model.js';
 
 // ---------- Headings ----------
 
 const HEADINGS = {
   summary: ['summary', 'professional summary', 'career summary', 'profile', 'professional profile', 'about', 'about me', 'objective', 'career objective', 'overview', 'personal statement', 'introduction'],
-  work: ['experience', 'work experience', 'professional experience', 'relevant experience', 'employment', 'employment history', 'work history', 'career history', 'professional history', 'experience highlights', 'positions'],
-  education: ['education', 'academic background', 'education and training', 'academics', 'qualifications', 'academic qualifications', 'education & training'],
-  skills: ['skills', 'technical skills', 'key skills', 'core skills', 'core competencies', 'competencies', 'skills and tools', 'skills & tools', 'expertise', 'areas of expertise', 'technologies', 'tools', 'tech stack', 'skills summary', 'skills and abilities'],
+  work: ['experience', 'work experience', 'professional experience', 'relevant experience', 'employment', 'employment history', 'work history', 'career history', 'professional history', 'experience highlights', 'positions', 'employment experience', 'work and research experience'],
+  education: ['education', 'academic background', 'education and training', 'academics', 'qualifications', 'academic qualifications'],
+  skills: ['skills', 'technical skills', 'key skills', 'core skills', 'core competencies', 'competencies', 'skills and tools', 'expertise', 'areas of expertise', 'technologies', 'tools', 'tech stack', 'skills summary', 'skills and abilities', 'programming skills', 'technical proficiencies', 'skills and interests', 'skills and technologies'],
   projects: ['projects', 'selected projects', 'personal projects', 'key projects', 'side projects', 'portfolio', 'open source'],
-  certificates: ['certifications', 'certificates', 'certification', 'licenses', 'licenses and certifications', 'licenses & certifications', 'certifications and licenses', 'courses', 'training', 'professional development'],
-  awards: ['awards', 'honors', 'honours', 'awards and honors', 'awards & honors', 'honors and awards', 'achievements', 'accomplishments'],
-  publications: ['publications', 'papers', 'research', 'selected publications', 'research and publications'],
+  certificates: ['certifications', 'certificates', 'certification', 'licenses', 'licenses and certifications', 'certifications and licenses', 'courses', 'training', 'professional development'],
+  awards: ['awards', 'honors', 'honours', 'awards and honors', 'honors and awards', 'achievements', 'accomplishments', 'selected honors', 'selected awards', 'scholarships', 'honors and scholarships', 'awards and scholarships', 'awards and achievements'],
+  publications: ['publications', 'papers', 'selected publications', 'research and publications', 'publications and talks'],
   volunteer: ['volunteer', 'volunteering', 'volunteer experience', 'volunteer work', 'community', 'community involvement', 'leadership and volunteering', 'leadership'],
   languages: ['languages', 'language skills', 'spoken languages'],
   interests: ['interests', 'hobbies', 'hobbies and interests', 'personal interests', 'activities'],
   references: ['references', 'referees'],
 };
 const HEADING_KEY = new Map(Object.entries(HEADINGS).flatMap(([key, names]) => names.map((n) => [n, key])));
+const HEADING_TIGHT = new Map([...HEADING_KEY].map(([n, k]) => [n.replace(/ /g, ''), [k, n]]));
 const unspace = (t) => /^(?:\S{1,2} )+\S{1,2}$/.test(t.trim()) ? t.replace(/ /g, '') : t;
-const squash = (t) => unspace(t).toLowerCase().replace(/[:：]$/, '').replace(/\s+/g, ' ').replace(/[^a-z& ]/g, '').trim();
+const squash = (t) => unspace(t).toLowerCase().replace(/[:：]$/, '').replace(/\s*[/&+]\s*/g, ' and ').replace(/\s+/g, ' ').replace(/[^a-z ]/g, '').trim();
 
 // Which section a line opens, if it is a heading: a known name, or a short
 // styled line that looks like one (all capitals, bold, bigger, or a Word heading).
 export function headingOf(line, bodySize = 0) {
   const text = unspace(line.text.trim());
   if (!text || text.length > 48 || line.bullet) return null;
-  const key = HEADING_KEY.get(squash(text));
+  const flat = squash(text);
+  const tight = flat.includes(' ') && flat.length <= 16 ? HEADING_TIGHT.get(flat.replace(/ /g, '')) : null;
+  const key = HEADING_KEY.get(flat) || HEADING_KEY.get(flat + 's') || HEADING_KEY.get(flat.replace(/s$/, '')) || tight?.[0];
   const words = text.split(/\s+/).length;
   const caps = /[A-Z]/.test(text) && text === text.toUpperCase() && !/\d{3}/.test(text);
   const styled = line.heading || caps || (line.b && line.size && bodySize && line.size > bodySize * 1.05);
-  if (key && (styled || line.b || /:$/.test(text) || words <= 3)) return { key, title: text.replace(/:$/, ''), strong: !!styled };
+  if (key && (styled || line.b || /:$/.test(text) || words <= 3)) return { key, title: tight && !HEADING_KEY.has(flat) ? titleCase(tight[1].toUpperCase()) : text.replace(/:$/, ''), strong: !!styled };
   const strongStyle = line.heading || (line.size && bodySize && line.size > bodySize * 1.08) || (caps && line.b && text.length >= 4);
   if (strongStyle && words <= 4 && !/[@|•·,]|\d/.test(text) && /[a-z]/i.test(text) && !DEGREE.test(text)) return { key: 'custom', title: titleCase(text.replace(/:$/, '')) };
   return null;
@@ -48,8 +51,8 @@ const titleCase = (t) => t === t.toUpperCase() ? t.toLowerCase().replace(/(^|\s)
 
 const MON = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?';
 const ONE = '(?:' + MON + '\\s*,?\\s*\'?\\d{2,4}|(?:0?[1-9]|1[0-2])[/.-](?:19|20)\\d{2}|(?:19|20)\\d{2}[/.-](?:0?[1-9]|1[0-2])|(?:19|20)\\d{2}|(?:spring|summer|fall|autumn|winter)\\s+(?:19|20)\\d{2})';
-const END = '(?:' + ONE + '|present|current|now|today|ongoing|date)';
-const RANGE = new RegExp('(' + ONE + ')\\s*(?:-|–|—|to|until|\\u2192)\\s*(' + END + ')', 'i');
+const END = '(?:(?:exp(?:ected)?\\.?|est\\.?|anticipated)?\\s*' + ONE + '|present|current|now|today|ongoing|date)';
+const RANGE = new RegExp('(' + ONE + ')\\s*(?:[-–—]\\s?[-–—]?|to|until|\\u2192)\\s*(' + END + ')', 'i');
 const SINGLE = new RegExp('(?:^|[\\s(|,•·])(' + ONE + ')(?=$|[\\s)|,•·])', 'i');
 const SEASON = { spring: '03', summer: '06', fall: '09', autumn: '09', winter: '12' };
 const isoOf = (t) => {
@@ -63,9 +66,13 @@ const isoOf = (t) => {
 
 // Finds a date or date range in a line. Returns the dates as ISO strings and
 // the line with the dates (and the separators around them) taken out.
+const DATE_WORD = new RegExp(MON + '|present|current|now|spring|summer|fall|autumn|winter|to|until|exp(?:ected)?', 'gi');
 export function findDates(text) {
+  // A year in brackets beside other words, "(NeurIPS 2023)", names something; it is not when.
+  const named = text.replace(/\(([^()]*)\)/g, (all, inner) => /\p{L}{2,}/u.test(inner.replace(DATE_WORD, '')) ? '' : all);
+  if (named !== text && !RANGE.test(named) && !SINGLE.test(named)) return null;
   let m = text.match(RANGE);
-  if (m) return { start: isoOf(m[1]), end: /present|current|now|today|ongoing|date/i.test(m[2]) ? '' : isoOf(m[2]), rest: cut(text, m.index, m[0].length), range: true };
+  if (m) return { start: isoOf(m[1]), end: /present|current|now|today|ongoing|date/i.test(m[2]) ? '' : isoOf(m[2].replace(/^(?:exp(?:ected)?\.?|est\.?|anticipated)\s*/i, '')), rest: cut(text, m.index, m[0].length), range: true };
   m = text.match(SINGLE);
   if (m) { const at = m.index + m[0].indexOf(m[1]); return { start: isoOf(m[1]), end: null, rest: cut(text, at, m[1].length), range: false }; }
   return null;
@@ -76,7 +83,7 @@ const tidy = (t) => t.replace(/\(\s*\)/g, ' ').replace(/[^\S\t]+/g, ' ').replace
 // ---------- Contact details ----------
 
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
-const PHONE = /(?:\+?\d[\d\s().-]{7,}\d)/;
+const PHONE = /(?:\(?\+?\d[\d\s().-]{7,}\d)/;
 const URL_RE = /(?:https?:\/\/)?(?:www\.)?[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|io|dev|me|co|ai|app|info|xyz|tech|design|page|site|us|uk|in|ca|de|fr|au|eu|example)(?:\/[^\s|,;•·]*)?/i;
 const NETWORKS = [['LinkedIn', /linkedin\.com/i], ['GitHub', /github\.com/i], ['GitLab', /gitlab\.com/i], ['Behance', /behance\.net/i], ['Dribbble', /dribbble\.com/i], ['X', /(?:twitter|x)\.com/i], ['Stack Overflow', /stackoverflow\.com/i], ['Medium', /medium\.com/i]];
 const CAPWORDS = "\\p{Lu}[\\p{L}.'-]*(?:\\s(?:de|da|do|del|la|le|on|upon|am)?\\s?\\p{Lu}[\\p{L}.'-]*){0,3}";
@@ -164,49 +171,122 @@ export function linesFromBlocks(blocks) {
 // PDF pages from pdf-extract.js → lines in reading order. A two-column page
 // is read one column at a time; the gap between pieces of one line becomes a
 // tab, so a date pushed to the right edge stays apart from the title.
+const DURATION = /^\(?\d+\s+(?:years?|yrs?|months?|mos?)(?:,?\s+\d+\s+(?:months?|mos?))?\)?$/i;
+const FURNITURE = /^(?:page\s*)?#(?:\s*(?:\/|of)\s*#)?$|last updated|^(?:curriculum vitae|resume|résumé)$/i;
 export function linesFromPages(pages) {
   const out = [];
   for (const [n, page] of pages.entries()) {
     const columns = splitColumns(page);
-    for (const col of columns) {
-      let prev = null;
-      // Where full lines end: most long lines reach it, a stray wide one doesn't count.
-      const rights = col.filter((ps) => ps.reduce((n, p) => n + p.text.length, 0) >= 30).map((ps) => Math.max(...ps.map((p) => p.x + p.width))).sort((a, b) => a - b);
-      const colRight = rights.length ? rights[Math.floor(rights.length * 0.8)] : Math.max(...col.map((ps) => Math.max(...ps.map((p) => p.x + p.width))));
-      for (const piecesOfLine of col) {
-        const text = cleanText(piecesOfLine.map((p) => p.text).join('\t')).trim();
+    const H = page.height || 792;
+    for (const [c, col] of columns.entries()) {
+      let prev = null, head = null;
+      const made = [];
+      for (const [i, piecesOfLine] of col.entries()) {
+        let pieces = piecesOfLine;
+        const startsBullet = BULLET.test(pieces[0].text);
+        // "• Google <tab> Mountain View" over an indented "Engineer <tab> 2016 – Present":
+        // a bullet that opens an entry. Its place and dates stay where they are.
+        const under = col[i + 1];
+        const tailKind = (ps) => { const t = cleanText(ps[ps.length - 1].text).trim(), d = findDates(t); return DURATION.test(t) ? 'duration' : d && !d.rest ? 'date' : LOCATIONISH(t) ? 'place' : ''; };
+        const opens = startsBullet && pieces.length > 1 && !!under && under.length > 1 && !BULLET.test(under[0].text) && under[0].x > pieces[0].x + 2
+          && pieces.slice(0, -1).reduce((n, p) => n + p.text.length, 0) < 60 && ['date', 'place'].includes(tailKind(pieces)) && ['date', 'place'].includes(tailKind(under));
+        const body = prev && !prev.opens && (prev.bullet || prev.hang) && Math.abs(pieces[0].x - prev.textX) <= 2.5 && Math.abs(pieces[0].size - prev.size) < 0.4 && !(pieces[0].b && !prev.b) && (pieces[0].y - prev.y) / Math.max(prev.size, 1) <= 1.75;
+        // A date, a place or "4 months" set at the right edge beside a bullet
+        // belongs to the entry's heading, not to the bullet it sits next to.
+        if (pieces.length > 1 && !opens && (startsBullet || body)) {
+          const tail = cleanText(pieces[pieces.length - 1].text).trim(), kind = tailKind(pieces);
+          if (kind) {
+            pieces = pieces.slice(0, -1);
+            if (kind !== 'duration' && head && !(kind === 'date' && findDates(head.text))) head.text += '\t' + tail;
+          }
+        }
+        const text = cleanText(pieces.map((p) => p.text).join('\t')).trim();
         if (!text) continue;
-        const first = piecesOfLine[0];
-        const size = Math.max(...piecesOfLine.map((p) => p.size));
-        const last = piecesOfLine[piecesOfLine.length - 1];
-        const line = bulletOf({ text, size, b: piecesOfLine.every((p) => p.b), x: first.x, y: first.y, right: Math.max(...piecesOfLine.map((p) => p.x + p.width)), leftRight: first.x + first.width, lastX: last.x, page: n, colRight, gap: prev ? (first.y - prev.y) / Math.max(size, 1) : 9, lead: first.lead });
-        out.push(line);
+        const first = pieces[0];
+        const wordy = pieces.find((p) => /[\p{L}\p{N}]{2}/u.test(p.text)) || first;
+        const size = wordy.size;
+        const last = pieces[pieces.length - 1];
+        const line = bulletOf({ text, size, b: pieces.every((p) => p.b), x: first.x, y: first.y, right: Math.max(...pieces.map((p) => p.x + p.width)), leftRight: first.x + first.width, lastX: last.x, page: n, col: c, gap: prev ? (first.y - prev.y) / Math.max(size, 1) : 9, lead: first.lead, color: wordy.color, font: wordy.font, serif: wordy.serif, edge: first.y < H * 0.07 ? 'top' : first.y > H * 0.925 ? 'bottom' : '' });
+        // A line under a bullet, set in from its mark, is the bullet running on.
+        line.hang = !line.bullet && !!body && !line.text.includes('\t');
+        line.textX = line.hang ? prev.textX : first.textX ?? first.x;
+        line.opens = opens;
+        if ((!line.bullet && !line.hang) || opens) head = line;
+        made.push(line);
         prev = line;
       }
+      // Where full lines end: most long lines reach it, a stray wide one doesn't count.
+      const long = made.filter((l) => l.text.length >= 30);
+      const rights = (long.some((l) => !l.text.includes('\t')) ? long.filter((l) => !l.text.includes('\t')) : long).map((l) => l.right).sort((a, b) => a - b);
+      const colRight = rights.length ? rights[Math.floor(rights.length * 0.8)] : Math.max(0, ...made.map((l) => l.right));
+      for (const l of made) l.colRight = colRight;
+      out.push(...made);
     }
   }
-  return joinWrapped(out);
+  return joinWrapped(dropFurniture(out));
 }
+
+// Page numbers, "Last updated" and running heads or feet that repeat from
+// page to page are not part of the resume.
+function dropFurniture(lines) {
+  const key = (l) => l.text.replace(/\d+/g, '#').replace(/\s+/g, ' ');
+  const seen = new Map();
+  for (const l of lines) if (l.edge) { const k = l.edge + key(l); seen.set(k, (seen.get(k) || new Set()).add(l.page)); }
+  const biggest = Math.max(0, ...lines.filter((l) => l.page === 0).map((l) => l.size || 0));
+  return lines.filter((l) => {
+    if (!l.edge || (l.page === 0 && l.size === biggest)) return true;
+    if (FURNITURE.test(key(l).replace(/\t/g, ' ').trim())) return false;
+    return !(seen.get(l.edge + key(l)).size > 1 && (l.edge === 'bottom' || l.page > 0 || l.text.length < 60));
+  });
+}
+
+// Icon fonts draw a phone or a logo from an ordinary letter, so their text
+// is noise ("z", "HOUSE-CHIMNEY"). A logo that names a network becomes a label.
+const ICON_FONT = /awesome|icons|icomoon|fontello|material|academicons|typicons|octicons|fork/i;
+const DING_FONT = /dingbat|wingding|webding|symbol/i;
+const ICON_NAMES = [[/linkedin/i, 'LinkedIn'], [/github/i, 'GitHub'], [/gitlab/i, 'GitLab'], [/twitter/i, 'X'], [/stack/i, 'Stack Overflow'], [/medium/i, 'Medium']];
+// In a PDF a soft hyphen or a "non-breaking hyphen" is a hyphen you can see.
+const pdfText = (t) => { const fixed = t.replace(/[­‐‑]/g, '-'); return fixed === t ? t : fixed.replace(/-{2,}/g, '-'); };
 
 // A line of spans → pieces wherever the gap is wider than a few spaces.
 function piecesOf(line) {
   const pieces = [];
-  for (const s of line.spans) {
+  let label = '', cut = false;
+  for (const [i, s] of line.spans.entries()) {
     if (!s.text.trim() || s.hidden) continue;
+    if (ICON_FONT.test(s.font || '')) { label = ICON_NAMES.find(([re]) => re.test(s.text))?.[1] || ''; cut = true; continue; }
+    let text = pdfText(s.text);
+    if (DING_FONT.test(s.font || '') && s.text.trim().length === 1) { if (i > 0) continue; text = '• '; }
     const last = pieces[pieces.length - 1];
     const gap = last ? s.x - (last.x + last.width) : 0;
-    if (last && gap < Math.max(s.size * 1.6, 10)) {
-      last.text += (gap > s.size * 0.12 && !/\s$/.test(last.text) ? ' ' : '') + s.text;
+    if (last && !cut && gap < Math.max(Math.min(s.size, last.size) * 1.6, 10)) {
+      // A bullet mark is often set bigger than the words after it.
+      if (!/[\p{L}\p{N}]/u.test(last.text)) { last.size = s.size; last.textX = s.x; last.font = s.font || ''; last.serif = !!s.serif; last.b = s.b; last.inked = 0; }
+      last.text += (gap > s.size * 0.12 && !/\s$/.test(last.text) ? ' ' : '') + text;
       last.width = s.x + s.width - last.x; last.b = last.b && (s.b || !s.text.trim());
-    } else pieces.push({ text: s.text, x: s.x, y: line.y, width: s.width, size: s.size, b: s.b, lead: s.b ? s.text.trim() : '' });
+      if (s.color && text.trim().length > last.inked) { last.color = s.color; last.inked = text.trim().length; }
+    } else pieces.push({ text: (label ? label + ': ' : '') + text, x: s.x, y: line.y, width: s.width, size: s.size, b: s.b, textX: s.x + (/^\s*[^\p{L}\p{N}\s]\s+\S/u.test(text) ? s.width * (text.search(/[\p{L}\p{N}]/u) / Math.max(1, text.length)) : 0), lead: s.b ? s.text.trim() : '', color: s.color || '', inked: text.trim().length, font: s.font || '', serif: !!s.serif });
+    label = ''; cut = false;
   }
   return pieces;
+}
+
+// A big name with a small line tucked beside it ("Ada LOVELACE" over
+// "Engineer · Architect") comes out of the PDF as one line: split by size.
+function splitBySize(line) {
+  const inked = line.spans.filter((s) => s.text.trim() && !s.hidden);
+  const max = Math.max(0, ...inked.map((s) => s.size));
+  const base = inked.find((s) => s.size === max)?.y ?? line.y;
+  const small = inked.filter((s) => s.size < max * 0.55 && Math.abs((s.y ?? line.y) - base) > max * 0.2);
+  if (max < 16 || small.reduce((n, s) => n + s.text.trim().length, 0) < 8) return [line];
+  const big = inked.filter((s) => !small.includes(s));
+  return [{ ...line, spans: big }, { ...line, y: Math.max(...small.map((s) => s.y ?? line.y)), spans: small }];
 }
 
 // Finds a vertical gutter that splits most of a page into two columns.
 // Returns [lines] (one column) or [top, left, right] in reading order.
 export function splitColumns(page) {
-  const rows = page.lines.filter((l) => !l.angle).map(piecesOf).filter((p) => p.length);
+  const rows = page.lines.filter((l) => !l.angle).flatMap(splitBySize).map(piecesOf).filter((p) => p.length);
   const all = rows.flat();
   if (all.length < 8) return [rows];
   const W = page.width || 612;
@@ -224,9 +304,13 @@ export function splitColumns(page) {
     // Both sides need real text, not just dates pushed to the right edge,
     // and a shared left edge (give or take an indent).
     const sideOf = (p) => p.x + p.width <= x + 2 ? 'l' : p.x >= x - 2 ? 'r' : '';
-    const long = (side) => { const ps = all.filter((p) => sideOf(p) === side); return ps.filter((p) => p.text.length >= 20 && !/(?:19|20)\d{2}/.test(p.text)).length / ps.length; };
+    // A side that is mostly dates, places and odd words is the right edge of one column.
+    const slight = (p) => { const t = cleanText(p.text).trim(), d = findDates(t); return t.length <= 4 || DURATION.test(t) || (d && d.rest.length < 4) || LOCATIONISH(t); };
+    const thin = (side) => { const ps = all.filter((p) => sideOf(p) === side); return ps.filter(slight).length / ps.length > 0.5 || ps.filter((p) => p.text.trim().length >= 12).length < 3; };
     const edge = (starts) => { const min = Math.min(...starts); return starts.filter((v) => v <= min + 40).length / starts.length; };
-    if (long('l') < 0.2 || long('r') < 0.2 || edge(rightStarts) < 0.5 || edge(leftStarts) < 0.5) continue;
+    const band = Math.min(...all.filter((p) => sideOf(p) === 'r').map((p) => p.x)) - Math.max(...all.filter((p) => sideOf(p) === 'l').map((p) => p.x + p.width));
+    const clean = crossing <= Math.max(1, all.length * 0.02) && band >= 12 && left >= 8 && right >= 8;
+    if (thin('l') || thin('r') || (!clean && (edge(rightStarts) < 0.5 || edge(leftStarts) < 0.5))) continue;
     const score = Math.min(left, right) - crossing * 4;
     if (!best || score > best.score) best = { x, score };
   }
@@ -255,9 +339,10 @@ function joinWrapped(lines) {
   const out = [];
   for (const line of lines) {
     const prev = out[out.length - 1];
-    const sameBlock = prev && prev.page === line.page && line.gap > 0 && line.gap < 1.75 && !line.bullet && Math.abs((prev.size || 0) - (line.size || 0)) < 0.6 && !line.text.includes('\t') && !prev.text.includes('\t');
+    const labelled = (/^[\p{Lu}][\p{L} &/]{1,24}:\s/u.test(line.text) || /^\(?(?:19|20)\d{2}\b/.test(line.text)) && !line.hang;
+    const sameBlock = prev && !labelled && prev.page === line.page && (prev.col ?? 0) === (line.col ?? 0) && line.gap > 0 && line.gap < 1.75 && !line.bullet && Math.abs((prev.size || 0) - (line.size || 0)) < 0.6 && !line.text.includes('\t') && !prev.text.includes('\t');
     const full = prev && prev.right >= prev.colRight - Math.max(prev.size * 8, 60);
-    const hanging = sameBlock && full && prev.bullet && line.x > (prev.x || 0) + 2;
+    const hanging = sameBlock && prev.bullet && (line.hang !== undefined ? line.hang : full && line.x > (prev.x || 0) + 2);
     const wrapped = sameBlock && full && !prev.bullet && Math.abs(line.x - prev.x) < 2 && prev.b === line.b && (prev.right - prev.x) > 0 && /[a-z,;(&-]$/i.test(prev.text) && (/^[a-z(]/.test(line.text) || /[,;(&-]$/.test(prev.text) || prev.text.length > 60);
     // "Senior Designer, Northwind <tab> 2021 – Present" wrapped before its tab.
     const beforeTab = prev && prev.page === line.page && line.gap > 0 && line.gap < 1.75 && !line.bullet && !prev.bullet && prev.text.includes('\t') && !line.text.includes('\t')
@@ -284,6 +369,18 @@ export function parseResume(input) {
   const sizes = lines.filter((l) => l.size).map((l) => l.size).sort((a, b) => a - b);
   const body = sizes.length ? sizes[Math.floor(sizes.length / 2)] : 0;
 
+  // The headings we know by name show what a heading looks like in this
+  // file: its size and whether it is in capitals. Unknown headings must match,
+  // so "CORNELL UNIVERSITY" in bold capitals under EDUCATION stays an entry.
+  const known = lines.filter((l) => l.size && !l.text.includes('\t') && !l.bullet && headingOf(l, body)?.key && headingOf(l, body).key !== 'custom');
+  const tally = new Map();
+  for (const l of known) tally.set(Math.round(l.size * 2) / 2, (tally.get(Math.round(l.size * 2) / 2) || 0) + 1);
+  // A sidebar may set its headings in another size, so more than one size can count.
+  const sigs = [...tally].filter(([size, count]) => count >= 2 || size > body * 1.05).map(([size]) => size);
+  const near = (line) => sigs.find((size) => Math.abs(line.size - size) <= 0.6);
+  const capsAt = (size) => known.filter((l) => Math.abs(l.size - size) <= 0.6).every((l) => l.text === l.text.toUpperCase());
+  const fits = (line, h) => !sigs.length || !line.size || (near(line) !== undefined && (h.key !== 'custom' || !capsAt(near(line)) || line.text === line.text.toUpperCase()));
+
   // Split into the header and sections.
   const sections = [];
   const header = [];
@@ -292,12 +389,13 @@ export function parseResume(input) {
     const tab = line.text.indexOf('\t');
     if (tab > 0 && !line.bullet) {
       const lead = headingOf({ ...line, text: line.text.slice(0, tab), b: true }, body);
-      if (lead && lead.key !== 'custom') {
+      if (lead && lead.key !== 'custom' && fits(line, lead)) {
         if (sections.length || header.length) sections.push({ ...lead, lines: [] });
         line = { ...line, text: line.text.slice(tab + 1), margin: true };
       }
     }
     let h = headingOf(line, body);
+    if (h && !fits(line, h)) h = null;
     // A second "Tools" in bold inside Skills is a group, not a new section.
     if (h && h.key !== 'custom' && !h.strong && sections.some((x) => x.key === h.key)) h = null;
     // Made-up headings only count once the known ones have started.
@@ -312,12 +410,13 @@ export function parseResume(input) {
   const headerText = header.map((l) => l.text);
   const { basics, rest } = parseContact(headerText);
   Object.assign(resume.basics, basics);
-  const loose = rest.filter((t) => !/^(curriculum vitae|resume|résumé|cv)$/i.test(t));
+  const whole = header.flatMap((l) => { const c = parseContact([l.text]); const found = c.basics.email || c.basics.phone || c.basics.url || c.basics.location.city || c.basics.profiles.length; return found || l.text.includes('\t') ? c.rest : [l.text]; });
+  const loose = whole.filter((t) => !/^(curriculum vitae|resume|résumé|cv)$/i.test(t));
   const nameAt = header.findIndex((l) => l.name || (l.size && l.size >= body * 1.4));
   const nameText = nameAt >= 0 ? parseContact([header[nameAt].text]).rest.join(' ') : '';
   resume.basics.name = nameText || loose.find((t) => /^[\p{Lu}][\p{L}'.-]+(\s+[\p{L}'.-]+){0,4}$/u.test(t) && t.length < 50) || loose[0] || '';
   const others = loose.filter((t) => t !== resume.basics.name && !resume.basics.name.includes(t));
-  const label = others.find((t) => t.length < 70 && !/[.!?]$/.test(t));
+  const label = others.find((t) => t.length < 70 && !/[.!?]$/.test(t) && /\p{L}{2}/u.test(t) && !/^[“"]/.test(t));
   if (label) resume.basics.label = label;
   const extra = others.filter((t) => t !== label && t.length >= 70);
   if (extra.length) resume.basics.summary = extra.join(' ');
@@ -338,19 +437,22 @@ export function parseResume(input) {
     });
   }
 
-  const used = new Set();
+  const used = new Set(), order = [];
   for (const sec of sections) {
     const key = sec.key !== 'custom' && !used.has(sec.key) ? sec.key : 'custom';
     if (key !== 'custom') used.add(key);
+    order.push(key === 'custom' ? 'custom:imp' + resume.meta.whitewash.custom.length : key);
     if (key !== 'custom' && sec.title.toLowerCase() !== (SECTIONS.find((s) => s.key === key)?.title || '').toLowerCase() && !HEADINGS[key].slice(0, 2).includes(squash(sec.title))) resume.meta.whitewash.titles[key] = titleCase(sec.title);
     const texts = sec.lines;
     if (key === 'summary') { resume.basics.summary = [resume.basics.summary, ...joinParagraphs(texts)].filter(Boolean).join('\n\n'); continue; }
     if (key === 'skills' || key === 'interests') { resume[key] = parseKeywords(texts); continue; }
     if (key === 'languages') { resume.languages = parseLanguages(texts); continue; }
-    const entries = parseEntries(texts);
+    const entries = parseEntries(texts, key);
     if (key === 'custom') { resume.meta.whitewash.custom.push({ id: 'imp' + resume.meta.whitewash.custom.length, title: sec.title, items: entries.map((e) => toFields('custom', e)) }); continue; }
     resume[key] = entries.map((e) => toFields(key, e));
   }
+  // The order the sections came in, so the resume can keep it.
+  resume.meta.whitewash.order = [...new Set(order)];
   return normalize(resume);
 }
 
@@ -371,7 +473,7 @@ function unzipTable(lines) {
   for (let i = 0; i < lines.length; i++) {
     const heads = lines[i].text.split('\t');
     const next = lines[i + 1]?.text.split('\t');
-    if (heads.length > 1 && next?.length === heads.length && heads.every((h) => h.length < 40 && !/[,;]/.test(h))) {
+    if (heads.length > 1 && next?.length === heads.length && heads.every((h) => h.length < 40 && !/[,;]/.test(h)) && next.some((v) => /[,;]/.test(v) || v.length > 28)) {
       const cols = heads.map((h, k) => ({ text: h + ': ' + next[k].replace(/,\s*$/, '') }));
       i += 2;
       // Wrapped lines under the table belong to its last column.
@@ -386,19 +488,21 @@ function unzipTable(lines) {
 function parseKeywords(input) {
   const lines = unzipTable(input);
   const out = [];
-  let group = '';
+  const split = (t) => t.split(/\s*(?:,(?![^(]*\))|;|\||•|·|\s\/\s|\t)\s*/).map((w) => w.replace(/\.$/, '').trim()).filter(Boolean);
+  let group = null;
   for (const l of lines) {
-    const text = l.text.replace(/\t/g, ', ');
-    if (l.b && text.length < 40 && !/[,;|•]/.test(text)) { group = text.replace(/:$/, ''); continue; }
-    if (group) { out.push({ name: group, keywords: text.split(/\s*(?:,|;|\||•|·)\s*/).map((w) => w.trim()).filter(Boolean) }); group = ''; continue; }
-    const m = text.match(/^([^:]{2,40}):\s*(.+)$/) || (l.lead && l.lead.length < 40 && text.startsWith(l.lead) && text.length > l.lead.length + 2 ? [null, l.lead.replace(/[:\s-]+$/, ''), text.slice(l.lead.length).replace(/^[\s:–—-]+/, '')] : null);
-    const words = (m ? m[2] : text).split(/\s*(?:,|;|\||•|·|\s\/\s)\s*/).map((w) => w.replace(/\.$/, '').trim()).filter(Boolean);
+    const text = l.text;
+    // A label on its own line ("Languages" in bold, or "Familiar:") names
+    // the lines under it.
+    if (text.length < 40 && !/[,;|•\t]/.test(text) && (/:$/.test(text) || (l.b && !l.bullet))) { group = { name: text.replace(/:$/, ''), keywords: [] }; out.push(group); continue; }
+    const m = text.match(/^([^:\t]{2,40}):\s*(.+)$/) || (l.lead && l.lead.length < 40 && text.startsWith(l.lead) && text.length > l.lead.length + 2 ? [null, l.lead.replace(/[:\s-]+$/, ''), text.slice(l.lead.length).replace(/^[\s:–—-]+/, '')] : null);
+    const words = split(m ? m[2] : text);
     if (!words.length) continue;
-    if (m) out.push({ name: m[1].trim(), keywords: words });
-    else if (out.length && !out[out.length - 1].name) out[out.length - 1].keywords.push(...words);
-    else out.push({ name: '', keywords: words });
+    if (m) { group = { name: m[1].trim(), keywords: words }; out.push(group); }
+    else if (group) group.keywords.push(...words);
+    else { group = { name: '', keywords: words }; out.push(group); }
   }
-  return out;
+  return out.filter((g) => g.keywords.length);
 }
 
 const FLUENCY = /^(native|native speaker|mother tongue|fluent|bilingual|professional|full professional|professional working|working|conversational|intermediate|advanced|basic|beginner|elementary|limited|limited working|proficient|upper intermediate|[abc][12](?:\s*\(.*\))?)(?: proficiency)?$/i;
@@ -418,22 +522,57 @@ function parseLanguages(input) {
   return out;
 }
 
+// "• Google <tab> Mountain View" over "Software Engineer <tab> 2016 – Present":
+// some layouts put a bullet in front of every entry. Those are headings.
+function headBullets(lines) {
+  return lines.map((l, i) => {
+    if (!l.bullet) return l;
+    const next = lines[i + 1], tail = l.text.split('\t').pop();
+    const tabbed = l.text.includes('\t') && (LOCATIONISH(tail) || (findDates(tail) && !findDates(tail).rest));
+    const overHead = next && !next.bullet && !next.hang && (next.text.includes('\t') || findDates(next.text)) && next.text.length <= 110 && (next.x ?? 0) > (l.x ?? 0) + 2 && l.text.length < 80 && !/[.!?]$/.test(l.text);
+    return tabbed || overHead ? { ...l, bullet: false, b: true } : l;
+  });
+}
+const LISTED = ['projects', 'awards', 'certificates', 'publications', 'custom'];
+
 // Lines of an entry section → [{ head: [text], start, end, where, text: [], bullets: [], url }].
-function parseEntries(lines) {
+function parseEntries(input, key = '') {
+  const lines = headBullets(input);
   const entries = [];
   let cur = null;
-  const fresh = () => { cur = { head: [], start: '', end: null, where: '', text: [], bullets: [], url: '' }; entries.push(cur); return cur; };
+  const fresh = () => { cur = { head: [], start: '', end: null, where: '', text: [], bullets: [], url: '', n: 0 }; entries.push(cur); return cur; };
+  // Nothing but bullets ("• Toolkit: a library for…"): each one is an entry.
+  if (LISTED.includes(key) && lines.length > 1 && lines.every((l) => l.bullet) && (key !== 'custom' || lines.every((l) => l.text.length < 140))) {
+    for (const l of lines) {
+      const e = fresh(), m = l.text.match(/^([^:]{2,60}):\s+(.+)$/);
+      const name = m ? m[1] : l.text, dates = findDates(name);
+      if (dates && dates.rest.length > 3) { e.start = dates.start; e.end = dates.range ? dates.end : null; }
+      e.head.push({ text: dates && dates.rest.length > 3 ? dates.rest : name });
+      if (m) e.text.push(m[2]);
+      e.whole = true;
+    }
+    return entries;
+  }
+  let first = null;
+  const same = (a, b) => a && b && a.size && b.size && Math.abs(a.size - b.size) < 0.25 && !!a.b === !!b.b && Math.abs((a.x ?? 0) - (b.x ?? 0)) < 2;
   for (const line of lines) {
     if (line.bullet) { (cur || fresh()).bullets.push(line.text); continue; }
+    if (line.hang && cur?.bullets.length) { cur.bullets[cur.bullets.length - 1] += ' ' + line.text; continue; }
     let text = line.text;
     const dates = findDates(text);
     const looksHead = text.length <= 110 && !/[.!?]$/.test(text.replace(/\b(?:inc|ltd|co|corp|llc|jr|sr|st|dr)\.$/i, ''));
     // A new entry starts at a heading-like line once the current entry has its
-    // body (bullets or text), or has its dates and this line brings more dates.
-    if (!cur || (looksHead && (cur.bullets.length || cur.text.length)) || (dates && cur.start && cur.head.length) || (looksHead && line.b && cur.head.length >= 2)) {
+    // body (bullets or text), or has its dates and this line brings more dates,
+    // or looks just like the line that opened the first entry.
+    const again = cur && looksHead && cur.n >= 2 && cur.start && same(line, first) && !same(line, cur.last);
+    const styled = !!(first?.size && line.size);
+    const opener = !styled || same(line, first) || line.b || !!dates || line.text.includes('\t');
+    if (!cur || (looksHead && opener && (cur.bullets.length || cur.text.length)) || (dates && cur.start && cur.head.length) || (looksHead && line.b && cur.head.length >= 2) || again) {
       if (cur && !looksHead && !dates) { cur.text.push(text); continue; }
       fresh();
+      if (!first) first = line;
     }
+    cur.n++; cur.last = line;
     if (dates) { cur.start = dates.start; cur.end = dates.range ? dates.end : null; text = dates.rest; }
     const url = text.match(URL_RE);
     if (url && !EMAIL.test(text) && text.replace(url[0], '').trim().length < 3) { cur.url = url[0]; continue; }
@@ -451,9 +590,22 @@ function parseEntries(lines) {
 }
 
 // The heading lines of an entry → the section's fields.
+const TRAIL_PLACE = new RegExp('^(.+?)(?:\\s+[–—|-]\\s+(' + CAPWORDS + ',\\s*(?:[A-Z]{2,3}|' + CAPWORDS + '))|,\\s+(' + CAPWORDS + ',\\s*[A-Z]{2,3}))$', 'u');
+const DEGREE_IN = /^(.*?)(?:\s+in\s+|\s*[,:–—-]\s+)(.+)$/i;
+const shown = (iso) => formatDate(iso) || iso;
 function toFields(key, e) {
   let where = e.where;
+  if (e.whole && key !== 'custom') {
+    const name = e.head[0]?.text || '', text = e.text.join(' ');
+    if (key === 'projects') return { name, description: text, startDate: e.end === null ? '' : e.start, endDate: e.end === null ? e.start : e.end || '', url: '', highlights: [] };
+    if (key === 'awards') return { title: name, awarder: '', date: e.start, summary: text };
+    if (key === 'certificates') return { name, issuer: text, date: e.start, url: '' };
+    if (key === 'publications') return { name, publisher: '', releaseDate: e.start, url: '', summary: text };
+  }
   const parts = e.head.flatMap((h, i) => {
+    // "Role, Company – City, ST": the place at the end comes off first.
+    const trail = !where && h.text.match(TRAIL_PLACE);
+    if (trail && !DEGREE.test(trail[2] || trail[3]) && !ROLE.test(trail[2] || trail[3]) && !SCHOOL.test(trail[2] || trail[3])) { where = trail[2] || trail[3]; h = { ...h, text: trail[1] }; }
     // Pull out a place set apart by a bar or tab first: "Acme, Austin, TX | 2021".
     const major = h.text.split(/\s*(?:\t|\s\|\s|·|•)\s*/).map((s) => s.trim()).filter(Boolean);
     const place = major.findIndex((m, k) => (k > 0 || i > 0) && LOCATIONISH(m));
@@ -488,25 +640,84 @@ function toFields(key, e) {
       : { position, organization: org, startDate: start, endDate: end, summary, highlights: e.bullets };
   }
   if (key === 'education') {
-    const deg = texts.findIndex((t) => DEGREE.test(t)), school = texts.findIndex((t) => SCHOOL.test(t));
+    // The grade can sit in the heading ("…; GPA: 3.8", "… - 3.8 GPA"), in the text or in a bullet.
+    const GRADE = /\s*[;,(–—-]?\s*\b(?:(?:cum\.?\s*|major\s*)?(?:gpa|cgpa|grade)[:\s]*([\d.]+(?:\s*\/\s*[\d.]+)?)|([\d.]+(?:\s*\/\s*[\d.]+)?)\s*(?:gpa|cgpa))\)?/i;
+    const scoreText = [...texts, summary, ...e.bullets].join(' \n ').match(GRADE);
+    const pieces = parts.map((p) => ({ ...p, t: tidy(p.t.replace(GRADE, '')) })).filter((p) => p.t).flatMap((p) => { const m = p.t.match(/^(\S{2,6})\s+(.+)$/); return m && DEGREE.test(m[1]) && m[1].match(DEGREE)[0].length >= m[1].replace(/\.$/, '').length - 1 && SCHOOL.test(m[2]) ? [{ ...p, t: m[1] }, { ...p, t: m[2] }] : [p]; });
+    const clean = pieces.map((p) => p.t);
+    const deg = clean.findIndex((t) => DEGREE.test(t)), school = clean.findIndex((t) => SCHOOL.test(t) && !DEGREE.test(t.replace(SCHOOL, '')));
     let studyType = '', area = '';
     if (deg >= 0) {
-      const m = texts[deg].match(/^(.*?\b(?:of|in)\b)\s+(.+)$/i);
-      // "B.A., Interaction Design" or "Bachelor of Science in Biology" or "MBA".
-      if (m && DEGREE.test(m[1])) { studyType = m[1].replace(/\s+(?:in|of)$/i, (x) => /bachelor|master|doctor/i.test(m[1]) && /of$/i.test(x) ? x : ''); area = m[2]; }
-      else studyType = texts[deg];
-      if (!area) { const next = texts.find((t, i) => i !== deg && i !== school && !DEGREE.test(t) && !/gpa|grade/i.test(t)); if (next) area = next; }
+      // "Bachelor of Science in Biology", "B.A., Interaction Design", "PhD in Physics" or "MBA".
+      const long = clean[deg].match(/^((?:bachelor|master|doctor|associate)\w*(?:'s)?\s+of\s+[\p{L}.]+(?:\s+\([^)]*\))?)(?:\s+in\s+|\s*[,:–—-]\s*)(.+)$/iu);
+      const m = long || clean[deg].match(DEGREE_IN);
+      if (m && DEGREE.test(m[1]) && !/^(?:bachelor|master|doctor|associate)\w*(?:'s)?$/i.test(m[1].trim())) { studyType = m[1].trim(); area = m[2].trim(); }
+      else studyType = clean[deg];
+      if (!area) { const ok = (t, i) => i !== deg && i !== school && !DEGREE.test(t); const next = clean.find((t, i) => ok(t, i) && pieces[i].line === pieces[deg].line) || clean.find(ok); if (next) area = next; }
     }
-    const scoreText = [...texts, summary].join(' ').match(/\b(?:gpa|grade|cgpa)[:\s]*([\d.]+(?:\s*\/\s*[\d.]+)?)/i);
-    const institution = school >= 0 ? texts[school] : texts.find((t, i) => i !== deg && t !== area) || '';
-    return { studyType, area, institution, location: where, startDate: e.end === null ? '' : start, endDate: e.end === null ? start : end, score: scoreText ? scoreText[1] : '', courses: [], ...(summary && !scoreText ? {} : {}) };
+    const institution = school >= 0 ? clean[school] : clean.find((t, i) => i !== deg && t !== area) || '';
+    // Thesis, honours and the like stay as notes; a course list goes to Courses.
+    const notes = [...e.text, ...e.bullets].map((t) => tidy(t.replace(/^\s*(?:(?:cum\.?|major)\s*)?(?:gpa|cgpa|grade)[:\s]*[\d.]+(?:\s*\/\s*[\d.]+)?\s*$/i, ''))).filter(Boolean);
+    const courseAt = notes.findIndex((t) => /^(?:relevant\s+)?course(?:work|s)\s*:/i.test(t));
+    const courses = courseAt >= 0 ? notes.splice(courseAt, 1)[0].replace(/^[^:]+:\s*/, '').split(/\s*,\s*(?![^(]*\))/).map((c) => c.trim()).filter(Boolean) : [];
+    return { studyType, area, institution, location: where, startDate: e.end === null ? '' : start, endDate: e.end === null ? start : end, score: scoreText ? scoreText[1] || scoreText[2] : '', courses, highlights: notes };
   }
   if (key === 'certificates') return { name: texts[0] || '', issuer: texts.slice(1).join(', '), date: start || '', url: e.url };
   if (key === 'awards') return { title: texts[0] || '', awarder: texts.slice(1).join(', '), date: start || '', summary: [summary, ...e.bullets].filter(Boolean).join('\n') };
-  if (key === 'publications') return { name: texts[0] || '', publisher: texts.slice(1).join(', '), releaseDate: start || '', url: e.url, summary };
+  if (key === 'publications') {
+    // A numbered reference is one run of text; otherwise title, then authors, then where.
+    const heads = e.head.map((h) => h.text);
+    if (/^\[?\d+[\].)]/.test(heads[0] || '') || heads.length === 1) return { name: [...heads, ...e.text].join(' ').replace(/^\[?\d+[\].)]\s*/, ''), publisher: '', releaseDate: start || '', url: e.url, summary: '' };
+    return { name: heads[0], publisher: heads.slice(2).join(', '), releaseDate: start || '', url: e.url, summary: [heads[1], summary].filter(Boolean).join('\n') };
+  }
   if (key === 'projects') return { name: texts[0] || '', description: texts.slice(1).join(', ') || (e.bullets.length ? '' : summary), startDate: e.end === null ? '' : start, endDate: e.end === null ? start : end, url: e.url, highlights: e.bullets.length ? e.bullets : [] };
   if (key === 'references') return { name: texts.join(', '), reference: [summary, ...e.bullets].filter(Boolean).join('\n') };
-  return { title: texts[0] || '', subtitle: texts.slice(1).join(', '), location: where, date: start ? (e.end !== null && e.end !== start ? start + (e.end ? ' – ' + e.end : ' – Present') : start) : '', url: e.url, summary, highlights: e.bullets };
+  return { title: texts[0] || '', subtitle: texts.slice(1).join(', '), location: where, date: start ? (e.end !== null && e.end !== start ? shown(start) + (e.end ? ' – ' + shown(e.end) : ' – Present') : shown(start)) : '', url: e.url, summary, highlights: e.bullets };
+}
+
+// ---------- The look of the file ----------
+
+// What a PDF resume looks like, read from its lines: columns, typeface,
+// colour, where the name sits, how headings are set. From that, the nearest
+// of our templates and the settings that bring it closer still. Nothing here
+// is exact: it gets the person a familiar starting point, not a copy.
+const FONT_MATCH = [[/times|nimbusrom|tinos|liberationserif|^cm(?:r|bx|ti)\d|lmroman|sfrm|charter|utopia/i, 'times'], [/garamond/i, 'garamond'], [/cambria|caladea|georgia|palatino|pala|bookantiqua|minion/i, 'cambria'], [/calibri|carlito/i, 'calibri'], [/arial|helvetica|nimbussan|liberationsans|arimo|^cmss|lmsans/i, 'arial'], [/lato/i, 'lato'], [/roboto(?!slab)/i, 'roboto'], [/opensans/i, 'opensans'], [/sourcesans/i, 'sourcesans'], [/notoserif/i, 'serif'], [/notosans/i, 'sans']];
+const grey = (hex) => { const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)); return Math.max(r, g, b) - Math.min(r, g, b) < 28; };
+const most = (map) => [...map].sort((a, b) => b[1] - a[1])[0]?.[0];
+export function detectLook(pages, lines) {
+  const first = pages[0];
+  if (!first || !lines.length) return null;
+  const W = first.width || 612;
+  const sizes = lines.filter((l) => l.size).map((l) => l.size).sort((a, b) => a - b), body = sizes[Math.floor(sizes.length / 2)] || 10.5;
+  const fonts = new Map(), serifs = [0, 0], inks = new Map(), headInks = new Map();
+  const heads = [];
+  for (const l of lines) {
+    const n = l.text.length, isHead = !l.bullet && !l.text.includes('\t') && headingOf(l, body)?.key && headingOf(l, body).key !== 'custom';
+    if (isHead) heads.push(l);
+    if (Math.abs((l.size || 0) - body) < 0.6 && !isHead) { fonts.set(l.font || '', (fonts.get(l.font || '') || 0) + n); serifs[l.serif ? 0 : 1] += n; }
+    if (l.color && !grey(l.color)) { inks.set(l.color, (inks.get(l.color) || 0) + n); if (isHead) headInks.set(l.color, (headInks.get(l.color) || 0) + n); }
+  }
+  const fontName = String(most(fonts) || '').replace(/^[A-Z]{6}\+/, '').replace(/[\s-]/g, '');
+  const serif = serifs[0] > serifs[1] || /times|roman|serif|garamond|georgia|cambria|charter|^cm(?:r|bx|ti)\d|sfrm/i.test(fontName) && !/sans/i.test(fontName);
+  const font = FONT_MATCH.find(([re]) => re.test(fontName))?.[1] || (serif ? 'serif' : 'sans');
+  // Link blue and inks too pale to read as text are not the file's colour.
+  const total = lines.reduce((n, l) => n + l.text.length, 0);
+  const usable = (hex) => hex && hex !== '0000FF' && [0, 2, 4].reduce((n, i, k) => n + parseInt(hex.slice(i, i + 2), 16) * [0.3, 0.59, 0.11][k], 0) < 170;
+  const wide = most(new Map([...inks].filter(([hex, n]) => usable(hex) && n > total * 0.02)));
+  const accent = (usable(most(headInks)) ? most(headInks) : '') || wide || '';
+  // One column comes back as [rows]; two as [left, right] or [top, left, right].
+  const columns = splitColumns(first).length >= 2 ? 2 : 1;
+  const name = lines.filter((l) => l.page === 0).sort((a, b) => (b.size || 0) - (a.size || 0))[0];
+  const centred = !!name && Math.abs((name.x + name.right) / 2 - W / 2) < W * 0.06 && name.x > W * 0.16;
+  const upper = heads.length > 0 && heads.every((l) => l.text === l.text.toUpperCase());
+  const template = columns === 2 ? 'sidebar' : centred ? 'classic' : accent ? 'modern' : upper ? 'compact' : 'minimal';
+  const size = SIZES.reduce((best, v) => Math.abs(v - body) < Math.abs(best - body) ? v : best, 10.5);
+  return { template, font, serif, accent, columns, centred, upper, size, page: Math.abs(W - 612) < 4 ? 'letter' : 'a4' };
+}
+// The settings that make our template sit close to the file.
+export function lookSettings(look) {
+  if (!look) return {};
+  return { template: look.template, font: look.font, ...(look.accent ? { accent: look.accent } : {}), size: look.size, page: look.page, headings: look.upper ? 'upper' : 'as-typed' };
 }
 
 // ---------- Files ----------
@@ -595,13 +806,14 @@ export async function importResume(file, { extractPages, blocksFromDocx, readZip
     for (const [path, entry] of entries) if (/\.csv$/i.test(path)) files.push([path, new TextDecoder().decode(await unpack(entry))]);
     return { resume: linkedinResume(files), from: 'linkedin' };
   }
-  let lines;
+  let lines, look = null;
   if (name.endsWith('.pdf') || (bytes[0] === 0x25 && bytes[1] === 0x50)) {
     const pages = await extractPages(bytes, { images: false });
     if (!pages.some((p) => p.lines.length)) throw new Error('This PDF has no text in it, only a picture of the pages. Run it through “Read text from scans” first, then import the text.');
     lines = linesFromPages(pages);
+    try { look = detectLook(pages, lines); } catch { look = null; }
   } else if (name.endsWith('.docx')) lines = linesFromBlocks((await blocksFromDocx(bytes)).blocks);
   else if (/\.(txt|md|markdown|text)$/.test(name) || !name.includes('.')) lines = linesFromText(new TextDecoder().decode(bytes));
   else throw new Error('Import a PDF, Word (.docx), text, Markdown or JSON Resume file, or LinkedIn’s data ZIP.');
-  return { resume: parseResume(lines), from: name.split('.').pop() };
+  return { resume: parseResume(lines), from: name.split('.').pop(), look };
 }

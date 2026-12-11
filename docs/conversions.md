@@ -112,3 +112,13 @@ That pass found and fixed:
 - OCR was measured on synthetic scans (0 to 2% word errors at 100 dpi and up) and spot-checked on 11 real ones; phone photos taken at an angle do badly.
 - The outputs were checked in LibreOffice and with python-docx and python-pptx. They were not opened in Microsoft Office or Keynote.
 - CSV files with more than about ten thousand rows take 10 to 25 seconds to turn into a PDF.
+
+## Hyphens that pdf.js drops
+
+pdf.js removes every soft hyphen (U+00AD) from the text it returns. Some fonts, LaTeX's Awesome-CV among them, draw their ordinary hyphen with that character, so "high-impact" came out as "highimpact" and "2021 - 2023" lost its dash. `restoreHyphens` in `pdf-extract.js` walks the drawing operators beside the text items and puts each one back: a hyphen inside a run, a soft hyphen at the end of one. If the two streams ever disagree it changes nothing.
+
+## Reading a resume (`resume-import.js`)
+
+The importer is rules over lines, not a model. What it learns from each file: the size and capitals of the headings it knows by name (unknown headings must match, so a bold school name is not a section), where a bullet's words start (a line that lines up with them is the bullet running on), which side of a gutter is a real column, and which lines repeat at the page edge (running heads, page numbers). Dates and places set at the right edge beside a bullet go to the entry's heading. Icon fonts are dropped; a logo that names a network becomes its label. `detectLook` reads columns, typeface, colour, name position and heading capitals and picks the nearest template.
+
+Checked on 20 public sample resumes (Awesome-CV, Deedy, AltaCV, RenderCV themes, sb2nov, OpenResume samples, latexcv, Friggeri, Twenty Seconds). On the ten used while writing the rules, 141 of 145 hand-read facts come out right (65 before). Known weak spots: sidebars whose text is centred, year-grouped lists (Friggeri), skill bars and charts, and Word files, which were not tested on real resumes.

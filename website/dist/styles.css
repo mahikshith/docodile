@@ -887,6 +887,12 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
 .start-look h2, .start-step { margin:0; font-size:17px; }
 .start-look p { margin:4px 0 14px; color:var(--muted); font-size:13.5px; }
 .look-chips { display:flex; flex-wrap:wrap; gap:8px; }
+.rreview-rows { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:8px; margin:10px 0 14px; }
+.rreview-row { display:flex; flex-direction:column; align-items:flex-start; gap:2px; min-height:52px; padding:8px 12px; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--ink); text-align:left; font-size:13px; }
+.rreview-row:hover { border-color:var(--ink); }
+.rreview-row strong { font-size:14px; overflow-wrap:anywhere; }
+.rreview-row.missing { border-style:dashed; }
+.rreview-row.missing strong { color:var(--muted); font-weight:600; }
 .look-chip { min-height:36px; padding:6px 14px; border:1px solid var(--border); border-radius:999px; background:var(--surface); color:var(--ink); font-size:13.5px; font-weight:600; }
 .look-chip:hover { border-color:var(--ink); }
 .look-chip[aria-pressed="true"] { background:var(--ink); color:var(--page); border-color:var(--ink); }

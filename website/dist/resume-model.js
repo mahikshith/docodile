@@ -25,7 +25,7 @@ export const SECTIONS = [
   { key: 'summary', title: 'Summary', kind: 'text' },
   { key: 'work', title: 'Experience', kind: 'entry', fields: ['position', 'name', 'location', 'startDate', 'endDate', 'url', 'summary', 'highlights'], labels: { position: 'Job title', name: 'Company' } },
   { key: 'projects', title: 'Projects', kind: 'entry', fields: ['name', 'description', 'startDate', 'endDate', 'url', 'highlights'], labels: { name: 'Project', description: 'One-line description' } },
-  { key: 'education', title: 'Education', kind: 'entry', fields: ['studyType', 'area', 'institution', 'location', 'startDate', 'endDate', 'score', 'courses'], labels: { studyType: 'Degree', area: 'Subject', institution: 'School', score: 'Grade', courses: 'Courses' } },
+  { key: 'education', title: 'Education', kind: 'entry', fields: ['studyType', 'area', 'institution', 'location', 'startDate', 'endDate', 'score', 'courses', 'highlights'], labels: { studyType: 'Degree', area: 'Subject', institution: 'School', score: 'Grade', courses: 'Courses', highlights: 'Notes (thesis, honours, activities)' } },
   { key: 'skills', title: 'Skills', kind: 'keywords', fields: ['name', 'keywords'], labels: { name: 'Group', keywords: 'Skills' } },
   { key: 'certificates', title: 'Certifications', kind: 'entry', fields: ['name', 'issuer', 'date', 'url'], labels: { name: 'Certificate', issuer: 'Issued by' } },
   { key: 'awards', title: 'Awards', kind: 'entry', fields: ['title', 'awarder', 'date', 'summary'], labels: { title: 'Award', awarder: 'From' } },
@@ -260,7 +260,7 @@ export function entryParts(key, item, style = 'mon-yyyy', lang = 'en') {
     case 'work': return { title: item.position, sub: item.name, where: item.location, when: range(item.startDate, item.endDate), url: item.url, text: item.summary, bullets: item.highlights };
     case 'volunteer': return { title: item.position, sub: item.organization, when: range(item.startDate, item.endDate), text: item.summary, bullets: item.highlights };
     case 'projects': return { title: item.name, sub: item.description, when: item.startDate || item.endDate ? range(item.startDate, item.endDate) : '', url: item.url, bullets: item.highlights };
-    case 'education': return { title: [item.studyType, item.area].filter(Boolean).join(', ') || item.institution, sub: item.studyType || item.area ? item.institution : '', where: item.location, when: range(item.startDate, item.endDate, { present: false }), text: [item.score ? L.grade + ': ' + item.score : '', item.courses?.length ? L.courses + ': ' + item.courses.join(', ') : ''].filter(Boolean).join('\n') };
+    case 'education': return { title: [item.studyType, item.area].filter(Boolean).join(', ') || item.institution, sub: item.studyType || item.area ? item.institution : '', where: item.location, when: range(item.startDate, item.endDate, { present: false }), text: [item.score ? L.grade + ': ' + item.score : '', item.courses?.length ? L.courses + ': ' + item.courses.join(', ') : ''].filter(Boolean).join('\n'), bullets: item.highlights };
     case 'certificates': return { title: item.name, sub: item.issuer, when: date(item.date), url: item.url };
     case 'awards': return { title: item.title, sub: item.awarder, when: date(item.date), text: item.summary };
     case 'publications': return { title: item.name, sub: item.publisher, when: date(item.releaseDate), url: item.url, text: item.summary };
