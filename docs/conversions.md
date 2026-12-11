@@ -145,4 +145,13 @@ Found by converting real Word, HTML, EPUB, RTF and PowerPoint files to every doc
 - **Drawn bullets.** Our own PDF writer (and some others) draws a dot instead of typing one. `drawnBullets` turns each into a typed bullet at the start of its line.
 - **Curves had no size.** The box pdf.js reports for a path made of curves can be a single point; every point of the path is now counted.
 
-Checked on 17 real PDFs before and after: a statistics table with a rule every fifth row went from 56 broken rows to one table, a 23-page report keeps its header row, and a paper full of flow charts reads exactly as before. Still open: OpenDocument output is re-read without pictures and lists (not yet checked whether the writer or our reader is at fault), tables with only horizontal rules are still found from gaps, and row spans are not modelled.
+Checked on 17 real PDFs before and after: a statistics table with a rule every fifth row went from 56 broken rows to one table, a 23-page report keeps its header row, and a paper full of flow charts reads exactly as before. Still open: tables with only horizontal rules are still found from gaps, and row spans are not modelled.
+
+The same pass found three more losses, all fixed:
+
+- **OpenDocument in.** The reader dropped every picture and read numbered lists as bullets. It now reads `draw:frame` pictures from the package and takes numbered or bulleted from the list style, level by level.
+- **OpenDocument out.** Lists were paragraphs with a typed "1." or "•". They are real `text:list` items now, each ordered item carrying its own `text:start-value`, so restarts survive and LibreOffice keeps numbering them.
+- **Pictures in table cells** of HTML, EPUB and OpenDocument files were dropped. Like the Word reader, they are handed back and placed straight after the table.
+- **LaTeX out.** A line break, list item or table row followed by "[" would have read the bracket as an option. An empty group goes between.
+
+After these, 13 real files (Word, RTF, HTML, EPUB, PowerPoint, OpenDocument from LibreOffice) to all ten document formats lose no pictures, tables, headings or list items by count.

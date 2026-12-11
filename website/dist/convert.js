@@ -164,7 +164,7 @@ async function readDoc(file, from, progress) {
   if (from === 'md') return docs.resolveImages(docs.blocksFromMarkdown(await text(file), await libs.marked()));
   if (from === 'html') return docs.resolveImages(docs.blocksFromHtml(await text(file)));
   if (from === 'docx') return docs.blocksFromDocx(await bytesOf(file));
-  if (from === 'odt') return docs.blocksFromHtml(await docs.htmlFromOdt(await bytesOf(file)));
+  if (from === 'odt') return docs.resolveImages(docs.blocksFromHtml(await docs.htmlFromOdt(await bytesOf(file))));
   if (from === 'epub') return docs.blocksFromEpub(await bytesOf(file));
   if (from === 'pptx') return (await import('./pptx-read.js')).blocksFromPptx(await bytesOf(file));
   if (from === 'rtf') return (await import('./rtf-read.js')).blocksFromRtf(await text(file));

@@ -465,7 +465,8 @@ function texRuns(runs, { image } = {}) {
   return (runs || []).map((r) => {
     if (r.math) { const tex = (r.math.tex ?? (r.math.mml ? mmlToTex(r.math.mml) : '')).trim(); return tex ? (r.math.display ? '\\[' + tex + '\\]' : '$' + tex + '$') : texEscape(r.text); }
     if (r.pic) return texEscape(r.text || '');
-    let t = texEscape(r.text).replace(/\n/g, '\\\\\n');
+    // A line break or an item followed by "[" would read the bracket as its option, so an empty group goes between.
+    let t = texEscape(r.text).replace(/\n(\s*\[)?/g, (all, bracket) => '\\\\' + (bracket ? '{}' : '') + '\n' + (bracket || ''));
     if (!t) return '';
     if (r.code) t = '\\texttt{' + t + '}';
     if (r.sup) t = '\\textsuperscript{' + t + '}';
@@ -524,7 +525,7 @@ export function toTex({ title, blocks, page }, { image } = {}) {
       closeLists(depth);
       if (lists.length === depth && lists[depth - 1] !== kind) closeLists(depth - 1);
       while (lists.length < depth) { out.push('  '.repeat(lists.length) + '\\begin{' + kind + '}'); lists.push(kind); }
-      out.push('  '.repeat(depth) + '\\item ' + (b.task === true ? '[$\\boxtimes$] ' : b.task === false ? '[$\\square$] ' : '') + texRuns(b.runs));
+      out.push('  '.repeat(depth) + '\\item ' + (b.task === true ? '[$\\boxtimes$] ' : b.task === false ? '[$\\square$] ' : '') + texRuns(b.runs).replace(/^\s*\[/, '{}['));
       continue;
     }
     if (b.t === 'code') { out.push('\\begin{verbatim}', String(b.text || '').replace(/\\end\{verbatim\}/g, '\\end {verbatim}'), '\\end{verbatim}', ''); continue; }
@@ -542,7 +543,7 @@ export function toTex({ title, blocks, page }, { image } = {}) {
       out.push('\\begin{center}', '\\begin{tabular}{' + spec + '}', '\\hline');
       b.rows.forEach((row, r) => {
         const cells = [];
-        for (const cell of row) { if (cell.merged) continue; const text = texRuns(cell).replace(/\\\\\n/g, ' '); cells.push(cell.span > 1 ? '\\multicolumn{' + cell.span + '}{l}{' + text + '}' : text); }
+        for (const cell of row) { if (cell.merged) continue; const text = texRuns(cell).replace(/\\\\(?:\{\})?\n/g, ' '); cells.push(!cells.length && /^\s*\[/.test(text) ? '{}' + text : cell.span > 1 ? '\\multicolumn{' + cell.span + '}{l}{' + text + '}' : text); }
         out.push(cells.join(' & ') + ' \\\\' + (r < (b.head ?? 1) ? ' \\hline' : ''));
       });
       out.push('\\hline', '\\end{tabular}', '\\end{center}', '');
