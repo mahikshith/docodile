@@ -15,8 +15,17 @@ export const TEMPLATES = [
   { id: 'newgrad', name: 'New grad', note: 'The Big Tech format with education and projects first. For students and first jobs.', font: 'serif', accent: '111111', columns: 1 },
   { id: 'harvard', name: 'Harvard', note: 'The careers-office classic: serif, centred name, education first. Banks and consulting like it.', font: 'serif', accent: '111111', columns: 1 },
   { id: 'minimal', name: 'Minimal', note: 'No lines, no colour, lots of air. Lets the words do the work.', font: 'sans', accent: '3F3F46', columns: 1 },
+  { id: 'plain', name: 'Plain', note: 'Black text, capital headings, nothing else. The safest thing to feed an upload portal.', font: 'arial', accent: '111111', columns: 1 },
+  { id: 'shaded', name: 'Shaded', note: 'Each heading sits on a soft tinted bar. Easy to scan.', font: 'sans', accent: '1F4E79', columns: 1 },
+  { id: 'elegant', name: 'Elegant', note: 'Centred, light spaced headings, Garamond. For law, writing and the arts.', font: 'garamond', accent: '7A1F3D', columns: 1 },
+  { id: 'bold', name: 'Bold', note: 'A very large name and a colour bar by each heading.', font: 'roboto', accent: 'B91C1C', columns: 1 },
+  { id: 'band', name: 'Band', note: 'Your name on a coloured band, one column underneath.', font: 'lato', accent: '0F4C5C', columns: 1 },
+  { id: 'timeline', name: 'Dates first', note: 'Dates run down the left edge, as in the LaTeX ModernCV style. Common in Europe.', font: 'sourcesans', accent: '2563EB', columns: 1 },
+  { id: 'europe', name: 'Europe CV', note: 'Dates on the left, ruled headings, room for a photo. The layout Europass readers expect.', font: 'arial', accent: '1E4E9D', columns: 1 },
+  { id: 'latex', name: 'LaTeX', note: 'The look of the popular LaTeX resume templates: Times, ruled headings, tight lines.', font: 'times', accent: '111111', columns: 1 },
   { id: 'sidebar', name: 'Sidebar', note: 'Two columns. For handing to people, not upload portals.', font: 'sans', accent: '334155', columns: 2 },
   { id: 'banner', name: 'Banner', note: 'Coloured header band, two columns. For people, not upload portals.', font: 'sans', accent: '4338CA', columns: 2 },
+  { id: 'rightbar', name: 'Sidebar right', note: 'Two columns with the short sections on the right. For people, not upload portals.', font: 'opensans', accent: '0F766E', columns: 2 },
 ];
 
 // Every section, in the default order, with the fields its entries have.
@@ -39,6 +48,7 @@ export const sectionInfo = (key) => SECTIONS.find((s) => s.key === key) || { key
 export const CUSTOM_FIELDS = ['title', 'subtitle', 'location', 'date', 'url', 'summary', 'highlights'];
 
 const DEFAULT_ORDER = { classic: null, modern: null, compact: null, sidebar: null, banner: null,
+  latex: ['summary', 'education', 'work', 'projects', 'skills', 'awards', 'certificates', 'publications', 'volunteer', 'languages', 'interests', 'references'],
   technical: ['summary', 'skills', 'work', 'projects', 'education', 'certificates', 'awards', 'publications', 'volunteer', 'languages', 'interests', 'references'],
   executive: ['summary', 'work', 'education', 'awards', 'certificates', 'skills', 'volunteer', 'languages', 'publications', 'projects', 'interests', 'references'],
   academic: ['summary', 'education', 'publications', 'work', 'awards', 'projects', 'skills', 'certificates', 'languages', 'volunteer', 'interests', 'references'],
@@ -82,7 +92,7 @@ export const SIZES = [9, 9.5, 10, 10.5, 11, 11.5, 12];
 export const MARGINS = { narrow: 36, normal: 54, wide: 72 };
 export const LINE_HEIGHTS = [1, 1.15, 1.3, 1.5];
 
-export const spacingFor = (template) => ['compact', 'bigtech', 'newgrad'].includes(template) ? 'tight' : ['executive', 'minimal'].includes(template) ? 'roomy' : 'normal';
+export const spacingFor = (template) => ['compact', 'bigtech', 'newgrad', 'latex', 'plain'].includes(template) ? 'tight' : ['executive', 'minimal', 'elegant'].includes(template) ? 'roomy' : 'normal';
 
 export function settingsOf(resume) {
   const s = resume?.meta?.whitewash || {};
@@ -379,6 +389,7 @@ export function coverLetterResume(resume, letter = {}) {
   s.order = ['custom:letter'];
   s.hidden = SECTIONS.map((x) => x.key);
   if (TEMPLATES.find((t) => t.id === s.template).columns === 2) s.template = 'modern';
+  if (['timeline', 'europe'].includes(s.template)) s.template = 'classic';
   r.meta.whitewash = s;
   return r;
 }

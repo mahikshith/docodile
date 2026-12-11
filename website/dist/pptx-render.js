@@ -677,7 +677,8 @@ export async function pptxToPdf(bytes, libs, onSlide) {
   const bodies = deck.slides.flatMap((s) => s.items.flatMap((item) => item.type === 'table' ? item.rows.flatMap((row) => row.cells.map((c) => c.text)) : [item.text])).filter(Boolean);
   const allRuns = bodies.flatMap((body) => body.paragraphs.flatMap((p) => p.runs)).filter((r) => r.text);
   const tracker = fontTracker();
-  const load = async (name) => pdf.embedFont(await libs.fontBytes(name), { subset: false });
+  // Ligatures off: an "fi" glyph reads back as nothing when the text is copied or parsed.
+  const load = async (name) => pdf.embedFont(await libs.fontBytes(name), { subset: false, features: { liga: false, clig: false, dlig: false, calt: false } });
   const regular = await load('NotoSans-Regular.ttf');
   const mono = allRuns.some((r) => r.mono) ? await load('NotoSansMono-Regular.ttf') : regular;
   const bold = allRuns.some((r) => r.bold && !r.mono) ? await load('NotoSans-Bold.ttf') : regular;

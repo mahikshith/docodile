@@ -27,7 +27,7 @@ test('the model is JSON Resume and survives a round trip', () => {
   assert.equal(back.work[0].highlights.length, sample.work[0].highlights.length);
   assert.ok(normalize({}).basics, 'empty input still gives a usable resume');
   assert.equal(emptyResume().basics.name, '');
-  assert.equal(TEMPLATES.length, 12);
+  assert.equal(TEMPLATES.length, 21);
   assert.equal(settingsOf(sample).template, 'classic');
 });
 
@@ -55,7 +55,7 @@ test('every template draws a PDF whose text reads back in order', async () => {
     assert.match(text, /Alex Morgan/, t.id);
     assert.match(text, /Northwind/, t.id);
     // Some templates lead with education on purpose; the others lead with work.
-    if (t.columns === 1) assert.equal(text.indexOf('Northwind') < text.indexOf('University of Texas'), !['academic', 'newgrad', 'harvard'].includes(t.id), t.id + ': section order');
+    if (t.columns === 1) assert.equal(text.indexOf('Northwind') < text.indexOf('University of Texas'), !['academic', 'newgrad', 'harvard', 'latex'].includes(t.id), t.id + ': section order');
   }
 });
 
@@ -234,4 +234,20 @@ test('hyphens pdf.js drops are put back from the drawing operators', async () =>
   const same = [{ str: 'different text' }];
   assert.equal(restoreHyphens(same, 'some­thing else'), false);
   assert.equal(same[0].str, 'different text');
+});
+
+test('every one-column look imports back with its jobs, dates and no lost letters', async () => {
+  const sample = sampleResume();
+  for (const t of TEMPLATES.filter((x) => x.columns === 1)) {
+    const resume = normalize({ ...sample, meta: { whitewash: { template: t.id, font: t.font } } });
+    const bytes = await drawn(resumePdf(resume, libs));
+    // Ligatures are off, so "workflows" and "first" read back whole in every font.
+    assert.match(pdfText(await pdfPages(bytes)), /workflows[\s\S]*first sketch/, t.id + ': ligatures');
+    const back = (await importResume(fileOf(bytes, 'r.pdf'), { extractPages })).resume;
+    assert.equal(back.basics.name, 'Alex Morgan', t.id);
+    assert.equal(back.work.length, 2, t.id + ': jobs');
+    assert.equal(back.work[0].startDate, '2021-03', t.id + ': dates');
+    assert.equal(back.work[0].highlights.length, 3, t.id + ': bullets');
+    assert.equal(back.education.length, 1, t.id + ': schools');
+  }
 });

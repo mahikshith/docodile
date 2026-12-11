@@ -21,7 +21,8 @@ export async function toPdf(doc, libs) {
   const needBold = doc.blocks.some((b) => b.t === 'h' || b.t === 'table' || runsOf(b).some((r) => r.b));
   const needMono = doc.blocks.some((b) => b.t === 'code' || runsOf(b).some((r) => r.code));
   const tracker = fontTracker();
-  const load = async (name) => pdf.embedFont(await libs.fontBytes(name), { subset: false });
+  // Ligatures off: an "fi" glyph reads back as nothing when the text is copied or parsed.
+  const load = async (name) => pdf.embedFont(await libs.fontBytes(name), { subset: false, features: { liga: false, clig: false, dlig: false, calt: false } });
   // A Word file set in Calibri, Cambria, Times or Arial is drawn in the free
   // font with the same letter widths, so lines break where Word broke them.
   const family = FAMILIES.find(([test]) => test.test(doc.font || ''))?.[1] || 'NotoSans';
