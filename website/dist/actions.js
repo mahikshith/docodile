@@ -54,7 +54,7 @@ const PDF_LAYERED = () => [
   tool('edit-pdf', 'Edit PDF', 'Change text, add words, pictures or a signature', 'pdf-edit'),
   tool('compress', 'Compress', 'Make the file smaller for email', 'pdf-compress'),
   edit,
-  group('convert', 'Convert', 'Turn it into another format', 'swap', [to('pptx', 'Each page as a slide you can edit'), tool('to-images', 'JPG', 'Save each page as an image', 'pdf-to-images'), to('png', 'Each page as a PNG'), to('md'), to('txt'), to('html'), to('epub')]),
+  group('convert', 'Convert', 'Turn it into another format', 'swap', [to('pptx', 'Each page as a slide you can edit'), tool('to-images', 'JPG', 'Save each page as an image', 'pdf-to-images'), tool('invoice-excel', 'Invoice to Excel', 'Pull the numbers and lines out of an invoice', 'invoice-to-excel'), to('png', 'Each page as a PNG'), to('md'), to('txt'), to('html'), to('epub')]),
   group('pages', 'Pages', 'Reorder, split, number or stamp', 'grid', [tool('organize', 'Reorder', 'Move, turn or delete pages', 'pdf-organize'), tool('split', 'Split', 'Pull out pages or save each one', 'pdf-split'), tool('numbers', 'Numbers', 'Add page numbers', 'pdf-numbers'), tool('watermark', 'Stamp', 'Add a watermark', 'pdf-watermark')]),
   group('secure', 'Secure', 'Sign it, lock it or unlock it', 'lock', [tool('sign', 'Sign', 'Draw your signature on it', 'pdf-sign'), tool('protect', 'Lock', 'Add a password', 'pdf-protect'), tool('unlock', 'Unlock', 'Remove a password', 'pdf-unlock')]),
   group('fix', 'Fix', 'Read a scan or repair a broken file', 'wrench', [tool('ocr', 'OCR', 'Read text from a scanned PDF', 'ocr'), tool('repair', 'Repair', 'Fix a PDF that won’t open', 'pdf-repair')]),
@@ -62,7 +62,7 @@ const PDF_LAYERED = () => [
 ];
 
 // Icons for the job buttons.
-const ICONS = { humanize: 'sparkle', edit: 'edit', 'edit-pdf': 'edit', wipe: 'shield', compress: 'compress', squeeze: 'compress', resize: 'resize', zip: 'archive', open: 'archive', merge: 'merge', 'to-pdf': 'file', 'to-docx': 'file', ocr: 'eye', more: 'plus', convert: 'swap', organize: 'grid', split: 'split', numbers: 'hash', watermark: 'stamp', sign: 'pen', protect: 'lock', unlock: 'unlock', repair: 'wrench', 'to-images': 'image', 'to-jpg': 'image', 'to-png': 'image', 'to-webp': 'image' };
+const ICONS = { humanize: 'sparkle', edit: 'edit', 'invoice-excel': 'table', 'edit-pdf': 'edit', wipe: 'shield', compress: 'compress', squeeze: 'compress', resize: 'resize', zip: 'archive', open: 'archive', merge: 'merge', 'to-pdf': 'file', 'to-docx': 'file', ocr: 'eye', more: 'plus', convert: 'swap', organize: 'grid', split: 'split', numbers: 'hash', watermark: 'stamp', sign: 'pen', protect: 'lock', unlock: 'unlock', repair: 'wrench', 'to-images': 'image', 'to-jpg': 'image', 'to-png': 'image', 'to-webp': 'image' };
 const withIcons = (list) => list.map((a) => ({ ...a, icon: a.icon || ICONS[a.id] || (a.to || a.convert ? 'swap' : undefined), ...(a.children ? { children: withIcons(a.children) } : {}) }));
 
 // More than eight options: put the conversions in their own "Convert" row.

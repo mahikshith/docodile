@@ -72,6 +72,8 @@ export const mathjax = () => once('mathjax', () => new Promise((resolve, reject)
   tag.onerror = () => reject(new Error('Couldn’t load the formula engine. Check your connection and try again.'));
   document.head.append(tag);
 }));
+// QR codes: text goes in as UTF-8, so accents survive.
+export const qr = () => once('qr', () => import('./vendor/qr/qrcode.mjs').then((m) => { const qrcode = m.default; qrcode.stringToBytes = (text) => [...new TextEncoder().encode(text)]; return qrcode; }));
 export const fflate = () => once('fflate', () => import('./vendor/fflate.mjs'));
 // TIFF reader (UTIF.js, MIT). It expects a global "pako" for squeezed files;
 // fflate does that job here.
