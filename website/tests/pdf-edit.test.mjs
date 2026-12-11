@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyEdits, viewOf, untouchedOrder, fitsStandard } from '../dist/pdf-edit.js';
+import { applyEdits, viewOf, untouchedOrder, fitsStandard, plainToTex } from '../dist/pdf-edit.js';
 import { PDFDocument, PDFName, degrees } from '../dist/vendor/pdf-lib.esm.min.js';
 
 async function sample(pages = 3) {
@@ -71,4 +71,22 @@ test('a moved part of the page is a clipped copy drawn lower, with the old place
   assert.deepEqual(form.dict.lookup(PDFName.of('BBox')).asArray().map((n) => n.asNumber()), [0, 0, 300, 300]);
   assert.equal(out.getTitle(), undefined);
   assert.equal(out.getProducer(), undefined);
+});
+
+test('a formula typed like on a calculator becomes LaTeX', () => {
+  assert.equal(plainToTex('a/b'), String.raw`\frac{a}{b}`);
+  assert.equal(plainToTex('x = (-b +- sqrt(b^2 - 4ac))/(2a)'), String.raw`x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}`);
+  assert.equal(plainToTex('sin(x)/x'), String.raw`\frac{\sin (x)}{x}`);
+  assert.equal(plainToTex('x^10 <= pi'), String.raw`x^{10} \le \pi`);
+  assert.equal(plainToTex(String.raw`\frac{1}{2}`), String.raw`\frac{1}{2}`);
+  assert.equal(plainToTex('((((('), '(((((');
+});
+
+test('a table is drawn with its words and a file with one opens again', async () => {
+  const doc = await PDFDocument.create({ updateMetadata: false });
+  doc.addPage([300, 400]);
+  const out = await PDFDocument.load(await applyEdits([await doc.save()], [{ src: 0, index: 0, turn: 0 }], [
+    { type: 'table', page: 0, x: 20, y: 20, w: 200, h: 60, rows: 2, cols: 2, cells: [['Name', 'A very long cell that can not fit in its box at all'], ['', 'ž']], size: 10 },
+  ]), { updateMetadata: false });
+  assert.equal(out.getPageCount(), 1);
 });

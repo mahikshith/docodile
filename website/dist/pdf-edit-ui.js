@@ -3,7 +3,7 @@
 // items into the file when it is saved. Nothing in the file changes before then.
 import * as libs from './libs.js';
 import { loadForReading } from './conv-pdf.js';
-import { applyEdits, FACES, LINE } from './pdf-edit.js';
+import { applyEdits, plainToTex, FACES, LINE } from './pdf-edit.js';
 import { saveBlob } from './island.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -11,6 +11,9 @@ const TOOLS = [
   ['select', 'Select', 'Move, resize or change what you added'],
   ['edit', 'Edit text', 'Click any text on the page to change it'],
   ['text', 'Add text', 'Click where the text should start'],
+  ['list', 'List', 'Click where the list should start. Enter adds the next point'],
+  ['formula', 'Formula', 'Build a formula and place it'],
+  ['table', 'Table', 'Click where the table should go'],
   ['image', 'Picture', 'Place a picture or logo'],
   ['sign', 'Sign', 'Draw your signature and place it'],
   ['draw', 'Pen', 'Draw freehand'],
@@ -184,6 +187,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
       node.style.width = item.wrap ? px(item.w) : 'auto';
       node.classList.toggle('pe-wrap', !!item.wrap); node.classList.toggle('pe-justify', !!item.justify);
     } else {
+      if (item.type === 'table') { node.style.fontSize = px(item.size); node.style.color = item.color || '#000000'; node.style.borderColor = item.stroke || '#000000'; }
       node.style.width = px(Math.max(1, Math.abs(item.w)) + pad * 2); node.style.height = px(Math.max(1, Math.abs(item.h) + shrinkOf(item)) + pad * 2);
       node.style.opacity = String(item.opacity ?? 1);
       if (item.type === 'whiteout') node.style.backgroundColor = item.fill || '#ffffff';
@@ -199,12 +203,32 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
       node = el('div', { class: 'pe-item pe-text', 'data-id': item.id, spellcheck: 'false', role: 'textbox', 'aria-label': 'Text on the page' });
       node.textContent = item.text;
       node.addEventListener('input', () => { item.text = node.innerText.replace(/\n$/, ''); S.dirty = true; if (item.band && Math.abs(node.getBoundingClientRect().height / S.zoom - (item.hNow ?? item.h0)) > 0.5) reflow(item.page); });
-      node.addEventListener('blur', () => { node.removeAttribute('contenteditable'); if (!item.text.trim()) removeItem(item.id, false); });
+      node.addEventListener('blur', () => { node.removeAttribute('contenteditable'); if (!item.text.replace(/^(\u2022|\d+[.)])\s*$/, '').trim()) removeItem(item.id, false); });
+      // In a list, Enter starts the next point: a bullet, or the next number.
+      node.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' || event.shiftKey || !getSelection().rangeCount) return;
+        const before = document.createRange(); before.selectNodeContents(node); before.setEnd(getSelection().getRangeAt(0).startContainer, getSelection().getRangeAt(0).startOffset);
+        const line = before.toString().split('\n').pop(), mark = /^(\u2022 |(\d+)([.)]) )/.exec(line);
+        if (!mark) return;
+        event.preventDefault();
+        document.execCommand('insertText', false, '\n' + (mark[2] ? Number(mark[2]) + 1 + mark[3] + ' ' : '\u2022 '));
+      });
       node.addEventListener('paste', (event) => { event.preventDefault(); const text = (event.clipboardData.getData('text/plain') || '').replace(/\r/g, ''); const sel = getSelection(); if (!sel.rangeCount) return; sel.deleteFromDocument(); sel.getRangeAt(0).insertNode(document.createTextNode(text)); sel.collapseToEnd(); item.text = node.innerText.replace(/\n$/, ''); });
     } else if (item.type === 'image') {
       node = el('div', { class: 'pe-item pe-image', 'data-id': item.id });
       const blob = S.blobs.get(item.blob);
       if (blob) node.append(el('img', { src: blob.url, alt: 'Picture', draggable: 'false' }));
+    } else if (item.type === 'table') {
+      node = el('div', { class: 'pe-item pe-table', 'data-id': item.id });
+      node.style.gridTemplateColumns = 'repeat(' + item.cols + ', 1fr)'; node.style.gridTemplateRows = 'repeat(' + item.rows + ', 1fr)';
+      for (let r = 0; r < item.rows; r++) for (let c = 0; c < item.cols; c++) {
+        const cell = el('div', { class: 'pe-cell', spellcheck: 'false' }, item.cells[r]?.[c] || '');
+        cell.style.paddingLeft = px(3); cell.style.borderColor = item.stroke || '#000000';
+        cell.addEventListener('input', () => { item.cells[r][c] = cell.innerText.replace(/\n/g, ' '); S.dirty = true; });
+        cell.addEventListener('blur', () => cell.removeAttribute('contenteditable'));
+        cell.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === 'Tab') { event.preventDefault(); const all = [...node.querySelectorAll('.pe-cell')], next = all[all.indexOf(cell) + (event.key === 'Tab' && event.shiftKey ? -1 : event.key === 'Tab' ? 1 : item.cols)]; if (next) startTyping(next); else cell.blur(); } });
+        node.append(cell);
+      }
     } else if (item.type === 'whiteout' || item.type === 'highlight') node = el('div', { class: 'pe-item pe-' + item.type, 'data-id': item.id });
     else { node = el('div', { class: 'pe-item pe-shape', 'data-id': item.id }); node.append(shape(item)); }
     if (item.type !== 'text') node.append(el('span', { class: 'pe-handle', 'aria-hidden': 'true' }));
@@ -418,14 +442,23 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   // ---------- Pointer work ----------
   const pointOn = (layer, event) => { const r = layer.getBoundingClientRect(); return [(event.clientX - r.left) / S.zoom, (event.clientY - r.top) / S.zoom]; };
   let drag = null;
+  let lastDown = { id: null, at: 0 };
   pagesBox.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
     const layer = event.target.closest('.pe-layer');
     if (!layer) return;
     const key = layer.parentElement.dataset.key, [x, y] = pointOn(layer, event);
     const node = event.target.closest('.pe-item'), item = node ? find(node.dataset.id) : null;
-    if (item && (S.tool === 'select' || S.tool === 'edit' || S.tool === 'text')) {
-      if (node.isContentEditable) return;
+    if (item && (S.tool === 'select' || S.tool === 'edit' || S.tool === 'text' || S.tool === 'list')) {
+      if (event.target.isContentEditable) return;
+      // A second click goes into a table cell or reopens a formula. (Click events follow the captured pointer, so this is decided here.)
+      const twice = lastDown.id === item.id && event.timeStamp - lastDown.at < 450;
+      lastDown = { id: item.id, at: event.timeStamp };
+      if (twice) {
+        const cell = event.target.closest('.pe-cell');
+        if (cell) { event.preventDefault(); select(item.id); startTyping(cell); return; }
+        if (item.tex !== undefined) { select(item.id); openFormula(item); return; }
+      }
       select(item.id);
       const handle = event.target.classList.contains('pe-handle');
       const mates = item.group ? S.items.filter((i) => i.group === item.group) : [item];
@@ -436,6 +469,8 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     }
     if (S.tool === 'select' || S.tool === 'edit') { select(null); return; }
     event.preventDefault();
+    if (S.tool === 'table') { remember(); addItem({ page: key, type: 'table', x: Math.max(6, Math.min(x, sizeOf(S.pages.find((p) => p.key === key))[0] - 246)), y, w: 240, h: 66, rows: 3, cols: 3, cells: [['', '', ''], ['', '', ''], ['', '', '']], size: 10, stroke: '#000000', color: '#000000' }); setTool('select'); say('Double-click a cell to type. Tab moves to the next cell. Rows and columns are in the bar above.'); return; }
+    if (S.tool === 'list') { remember(); const made = addItem({ page: key, type: 'text', text: '\u2022 ', x, y: y - 8, size: props.size, font: props.font, bold: props.bold, italic: props.italic, color: props.color }, { edit: true }); void made; return; }
     if (S.tool === 'text') { remember(); addItem({ page: key, type: 'text', text: '', x, y: y - 8, size: props.size, font: props.font, bold: props.bold, italic: props.italic, color: props.color }, { edit: true }); return; }
     if (S.tool === 'check' || S.tool === 'cross') { remember(); addItem({ page: key, type: S.tool, x: x - 8, y: y - 8, w: 16, h: 16, stroke: props.stroke }); return; }
     if (S.tool === 'draw') {
@@ -501,7 +536,12 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   };
   pagesBox.addEventListener('pointerup', finish);
   pagesBox.addEventListener('pointercancel', finish);
-  pagesBox.addEventListener('dblclick', (event) => { const node = event.target.closest('.pe-text'); if (node) startTyping(node); });
+  pagesBox.addEventListener('dblclick', (event) => {
+    const node = event.target.closest('.pe-text, .pe-cell');
+    if (node) { startTyping(node); return; }
+    const it = find(event.target.closest('.pe-image')?.dataset.id);
+    if (it?.tex !== undefined) openFormula(it);
+  });
 
   // ---------- What the next thing looks like, and the selected thing ----------
   const props = { font: 'sans', size: 12, bold: false, italic: false, color: '#000000', stroke: '#d92d20', fill: '', thick: 1.5 };
@@ -514,6 +554,16 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   const fillBox = el('input', { type: 'color', value: '#fff3bf', 'aria-label': 'Fill colour', oninput: () => { fillSel.value = 'fill'; change('fill', fillBox.value); } });
   const thickSel = el('select', { 'aria-label': 'Line thickness', onchange: () => change('thick', Number(thickSel.value)) }, new Option('Thin', '0.75'), new Option('Medium', '1.5'), new Option('Thick', '3'), new Option('Heavy', '6'));
   thickSel.value = '1.5';
+  const grow = (rows, cols) => {
+    const it = find(S.selected);
+    if (!it || it.type !== 'table' || it.rows + rows < 1 || it.cols + cols < 1 || it.rows + rows > 40 || it.cols + cols > 12) return;
+    remember();
+    it.h *= (it.rows + rows) / it.rows; it.w *= (it.cols + cols) / it.cols; it.rows += rows; it.cols += cols;
+    const room = sizeOf(S.pages.find((p) => p.key === it.page))[0] - 6; if (it.x + it.w > room) { it.x = Math.max(6, room - it.w); it.w = Math.min(it.w, room - it.x); }
+    it.cells = Array.from({ length: it.rows }, (_, r) => Array.from({ length: it.cols }, (_, c) => it.cells[r]?.[c] || ''));
+    mount(it);
+  };
+  const tableProps = el('span', { class: 'pe-group' }, button('Row +', () => grow(1, 0), { tip: 'Add a row' }), button('Row −', () => grow(-1, 0), { tip: 'Remove the last row' }), button('Column +', () => grow(0, 1), { tip: 'Add a column' }), button('Column −', () => grow(0, -1), { tip: 'Remove the last column' }));
   const textProps = el('span', { class: 'pe-group' }, faceSel, sizeBox, boldBtn, italicBtn, el('label', { class: 'pe-colour' }, 'Colour', colorBox));
   const shapeProps = el('span', { class: 'pe-group' }, el('label', { class: 'pe-colour' }, 'Line', strokeBox), thickSel, fillSel, fillBox);
   const duplicateBtn = button('Duplicate', () => duplicate(), { tip: 'Make a copy (Ctrl D)' }), deleteBtn = button('Delete', () => S.selected && removeItem(S.selected), { tip: 'Remove the selected thing (Delete)' });
@@ -522,15 +572,15 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     props[key] = value;
     if (key === 'font') await loadFace(value);
     const it = find(S.selected);
-    const applies = it && (it.type === 'text' ? ['font', 'size', 'bold', 'italic', 'color'].includes(key) : ['stroke', 'fill', 'thick'].includes(key) && !['image', 'whiteout', 'highlight'].includes(it.type));
+    const applies = it && (it.type === 'text' ? ['font', 'size', 'bold', 'italic', 'color'].includes(key) : it.type === 'table' ? ['stroke'].includes(key) : ['stroke', 'fill', 'thick'].includes(key) && !['image', 'whiteout', 'highlight'].includes(it.type));
     if (applies) { remember(); if (key === 'fill' && !value) delete it.fill; else it[key] = value; mount(it); if (it.band) reflow(it.page); }
     syncProps();
   }
   function syncProps() {
     const it = find(S.selected);
-    const texty = it ? it.type === 'text' : S.tool === 'text' || S.tool === 'edit';
-    const shapey = it ? ['rect', 'ellipse', 'line', 'arrow', 'draw', 'check', 'cross'].includes(it.type) : ['rect', 'ellipse', 'line', 'arrow', 'draw', 'check', 'cross'].includes(S.tool);
-    textProps.hidden = !texty; shapeProps.hidden = !shapey;
+    const texty = it ? it.type === 'text' : S.tool === 'text' || S.tool === 'edit' || S.tool === 'list';
+    const shapey = it ? ['rect', 'ellipse', 'line', 'arrow', 'draw', 'check', 'cross', 'table'].includes(it.type) : ['rect', 'ellipse', 'line', 'arrow', 'draw', 'check', 'cross'].includes(S.tool);
+    textProps.hidden = !texty; shapeProps.hidden = !shapey; tableProps.hidden = it?.type !== 'table';
     fillSel.hidden = fillBox.hidden = !(it ? ['rect', 'ellipse'].includes(it.type) : ['rect', 'ellipse'].includes(S.tool));
     faceSel.value = current('font') || 'sans'; sizeBox.value = String(Math.round((current('size') || 12) * 10) / 10);
     boldBtn.setAttribute('aria-pressed', String(!!current('bold'))); italicBtn.setAttribute('aria-pressed', String(!!current('italic')));
@@ -574,7 +624,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   // The signature pad: drawn once, then placed like a picture with a clear background.
   const pad = el('canvas', { class: 'pe-pad', width: '560', height: '180', 'aria-label': 'Draw your signature here' });
   const padBox = el('div', { class: 'pe-sign', hidden: true }, el('strong', {}, 'Draw your signature'), pad,
-    el('div', { class: 'dev-row' }, button('Place it', () => usePad(), { primary: true }), button('Clear', () => clearPad()), button('Cancel', () => { padBox.hidden = true; setTool('select'); })));
+    el('div', { class: 'dev-row' }, button('Place signature', () => usePad(), { primary: true }), button('Clear', () => clearPad()), button('Cancel', () => { padBox.hidden = true; setTool('select'); })));
   let inked = false, padDown = false;
   const padPoint = (event) => { const r = pad.getBoundingClientRect(); return [(event.clientX - r.left) * pad.width / r.width, (event.clientY - r.top) * pad.height / r.height]; };
   function clearPad() { pad.getContext('2d').clearRect(0, 0, pad.width, pad.height); inked = false; }
@@ -594,11 +644,59 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     await placePicture(blob, { widthShare: 0.28 });
   }
 
+  // ---------- Formulas ----------
+  // Typed like on a calculator (a/b, x^2, sqrt(x)) or as LaTeX; the buttons write the pieces for people who know neither.
+  const PIECES = [['Fraction', '(a)/(b)'], ['Power', 'x^2'], ['Index', 'x_1'], ['Root', 'sqrt(x)'], ['Sum', 'sum_(i=1)^n '], ['Integral', 'int_a^b  dx'], ['Limit', '\\lim_{x \\to 0} '], ['Matrix', '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}'], ['α', 'alpha '], ['β', 'beta '], ['θ', 'theta '], ['π', 'pi '], ['Σ', 'Sigma '], ['±', '+-'], ['×', '\\times '], ['≤', '<='], ['≥', '>='], ['≠', '!='], ['∞', 'inf '], ['→', '->']];
+  const formulaBox = el('input', { type: 'text', class: 'text-input pe-formula-input', placeholder: 'x = (-b +- sqrt(b^2 - 4ac))/(2a)', 'aria-label': 'Formula', spellcheck: 'false', oninput: () => previewSoon() });
+  const formulaView = el('div', { class: 'pe-formula-view', 'aria-live': 'polite' });
+  const formulaPanel = el('div', { class: 'pe-sign', hidden: true }, el('strong', {}, 'Build a formula'),
+    el('div', { class: 'pe-tools' }, PIECES.map(([label, piece]) => { const b = button(label, () => { const a = formulaBox.selectionStart ?? formulaBox.value.length, z = formulaBox.selectionEnd ?? a; formulaBox.setRangeText(piece, a, z, 'end'); formulaBox.focus(); previewSoon(); }, { tip: 'Add ' + label.toLowerCase() }); b.classList.add('small'); return b; })),
+    formulaBox, formulaView,
+    el('div', { class: 'dev-row' }, button('Place formula', () => placeFormula(), { primary: true }), button('Cancel', () => { formulaPanel.hidden = true; changing = null; })),
+    note('Type it the way you would on a calculator: a/b, x^2, sqrt(x), pi, <=. LaTeX works too.'));
+  let changing = null, drawn = null, timer = 0, turn = 0;
+  const previewSoon = () => { clearTimeout(timer); timer = setTimeout(preview, 180); };
+  async function preview() {
+    const mine = ++turn, tex = plainToTex(formulaBox.value);
+    if (!tex) { drawn = null; formulaView.replaceChildren(); return; }
+    const { mathPicture } = await import('./math-draw.js');
+    const pic = await mathPicture({ tex, display: true }, libs, { color: props.color.replace('#', ''), px: 128 });
+    if (mine !== turn) return;
+    drawn = pic ? { pic, tex, typed: formulaBox.value } : null;
+    if (!pic) { formulaView.replaceChildren(note('That can’t be drawn yet. Check the brackets.', true)); return; }
+    const img = el('img', { alt: 'The formula as it will be placed', src: URL.createObjectURL(new Blob([pic.bytes], { type: 'image/png' })) });
+    img.style.height = Math.min(120, pic.h * 22) + 'px';
+    formulaView.replaceChildren(img);
+  }
+  function openFormula(item = null) {
+    changing = item;
+    formulaPanel.hidden = false; padBox.hidden = true;
+    formulaBox.value = item?.typed || '';
+    formulaPanel.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); formulaBox.focus();
+    preview();
+  }
+  async function placeFormula() {
+    clearTimeout(timer); await preview();
+    if (!drawn) { say('Type a formula first.', true); return; }
+    const { pic, tex, typed } = drawn, size = changing?.em || Math.max(10, props.size), id = 'b' + nextId++;
+    S.blobs.set(id, { bytes: pic.bytes, mime: 'image/png', url: URL.createObjectURL(new Blob([pic.bytes], { type: 'image/png' })) });
+    remember();
+    formulaPanel.hidden = true;
+    if (changing && find(changing.id)) { Object.assign(changing, { blob: id, tex, typed, w: pic.w * size, h: pic.h * size }); mount(changing); select(changing.id); }
+    else {
+      const key = visibleKey(), p = S.pages.find((x) => x.key === key), [pw, ph] = sizeOf(p), w = pic.w * size, h = pic.h * size;
+      addItem({ page: key, type: 'image', blob: id, tex, typed, em: size, x: (pw - w) / 2, y: Math.max(8, (ph - h) / 2), w, h });
+    }
+    changing = null; setTool('select');
+    say('Drag the formula into place. Double-click it to change it.');
+  }
+
   // ---------- Tools ----------
   const toolButtons = new Map();
   function setTool(id) {
     if (id === 'image') { pictureInput.click(); return; }
-    if (id === 'sign') { padBox.hidden = false; clearPad(); pad.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); id = 'select'; }
+    if (id === 'formula') { openFormula(); id = 'select'; }
+    if (id === 'sign') { formulaPanel.hidden = true; padBox.hidden = false; clearPad(); pad.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); id = 'select'; }
     S.tool = id;
     for (const [name, b] of toolButtons) b.setAttribute('aria-pressed', String(name === id));
     pagesBox.dataset.tool = id;
@@ -661,8 +759,8 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   entry.querySelector('button').classList.add('large');
   const work = el('div', { class: 'pe-work', hidden: true },
     el('div', { class: 'pe-top' }, toolbar,
-      el('div', { class: 'pe-bar' }, textProps, shapeProps, el('span', { class: 'pe-group' }, duplicateBtn, deleteBtn), el('span', { class: 'pe-group' }, undoBtn, redoBtn), el('span', { class: 'pe-group' }, zoomOut, zoomLabel, zoomIn)), status),
-    padBox, pagesBox,
+      el('div', { class: 'pe-bar' }, textProps, shapeProps, tableProps, el('span', { class: 'pe-group' }, duplicateBtn, deleteBtn), el('span', { class: 'pe-group' }, undoBtn, redoBtn), el('span', { class: 'pe-group' }, zoomOut, zoomLabel, zoomIn)), status),
+    padBox, formulaPanel, pagesBox,
     el('div', { class: 'dev-row pe-foot' }, saveBtn, button('Add pages from another PDF', () => pdfInput.click(), { tip: 'They go at the end. Move them with Up and Down' }), button('Open a different PDF', () => { if (!S.dirty || confirmOnce()) { work.hidden = true; entry.hidden = false; entryStatus.hidden = false; Object.assign(S, { pages: [], items: [] }); pagesBox.replaceChildren(); say(''); } })));
   let asked = 0;
   const confirmOnce = () => { if (Date.now() - asked < 6000) return true; asked = Date.now(); say('You have changes that aren’t saved. Click again to leave them.', true); return false; };

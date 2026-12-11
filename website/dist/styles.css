@@ -1167,3 +1167,9 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
 .pe-text.pe-justify { text-align:justify; }
 .pe-shifts { position:absolute; inset:0; pointer-events:none; }
 .pe-shifts > * { position:absolute; display:block; }
+.pe-table { display:grid; box-sizing:border-box; border:1px solid #000; background:transparent; font-family:"DocoSans",sans-serif; line-height:1.2; }
+.pe-cell { display:flex; align-items:center; min-width:0; overflow:hidden; white-space:nowrap; border:0 solid #000; border-right-width:1px; border-bottom-width:1px; cursor:inherit; }
+.pe-cell[contenteditable] { cursor:text; background:rgba(53,84,245,.08); outline:none; }
+.pe-formula-input { width:min(640px,100%); font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+.pe-formula-view { min-height:56px; display:flex; align-items:center; padding:8px 12px; border:1px dashed var(--border); border-radius:10px; background:#fff; width:min(640px,100%); overflow:auto; }
+.pe-formula-view img { display:block; }

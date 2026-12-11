@@ -26,6 +26,30 @@ export const fitsStandard = (text) => Array.from(String(text || '')).every((ch) 
 
 const hex = (value, fallback = '000000') => { const m = /^#?([0-9a-f]{6})$/i.exec(String(value || '')) || [null, fallback]; const n = parseInt(m[1], 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
 
+// A formula typed the way people type on a calculator, as LaTeX: a/b,
+// x^2, sqrt(x), <=, pi. Anything with a backslash is taken as LaTeX already.
+const GREEK = 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau phi chi psi omega Gamma Delta Theta Lambda Xi Pi Sigma Phi Psi Omega';
+export function plainToTex(text) {
+  let t = String(text || '').trim();
+  if (!t || t.includes('\\')) return t;
+  const group = (from) => { let depth = 0; for (let i = from; i < t.length; i++) { if (t[i] === '(') depth++; else if (t[i] === ')' && --depth === 0) return i; } return -1; };
+  for (const [word, tex] of [['sqrt', '\\sqrt']]) for (let at = t.indexOf(word + '('), guard = 0; at >= 0 && guard < 50; at = t.indexOf(word + '(', at + 1), guard++) {
+    const end = group(at + word.length);
+    if (end < 0) break;
+    t = t.slice(0, at) + tex + '{' + t.slice(at + word.length + 1, end) + '}' + t.slice(end + 1);
+  }
+  t = t.replace(/([\^_])\(([^()]*)\)/g, '$1{$2}').replace(/([\^_])(-?[A-Za-z0-9.]{2,})/g, '$1{$2}');
+  for (let guard = 0; guard < 20; guard++) {
+    const call = /((?:\\?[A-Za-z]+\([^()]*\)|\\[A-Za-z]+\{[^{}]*\}))\s*\/\s*(?:\(([^()]+)\)|([A-Za-z0-9.]+))/;
+    const next = call.test(t) ? t.replace(call, (m, top, a, b) => '\\frac{' + top + '}{' + (a ?? b) + '}') : t.replace(/\(([^()]+)\)\s*\/\s*\(([^()]+)\)/, '\\frac{$1}{$2}').replace(/\(([^()]+)\)\s*\/\s*([A-Za-z0-9.]+)/, '\\frac{$1}{$2}').replace(/([A-Za-z0-9.]+)\s*\/\s*\(([^()]+)\)/, '\\frac{$1}{$2}').replace(/(?<![\\{}^_\w.)])([A-Za-z0-9.]+)\s*\/\s*([A-Za-z0-9.]+)/, '\\frac{$1}{$2}');
+    if (next === t) break;
+    t = next;
+  }
+  t = t.replace(/<=/g, '\\le ').replace(/>=/g, '\\ge ').replace(/!=/g, '\\ne ').replace(/\+-/g, '\\pm ').replace(/->/g, '\\to ').replace(/\*/g, '\\cdot ');
+  t = t.replace(new RegExp('(?<![\\\\A-Za-z])(' + GREEK.split(' ').join('|') + '|sum|int|lim|infty|sin|cos|tan|log|ln)(?![A-Za-z])', 'g'), '\\$1 ').replace(/(?<![\\A-Za-z])(inf|infinity)(?![A-Za-z])/g, '\\infty ');
+  return t.replace(/ +/g, ' ').trim();
+}
+
 // The matrix that takes a point in the page's view (x right, y up, origin at
 // the view's bottom-left) to the file's axes, and the view's size.
 export function viewOf(box, rotation) {
@@ -142,6 +166,21 @@ export async function applyEdits(sources, pages, items = []) {
           // The baseline sits where the browser puts it: the font's own place in a line, plus half of any extra line height.
           page.drawText(line, { x, y: Y(item.y + k * lead + size * (face.base + ((item.lead || LINE) - LINE) / 2)), size, font, color: rgb(...hex(item.color)), opacity });
         });
+      } else if (item.type === 'table') {
+        const rows = Math.max(1, item.rows | 0), cols = Math.max(1, item.cols | 0), cw = item.w / cols, rh = item.h / rows;
+        const size = Math.max(2, Number(item.size) || 10), colour = stroke || rgb(0, 0, 0), ink = rgb(...hex(item.color));
+        for (let r = 0; r <= rows; r++) page.drawLine({ start: { x: item.x, y: Y(item.y + r * rh) }, end: { x: item.x + item.w, y: Y(item.y + r * rh) }, thickness: 0.75, color: colour });
+        for (let c = 0; c <= cols; c++) page.drawLine({ start: { x: item.x + c * cw, y: Y(item.y) }, end: { x: item.x + c * cw, y: Y(item.y + item.h) }, thickness: 0.75, color: colour });
+        for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+          const text = String(item.cells?.[r]?.[c] || '').replace(/\s+/g, ' ').trim();
+          if (!text) continue;
+          const { font, standard } = await fontFor({ ...item, text, font: 'sans', bold: r === 0 && !!item.head, italic: false });
+          const known = standard ? null : new Set(font.getCharacterSet());
+          let line = known ? Array.from(text).filter((ch) => ch === ' ' || known.has(ch.codePointAt(0))).join('') : text;
+          // A cell holds one line: words that do not fit are left out rather than run into the next cell.
+          while (line.length > 1 && font.widthOfTextAtSize(line, size) > cw - 6) line = line.slice(0, -1);
+          page.drawText(line, { x: item.x + c * cw + 3, y: Y(item.y + r * rh + (rh - size * LINE) / 2 + size * FACES.sans.base), size, font, color: ink });
+        }
       } else if (item.type === 'image') {
         page.drawImage(await imageFor(item), { x: item.x, y: Y(item.y + item.h), width: item.w, height: item.h, opacity });
       } else if (item.type === 'whiteout') {
