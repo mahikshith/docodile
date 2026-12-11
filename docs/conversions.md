@@ -155,3 +155,12 @@ The same pass found three more losses, all fixed:
 - **LaTeX out.** A line break, list item or table row followed by "[" would have read the bracket as an option. An empty group goes between.
 
 After these, 13 real files (Word, RTF, HTML, EPUB, PowerPoint, OpenDocument from LibreOffice) to all ten document formats lose no pictures, tables, headings or list items by count.
+
+## PDF editor (`pdf-edit.js`, `pdf-edit-ui.js`)
+
+Not a conversion: the file is changed in place. `applyEdits(sources, pages, items)` edits the first PDF as it is when the page list is untouched (form fields, bookmarks and details stay) and builds a new file of copied pages otherwise. Items are in the page's view, in points from the top-left, and are drawn under the matrix from `viewOf` so turned pages work.
+
+- The page's own content is wrapped in `q … Q` before anything is added. Without that, a page that leaves a scaled or shifted state behind bends everything drawn after it.
+- Edit text: the page is read with `extractPage` (no pictures), columns come from `regions`, and lines join into a paragraph when the type and pitch match and the line above was full (the next word would not have fitted). The paragraph is covered with the paper colour sampled from the drawn page and a text item is set over it in Liberation Sans, Liberation Serif or Noto Sans Mono. The browser wraps the text; the line breaks it shows are read back with Range rectangles and written exactly, so the saved file breaks where the screen did. Justified paragraphs are set word by word.
+- Making room: when a changed paragraph is taller or shorter, everything under it in its column band is a `shift` item. The engine embeds the page as it was as a form clipped to that box (`embedPage` then `embed()` straight away, before anything is drawn, or the copy would contain itself), paints the old place over and draws the copy lower or higher. On screen the same thing is done with pieces of the page canvas.
+- Known gaps: the old words are still in the file under the cover and a copy of moved text exists twice, so search and copy can find both. Links and form fields in a moved part do not move. Nothing flows to the next page. Things the user added by hand do not move with the page. Text on a page turned in the editor is not editable. Fonts are look-alikes.

@@ -1,5 +1,5 @@
 {
- "version": "6febdeb23222",
+ "version": "928f3b84f4da",
  "shell": [
   "./",
   "./.nojekyll",
@@ -72,6 +72,8 @@
   "./office-zip.js",
   "./office.js",
   "./offline-ui.js",
+  "./pdf-edit-ui.js",
+  "./pdf-edit.js",
   "./pdf-extract.js",
   "./pdf-json.js",
   "./pdf-to-pptx.js",

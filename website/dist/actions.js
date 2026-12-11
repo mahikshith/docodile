@@ -51,6 +51,7 @@ const group = (id, label, hint, icon, children) => ({ id, label, hint, icon, chi
 // then Convert, Pages, Secure and Fix.
 const PDF_LAYERED = () => [
   { ...writingActions('pdf')[0] }, to('docx', 'Turn it into an editable Word file'),
+  tool('edit-pdf', 'Edit PDF', 'Change text, add words, pictures or a signature', 'pdf-edit'),
   tool('compress', 'Compress', 'Make the file smaller for email', 'pdf-compress'),
   edit,
   group('convert', 'Convert', 'Turn it into another format', 'swap', [to('pptx', 'Each page as a slide you can edit'), tool('to-images', 'JPG', 'Save each page as an image', 'pdf-to-images'), to('png', 'Each page as a PNG'), to('md'), to('txt'), to('html'), to('epub')]),
@@ -61,7 +62,7 @@ const PDF_LAYERED = () => [
 ];
 
 // Icons for the job buttons.
-const ICONS = { humanize: 'sparkle', edit: 'edit', wipe: 'shield', compress: 'compress', squeeze: 'compress', resize: 'resize', zip: 'archive', open: 'archive', merge: 'merge', 'to-pdf': 'file', 'to-docx': 'file', ocr: 'eye', more: 'plus', convert: 'swap', organize: 'grid', split: 'split', numbers: 'hash', watermark: 'stamp', sign: 'pen', protect: 'lock', unlock: 'unlock', repair: 'wrench', 'to-images': 'image', 'to-jpg': 'image', 'to-png': 'image', 'to-webp': 'image' };
+const ICONS = { humanize: 'sparkle', edit: 'edit', 'edit-pdf': 'edit', wipe: 'shield', compress: 'compress', squeeze: 'compress', resize: 'resize', zip: 'archive', open: 'archive', merge: 'merge', 'to-pdf': 'file', 'to-docx': 'file', ocr: 'eye', more: 'plus', convert: 'swap', organize: 'grid', split: 'split', numbers: 'hash', watermark: 'stamp', sign: 'pen', protect: 'lock', unlock: 'unlock', repair: 'wrench', 'to-images': 'image', 'to-jpg': 'image', 'to-png': 'image', 'to-webp': 'image' };
 const withIcons = (list) => list.map((a) => ({ ...a, icon: a.icon || ICONS[a.id] || (a.to || a.convert ? 'swap' : undefined), ...(a.children ? { children: withIcons(a.children) } : {}) }));
 
 // More than eight options: put the conversions in their own "Convert" row.

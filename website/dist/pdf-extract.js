@@ -257,6 +257,7 @@ export function lineText(line) {
 // Fonts that only ever set mathematics (TeX's symbol fonts, Cambria Math, STIX…).
 const MATH_FONT = /^(cm(mi|sy|ex|mib|bsy)|ms[ab]m|lm(mi|sy|ex|math)|eu[fsr]m|rsfs|ds(rom|ss)|bbm|bbold|wasy|stmary|esint|mt(mi|sy|ex)|rm?tmi|tx(sy|ex|mi)|px(sy|ex|mi)|fourier-math)|math|symbol|stix|xits|asana|mt.?extra|euclid ?(symbol|extra|math)|universalmath/i;
 const fontName = (name) => String(name || '').replace(/^[A-Z]{6}\+/, '');
+export const looksSerif = (name) => /times|charter|garamond|georgia|palatino|minion|cambria|utopia|nimbusrom|^cm(r|bx|ti|sl)\d|^lmroman|^sfrm|book|serif|caladea/i.test(fontName(name)) && !/sans/i.test(fontName(name));
 const mathFont = (name) => MATH_FONT.test(fontName(name));
 // A glyph the PDF gives no letter for. Copying it would paste "�".
 const NAMELESS = /[-�\u0000-\u0008\u000E-\u001F]/;
@@ -848,7 +849,7 @@ function bodyStats(pages) {
   }
   let style = { b: false, i: false, mono: false };
   for (const page of pages) for (const line of page.lines) for (const s of line.spans) if (s.font === font) { style = s; break; }
-  const serif = !!style.serif || /times|charter|garamond|georgia|palatino|minion|cambria|utopia|nimbusrom|^cm(r|bx|ti)\d|^lmroman|^sfrm|book|serif|caladea/i.test(fontName(font)) && !/sans/i.test(fontName(font));
+  const serif = !!style.serif || looksSerif(font);
   return { serif, font, size, leading, b: !!style.b, i: !!style.i, mono: !!style.mono, color: top(colours) || '', left: Number.isFinite(left) ? left : 0, right: edge };
 }
 
@@ -948,7 +949,7 @@ function splitLine(line, mid) {
 
 // Reading order: full-width lines stay where they are, the columns between
 // them are read left one first.
-function regions(entries, depth = 0) {
+export function regions(entries, depth = 0) {
   const mid = depth < 3 ? findGutter(entries.filter((e) => e.spans)) : null;
   if (mid === null) return entries.length ? [entries] : [];
   const out = [];
