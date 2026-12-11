@@ -12,6 +12,7 @@ import { audioJoinPage, audioVolumePage } from './audio-join-ui.js';
 import { barcodePage, imageJoinPage, imageSplitPage } from './picture-tools-ui.js';
 import { latexPage } from './latex-ui.js';
 import { pdfEditPage } from './pdf-edit-ui.js';
+import { writePage } from './write-ui.js';
 
 const $ = (id) => document.getElementById(id);
 const base = new URL('./vendor/', import.meta.url);
@@ -437,6 +438,7 @@ const BUILD = {
   'audio-volume': () => audioVolumePage({ el, button, note, onDrop: (read) => { DROP['audio-volume'] = read; } }),
   barcode: () => barcodePage({ el, button, note }),
   'pdf-edit': () => pdfEditPage({ el, button, note, pickFile, onDrop: (read) => { DROP['pdf-edit'] = read; } }),
+  write: () => writePage({ el, button, note, pickFile, onDrop: (read) => { DROP.write = read; } }),
   latex: () => latexPage({ el, button, note, pickFile, onDrop: (read) => { DROP.latex = read; } }),
   'image-join': () => imageJoinPage({ el, button, note, onDrop: (read) => { DROP['image-join'] = read; } }),
   'image-split': () => imageSplitPage({ el, button, note, onDrop: (read) => { DROP['image-split'] = read; } }),

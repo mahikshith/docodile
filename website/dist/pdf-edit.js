@@ -39,9 +39,11 @@ export function plainToTex(text) {
     t = t.slice(0, at) + tex + '{' + t.slice(at + word.length + 1, end) + '}' + t.slice(end + 1);
   }
   t = t.replace(/([\^_])\(([^()]*)\)/g, '$1{$2}').replace(/([\^_])(-?[A-Za-z0-9.]{2,})/g, '$1{$2}');
+  const TOKEN = '[A-Za-z0-9.]+(?:[_^](?:[A-Za-z0-9]+|\\{[^{}]*\\}))*', GROUP = '\\(([^()]+)\\)';
+  const call = new RegExp('((?:\\\\?[A-Za-z]+\\([^()]*\\)|\\\\[A-Za-z]+\\{[^{}]*\\}))\\s*/\\s*(?:' + GROUP + '|(' + TOKEN + '))');
+  const plain = new RegExp('(?:' + GROUP + '|(?<![\\\\{}^_\\w.)])(' + TOKEN + '))\\s*/\\s*(?:' + GROUP + '|(' + TOKEN + '))');
   for (let guard = 0; guard < 20; guard++) {
-    const call = /((?:\\?[A-Za-z]+\([^()]*\)|\\[A-Za-z]+\{[^{}]*\}))\s*\/\s*(?:\(([^()]+)\)|([A-Za-z0-9.]+))/;
-    const next = call.test(t) ? t.replace(call, (m, top, a, b) => '\\frac{' + top + '}{' + (a ?? b) + '}') : t.replace(/\(([^()]+)\)\s*\/\s*\(([^()]+)\)/, '\\frac{$1}{$2}').replace(/\(([^()]+)\)\s*\/\s*([A-Za-z0-9.]+)/, '\\frac{$1}{$2}').replace(/([A-Za-z0-9.]+)\s*\/\s*\(([^()]+)\)/, '\\frac{$1}{$2}').replace(/(?<![\\{}^_\w.)])([A-Za-z0-9.]+)\s*\/\s*([A-Za-z0-9.]+)/, '\\frac{$1}{$2}');
+    const next = call.test(t) ? t.replace(call, (m, top, a, b) => '\\frac{' + top + '}{' + (a ?? b) + '}') : t.replace(plain, (m, a, b, c, d) => '\\frac{' + (a ?? b) + '}{' + (c ?? d) + '}');
     if (next === t) break;
     t = next;
   }
@@ -49,6 +51,9 @@ export function plainToTex(text) {
   t = t.replace(new RegExp('(?<![\\\\A-Za-z])(' + GREEK.split(' ').join('|') + '|sum|int|lim|infty|sin|cos|tan|log|ln)(?![A-Za-z])', 'g'), '\\$1 ').replace(/(?<![\\A-Za-z])(inf|infinity)(?![A-Za-z])/g, '\\infty ');
   return t.replace(/ +/g, ' ').trim();
 }
+
+// The formula builder's buttons: what each one writes into the box.
+export const FORMULA_PIECES = [['Fraction', '(a)/(b)'], ['Power', 'x^2'], ['Index', 'x_1'], ['Root', 'sqrt(x)'], ['Sum', 'sum_(i=1)^n '], ['Integral', 'int_a^b  dx'], ['Limit', '\\lim_{x \\to 0} '], ['Matrix', '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}'], ['α', 'alpha '], ['β', 'beta '], ['θ', 'theta '], ['π', 'pi '], ['Σ', 'Sigma '], ['±', '+-'], ['×', '\\times '], ['≤', '<='], ['≥', '>='], ['≠', '!='], ['∞', 'inf '], ['→', '->']];
 
 // The matrix that takes a point in the page's view (x right, y up, origin at
 // the view's bottom-left) to the file's axes, and the view's size.

@@ -3,8 +3,9 @@
 // items into the file when it is saved. Nothing in the file changes before then.
 import * as libs from './libs.js';
 import { loadForReading } from './conv-pdf.js';
-import { applyEdits, plainToTex, FACES, LINE } from './pdf-edit.js';
+import { applyEdits, plainToTex, FORMULA_PIECES, FACES, LINE } from './pdf-edit.js';
 import { saveBlob } from './island.js';
+import { handToWrite } from './write-ui.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const TOOLS = [
@@ -646,11 +647,10 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
 
   // ---------- Formulas ----------
   // Typed like on a calculator (a/b, x^2, sqrt(x)) or as LaTeX; the buttons write the pieces for people who know neither.
-  const PIECES = [['Fraction', '(a)/(b)'], ['Power', 'x^2'], ['Index', 'x_1'], ['Root', 'sqrt(x)'], ['Sum', 'sum_(i=1)^n '], ['Integral', 'int_a^b  dx'], ['Limit', '\\lim_{x \\to 0} '], ['Matrix', '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}'], ['α', 'alpha '], ['β', 'beta '], ['θ', 'theta '], ['π', 'pi '], ['Σ', 'Sigma '], ['±', '+-'], ['×', '\\times '], ['≤', '<='], ['≥', '>='], ['≠', '!='], ['∞', 'inf '], ['→', '->']];
   const formulaBox = el('input', { type: 'text', class: 'text-input pe-formula-input', placeholder: 'x = (-b +- sqrt(b^2 - 4ac))/(2a)', 'aria-label': 'Formula', spellcheck: 'false', oninput: () => previewSoon() });
   const formulaView = el('div', { class: 'pe-formula-view', 'aria-live': 'polite' });
   const formulaPanel = el('div', { class: 'pe-sign', hidden: true }, el('strong', {}, 'Build a formula'),
-    el('div', { class: 'pe-tools' }, PIECES.map(([label, piece]) => { const b = button(label, () => { const a = formulaBox.selectionStart ?? formulaBox.value.length, z = formulaBox.selectionEnd ?? a; formulaBox.setRangeText(piece, a, z, 'end'); formulaBox.focus(); previewSoon(); }, { tip: 'Add ' + label.toLowerCase() }); b.classList.add('small'); return b; })),
+    el('div', { class: 'pe-tools' }, FORMULA_PIECES.map(([label, piece]) => { const b = button(label, () => { const a = formulaBox.selectionStart ?? formulaBox.value.length, z = formulaBox.selectionEnd ?? a; formulaBox.setRangeText(piece, a, z, 'end'); formulaBox.focus(); previewSoon(); }, { tip: 'Add ' + label.toLowerCase() }); b.classList.add('small'); return b; })),
     formulaBox, formulaView,
     el('div', { class: 'dev-row' }, button('Place formula', () => placeFormula(), { primary: true }), button('Cancel', () => { formulaPanel.hidden = true; changing = null; })),
     note('Type it the way you would on a calculator: a/b, x^2, sqrt(x), pi, <=. LaTeX works too.'));
@@ -761,7 +761,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     el('div', { class: 'pe-top' }, toolbar,
       el('div', { class: 'pe-bar' }, textProps, shapeProps, tableProps, el('span', { class: 'pe-group' }, duplicateBtn, deleteBtn), el('span', { class: 'pe-group' }, undoBtn, redoBtn), el('span', { class: 'pe-group' }, zoomOut, zoomLabel, zoomIn)), status),
     padBox, formulaPanel, pagesBox,
-    el('div', { class: 'dev-row pe-foot' }, saveBtn, button('Add pages from another PDF', () => pdfInput.click(), { tip: 'They go at the end. Move them with Up and Down' }), button('Open a different PDF', () => { if (!S.dirty || confirmOnce()) { work.hidden = true; entry.hidden = false; entryStatus.hidden = false; Object.assign(S, { pages: [], items: [] }); pagesBox.replaceChildren(); say(''); } })));
+    el('div', { class: 'dev-row pe-foot' }, saveBtn, button('Edit as a document', () => { handToWrite(new File([S.sources[0]], S.names[0] || 'document.pdf', { type: 'application/pdf' })); location.hash = '#write'; }, { tip: 'Open the words in Write, where everything re-flows freely. The pages are laid out again when you save' }), button('Add pages from another PDF', () => pdfInput.click(), { tip: 'They go at the end. Move them with Up and Down' }), button('Open a different PDF', () => { if (!S.dirty || confirmOnce()) { work.hidden = true; entry.hidden = false; entryStatus.hidden = false; Object.assign(S, { pages: [], items: [] }); pagesBox.replaceChildren(); say(''); } })));
   let asked = 0;
   const confirmOnce = () => { if (Date.now() - asked < 6000) return true; asked = Date.now(); say('You have changes that aren’t saved. Click again to leave them.', true); return false; };
   onDrop?.((file) => { if (/^image\//.test(file.type) && S.pages.length) placePicture(file); else addPdf(file, { first: !S.pages.length }); });
