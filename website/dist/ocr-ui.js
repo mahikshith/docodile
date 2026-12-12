@@ -5,6 +5,7 @@ import { toDocx, toMarkdown } from './conv-doc.js';
 import { fileKind } from './actions.js';
 import { dropZone } from './files.js';
 import * as island from './island.js';
+import { OCR_LIMITS } from './ocr-note.js';
 
 const $ = (id) => document.getElementById(id);
 let generation = 0, result = null, baseName = 'scan', onPolish = null;
@@ -14,6 +15,7 @@ export function showOcr(tool) {
   if (!tool) { generation++; return; }
   $('ocr-title').textContent = tool.title;
   $('ocr-description').textContent = tool.description;
+  $('ocr-limits').textContent = OCR_LIMITS;
 }
 
 export async function loadOcr(list) {

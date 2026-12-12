@@ -3,9 +3,10 @@
 // items into the file when it is saved. Nothing in the file changes before then.
 import * as libs from './libs.js';
 import { loadForReading } from './conv-pdf.js';
-import { applyEdits, plainToTex, FORMULA_PIECES, FACES, LINE } from './pdf-edit.js';
+import { applyEdits, plainToTex, FORMULA_PIECES, FACES, LINE, faceFor, turnItem } from './pdf-edit.js';
 import { saveBlob } from './island.js';
 import { handToWrite } from './write-ui.js';
+import { OCR_LIMITS } from './ocr-note.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const TOOLS = [
@@ -19,7 +20,7 @@ const TOOLS = [
   ['sign', 'Sign', 'Draw your signature and place it'],
   ['draw', 'Pen', 'Draw freehand'],
   ['highlight', 'Highlight', 'Drag over what to highlight'],
-  ['whiteout', 'Cover', 'Drag a blank box over something'],
+  ['whiteout', 'Cover', 'Drag a box over something. Words under it are taken out of the file; pictures are only covered'],
   ['rect', 'Box', 'Drag to draw a box'],
   ['ellipse', 'Circle', 'Drag to draw a circle'],
   ['line', 'Line', 'Drag to draw a line'],
@@ -36,8 +37,8 @@ const faces = new Map();
 function loadFace(name) {
   if (faces.has(name)) return faces.get(name);
   const face = FACES[name], base = new URL('./vendor/fonts/', import.meta.url);
-  const wanted = [[face.files[0], {}], [face.files[1], { weight: 'bold' }], [face.files[2], { style: 'italic' }]];
-  const done = Promise.all(wanted.filter(([file], i) => i === 0 || file !== face.files[0]).map(async ([file, desc]) => {
+  const wanted = [[face.files[0], {}], [face.files[1], { weight: 'bold' }], [face.files[2], { style: 'italic' }], [face.files[3], { weight: 'bold', style: 'italic' }]];
+  const done = Promise.all(wanted.filter(([file], i) => i === 0 || (file !== face.files[0] && (i < 3 || file !== face.files[1]))).map(async ([file, desc]) => {
     const font = new FontFace(face.css, 'url("' + new URL(file, base).href + '")', desc);
     document.fonts.add(await font.load());
   })).catch(() => {});
@@ -46,17 +47,18 @@ function loadFace(name) {
 }
 
 export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
-  const S = { sources: [], readers: [], names: [], pages: [], items: [], blobs: new Map(), tool: 'select', selected: null, zoom: 1.25, undo: [], redo: [], lines: new Map(), dirty: false };
+  const S = { sources: [], readers: [], names: [], pages: [], items: [], blobs: new Map(), tool: 'select', selected: null, zoom: 1.25, undo: [], redo: [], lines: new Map(), scans: new Set(), reading: null, dirty: false };
   const status = note(''), entryStatus = note('');
   status.classList.add('pe-status');
   const say = (text, bad = false) => { for (const n of [status, entryStatus]) { n.textContent = text; n.classList.toggle('dev-bad', bad); } };
 
   // ---------- History ----------
-  const snapshot = () => JSON.stringify({ pages: S.pages.map(({ key, src, index, turn, blank, vw, vh }) => ({ key, src, index, turn, blank, vw, vh })), items: S.items });
+  const snapshot = () => JSON.stringify({ pages: S.pages.map(({ key, src, index, turn, blank, vw, vh, base, flowTo, flowFrom }) => ({ key, src, index, turn, blank, vw, vh, base, flowTo, flowFrom })), items: S.items });
   const remember = () => { S.undo.push(snapshot()); if (S.undo.length > 80) S.undo.shift(); S.redo = []; S.dirty = true; syncButtons(); };
   function restore(json) {
     const state = JSON.parse(json);
     S.pages = state.pages; S.items = state.items; S.selected = null;
+    dragging.clear();
     drawAll();
   }
   const undo = () => { if (!S.undo.length) return; S.redo.push(snapshot()); restore(S.undo.pop()); syncButtons(); };
@@ -71,7 +73,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const reader = await loadForReading(bytes);
       if (S.pages.length + reader.numPages > MAX_PAGES) { await reader.destroy(); say('This editor takes up to ' + MAX_PAGES + ' pages. Split the PDF first.', true); return; }
-      if (first) { for (const r of S.readers) r.destroy(); Object.assign(S, { sources: [], readers: [], names: [], pages: [], items: [], selected: null, undo: [], redo: [], dirty: false }); S.lines.clear(); S.blobs.clear(); }
+      if (first) { for (const r of S.readers) r.destroy(); Object.assign(S, { sources: [], readers: [], names: [], pages: [], items: [], selected: null, undo: [], redo: [], dirty: false }); S.lines.clear(); S.scans.clear(); S.blobs.clear(); }
       else remember();
       const src = S.sources.length;
       S.sources.push(bytes); S.readers.push(reader); S.names.push(file.name);
@@ -89,7 +91,20 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   }
 
   // ---------- Pages ----------
-  const sizeOf = (p) => p.blank ? [p.blank.width, p.blank.height] : (p.turn % 180 ? [p.vh, p.vw] : [p.vw, p.vh]);
+  // Two frames per page. The base frame is the page as the file shows it
+  // (its own rotation applied); the page's text, the paragraphs that replace
+  // it and the parts that move are kept there, so they read along their lines
+  // whichever way the page is turned here. The shown frame is the page as it
+  // is on screen after the Turn button; everything else the person adds lives
+  // there. `toShown` and `toBase` carry points between them.
+  const baseSize = (p) => p.blank ? [p.blank.width, p.blank.height] : [p.vw, p.vh];
+  const sizeOf = (p) => { const [w, h] = baseSize(p); return p.turn % 180 ? [h, w] : [w, h]; };
+  const toShown = (p, x, y) => { const t = turnItem({ type: 'pt', x, y, w: 0, h: 0 }, p.turn, ...baseSize(p)); return [t.x, t.y]; };
+  const toBase = (p, x, y) => { const back = (360 - (p.turn || 0)) % 360, [w, h] = sizeOf(p); const t = turnItem({ type: 'pt', x, y, w: 0, h: 0 }, back, w, h); return [t.x, t.y]; };
+  // A move in one frame as a move in the other.
+  const vecShown = (p, dx, dy) => { const t = (p.turn || 0) % 360; return t === 90 ? [-dy, dx] : t === 180 ? [-dx, -dy] : t === 270 ? [dy, -dx] : [dx, dy]; };
+  const vecBase = (p, dx, dy) => { const t = (p.turn || 0) % 360; return t === 90 ? [dy, -dx] : t === 180 ? [-dx, -dy] : t === 270 ? [-dy, dx] : [dx, dy]; };
+  const pageOf = (key) => S.pages.find((x) => x.key === key);
   const pagesBox = el('div', { class: 'pe-pages' });
   const observer = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => { for (const e of entries) if (e.isIntersecting) paint(e.target); }, { root: null, rootMargin: '600px' }) : null;
 
@@ -115,7 +130,12 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
       const sheet = el('div', { class: 'pe-sheet' + (p.blank ? ' pe-blank' : ''), 'data-key': p.key });
       sheet.style.width = w * S.zoom + 'px'; sheet.style.height = h * S.zoom + 'px';
       if (!p.blank) sheet.append(el('canvas', { 'aria-label': 'Page ' + (n + 1) }));
-      const layer = el('div', { class: 'pe-layer' });
+      // The base frame, turned with the page.
+      const [bw, bh] = baseSize(p), base = el('div', { class: 'pe-base' });
+      base.style.width = bw * S.zoom + 'px'; base.style.height = bh * S.zoom + 'px';
+      const t = (p.turn || 0) % 360;
+      if (t) { base.style.left = (t === 90 ? bh : t === 180 ? bw : 0) * S.zoom + 'px'; base.style.top = (t === 180 ? bh : t === 270 ? bw : 0) * S.zoom + 'px'; base.style.transform = 'rotate(' + t + 'deg)'; }
+      const layer = el('div', { class: 'pe-layer' }, base);
       sheet.append(layer);
       const bar = el('div', { class: 'pe-pagebar' }, el('span', {}, 'Page ' + (n + 1) + ' of ' + S.pages.length),
         button('Up', () => movePage(n, -1), { tip: 'Move this page up' }), button('Down', () => movePage(n, 1), { tip: 'Move this page down' }),
@@ -128,28 +148,42 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     }));
     for (const item of S.items) mount(item);
     for (const key of new Set(S.items.filter((i) => i.band).map((i) => i.page))) reflow(key);
+    for (const p of S.pages) if (!p.blank) drawShifts(p);
     showLines();
     syncButtons();
   }
   const layerOf = (key) => pagesBox.querySelector('.pe-sheet[data-key="' + key + '"] .pe-layer');
+  const baseLayerOf = (key) => pagesBox.querySelector('.pe-sheet[data-key="' + key + '"] .pe-base');
   function movePage(n, by) { const to = n + by; if (to < 0 || to >= S.pages.length) return; remember(); const [p] = S.pages.splice(n, 1); S.pages.splice(to, 0, p); drawAll(); }
-  function deletePage(n) { if (S.pages.length === 1) { say('A PDF needs at least one page.', true); return; } remember(); const [p] = S.pages.splice(n, 1); S.items = S.items.filter((i) => i.page !== p.key); drawAll(); say('Page deleted. Undo brings it back.'); }
+  function deletePage(n) {
+    if (S.pages.length === 1) { say('A PDF needs at least one page.', true); return; }
+    remember();
+    const [p] = S.pages.splice(n, 1);
+    S.items = S.items.filter((i) => i.page !== p.key);
+    for (const o of S.pages) { if (o.flowTo === p.key) delete o.flowTo; if (o.flowFrom === p.key) delete o.flowFrom; }
+    drawAll(); say('Page deleted. Undo brings it back.');
+  }
   function blankAfter(n) { remember(); const [w, h] = sizeOf(S.pages[n]); S.pages.splice(n + 1, 0, { key: 'p' + nextId++, blank: { width: w, height: h }, turn: 0 }); drawAll(); }
   function turnPage(n) {
     const p = S.pages[n];
     remember();
+    turnOne(p);
+    // A page that holds lines pushed off this one turns with it.
+    const next = p.flowTo && pageOf(p.flowTo);
+    if (next && next.flowFrom === p.key) turnOne(next);
+    drawAll();
+  }
+  function turnOne(p) {
     const [w, h] = sizeOf(p);
-    // What was added turns with the page.
-    for (const item of S.items.filter((i) => i.page === p.key)) {
+    // What was added turns with the page. Changed paragraphs and their covers are kept in the page's base frame, which turns as a whole.
+    for (const item of S.items.filter((i) => i.page === p.key && !i.band)) {
       const bw = item.type === 'text' ? 0 : item.w, bh = item.type === 'text' ? 0 : item.h;
       if (item.type === 'line' || item.type === 'arrow') { const x = h - item.y, y = item.x; Object.assign(item, { x, y, w: -item.h, h: item.w }); }
       else if (item.type === 'draw' || item.type === 'check' || item.type === 'cross') { const x = h - item.y - bh, y = item.x; if (item.strokes) item.strokes = item.strokes.map((pts) => pts.map(([a, b]) => [1 - b, a])); Object.assign(item, { x, y, w: bh, h: bw }); }
       else { const x = h - item.y - bh, y = item.x; Object.assign(item, { x: Math.max(0, x), y, w: bh || item.w, h: bw || item.h }); }
     }
-    if (p.blank) p.blank = { width: h, height: w }; else p.turn = (p.turn + 90) % 360;
-    S.lines.delete(p.key);
+    p.turn = ((p.turn || 0) + 90) % 360;
     void w;
-    drawAll();
   }
 
   // ---------- Items ----------
@@ -179,10 +213,13 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     const flat = item.type === 'line' || item.type === 'arrow';
     const x = flat ? Math.min(item.x, item.x + item.w) : item.x, y = flat ? Math.min(item.y, item.y + item.h) : item.y;
     const pad = ['rect', 'ellipse', 'line', 'arrow', 'draw', 'check', 'cross'].includes(item.type) ? (Number(item.thick) || 1.5) : 0;
-    node.style.left = px(x - pad); node.style.top = px(y - pad + dyOf(item));
+    // A changed paragraph moves with the edits above it; anything added moves with the part of the page under it.
+    const by = item.band ? { dx: 0, dy: dyOf(item) } : carryOf(item);
+    node.style.left = px(x - pad + by.dx); node.style.top = px(y - pad + by.dy);
     if (item.type === 'text') {
+      const face = FACES[item.font] || FACES.sans;
       node.style.fontSize = px(item.size); node.style.lineHeight = String(item.lead || LINE);
-      node.style.fontFamily = '"' + FACES[item.font || 'sans'].css + '", ' + (item.font === 'serif' ? 'serif' : item.font === 'mono' ? 'monospace' : 'sans-serif');
+      node.style.fontFamily = '"' + face.css + '", ' + face.generic;
       node.style.fontWeight = item.bold ? '700' : '400'; node.style.fontStyle = item.italic ? 'italic' : 'normal';
       node.style.color = item.color || '#000000';
       node.style.width = item.wrap ? px(item.w) : 'auto';
@@ -196,14 +233,14 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     }
   }
   function mount(item) {
-    const layer = layerOf(item.page);
+    const layer = item.band ? baseLayerOf(item.page) : layerOf(carryOf(item).page || item.page);
     if (!layer) return;
-    layer.querySelector('[data-id="' + item.id + '"]')?.remove();
+    nodeOf(item.id)?.remove();
     let node;
     if (item.type === 'text') {
       node = el('div', { class: 'pe-item pe-text', 'data-id': item.id, spellcheck: 'false', role: 'textbox', 'aria-label': 'Text on the page' });
       node.textContent = item.text;
-      node.addEventListener('input', () => { item.text = node.innerText.replace(/\n$/, ''); S.dirty = true; if (item.band && Math.abs(node.getBoundingClientRect().height / S.zoom - (item.hNow ?? item.h0)) > 0.5) reflow(item.page); });
+      node.addEventListener('input', () => { item.text = node.innerText.replace(/\n$/, ''); S.dirty = true; if (item.band && Math.abs(heightOf(node, item.page) - (item.hNow ?? item.h0)) > 0.5) reflow(item.page); });
       node.addEventListener('blur', () => { node.removeAttribute('contenteditable'); if (!item.text.replace(/^(\u2022|\d+[.)])\s*$/, '').trim()) removeItem(item.id, false); });
       // In a list, Enter starts the next point: a bullet, or the next number.
       node.addEventListener('keydown', (event) => {
@@ -239,8 +276,18 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     return node;
   }
   const nodeOf = (id) => pagesBox.querySelector('[data-id="' + id + '"]');
+  // A paragraph opened for a change and left exactly as it was goes back to the page's own words.
+  const stateOf = (item) => JSON.stringify([item.text, item.size, item.font, !!item.bold, !!item.italic, item.color, item.x, item.y, item.w, !!item.justify, item.lead]);
+  function putBack(id, next = null) {
+    const item = find(id), other = next && find(next);
+    if (!item || !item.from || item.type !== 'text' || item.asWas !== stateOf(item) || (other && other.group === item.group)) return;
+    removeItem(id, false);
+    if (S.undo.length && S.undo[S.undo.length - 1] === snapshot()) { S.undo.pop(); syncButtons(); }
+  }
   function select(id) {
+    const before = S.selected;
     S.selected = id;
+    if (before && before !== id) putBack(before, id);
     pagesBox.querySelectorAll('.pe-selected').forEach((n) => n.classList.remove('pe-selected'));
     if (id) nodeOf(id)?.classList.add('pe-selected');
     syncProps();
@@ -259,6 +306,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   function addItem(item, { edit = false } = {}) {
     item.id = 'i' + nextId++;
     S.items.push(item);
+    if (!item.band) settle(item, item.x, item.y);
     const node = mount(item);
     select(item.id);
     if (edit && node) startTyping(node);
@@ -273,16 +321,24 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   }
 
   // ---------- The page's own text ----------
+  // Lines and paragraphs, in the page's base frame. A page with no text at all
+  // (a scan) is read with OCR when Edit text is used on it.
   async function linesFor(p) {
-    if (p.blank || p.turn) return [];
+    if (p.blank) return [];
     if (S.lines.has(p.key)) return S.lines.get(p.key);
-    const pdfjs = await libs.pdfjs(), { extractPage, lineText, regions, looksSerif } = await import('./pdf-extract.js');
+    const pdfjs = await libs.pdfjs(), helpers = await import('./pdf-extract.js');
     const page = await S.readers[p.src].getPage(p.index + 1);
-    const read = await extractPage(page, pdfjs, { images: false });
-    const usable = read.lines.filter((l) => !l.angle && l.spans?.length && lineText(l).trim());
+    const read = await helpers.extractPage(page, pdfjs, { images: false });
+    if (!read.lines.length) { S.scans.add(p.key); return []; }
+    const usable = read.lines.filter((l) => !l.angle && l.spans?.length && helpers.lineText(l).trim());
+    const blocks = blocksFrom(p, usable, helpers);
+    S.lines.set(p.key, blocks);
+    return blocks;
+  }
+  function blocksFrom(p, usable, { lineText, regions, looksSerif }) {
     const blocks = [];
     // Columns are read one at a time, so a paragraph never runs across the gutter.
-    const [pw] = sizeOf(p);
+    const [pw] = baseSize(p);
     const columns = regions(usable).filter((c) => c.length).map((c) => ({ lines: c, x0: Math.min(...c.map((l) => l.x)), x1: Math.max(...c.map((l) => l.x + l.width)), y0: Math.min(...c.map((l) => l.y)), y1: Math.max(...c.map((l) => l.y)) }));
     for (const col of columns) {
       // A column owns the page from halfway across the gutter on each side, or to the page's edge.
@@ -294,10 +350,13 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
       for (const raw of [...column].sort((a, b) => a.y - b.y || a.x - b.x)) {
         const spans = raw.spans.filter((s) => s.text.trim());
         if (!spans.length) continue;
-        const line = { x: raw.x, y: raw.y, width: raw.width, size: raw.size, text: lineText(raw), b: spans.every((s) => s.b), i: spans.every((s) => s.i), mono: spans.every((s) => s.mono), serif: spans.filter((s) => s.serif || looksSerif(s.font)).length * 2 > spans.length, color: spans[0].color || '' };
+        const fonts = new Map();
+        for (const s of spans) fonts.set(s.font || '', (fonts.get(s.font || '') || 0) + s.text.length);
+        const font = [...fonts].sort((a, b) => b[1] - a[1])[0][0];
+        const line = { x: raw.x, y: raw.y, width: raw.width, size: raw.size, ink: raw.ink, text: lineText(raw), font, b: spans.every((s) => s.b), i: spans.every((s) => s.i), mono: spans.every((s) => s.mono), serif: spans.filter((s) => s.serif || looksSerif(s.font)).length * 2 > spans.length, color: spans[0].color || '', paper: raw.paper };
         const prev = last?.lines[last.lines.length - 1], step = prev ? line.y - prev.y : 0;
         // The same type, the same pitch, a full line above and no new indent or bullet: the paragraph goes on.
-        const follows = prev && Math.abs(prev.size - line.size) < 0.6 && prev.b === line.b && prev.mono === line.mono
+        const follows = prev && Math.abs(prev.size - line.size) < Math.max(0.6, line.size * 0.12) && prev.b === line.b && prev.mono === line.mono
           && step > line.size * 0.6 && step < line.size * 1.75 && (last.lines.length < 2 || Math.abs(step - last.pitch) < line.size * 0.18)
           && prev.x + prev.width + (line.text.trim().split(' ')[0].length + 1) * line.width / Math.max(1, line.text.length) > edge - line.size * 0.5
           && line.x < last.left + line.size * 0.6 && line.x > last.left - line.size * (last.lines.length < 2 ? 3 : 0.6)
@@ -309,34 +368,138 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     for (const block of blocks) {
       const first = block.lines[0], end = block.lines[block.lines.length - 1], full = block.lines.slice(0, -1);
       block.top = first.y - first.size; block.cut = end.y + end.size * 0.32;
+      // Read from a scan: the ink's own box is surer than the type's.
+      if (block.lines.every((l) => l.ink)) { block.top = Math.min(block.top, ...block.lines.map((l) => l.ink[1])); block.cut = Math.max(block.cut, ...block.lines.map((l) => l.ink[3])); }
       block.justify = full.length >= 2 && full.every((l) => Math.abs(l.x + l.width - (block.x + block.width)) < 1.5);
     }
-    S.lines.set(p.key, blocks);
     return blocks;
   }
+
+  // A scan: the page is drawn as the file shows it, read with OCR (nothing in
+  // the picture is moved, so every word box sits on the page), and the lines
+  // go through the same paragraph finder. Each line keeps the colour of its
+  // ink and of the paper around it.
+  async function readScan(p) {
+    if (S.reading || S.lines.has(p.key) || !S.scans.has(p.key)) return;
+    S.reading = p.key;
+    say('Reading this page…');
+    try {
+      const page = await S.readers[p.src].getPage(p.index + 1);
+      const k = Math.min(4, 3000 / Math.max(p.vw, p.vh));
+      const viewport = page.getViewport({ scale: k, rotation: p.base || 0 });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: context, viewport }).promise;
+      const { recognize } = await import('./conv-ocr.js');
+      const result = await recognize([canvas], { still: true, onPage: (n, all, share) => { if (typeof share === 'number' && share > 0 && share < 1) say('Reading this page… ' + Math.round(share * 100) + '%'); } });
+      const read = result.pages[0];
+      const blocks = read && read.width ? blocksFrom(p, scanLines(read, canvas, p), await import('./pdf-extract.js')) : [];
+      for (const b of blocks) b.scan = true;
+      S.lines.set(p.key, blocks);
+      say(blocks.length ? 'Click a framed line or paragraph to change it. This page is a scan: ' + OCR_LIMITS : 'No words were found on this page.', !blocks.length);
+    } catch (error) { S.lines.set(p.key, []); say((error.message || 'This page couldn’t be read.') + ' Choose Edit text again to try once more.', true); S.retry = p.key; }
+    S.reading = null;
+    showLines();
+  }
+  function scanLines(read, canvas, p) {
+    const kp = p.vw / read.width, kc = canvas.width / read.width;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    const at = (list, share) => { const sorted = [...list].sort((a, b) => a - b); return sorted[Math.min(sorted.length - 1, Math.floor(share * sorted.length))]; };
+    const hexOf = (rgb) => rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+    const out = [];
+    for (const line of read.lines) {
+      const words = line.words.filter((w) => w.text.trim() && w.x1 > w.x0 && w.y1 > w.y0);
+      if (!words.length) continue;
+      // Tops of the tallest letters and the baseline: most words sit on the line, a few hang below it.
+      const top = at(words.map((w) => w.y0), 0.25), base = at(words.map((w) => w.y1), 0.3);
+      const size = Math.max(4, (base - top) / 0.72 * kp);
+      // Ink and paper: the darkest and brightest pixels in and around the line.
+      const x0 = Math.max(0, Math.floor(line.x0 * kc)), y0 = Math.max(0, Math.floor((top - (base - top) * 0.4) * kc)), x1 = Math.min(canvas.width, Math.ceil(line.x1 * kc)), y1 = Math.min(canvas.height, Math.ceil((base + (base - top) * 0.4) * kc));
+      let ink = '000000', paper = 'ffffff', feet = 0;
+      if (x1 - x0 > 2 && y1 - y0 > 2) {
+        const data = context.getImageData(x0, y0, x1 - x0, y1 - y0).data, px = [];
+        const stride = Math.max(1, Math.floor(data.length / 4 / 40000));
+        for (let i = 0; i < data.length; i += 4 * stride) px.push([data[i], data[i + 1], data[i + 2], data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11]);
+        px.sort((a, b) => a[3] - b[3]);
+        const median = (list) => [0, 1, 2].map((c) => at(list.map((q) => q[c]), 0.5));
+        ink = hexOf(median(px.slice(0, Math.max(1, Math.floor(px.length * 0.06)))));
+        paper = hexOf(median(px.slice(Math.floor(px.length * 0.5))));
+        feet = looksSerifInk(data, x1 - x0, y1 - y0, (base * kc) - y0, (base - top) * kc, (median(px.slice(0, 1))[0] + median(px.slice(-1))[0]) / 2);
+      }
+      const pitch = words.filter((w) => w.text.length >= 3).map((w) => (w.x1 - w.x0) / w.text.length);
+      const mono = pitch.length >= 4 && Math.sqrt(pitch.reduce((s, v) => s + (v - pitch.reduce((a, b) => a + b) / pitch.length) ** 2, 0) / pitch.length) < 0.07 * pitch.reduce((a, b) => a + b) / pitch.length;
+      const spans = words.map((w) => ({ text: w.text, x: w.x0 * kp, y: base * kp, width: (w.x1 - w.x0) * kp, size, font: '', b: false, i: false, mono, serif: false, color: ink }));
+      // The ink's own box, a little larger: a cover over a scan has to hide every pixel of the old words.
+      // The reader's boxes are levelled a little, so the rows of the picture just above and below are followed while they hold ink.
+      const pad = (base - top) * 0.2;
+      let inkTop = Math.min(...words.map((w) => w.y0)), inkBottom = Math.max(...words.map((w) => w.y1));
+      if (x1 - x0 > 2) {
+        const lum = (hexText) => { const v = parseInt(hexText, 16); return ((v >> 16) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11); };
+        const cut = (lum(ink) + lum(paper)) / 2, reach = (base - top) * 0.6 * kc;
+        const inked = (row) => { if (row < 0 || row >= canvas.height) return false; const d = context.getImageData(x0, row, x1 - x0, 1).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11 < cut && ++n > 1) return true; return false; };
+        let r = Math.floor(inkTop * kc); for (const stop = r - reach; r > stop && inked(r - 1); r--);
+        inkTop = Math.min(inkTop, r / kc);
+        r = Math.ceil(inkBottom * kc); for (const stop = r + reach; r < stop && inked(r + 1); r++);
+        inkBottom = Math.max(inkBottom, r / kc);
+      }
+      out.push({ x: line.x0 * kp, y: base * kp, width: (line.x1 - line.x0) * kp, size, spans, angle: 0, paper: '#' + paper, feet, ink: [(Math.min(...words.map((w) => w.x0)) - pad) * kp, (inkTop - pad) * kp, (Math.max(...words.map((w) => w.x1)) + pad) * kp, (inkBottom + pad) * kp] });
+    }
+    // One guess for the page: single lines are too few letters to tell.
+    const serif = out.length > 0 && at(out.map((l) => l.feet), 0.5) > 1.5;
+    for (const line of out) for (const span of line.spans) span.serif = serif;
+    return out;
+  }
+  // Serif letters have feet: dark runs along the baseline are longer than the stems halfway up.
+  // The ratio of the two; a page whose lines mostly pass 1.5 is set in a serif face.
+  function looksSerifInk(data, w, h, baseRow, cap, threshold) {
+    const runs = (row) => {
+      const y = Math.round(row);
+      if (y < 0 || y >= h) return 0;
+      let count = 0, total = 0, run = 0;
+      for (let x = 0; x < w; x++) { const dark = data[(y * w + x) * 4] < threshold; if (dark) run++; else if (run) { count++; total += run; run = 0; } }
+      if (run) { count++; total += run; }
+      return count ? total / count : 0;
+    };
+    const feet = Math.max(runs(baseRow - 1), runs(baseRow - 2)), stems = runs(baseRow - cap * 0.35);
+    return stems > 0 ? feet / stems : 0;
+  }
+
   // While "Edit text" is on, every paragraph that can be clicked gets a faint frame.
   async function showLines() {
     pagesBox.querySelectorAll('.pe-para').forEach((n) => n.remove());
     if (S.tool !== 'edit') return;
-    const turned = S.pages.some((p) => p.turn && !p.blank);
+    const seen = visibleKey();
     for (const p of S.pages) {
-      const layer = layerOf(p.key);
-      if (!layer || p.blank || p.turn) continue;
+      const layer = baseLayerOf(p.key);
+      if (!layer || p.blank) continue;
       let blocks;
       try { blocks = await linesFor(p); } catch { continue; }
       if (S.tool !== 'edit') return;
+      if (!blocks.length && S.scans.has(p.key) && !S.lines.has(p.key)) {
+        // A scan: the page in view is read at once; any other gets a button to read it.
+        if (p.key === seen) { readScan(p); if (S.reading === p.key) continue; }
+        const [bw, bh] = baseSize(p);
+        const ask = el('button', { type: 'button', class: 'pe-para pe-read', onclick: (event) => { event.stopPropagation(); readScan(p); } }, S.reading === p.key ? 'Reading this page…' : 'Read the words on this page');
+        ask.style.left = px(bw / 2 - 110); ask.style.top = px(Math.max(8, bh * 0.1)); ask.style.width = px(220);
+        layer.prepend(ask);
+        continue;
+      }
+      const [, ph] = baseSize(p), gone = shiftsFor(p).filter((c) => c.to);
       blocks.forEach((block, n) => {
         if (S.items.some((i) => i.from === p.key + ':' + n)) return;
-        const first = block.lines[0], last = block.lines[block.lines.length - 1];
+        const first = block.lines[0], last = block.lines[block.lines.length - 1], off = offAt(p.key, block.band, block.top);
+        // Lines pushed off the page, or on to the next one, can't be changed there.
+        if ((off && first.y + off > ph) || gone.some((c) => insideBox(block.x + 1, first.y, c))) return;
         const frame = el('button', { type: 'button', class: 'pe-para', 'aria-label': 'Edit: ' + block.lines.map((l) => l.text).join(' ').slice(0, 80), onclick: (event) => { event.stopPropagation(); replaceBlock(p, block, n); } });
-        frame.style.left = px(block.x - 2); frame.style.top = px(first.y - first.size * 0.95 + offAt(p.key, block.band, block.top));
+        frame.style.left = px(block.x - 2); frame.style.top = px(first.y - first.size * 0.95 + off);
         frame.style.width = px(block.width + 4); frame.style.height = px(last.y - first.y + first.size * 1.3);
         layer.prepend(frame);
       });
     }
-    if (turned) say('Text on a page you have turned here can’t be edited yet. Save, open the saved file and edit it there.');
   }
-  // The colour of the paper beside a paragraph, read from the drawn page.
+  // The colour of the paper beside a paragraph, read from the drawn page (shown frame).
   function paperAt(p, x, y) {
     const canvas = pagesBox.querySelector('.pe-sheet[data-key="' + p.key + '"] canvas');
     if (!canvas || !canvas.width) return '#ffffff';
@@ -347,23 +510,35 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   async function replaceBlock(p, block, n) {
     remember();
     const first = block.lines[0], last = block.lines[block.lines.length - 1];
-    const font = first.mono ? 'mono' : first.serif ? 'serif' : 'sans';
+    const font = faceFor(first.font, { serif: first.serif, mono: first.mono });
     await loadFace(font);
     const many = block.lines.length > 1;
     const lead = many ? Math.max(1, Math.min(2.2, (last.y - first.y) / (block.lines.length - 1) / first.size)) : LINE;
     const top = first.y - first.size * (FACES[font].base + (lead - LINE) / 2), group = 'g' + nextId++;
     const text = block.lines.map((l) => l.text.trim()).reduce((all, t) => !all ? t : /[a-z]-$/.test(all) && /^[a-z]/.test(t) ? all.slice(0, -1) + t : all + ' ' + t, '');
     const tie = { band: block.band, top0: block.top };
-    addItem({ page: p.key, type: 'whiteout', group, ...tie, from: p.key + ':' + n, x: block.x - 1.5, y: first.y - first.size * 0.98, w: block.width + 3, h: last.y - first.y + first.size * 1.3, fill: paperAt(p, block.x - 3, first.y - first.size * 0.4) });
-    addItem({ page: p.key, type: 'text', group, ...tie, cut: block.cut, h0: block.lines.length * lead * first.size, ...(block.justify ? { justify: true } : {}), from: p.key + ':' + n, text, x: block.x, y: top, size: first.size, font, bold: first.b, italic: first.i, color: /^[0-9a-f]{6}$/i.test(first.color) ? '#' + first.color : '#000000', lead, wrap: true, w: (many ? block.width : Math.max(block.width, block.edge - block.x)) + 1 }, { edit: true });
+    const fill = block.scan && first.paper ? first.paper : paperAt(p, ...toShown(p, block.x - 3, first.y - first.size * 0.4));
+    // On a scan the cover is the box of the ink the reader found; in a PDF's own text, the lines' type.
+    const ink = block.scan && block.lines.every((l) => l.ink) ? [Math.min(...block.lines.map((l) => l.ink[0])), Math.min(...block.lines.map((l) => l.ink[1])), Math.max(...block.lines.map((l) => l.ink[2])), Math.max(...block.lines.map((l) => l.ink[3]))] : null;
+    const area = ink ? { x: Math.min(ink[0], block.x - 1.5), y: Math.min(ink[1], first.y - first.size * 0.98), w: Math.max(ink[2], block.x + block.width + 1.5) - Math.min(ink[0], block.x - 1.5), h: Math.max(ink[3], last.y + first.size * 0.32) - Math.min(ink[1], first.y - first.size * 0.98) } : { x: block.x - 1.5, y: first.y - first.size * 0.98, w: block.width + 3, h: last.y - first.y + first.size * 1.3 };
+    addItem({ page: p.key, type: 'whiteout', group, ...tie, from: p.key + ':' + n, ...area, fill });
+    addItem({ page: p.key, type: 'text', group, ...tie, cut: block.cut, h0: block.lines.length * lead * first.size, size0: first.size, ...(block.justify ? { justify: true } : {}), from: p.key + ':' + n, text, x: block.x, y: top, size: first.size, font, bold: first.b, italic: first.i, color: /^[0-9a-f]{6}$/i.test(first.color) ? '#' + first.color : '#000000', lead, wrap: true, w: (many ? block.width : Math.max(block.width, block.edge - block.x)) + 1 }, { edit: true });
+    const made = S.items[S.items.length - 1];
+    made.asWas = stateOf(made);
     reflow(p.key);
-    say(many ? 'Type to change this paragraph. It re-wraps, and what is under it moves to make room.' : 'Type to change this line.');
+    say((many ? 'Type to change this paragraph. It re-wraps, and what is under it moves to make room.' : 'Type to change this line.') + ' Set in ' + FACES[font].label + '.');
   }
+  // The height of a text box in the base frame, whichever way its page is turned.
+  const heightOf = (node, key) => { const r = node.getBoundingClientRect(), p = pageOf(key); return (p && p.turn % 180 ? r.width : r.height) / S.zoom; };
   // The lines a wrapped text box shows, read from the browser's own layout so the saved file breaks in the same places.
-  function shownLines(node) {
+  function shownLines(node, p) {
     const out = [], ends = [];
     const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
+    const t = (p?.turn || 0) % 360;
+    // Where a letter is along the text's own downward direction, and how tall it is there.
+    const down = (r) => t === 90 ? -r.right : t === 180 ? -r.bottom : t === 270 ? r.left : r.top;
+    const tall = (r) => t % 180 ? r.width : r.height, wide = (r) => t % 180 ? r.height : r.width;
     let lineTop = null, current = '';
     for (let text = walker.nextNode(); text; text = walker.nextNode()) {
       const value = text.nodeValue;
@@ -371,9 +546,9 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
         if (value[i] === '\n') { out.push(current); ends.push(true); current = ''; lineTop = null; continue; }
         range.setStart(text, i); range.setEnd(text, i + 1);
         const rect = range.getClientRects()[0];
-        if (rect && rect.width > 0) {
-          if (lineTop !== null && rect.top > lineTop + rect.height * 0.5) { out.push(current); ends.push(false); current = ''; }
-          lineTop = rect.top;
+        if (rect && wide(rect) > 0) {
+          if (lineTop !== null && down(rect) > lineTop + tall(rect) * 0.5) { out.push(current); ends.push(false); current = ''; }
+          lineTop = down(rect);
         }
         current += value[i];
       }
@@ -394,50 +569,212 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   // A paragraph that got shorter needs less covered, or the cover would hide what moved up.
   const shrinkOf = (item) => { if (item.type !== 'whiteout' || !item.group) return 0; const t = S.items.find((i) => i.type === 'text' && i.group === item.group); return t && t.band ? Math.min(0, deltaOf(t)) : 0; };
   const dyOf = (item) => item.band ? offAt(item.page, item.band, item.top0, item.group) : 0;
-  // The parts of the page that move, as boxes in the page's own untouched layout.
+  // Where a page's body ends, in its base frame. What sits in the last 15% of
+  // the page after a gap (footnotes, a footer, a page number) is the foot: it stays
+  // where it is, and the body may grow down to just above it. With no foot the
+  // body ends at the page's own bottom margin (18 to 54 points). `top` is where
+  // the first lines start, for text that continues on a new page.
+  function bodyOf(p) {
+    const blocks = [...(S.lines.get(p.key) || [])].sort((a, b) => a.top - b.top), [, ph] = baseSize(p);
+    let k = blocks.length;
+    for (let i = 1, reach = blocks.length ? blocks[0].cut : 0; i < blocks.length; i++) {
+      const b = blocks[i];
+      if ((b.top > ph * 0.85 && b.top - reach > Math.max(10, b.lines[0].size * 1.2)) || b.top > ph * 0.93) { k = i; break; }
+      reach = Math.max(reach, b.cut);
+    }
+    const body = blocks.slice(0, k), foot = blocks.slice(k);
+    const end = body.length ? Math.max(...body.map((b) => b.cut)) : ph * 0.9;
+    // The foot starts a little above its first line, so a rule over the footnotes stays with them.
+    const first = foot.length ? foot.reduce((m, b) => (b.top < m.top ? b : m)) : null;
+    const footTop = first ? first.top - Math.max(2, Math.min(first.lines[0].size * 1.6, (first.top - end) / 2)) : ph;
+    const limit = foot.length ? footTop - 2 : ph - Math.max(18, Math.min(54, ph - end));
+    return { footTop: Math.max(footTop, end), limit: Math.max(limit, Math.min(end, ph)), top: body.length ? Math.max(18, Math.min(...body.map((b) => b.top))) : 36 };
+  }
+  // The lines inside a moving part: the page's own lines not replaced, and changed paragraphs, each as top and bottom.
+  function linesIn(p, c) {
+    const out = [], blocks = S.lines.get(p.key) || [];
+    blocks.forEach((b, n) => {
+      if (S.items.some((i) => i.from === p.key + ':' + n)) return;
+      for (const l of b.lines) if (l.x < c.x + c.w && l.x + l.width > c.x && l.y > c.y && l.y <= c.y + c.h) out.push({ top: l.y - l.size * 0.95, bottom: l.y + l.size * 0.3 });
+    });
+    for (const t of S.items) if (t.page === p.key && t.type === 'text' && t.band && t.x < c.x + c.w && t.x + (t.w || 0) > c.x && t.top0 > c.y && t.top0 <= c.y + c.h) out.push({ top: t.y, bottom: t.y + (t.hNow ?? t.h0) });
+    return out.sort((a, b) => a.top - b.top);
+  }
+  // The page that takes the lines pushed off this one, if it was made for that and still fits it.
+  const flowOf = (p) => { const d = p.flowTo && pageOf(p.flowTo); if (!d || !d.blank) return null; const [a, b] = baseSize(p), [c, e] = baseSize(d); return (d.turn || 0) === (p.turn || 0) && Math.abs(a - c) < 1 && Math.abs(b - e) < 1 ? d : null; };
+  // The parts of the page that move, as boxes in the page's own untouched base frame.
   function shiftsFor(p) {
+    if (p.blank) return [];
     const edits = editsOn(p.key);
     if (!edits.length) return [];
-    const [pw, ph] = sizeOf(p), uniq = (list) => [...new Set(list.map((v) => Math.round(v * 10) / 10))].sort((a, b) => a - b);
+    const [pw] = baseSize(p), body = bodyOf(p), uniq = (list) => [...new Set(list.map((v) => Math.round(v * 10) / 10))].sort((a, b) => a - b);
     const xs = uniq(edits.flatMap((e) => [Math.max(0, e.band[0]), Math.min(pw, e.band[1])])), ys = uniq(edits.map((e) => e.cut));
-    const out = [];
+    let out = [];
     for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j < ys.length; j++) {
-      const top = ys[j], bottom = ys[j + 1] ?? ph;
+      // A footer stays where it is.
+      const top = ys[j], bottom = Math.min(ys[j + 1] ?? body.footTop, body.footTop);
       const over = edits.filter((e) => e.cut <= top + 0.5 && e.band[0] <= xs[i] + 0.5 && e.band[1] >= xs[i + 1] - 0.5);
       const dy = over.reduce((n, e) => n + deltaOf(e), 0);
       if (!dy || bottom - top < 0.5) continue;
       const cover = S.items.find((it) => it.type === 'whiteout' && it.group === over[over.length - 1].group);
       out.push({ x: xs[i], y: top, w: xs[i + 1] - xs[i], h: bottom - top, dy, fill: cover?.fill || '#ffffff' });
     }
+    // Lines pushed past the body's end go, whole, to the top of the page made for them.
+    const dest = flowOf(p);
+    if (dest) out = out.flatMap((c) => {
+      if (c.dy <= 0) return [c];
+      const lines = linesIn(p, c), k = lines.findIndex((l) => l.bottom + c.dy > body.limit);
+      if (k < 0) return [c];
+      const cutAt = Math.max(c.y, k ? (lines[k - 1].bottom + lines[k].top) / 2 : lines[k].top - 1);
+      const stay = { ...c, h: cutAt - c.y }, go = { ...c, y: cutAt, h: c.y + c.h - cutAt, dy: body.top - cutAt, to: dest.key };
+      return stay.h > 0.5 ? [stay, go] : [go];
+    });
+    // What would land on the foot is taken away, not drawn over it: a page's own white background would hide the footnotes.
+    out = out.flatMap((c) => {
+      if (c.to || c.dy <= 0 || c.y + c.h + c.dy <= body.footTop + 0.5) return [c];
+      const keep = body.footTop - c.dy - c.y;
+      return keep > 0.5 ? [{ ...c, h: keep }, { ...c, y: c.y + keep, h: c.h - keep, drop: true }] : [{ ...c, drop: true }];
+    });
+    // A paragraph that got shorter leaves the place of its last lines: the words there go, and it is
+    // painted over before what is below moves up into it (its cover only reaches as far as the new text).
+    for (const e of edits) {
+      const d = deltaOf(e), cover = d < 0 && S.items.find((it) => it.type === 'whiteout' && it.group === e.group);
+      if (!cover) continue;
+      const keep = Math.max(1, cover.h + d);
+      if (cover.h - keep > 0.5) out.push({ x: cover.x, y: cover.y + keep, w: cover.w, h: cover.h - keep, dy: 0, fill: cover.fill || '#ffffff', drop: true });
+    }
     return out;
+  }
+  // Lines that would end past the body's end, on this page or on the page they go on to.
+  function overflowOf(p) {
+    const body = bodyOf(p), [, ph] = baseSize(p);
+    let lost = 0;
+    for (const c of shiftsFor(p)) {
+      if (c.dy <= 0) continue;
+      const limit = c.to ? ph - 18 : body.limit;
+      for (const l of linesIn(p, c)) if (l.bottom + c.dy > limit + 0.5) lost++;
+    }
+    return lost;
   }
   function drawShifts(p) {
     const layer = layerOf(p.key);
     if (!layer) return;
-    layer.querySelector('.pe-shifts')?.remove();
+    pagesBox.querySelectorAll('.pe-shifts[data-from="' + p.key + '"]').forEach((n) => n.remove());
     const cells = shiftsFor(p);
     if (!cells.length) return;
-    const box = el('div', { class: 'pe-shifts', 'aria-hidden': 'true' }), canvas = layer.parentElement.querySelector(':scope > canvas');
+    const box = el('div', { class: 'pe-shifts', 'aria-hidden': 'true', 'data-from': p.key }), canvas = layer.parentElement.querySelector(':scope > canvas');
     const [pw] = sizeOf(p), k = canvas && canvas.dataset.done ? canvas.width / pw : 0;
-    for (const c of cells) { const cover = el('div', {}); cover.style.left = px(c.x); cover.style.top = px(c.y); cover.style.width = px(c.w); cover.style.height = px(c.h); cover.style.backgroundColor = c.fill; box.append(cover); }
+    const shown = (q, r) => turnItem({ type: 'box', ...r }, q.turn, ...baseSize(q));
+    const away = new Map();
+    for (const c of cells) {
+      const r = shown(p, c), cover = el('div', {});
+      cover.style.left = px(r.x); cover.style.top = px(r.y); cover.style.width = px(r.w); cover.style.height = px(r.h); cover.style.backgroundColor = c.fill;
+      box.append(cover);
+    }
     if (k) for (const c of cells) {
-      const copy = el('canvas', {}); copy.width = Math.max(1, Math.round(c.w * k)); copy.height = Math.max(1, Math.round(c.h * k));
-      copy.getContext('2d').drawImage(canvas, Math.round(c.x * k), Math.round(c.y * k), copy.width, copy.height, 0, 0, copy.width, copy.height);
-      copy.style.left = px(c.x); copy.style.top = px(c.y + c.dy); copy.style.width = px(c.w); copy.style.height = px(c.h);
-      box.append(copy);
+      if (c.drop) continue;
+      const from = shown(p, c), dest = c.to ? pageOf(c.to) : p, to = shown(dest, { x: c.x, y: c.y + c.dy, w: c.w, h: c.h });
+      const copy = el('canvas', {}); copy.width = Math.max(1, Math.round(from.w * k)); copy.height = Math.max(1, Math.round(from.h * k));
+      copy.getContext('2d').drawImage(canvas, Math.round(from.x * k), Math.round(from.y * k), copy.width, copy.height, 0, 0, copy.width, copy.height);
+      copy.style.left = px(to.x); copy.style.top = px(to.y); copy.style.width = px(to.w); copy.style.height = px(to.h);
+      if (dest === p) box.append(copy);
+      else { if (!away.has(dest.key)) away.set(dest.key, el('div', { class: 'pe-shifts', 'aria-hidden': 'true', 'data-from': p.key })); away.get(dest.key).append(copy); }
     }
     layer.prepend(box);
+    for (const [key, part] of away) layerOf(key)?.prepend(part);
   }
   function reflow(key) {
-    const p = S.pages.find((x) => x.key === key);
+    const p = pageOf(key);
     if (!p) return;
     const tied = S.items.filter((i) => i.page === key && i.band);
-    for (const item of tied) if (item.type === 'text') { const n = nodeOf(item.id); if (n) item.hNow = n.getBoundingClientRect().height / S.zoom; }
+    for (const item of tied) if (item.type === 'text') { const n = nodeOf(item.id); if (n) item.hNow = heightOf(n, key); }
     for (const item of tied) { const n = nodeOf(item.id); if (n) place(n, item); }
     drawShifts(p);
+    // What was added on top of the page moves with the part under it.
+    for (const item of S.items) {
+      if (item.band || (item.page !== key && item.page !== p.flowTo)) continue;
+      const node = nodeOf(item.id), want = layerOf(carryOf(item).page || item.page);
+      if (node && node.parentElement === want) place(node, item); else mount(item);
+    }
     showLines();
-    const blocks = S.lines.get(key) || [], [, ph] = sizeOf(p);
-    if (blocks.some((b) => offAt(key, b.band, b.top) > 0 && b.cut + offAt(key, b.band, b.top) > ph - 4)) say('This page is full: its last lines no longer fit. Shorten the text or make it smaller.', true);
+    syncFlow();
+  }
+
+  // ---------- Text that no longer fits ----------
+  const flowText = el('span', {});
+  const flowBar = el('div', { class: 'pe-flow', hidden: true, role: 'status' }, flowText,
+    button('Continue on a new page', () => { const p = pageOf(flowBar.dataset.key); if (p) continueOnNewPage(p); }, { tip: 'Move the lines that don’t fit to a new page after this one' }),
+    button('Shrink to fit', () => { const p = pageOf(flowBar.dataset.key); if (p) shrinkToFit(p); }, { tip: 'Make the changed text smaller until it fits, down to 70%' }));
+  function syncFlow() {
+    const p = S.pages.find((q) => !q.blank && editsOn(q.key).length && overflowOf(q));
+    flowBar.hidden = !p;
+    if (!p) return;
+    flowBar.dataset.key = p.key;
+    const n = S.pages.indexOf(p) + 1;
+    flowText.textContent = flowOf(p) ? 'Page ' + n + ': the text still doesn’t fit, even on the new page.' : 'Page ' + n + ': some lines no longer fit on the page.';
+  }
+  function continueOnNewPage(p) {
+    if (flowOf(p)) return;
+    remember();
+    const [bw, bh] = baseSize(p), key = 'p' + nextId++;
+    S.pages.splice(S.pages.indexOf(p) + 1, 0, { key, blank: { width: bw, height: bh }, turn: p.turn || 0, flowFrom: p.key });
+    p.flowTo = key;
+    drawAll();
+    say('The lines that didn’t fit are now at the top of a new page after page ' + (S.pages.indexOf(p) + 1) + '.');
+  }
+  function shrinkToFit(p) {
+    remember();
+    const grown = editsOn(p.key).filter((e) => deltaOf(e) > 0);
+    for (const e of grown) e.size0 ??= e.size;
+    for (let guard = 0; guard < 400 && overflowOf(p); guard++) {
+      const can = grown.filter((e) => e.size > e.size0 * 0.7 + 0.01);
+      if (!can.length) break;
+      for (const e of can) { e.size = Math.max(e.size0 * 0.7, Math.round((e.size - 0.25) * 100) / 100); const n = nodeOf(e.id); if (n) { place(n, e); e.hNow = heightOf(n, e.page); } }
+    }
+    reflow(p.key);
+    syncProps();
+    if (overflowOf(p)) say('Even at 70% of its size it doesn’t fit. Shorten it, or continue on a new page.', true);
+    else say('Made smaller so it fits: ' + grown.map((e) => Math.round(e.size * 10) / 10 + ' pt').join(', ') + '.');
+  }
+
+  // ---------- Things added on top move with the page under them ----------
+  // Each added thing remembers where it was put in the page's untouched layout;
+  // what it is shown and saved with is the move of the part of the page its
+  // middle is in. `pin` ties it to a changed paragraph instead, or ('still') to nothing.
+  const dragging = new Map();
+  const middleOf = (item) => [item.x + (item.w || 0) / 2, item.y + (item.h || (item.type === 'text' ? (item.size || 12) * 0.6 : 0)) / 2];
+  const insideBox = (x, y, b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+  function carryOf(item) {
+    const none = { dx: 0, dy: 0, page: null };
+    if (item.band) return none;
+    if (dragging.has(item.id)) return dragging.get(item.id);
+    const p = pageOf(item.page);
+    if (!p || p.blank || item.pin === 'still') return none;
+    let dyBase = 0, to = null;
+    if (item.pin) { const t = S.items.find((i) => i.type === 'text' && i.group === item.pin); if (!t) return none; dyBase = dyOf(t); }
+    else {
+      const [bx, by] = toBase(p, ...middleOf(item));
+      const c = shiftsFor(p).find((cell) => !cell.drop && insideBox(bx, by, cell));
+      if (!c) return none;
+      dyBase = c.dy; to = c.to || null;
+    }
+    const [dx, dy] = vecShown(p, 0, dyBase);
+    return { dx, dy, page: to };
+  }
+  // The thing is seen with its top-left at (vx, vy) on page `onKey`: work out what it sits on.
+  function settle(item, vx, vy, onKey = item.page) {
+    delete item.pin;
+    const p = pageOf(item.page);
+    item.x = vx; item.y = vy;
+    if (!p || p.blank) return;
+    const cells = shiftsFor(p), [bx, by] = toBase(p, ...middleOf(item));
+    const landed = cells.find((c) => !c.drop && (onKey === item.page ? !c.to : c.to === onKey) && insideBox(bx, by, { ...c, y: c.y + c.dy }));
+    if (landed) { const [dx, dy] = vecShown(p, 0, landed.dy); item.x = vx - dx; item.y = vy - dy; return; }
+    if (onKey !== item.page) { item.page = onKey; return; }
+    const text = S.items.find((t) => t.page === p.key && t.type === 'text' && t.band && insideBox(bx, by, { x: t.x, y: t.y + dyOf(t), w: t.w || 0, h: t.hNow ?? t.h0 }));
+    if (text) { const [dx, dy] = vecShown(p, 0, dyOf(text)); item.pin = text.group; item.x = vx - dx; item.y = vy - dy; return; }
+    // A place the page's own content left: nothing moved there, so nothing moves it.
+    if (cells.some((c) => insideBox(bx, by, c))) item.pin = 'still';
   }
 
   // ---------- Pointer work ----------
@@ -463,7 +800,10 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
       select(item.id);
       const handle = event.target.classList.contains('pe-handle');
       const mates = item.group ? S.items.filter((i) => i.group === item.group) : [item];
-      drag = { kind: handle ? 'resize' : 'move', item, mates: mates.map((m) => ({ m, x: m.x, y: m.y })), x, y, layer, start: { x: item.x, y: item.y, w: item.w, h: item.h }, moved: false, before: snapshot() };
+      const before = snapshot();
+      // While it is dragged, an added thing keeps the move it had when the drag began; where it lands is worked out at the end.
+      for (const m of mates) if (!m.band) dragging.set(m.id, carryOf(m));
+      drag = { kind: handle ? 'resize' : 'move', item, page: pageOf(item.page), mates: mates.map((m) => ({ m, x: m.x, y: m.y })), x, y, layer, key, start: { x: item.x, y: item.y, w: item.w, h: item.h }, moved: false, before };
       layer.setPointerCapture(event.pointerId);
       event.preventDefault();
       return;
@@ -486,20 +826,24 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     if (DRAGGED.includes(S.tool)) {
       remember();
       const made = addItem({ page: key, type: S.tool, x, y, w: 1, h: 1, ...(S.tool === 'highlight' ? { fill: '#ffe14d' } : S.tool === 'whiteout' ? { fill: paperAt(S.pages.find((p) => p.key === key), x, y) } : { stroke: props.stroke, thick: props.thick, ...(props.fill && (S.tool === 'rect' || S.tool === 'ellipse') ? { fill: props.fill } : {}) }) });
-      drag = { kind: 'make', item: made, x, y, layer };
+      dragging.set(made.id, { dx: 0, dy: 0, page: null });
+      drag = { kind: 'make', item: made, x, y, layer, key };
       layer.setPointerCapture(event.pointerId);
     }
   });
   pagesBox.addEventListener('pointermove', (event) => {
     if (!drag) return;
-    const [x, y] = pointOn(drag.layer, event), dx = x - drag.x, dy = y - drag.y;
+    const [x, y] = pointOn(drag.layer, event);
+    let dx = x - drag.x, dy = y - drag.y;
     if (drag.kind === 'move') {
       if (!drag.moved && Math.hypot(dx, dy) < 2) return;
       drag.moved = true;
-      for (const { m, x: mx, y: my } of drag.mates) { m.x = mx + dx; m.y = my + dy; const n = nodeOf(m.id); if (n) place(n, m); }
+      // Changed paragraphs and their covers live in the page's base frame, which may be turned.
+      for (const { m, x: mx, y: my } of drag.mates) { const [ex, ey] = m.band ? vecBase(drag.page, dx, dy) : [dx, dy]; m.x = mx + ex; m.y = my + ey; const n = nodeOf(m.id); if (n) place(n, m); }
     } else if (drag.kind === 'resize') {
       drag.moved = true;
       const it = drag.item, flat = it.type === 'line' || it.type === 'arrow';
+      if (it.band) [dx, dy] = vecBase(drag.page, dx, dy);
       if (flat) { it.w = drag.start.w + dx; it.h = drag.start.h + dy; }
       else if (it.type === 'image' && !event.shiftKey) { const k = Math.max(0.05, (drag.start.w + dx) / drag.start.w); it.w = drag.start.w * k; it.h = drag.start.h * k; }
       else { it.w = Math.max(4, drag.start.w + dx); it.h = Math.max(4, drag.start.h + dy); }
@@ -528,11 +872,20 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     }
     if (d.kind === 'make') {
       const it = d.item, small = Math.abs(it.w) < 3 && Math.abs(it.h) < 3;
+      dragging.delete(it.id);
       if (small) { removeItem(it.id, false); S.undo.pop(); syncButtons(); return; }
+      settle(it, it.x, it.y, d.key);
+      mount(it);
       setTool('select'); select(it.id);
       return;
     }
-    if (d.moved) { S.undo.push(d.before); S.redo = []; S.dirty = true; syncButtons(); }
+    if (d.mates) for (const { m } of d.mates) {
+      if (m.band) continue;
+      const c = dragging.get(m.id);
+      dragging.delete(m.id);
+      if (d.moved && c) settle(m, m.x + c.dx, m.y + c.dy, c.page || m.page);
+    }
+    if (d.moved) { S.undo.push(d.before); S.redo = []; S.dirty = true; syncButtons(); if (d.item.band) reflow(d.item.page); else for (const { m } of d.mates) mount(m); }
     else if (d.kind === 'move' && d.item.type === 'text') { const n = nodeOf(d.item.id); if (n) startTyping(n); }
   };
   pagesBox.addEventListener('pointerup', finish);
@@ -546,7 +899,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
 
   // ---------- What the next thing looks like, and the selected thing ----------
   const props = { font: 'sans', size: 12, bold: false, italic: false, color: '#000000', stroke: '#d92d20', fill: '', thick: 1.5 };
-  const faceSel = el('select', { 'aria-label': 'Typeface', onchange: () => change('font', faceSel.value) }, ...Object.entries(FACES).map(([id, f]) => new Option(f.label, id)));
+  const faceSel = el('select', { 'aria-label': 'Typeface', onchange: () => change('font', faceSel.value) }, ...Object.entries(FACES).map(([id, f]) => new Option(f.like ? f.label + ' (like ' + f.like + ')' : f.label, id)));
   const sizeBox = el('input', { type: 'number', min: '4', max: '200', step: '0.5', value: '12', class: 'text-input pe-num', 'aria-label': 'Text size', onchange: () => change('size', Math.max(4, Math.min(200, Number(sizeBox.value) || 12))) });
   const boldBtn = button('Bold', () => change('bold', !current('bold')), { tip: 'Bold' }), italicBtn = button('Italic', () => change('italic', !current('italic')), { tip: 'Italic' });
   const colorBox = el('input', { type: 'color', value: '#000000', 'aria-label': 'Text colour', oninput: () => change('color', colorBox.value) });
@@ -694,6 +1047,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   // ---------- Tools ----------
   const toolButtons = new Map();
   function setTool(id) {
+    if (id === 'edit' && S.retry) { S.lines.delete(S.retry); S.retry = null; }
     if (id === 'image') { pictureInput.click(); return; }
     if (id === 'formula') { openFormula(); id = 'select'; }
     if (id === 'sign') { formulaPanel.hidden = true; padBox.hidden = false; clearPad(); pad.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); id = 'select'; }
@@ -712,26 +1066,47 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   const saveBtn = button('Download PDF', save, { primary: true });
   function syncButtons() { undoBtn.disabled = !S.undo.length; redoBtn.disabled = !S.redo.length; saveBtn.disabled = !S.pages.length; syncProps(); }
 
+  let warned = '';
   async function save() {
     if (!S.pages.length) return;
     document.activeElement?.blur?.();
+    if (S.selected) putBack(S.selected);
+    // Nothing falls off a page without the person knowing: the first click says so.
+    const full = S.pages.find((p) => !p.blank && editsOn(p.key).length && overflowOf(p));
+    if (full && warned !== snapshot()) {
+      warned = snapshot(); syncFlow();
+      say('Some lines no longer fit on page ' + (S.pages.indexOf(full) + 1) + '. Continue them on a new page or shrink the text, or click Download again to save it cut off.', true);
+      return;
+    }
     saveBtn.disabled = true; say('Writing the PDF…');
     try {
       const order = new Map(S.pages.map((p, i) => [p.key, i]));
       const items = S.items.filter((i) => order.has(i.page)).map((i) => {
-        const out = { ...i, page: order.get(i.page) };
+        const p = pageOf(i.page), out = { ...i, page: order.get(i.page) };
         if (i.type === 'image') { const b = S.blobs.get(i.blob); out.bytes = b.bytes; out.mime = b.mime; }
-        if (i.type === 'text' && i.wrap) { const n = nodeOf(i.id); if (n) Object.assign(out, shownLines(n)); }
-        if (i.band) { out.y = i.y + dyOf(i); if (i.type === 'whiteout') out.h = Math.max(1, i.h + shrinkOf(i)); }
+        if (i.type === 'text' && i.wrap) { const n = nodeOf(i.id); if (n) Object.assign(out, shownLines(n, i.band ? p : null)); }
+        if (i.band) {
+          // Kept in the page's base frame: moved by the edits above, then turned with the page.
+          out.y = i.y + dyOf(i); if (i.type === 'whiteout') out.h = Math.max(1, i.h + shrinkOf(i));
+          return turnItem(out, p.turn, ...baseSize(p));
+        }
+        const c = carryOf(i);
+        out.x += c.dx; out.y += c.dy;
+        if (c.page && order.has(c.page)) out.page = order.get(c.page);
         return out;
       });
       // What moved goes first, so everything added is drawn over it.
-      S.pages.forEach((p, n) => { if (!p.blank && !p.turn) items.unshift(...shiftsFor(p).map((c) => ({ ...c, type: 'shift', page: n }))); });
-      const bytes = await applyEdits(S.sources, S.pages.map((p) => p.blank ? { blank: p.blank } : { src: p.src, index: p.index, turn: p.turn }), items);
+      S.pages.forEach((p, n) => {
+        if (p.blank) return;
+        items.unshift(...shiftsFor(p).map((c) => ({ ...turnItem({ ...c, type: 'shift' }, p.turn, ...baseSize(p)), page: n, ...(c.to && order.has(c.to) ? { to: order.get(c.to) } : {}) })));
+      });
+      const report = {};
+      const bytes = await applyEdits(S.sources, S.pages.map((p) => p.blank ? { blank: p.blank, turn: p.turn || 0 } : { src: p.src, index: p.index, turn: p.turn }), items, { report });
       const name = (S.names[0] || 'document.pdf').replace(/\.pdf$/i, '') + '-edited.pdf';
       saveBlob(new Blob([bytes], { type: 'application/pdf' }), name);
       S.dirty = false;
-      say('Saved as ' + name + '. Your original file is untouched.');
+      const left = report.unsure + report.forms + report.failed;
+      say('Saved as ' + name + '. Your original file is untouched.' + (report.removed ? ' Covered and replaced words are taken out of the file.' : '') + (left ? ' Some covered words couldn’t be taken out and are only hidden.' : ''), !!left);
     } catch (error) { say(error.message || 'That couldn’t be saved.', true); }
     saveBtn.disabled = false;
   }
@@ -750,7 +1125,16 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     if (!it) return;
     if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); removeItem(it.id); return; }
     const step = event.shiftKey ? 10 : 1, move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
-    if (move) { event.preventDefault(); remember(); for (const m of it.group ? S.items.filter((i) => i.group === it.group) : [it]) { m.x += move[0]; m.y += move[1]; const n = nodeOf(m.id); if (n) place(n, m); } }
+    if (move) {
+      event.preventDefault(); remember();
+      const p = pageOf(it.page);
+      for (const m of it.group ? S.items.filter((i) => i.group === it.group) : [it]) {
+        if (m.band) { const [ex, ey] = vecBase(p, ...move); m.x += ex; m.y += ey; const n = nodeOf(m.id); if (n) place(n, m); continue; }
+        const c = carryOf(m);
+        settle(m, m.x + c.dx + move[0], m.y + c.dy + move[1], c.page || m.page);
+        mount(m);
+      }
+    }
   };
   document.addEventListener('keydown', onKey);
 
@@ -759,7 +1143,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   entry.querySelector('button').classList.add('large');
   const work = el('div', { class: 'pe-work', hidden: true },
     el('div', { class: 'pe-top' }, toolbar,
-      el('div', { class: 'pe-bar' }, textProps, shapeProps, tableProps, el('span', { class: 'pe-group' }, duplicateBtn, deleteBtn), el('span', { class: 'pe-group' }, undoBtn, redoBtn), el('span', { class: 'pe-group' }, zoomOut, zoomLabel, zoomIn)), status),
+      el('div', { class: 'pe-bar' }, textProps, shapeProps, tableProps, el('span', { class: 'pe-group' }, duplicateBtn, deleteBtn), el('span', { class: 'pe-group' }, undoBtn, redoBtn), el('span', { class: 'pe-group' }, zoomOut, zoomLabel, zoomIn)), status, flowBar),
     padBox, formulaPanel, pagesBox,
     el('div', { class: 'dev-row pe-foot' }, saveBtn, button('Edit as a document', () => { handToWrite(new File([S.sources[0]], S.names[0] || 'document.pdf', { type: 'application/pdf' })); location.hash = '#write'; }, { tip: 'Open the words in Write, where everything re-flows freely. The pages are laid out again when you save' }), button('Add pages from another PDF', () => pdfInput.click(), { tip: 'They go at the end. Move them with Up and Down' }), button('Open a different PDF', () => { if (!S.dirty || confirmOnce()) { work.hidden = true; entry.hidden = false; entryStatus.hidden = false; Object.assign(S, { pages: [], items: [] }); pagesBox.replaceChildren(); say(''); } })));
   let asked = 0;
@@ -767,5 +1151,5 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   onDrop?.((file) => { if (/^image\//.test(file.type) && S.pages.length) placePicture(file); else addPdf(file, { first: !S.pages.length }); });
   syncButtons();
   return [entry, entryStatus, work, pictureInput, pdfInput,
-    note('Changes are written when you download. Cover hides what is under it but the words stay inside the file: to remove private text for good, use Black out private info. Text you change is set in a look-alike of the original font.')];
+    note('Changes are written when you download. Words under a cover, and words you replace, are taken out of the file. Pictures under a cover are only covered: to hide private text in a picture for good, use Black out private info. Text you change is set in the closest free font.')];
 }

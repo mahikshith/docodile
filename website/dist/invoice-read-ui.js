@@ -5,6 +5,7 @@ import { saveBlob } from './island.js';
 import { readInvoice, rowsFromItems, rowsFromOcr, rowsFromText, audit, invoiceBooks, appendToBook, toMakerInvoice, findCopies, boxOnPage } from './invoice-read.js';
 import { loadMemory, saveMemory, forgetAll, learn, applyMemory } from './invoice-learn.js';
 import { handToInvoice } from './invoice-ui.js';
+import { OCR_LIMITS } from './ocr-note.js';
 
 const MAX_FILES = 100, MAX_BYTES = 30_000_000;
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -199,5 +200,5 @@ export function invoiceReadPage({ el, button, note, onDrop }) {
   after.append(button('Save to Excel', saveExcel, { primary: true }), select(LAYOUTS, layout, (v) => { layout = v; }), button('Add to my Excel file', () => book.click(), { tip: 'Choose a file saved here before: the new invoices are added under the old ones' }), button('CSV', saveCsv), button('Clear', () => { thumbs.flat().forEach((u) => u && URL.revokeObjectURL(u)); thumbs = []; results = []; draw(); say('Cleared.'); }));
   after.hidden = true;
   onDrop?.((file, files) => add(files?.length ? [...files] : [file]));
-  return [bar, status, list, after, note('Read by rules, not by an AI: labels are found by their words in English, German, French, Spanish, Italian, Dutch and Portuguese, and the sums are checked against each other. Nothing is uploaded.')];
+  return [bar, status, list, after, note('Read by rules, not by an AI: labels are found by their words in English, German, French, Spanish, Italian, Dutch and Portuguese, and the sums are checked against each other. Nothing is uploaded.'), note('Photos and scans: ' + OCR_LIMITS)];
 }

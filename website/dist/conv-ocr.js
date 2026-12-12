@@ -60,6 +60,9 @@ function sideBySide(data) {
 // Word boxes are in the pixels of the straightened picture, which is what the
 // one-page searchable PDF in `pdf` shows (in its own colours, not the cleaned
 // grey the reader works on). With keep set, that picture comes back as `picture`.
+// With still set, nothing is moved: no sheet is cut out, no tilt levelled, no page
+// turned, so every word box sits where the word is in the picture that was given
+// (as shares of `width` and `height`). The PDF editor uses that to edit a scan in place.
 //
 // Each page goes up a ladder, and only as far as it needs to:
 //   1. the picture is got ready: a sheet lying on a desk is cut out and
@@ -71,7 +74,7 @@ function sideBySide(data) {
 //      other three ways up tried on a small copy, and the best one wins;
 //   4. a page with cells side by side is read a second way that keeps rows
 //      whole, and that reading is kept unless it read clearly less.
-export async function recognize(sources, { pdf = false, onPage, keep = false, prepare: ready = true } = {}) {
+export async function recognize(sources, { pdf = false, onPage, keep = false, prepare: ready = true, still = false } = {}) {
   if (sources.length > MAX_PAGES) throw new Error('Up to ' + MAX_PAGES + ' pages at a time.');
   let worker;
   try { worker = await makeWorker((p) => onPage?.(current, sources.length, p)); }
@@ -83,7 +86,7 @@ export async function recognize(sources, { pdf = false, onPage, keep = false, pr
       current++;
       onPage?.(current, sources.length, 0);
       const bitmap = await openBitmap(source);
-      const got = bitmap ? prepare(bitmap, ready, pdf || keep) : null, fixed = got ? got.fixed : [];
+      const got = bitmap ? prepare(bitmap, ready, pdf || keep, still) : null, fixed = got ? got.fixed : [];
       let image = got ? got.canvas : source, picture = got?.picture, scale = 1;
       let data = await read(worker, image, '3', pdf && !got);
       // The tilt is measured from dark streaks, and a desk's grain or a ruled form can fool it: a poor reading is checked against the picture as it came.
@@ -101,7 +104,7 @@ export async function recognize(sources, { pdf = false, onPage, keep = false, pr
           if (strength(again).sure >= strength(data).sure) { image = big; data = again; scale = factor; fixed.push('enlarged'); }
         }
       }
-      if (got && ready && (strength(data).weak || got.sideways)) {
+      if (got && ready && !still && (strength(data).weak || got.sideways)) {
         const small = fit(image, TRY_SIDE), order = got.sideways ? [1, 3, 2] : [2, 1, 3];
         let best = 0, top = strength(await read(worker, small, '3')).sure;
         for (const turns of order) {
@@ -205,13 +208,13 @@ const TRY_SIDE = 1500;    // the small copy used to find which way up a page is
 // bitmap → { canvas, picture, fixed, sideways }. The canvas is what the reader
 // sees: grey, evenly lit and level. `picture` (when asked for) is the same view
 // in the photo's own colours. With `ready` off the picture is only drawn.
-function prepare(bitmap, ready = true, wantPicture = false) {
+function prepare(bitmap, ready = true, wantPicture = false, still = false) {
   const fixed = [];
   const start = enlarge(bitmap, Math.min(1, WORK_SIDE / Math.max(bitmap.width, bitmap.height)));
   if (!ready) return { canvas: start, picture: wantPicture ? start : null, fixed, sideways: false };
   let img = start.getContext('2d').getImageData(0, 0, start.width, start.height);
   // A sheet of paper photographed on a desk: cut it out and flatten it.
-  const quad = findPage(img);
+  const quad = still ? null : findPage(img);
   if (sheetStandsOut(img, quad)) { const { width, height } = sheetSize(quad, WORK_SIDE); img = warp(img, quad, width, height); fixed.push('sheet'); }
   const colour = wantPicture ? (fixed.length ? toCanvas(img) : start) : null;
   if (isDarkPage(img)) { img = invert(img); fixed.push('dark'); }
@@ -220,7 +223,7 @@ function prepare(bitmap, ready = true, wantPicture = false) {
   const small = shrinkGray(img, 900), bands = textBands(small.gray, small.width, small.height, { range: 20, threshold: 150 });
   const down = textBands(transposed(small.gray, small.width, small.height), small.height, small.width, { range: 20, threshold: 150 });
   const sideways = down.sharp > 1.25 * bands.sharp, tilt = sideways ? 0 : bands.angle, flat = toCanvas(img);
-  if (Math.abs(tilt) < 0.3) return { canvas: flat, picture: colour, fixed, sideways };
+  if (still || Math.abs(tilt) < 0.3) return { canvas: flat, picture: colour, fixed, sideways };
   fixed.push('tilt');
   return { canvas: levelled(flat, tilt), picture: colour && levelled(colour, tilt), fixed, sideways, untilted: { canvas: flat, picture: colour } };
 }

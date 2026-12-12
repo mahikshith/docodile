@@ -12,6 +12,16 @@ export async function texToMml(tex, display, libs) {
   return mml;
 }
 
+// MathJax writes style attributes as text, which the site's rules refuse (and
+// the browser's console reports each one). While it works, a style attribute
+// is set through the element's own style object instead, which is allowed.
+async function quietly(work) {
+  if (typeof Element === 'undefined') return work();
+  const own = Element.prototype.setAttribute;
+  Element.prototype.setAttribute = function (name, value) { if (name === 'style' && this.style) this.style.cssText = value; else own.call(this, name, value); };
+  try { return await work(); } finally { Element.prototype.setAttribute = own; }
+}
+
 const pictures = new Map();
 // A PNG of the formula. Sizes are in em (multiples of the text size): width,
 // height and how far it hangs below the baseline.
@@ -20,7 +30,7 @@ export async function mathPicture(math, libs, { color = '1A1A1F', px = 64 } = {}
   if (pictures.has(key)) return pictures.get(key);
   const made = (async () => {
     const mj = await libs.mathjax();
-    const node = math.tex !== undefined && !math.mml ? await mj.tex2svgPromise(math.tex, { display: !!math.display }) : await mj.mathml2svgPromise(math.mml, { display: !!math.display });
+    const node = await quietly(() => math.tex !== undefined && !math.mml ? mj.tex2svgPromise(math.tex, { display: !!math.display }) : mj.mathml2svgPromise(math.mml, { display: !!math.display }));
     const svg = node.querySelector ? node.querySelector('svg') : null;
     if (!svg || svg.querySelector('[data-mjx-error]')) return null;
     const box = (svg.getAttribute('viewBox') || '').split(/\s+/).map(Number);

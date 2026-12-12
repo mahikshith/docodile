@@ -1,5 +1,5 @@
 {
- "version": "7f2f4bd17b6a",
+ "version": "58ad47c4a1ed",
  "shell": [
   "./",
   "./.nojekyll",
@@ -75,6 +75,7 @@
   "./media-meta.js",
   "./menu.js",
   "./notes.js",
+  "./ocr-note.js",
   "./ocr-ui.js",
   "./office-ui.js",
   "./office-zip.js",
@@ -84,6 +85,7 @@
   "./pdf-edit.js",
   "./pdf-extract.js",
   "./pdf-json.js",
+  "./pdf-strip.js",
   "./pdf-to-pptx.js",
   "./pdf-ui.js",
   "./pdf-write.js",

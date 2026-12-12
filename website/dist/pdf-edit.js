@@ -9,15 +9,43 @@ import * as libs from './libs.js';
 import { openPdf } from './conv-pdf.js';
 
 export const LINE = 1.2;
-// The three typefaces on offer. Standard PDF fonts are used when the text
-// fits them (nothing is added to the file); otherwise the free font with the
-// same letter widths is put in. `base` is where the baseline sits in a line
-// of height LINE, as the browser places it for the same font.
+// The typefaces on offer. A changed paragraph gets the one closest to the
+// PDF's own font (`faceFor`). Sans, Serif and Typewriter use the standard PDF
+// fonts when the text fits them (nothing is added to the file); otherwise, and
+// for every other face, the free font file is put in. `base` is where the
+// baseline sits in a line of height LINE, as the browser places it for the
+// same font. `like` names the font it stands in for, shown in the picker.
+const BI = '../pdfjs/standard_fonts/LiberationSans-BoldItalic.ttf';
 export const FACES = {
-  sans: { label: 'Sans', css: 'DocoSans', base: 0.9465, std: ['Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique', 'Helvetica-BoldOblique'], files: ['LiberationSans-Regular.ttf', 'LiberationSans-Bold.ttf', 'LiberationSans-Italic.ttf', 'LiberationSans-Bold.ttf'] },
-  serif: { label: 'Serif', css: 'DocoSerif', base: 0.9375, std: ['Times-Roman', 'Times-Bold', 'Times-Italic', 'Times-BoldItalic'], files: ['LiberationSerif-Regular.ttf', 'LiberationSerif-Bold.ttf', 'LiberationSerif-Italic.ttf', 'LiberationSerif-Bold.ttf'] },
-  mono: { label: 'Typewriter', css: 'DocoMono', base: 0.9305, std: ['Courier', 'Courier-Bold', 'Courier-Oblique', 'Courier-BoldOblique'], files: ['NotoSansMono-Regular.ttf', 'NotoSansMono-Regular.ttf', 'NotoSansMono-Regular.ttf', 'NotoSansMono-Regular.ttf'] },
+  sans: { label: 'Liberation Sans', like: 'Arial', css: 'DocoSans', generic: 'sans-serif', base: 0.9465, std: ['Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique', 'Helvetica-BoldOblique'], files: ['LiberationSans-Regular.ttf', 'LiberationSans-Bold.ttf', 'LiberationSans-Italic.ttf', BI] },
+  serif: { label: 'Liberation Serif', like: 'Times', css: 'DocoSerif', generic: 'serif', base: 0.9375, std: ['Times-Roman', 'Times-Bold', 'Times-Italic', 'Times-BoldItalic'], files: ['LiberationSerif-Regular.ttf', 'LiberationSerif-Bold.ttf', 'LiberationSerif-Italic.ttf', 'LiberationSerif-Bold.ttf'] },
+  mono: { label: 'Noto Sans Mono', like: 'Courier', css: 'DocoMono', generic: 'monospace', base: 0.988, std: ['Courier', 'Courier-Bold', 'Courier-Oblique', 'Courier-BoldOblique'], files: ['NotoSansMono-Regular.ttf', 'NotoSansMono-Regular.ttf', 'NotoSansMono-Regular.ttf', 'NotoSansMono-Regular.ttf'] },
+  carlito: { label: 'Carlito', like: 'Calibri', css: 'DocoCarlito', generic: 'sans-serif', base: 0.9418, files: ['Carlito-Regular.ttf', 'Carlito-Bold.ttf', 'Carlito-Italic.ttf', 'Carlito-Bold.ttf'] },
+  caladea: { label: 'Caladea', like: 'Cambria', css: 'DocoCaladea', generic: 'serif', base: 0.925, files: ['Caladea-Regular.ttf', 'Caladea-Bold.ttf', 'Caladea-Italic.ttf', 'Caladea-Bold.ttf'] },
+  garamond: { label: 'EB Garamond', like: 'Garamond', css: 'DocoGaramond', generic: 'serif', base: 0.9545, files: ['EBGaramond-Regular.ttf', 'EBGaramond-Bold.ttf', 'EBGaramond-Italic.ttf', 'EBGaramond-Bold.ttf'] },
+  lato: { label: 'Lato', css: 'DocoLato', generic: 'sans-serif', base: 0.987, files: ['Lato-Regular.ttf', 'Lato-Bold.ttf', 'Lato-Italic.ttf', 'Lato-Bold.ttf'] },
+  opensans: { label: 'Open Sans', css: 'DocoOpenSans', generic: 'sans-serif', base: 0.9879, files: ['OpenSans-Regular.ttf', 'OpenSans-Bold.ttf', 'OpenSans-Italic.ttf', 'OpenSans-Bold.ttf'] },
+  roboto: { label: 'Roboto', css: 'DocoRoboto', generic: 'sans-serif', base: 0.9418, files: ['Roboto-Regular.ttf', 'Roboto-Bold.ttf', 'Roboto-Italic.ttf', 'Roboto-Bold.ttf'] },
+  notosans: { label: 'Noto Sans', css: 'DocoNotoSans', generic: 'sans-serif', base: 0.988, files: ['NotoSans-Regular.ttf', 'NotoSans-Bold.ttf', 'NotoSans-Italic.ttf', 'NotoSans-Bold.ttf'] },
+  notoserif: { label: 'Noto Serif', css: 'DocoNotoSerif', generic: 'serif', base: 0.988, files: ['NotoSerif-Regular.ttf', 'NotoSerif-Bold.ttf', 'NotoSerif-Italic.ttf', 'NotoSerif-Bold.ttf'] },
+  sourcesans: { label: 'Source Sans 3', like: 'Source Sans Pro', css: 'DocoSourceSans', generic: 'sans-serif', base: 0.912, files: ['SourceSans3-Regular.ttf', 'SourceSans3-Bold.ttf', 'SourceSans3-Italic.ttf', 'SourceSans3-Bold.ttf'] },
 };
+// The face for text that replaces words set in `font` (the PDF's font name,
+// such as "ABCDEF+Calibri-Bold"): by name first, then by what pdf.js says
+// about it (serif, monospace).
+const BY_NAME = [
+  [/courier|cousine|liberationmono|nimbusmono|monospace|consola|menlo|dejavusansmono|robotomono|sourcecode|lucidaconsole/, 'mono'],
+  [/calibri|carlito/, 'carlito'], [/cambria|caladea/, 'caladea'], [/garamond/, 'garamond'],
+  [/opensans/, 'opensans'], [/robotoslab/, 'serif'], [/roboto/, 'roboto'], [/lato/, 'lato'],
+  [/notoserif/, 'notoserif'], [/notosans/, 'notosans'], [/sourcesans/, 'sourcesans'],
+  [/times|tinos|liberationserif|nimbusrom|georgia|bookantiqua|palatino|cmr\d|lmroman|cmunrm|stix|minion/, 'serif'],
+  [/arial|helvetica|arimo|liberationsans|nimbussans|verdana|tahoma|segoe|dejavusans/, 'sans'],
+];
+export function faceFor(font, { serif = false, mono = false } = {}) {
+  const plain = String(font || '').replace(/^[A-Z]{6}\+/, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  for (const [pattern, face] of BY_NAME) if (pattern.test(plain)) return face;
+  return mono ? 'mono' : serif ? 'serif' : 'sans';
+}
 const variant = (item) => (item.bold ? 1 : 0) + (item.italic ? 2 : 0);
 
 // Characters the standard fonts can write (WinAnsi).
@@ -71,12 +99,40 @@ export function viewOf(box, rotation) {
 // bookmarks and details. Any other list is built as a new file of copied pages.
 export const untouchedOrder = (pages, count) => pages.length === count && pages.every((p, i) => !p.blank && (p.src || 0) === 0 && p.index === i);
 
+// Affine matrices as [a b c d e f], applied to row vectors the way PDF does: mul(a, b) is a, then b.
+const mul = (a, b) => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
+const invert = (m) => { const det = m[0] * m[3] - m[1] * m[2] || 1; return [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det]; };
+const move = (x, y) => [1, 0, 0, 1, x, y];
+const at = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+const boundsOf = (m, r) => { const p = [[r.left, r.bottom], [r.right, r.bottom], [r.left, r.top], [r.right, r.top]].map(([x, y]) => at(m, x, y)); return { left: Math.min(...p.map((q) => q[0])), right: Math.max(...p.map((q) => q[0])), bottom: Math.min(...p.map((q) => q[1])), top: Math.max(...p.map((q) => q[1])) }; };
+
+// A point, box or text item in a page's view, as it is after the page is
+// turned `turn` degrees clockwise. `width` and `height` are the view's size
+// before the turn. Text keeps reading along its own line: it gets `rot`.
+export function turnItem(item, turn, width, height) {
+  const t = ((Math.round((turn || 0) / 90) * 90) % 360 + 360) % 360;
+  if (!t) return { ...item };
+  const pt = (x, y) => t === 90 ? [height - y, x] : t === 180 ? [width - x, height - y] : [y, width - x];
+  if (item.type === 'text') { const [x, y] = pt(item.x, item.y); return { ...item, x, y, rot: ((item.rot || 0) + t) % 360 }; }
+  const [x0, y0] = pt(item.x, item.y), [x1, y1] = pt(item.x + (item.w || 0), item.y + (item.h || 0));
+  const out = { ...item, x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) };
+  if (item.type === 'shift') { const [dx, dy] = t === 90 ? [-(item.dy || 0), item.dx || 0] : t === 180 ? [-(item.dx || 0), -(item.dy || 0)] : [item.dy || 0, -(item.dx || 0)]; out.dx = dx; out.dy = dy; }
+  return out;
+}
+
 // sources: the PDFs' bytes. pages: [{ src, index, turn } | { blank: { width, height } }].
 // items: things on pages, each with `page` (its place in `pages`).
-export async function applyEdits(sources, pages, items = []) {
-  const lib = await libs.pdfLib();
-  const { PDFDocument, StandardFonts, rgb, BlendMode, LineCapStyle, pushGraphicsState, popGraphicsState, concatTransformationMatrix } = lib;
+// A `shift` item is a part of the page that moves: { x, y, w, h, dx, dy, to }
+// (`to`, another page's place, sends it there; `drop` takes it away). A `whiteout` covers what is
+// under it, and the words under it, and under the old place of a shift, are
+// taken out of the page's drawing (pdf-strip.js). options.report is filled
+// with what that did: { removed, unsure, forms, failed }.
+export async function applyEdits(sources, pages, items = [], options = {}) {
+  const loaders = options.libs || libs;
+  const lib = await loaders.pdfLib();
+  const { PDFDocument, rgb, BlendMode, LineCapStyle, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject, PDFName } = lib;
   if (!pages.length) throw new Error('There are no pages left. Add one before saving.');
+  const report = Object.assign(options.report || {}, { removed: 0, unsure: 0, forms: 0, failed: 0 });
   const docs = [];
   for (const bytes of sources) docs.push(await openPdf(bytes));
   let out, made;
@@ -102,13 +158,13 @@ export async function applyEdits(sources, pages, items = []) {
   let kit = false;
   async function fontFor(item) {
     const face = FACES[item.font] || FACES.sans, v = variant(item);
-    const standard = fitsStandard(item.text);
+    const standard = !!face.std && fitsStandard(item.text);
     const key = (standard ? 'std:' : 'ttf:') + (standard ? face.std[v] : face.files[v]);
     if (!fonts.has(key)) {
       if (standard) fonts.set(key, await out.embedFont(face.std[v]));
       else {
-        if (!kit) { out.registerFontkit(await libs.fontkit()); kit = true; }
-        fonts.set(key, await out.embedFont(await libs.fontBytes(face.files[v]), { subset: false, features: { liga: false, clig: false, dlig: false, calt: false } }));
+        if (!kit) { out.registerFontkit(await loaders.fontkit()); kit = true; }
+        fonts.set(key, await out.embedFont(await loaders.fontBytes(face.files[v]), { subset: false, features: { liga: false, clig: false, dlig: false, calt: false } }));
       }
     }
     return { font: fonts.get(key), standard, face };
@@ -117,38 +173,68 @@ export async function applyEdits(sources, pages, items = []) {
     if (!images.has(item.bytes)) images.set(item.bytes, item.mime === 'image/jpeg' ? await out.embedJpg(item.bytes) : await out.embedPng(item.bytes));
     return images.get(item.bytes);
   }
-  void StandardFonts;
+
+  // Each page's view, and the box of an item in the page's own user space.
+  const views = made.map((page) => viewOf(page.getCropBox(), page.getRotation().angle));
+  const userBox = (n, x, y, w, h) => { const v = views[n], H = v.height; return boundsOf(v.matrix, { left: x, right: x + w, bottom: H - Math.min(H, y + h), top: H - y }); };
+  const onPage = (n) => items.filter((item) => item.page === n);
+  const covers = made.map((_, n) => onPage(n).filter((i) => i.type === 'whiteout' && i.w > 0 && i.h > 0).map((i) => userBox(n, i.x, i.y, i.w, i.h)));
+
+  // Parts of pages that move. Each is kept as a clipped copy of its page as it
+  // was (embedPage, then embed() at once, before anything is drawn or taken
+  // out), its words outside the part and under any cover where it lands are
+  // taken out of the copy, its old place loses its words and is painted over,
+  // and the copy is drawn in the new place.
+  const strip = await import('./pdf-strip.js');
+  const tally = (r) => { if (r.failed) report.failed++; else { report.removed += r.removed; report.unsure += r.unsure || 0; report.forms += r.untouchedForms || 0; } };
+  const moved = [];
+  for (let n = 0; n < made.length; n++) {
+    const page = made[n], blank = !pages[n] || pages[n].blank;
+    const cells = blank ? [] : onPage(n).filter((i) => i.type === 'shift' && (i.drop || i.dy || i.dx || (i.to !== undefined && i.to !== n)) && i.w > 0 && i.h > 0);
+    const boxes = [];
+    for (const item of cells) {
+      const to = Number.isInteger(item.to) && made[item.to] ? item.to : n;
+      const box = userBox(n, item.x, item.y, item.w, item.h);
+      if (box.right - box.left < 0.5 || box.top - box.bottom < 0.5) continue;
+      // A part with `drop` leaves its place and is drawn nowhere.
+      if (item.drop) { moved.push({ box, to: -1, fill: item.fill, from: n }); boxes.push(box); continue; }
+      const copy = await out.embedPage(page, box);
+      await copy.embed();
+      // From this page's user space to the other page's: through the views, moved by (dx, dy) in view points.
+      const vs = views[n], vd = views[to];
+      const shiftBy = mul(mul(invert(vs.matrix), move(item.dx || 0, vd.height - vs.height - (item.dy || 0))), vd.matrix);
+      const back = invert(shiftBy);
+      tally(strip.stripForm(out, copy.ref, covers[to].map((c) => boundsOf(back, c)), { keepOnly: [box] }));
+      moved.push({ copy, box, to, matrix: mul(move(box.left, box.bottom), shiftBy), fill: item.fill, from: n });
+      boxes.push(box);
+    }
+    if (!blank && (boxes.length || covers[n].length)) tally(strip.stripText(out, page, [...boxes, ...covers[n]]));
+  }
 
   for (let n = 0; n < made.length; n++) {
-    const mine = items.filter((item) => item.page === n);
-    if (!mine.length) continue;
-    const page = made[n];
-    const view = viewOf(page.getCropBox(), page.getRotation().angle);
+    const mine = onPage(n).filter((i) => i.type !== 'shift'), landing = moved.filter((m) => m.to === n), leaving = moved.filter((m) => m.from === n);
+    if (!mine.length && !landing.length && !leaving.length) continue;
+    const page = made[n], view = views[n];
     const Y = (y) => view.height - y;
     // Whatever state the page's own drawing leaves behind must not bend what is added after it.
     if (pages[n] && !pages[n].blank) page.node.wrapContentStreams(out.context.register(out.context.stream('q\n')), out.context.register(out.context.stream('\nQ\n')));
-    // Parts of the page that move: each is kept as a clipped copy of the page as it was, the old place is painted over, and the copy is drawn in the new place.
-    const [ma, mb, mc, md, me, mf] = view.matrix;
-    const toPage = (x, y) => [ma * x + mc * Y(y) + me, mb * x + md * Y(y) + mf];
-    const moved = [];
-    for (const item of mine.filter((i) => i.type === 'shift' && i.dy && i.w > 0 && i.h > 0)) {
-      const [x0, y0] = toPage(item.x, item.y), [x1, y1] = toPage(item.x + item.w, Math.min(view.height, item.y + item.h));
-      const box = { left: Math.min(x0, x1), bottom: Math.min(y0, y1), right: Math.max(x0, x1), top: Math.max(y0, y1) };
-      if (box.right - box.left < 0.5 || box.top - box.bottom < 0.5) continue;
-      const copy = await out.embedPage(page, box);
-      await copy.embed();
-      moved.push({ copy, box, by: [mc * -item.dy, md * -item.dy], fill: item.fill });
+    for (const m of leaving) page.drawRectangle({ x: m.box.left, y: m.box.bottom, width: m.box.right - m.box.left, height: m.box.top - m.box.bottom, color: rgb(...hex(m.fill, 'FFFFFF')) });
+    for (const m of landing) {
+      const name = page.node.newXObject('EmbeddedPdfPage', m.copy.ref);
+      page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...m.matrix), drawObject(name), popGraphicsState());
     }
-    for (const m of moved) page.drawRectangle({ x: m.box.left, y: m.box.bottom, width: m.box.right - m.box.left, height: m.box.top - m.box.bottom, color: rgb(...hex(m.fill, 'FFFFFF')) });
-    for (const m of moved) page.drawPage(m.copy, { x: m.box.left + m.by[0], y: m.box.bottom + m.by[1] });
+    void PDFName;
     page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...view.matrix));
     for (const item of mine) {
       const opacity = Math.max(0.05, Math.min(1, item.opacity ?? 1));
       const stroke = item.stroke ? rgb(...hex(item.stroke)) : undefined, fill = item.fill ? rgb(...hex(item.fill)) : undefined;
       const thick = Math.max(0.25, Number(item.thick) || 1.5);
+      // Text on a page turned in the editor reads along its own line: it is drawn turned about its top-left corner.
+      const turned = item.type === 'text' && item.rot ? (() => { const r = item.rot * Math.PI / 180, c = Math.cos(r), sn = Math.sin(r), P = [item.x, Y(item.y)]; return mul(mul(move(-P[0], -P[1]), [c, -sn, sn, c, 0, 0]), move(P[0], P[1])); })() : null;
+      if (turned) page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...turned));
       if (item.type === 'text') {
         const text = String(item.text || '');
-        if (!text.trim()) continue;
+        if (!text.trim()) { if (turned) page.pushOperators(popGraphicsState()); continue; }
         const { font, standard } = await fontFor(item), face = FACES[item.font] || FACES.sans;
         const size = Math.max(2, Number(item.size) || 12), lead = size * (item.lead || LINE);
         // Letters the font has no shape for are left out rather than written as boxes.
@@ -171,6 +257,7 @@ export async function applyEdits(sources, pages, items = []) {
           // The baseline sits where the browser puts it: the font's own place in a line, plus half of any extra line height.
           page.drawText(line, { x, y: Y(item.y + k * lead + size * (face.base + ((item.lead || LINE) - LINE) / 2)), size, font, color: rgb(...hex(item.color)), opacity });
         });
+        if (turned) page.pushOperators(popGraphicsState());
       } else if (item.type === 'table') {
         const rows = Math.max(1, item.rows | 0), cols = Math.max(1, item.cols | 0), cw = item.w / cols, rh = item.h / rows;
         const size = Math.max(2, Number(item.size) || 10), colour = stroke || rgb(0, 0, 0), ink = rgb(...hex(item.color));

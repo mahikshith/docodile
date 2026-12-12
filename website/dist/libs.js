@@ -64,12 +64,21 @@ export const heif = () => once('heif', async () => {
 });
 // MathJax (Apache 2.0) draws formulas. It reads its settings from a global
 // before it starts, and fetches rarely used LaTeX commands from its own folder.
+// MathJax puts <style> blocks in the page as it starts. The site's rules refuse
+// them, and the browser reports each one. Formulas are drawn as pictures and
+// need none of them, so while it starts they are kept out of the page.
+function keepStylesOut() {
+  const add = Node.prototype.appendChild, put = Node.prototype.insertBefore;
+  Node.prototype.appendChild = function (node) { return node && node.nodeName === 'STYLE' ? node : add.call(this, node); };
+  Node.prototype.insertBefore = function (node, before) { return node && node.nodeName === 'STYLE' ? node : put.call(this, node, before); };
+  return () => { Node.prototype.appendChild = add; Node.prototype.insertBefore = put; };
+}
 export const mathjax = () => once('mathjax', () => new Promise((resolve, reject) => {
   globalThis.MathJax = { startup: { typeset: false }, options: { enableMenu: false, enableAssistiveMml: false, enableEnrichment: false }, svg: { fontCache: 'none' } };
-  const tag = document.createElement('script');
+  const tag = document.createElement('script'), done = keepStylesOut();
   tag.src = new URL('mathjax/tex-mml-svg.js', base).href;
-  tag.onload = () => globalThis.MathJax?.startup?.promise ? globalThis.MathJax.startup.promise.then(() => resolve(globalThis.MathJax), reject) : reject(new Error('Couldn’t start the formula engine.'));
-  tag.onerror = () => reject(new Error('Couldn’t load the formula engine. Check your connection and try again.'));
+  tag.onload = () => globalThis.MathJax?.startup?.promise ? globalThis.MathJax.startup.promise.then(() => resolve(globalThis.MathJax), reject).finally(done) : (done(), reject(new Error('Couldn’t start the formula engine.')));
+  tag.onerror = () => { done(); reject(new Error('Couldn’t load the formula engine. Check your connection and try again.')); };
   document.head.append(tag);
 }));
 // QR codes: text goes in as UTF-8, so accents survive.
