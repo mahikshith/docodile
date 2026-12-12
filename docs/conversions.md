@@ -194,3 +194,143 @@ No format code of its own. A file is read with `readDocument`, shown as the HTML
 **Traps.** `\b` in a JavaScript regular expression does not see accented letters, so label patterns use `(?<![\p{L}\d])` and `(?![\p{L}\d])`. A line row is an item only if it has an amount, or a quantity and a price: a "Tax: 0.2%" note under a line has no money and must not end the table. Rows between the headings and the sums are never read as sums (a second heading line "MwSt." once became the tax). The site can build a tool page twice in one move, and an earlier page can be off screen: `handToInvoice` checks `isConnected`.
 
 **Gaps.** No e-invoice output (XRechnung, Factur-X, UBL) yet. Learning covers names, currency and date order only, not where a field sits on the page. Receipts with no headings are read as lines only when they end in money, and are flagged. Accounting-package CSV layouts (QuickBooks, Xero) are not written because their column lists could not be confirmed from primary documents.
+
+## Citations (`cite-model.js`, `cite-styles.js`, `cite-import.js`, `cite-store.js`, `cite-ui.js`)
+
+Not a conversion: a form that writes reference lists. Nothing is looked up online (no DOI, ISBN or URL lookups) and nothing is guessed: a missing field is left out, or printed the way the style says (APA and Chicago `n.d.`, Harvard `no date`), and the page names what is missing under the form.
+
+**Record.** CSL-JSON-like (`normalize` makes anything saved, imported or typed safe): `type` (book, chapter, article-journal, article-newspaper, article-magazine, webpage, report, thesis, paper-conference, video), `author`/`editor`/`translator` as `{ family, given, particle?, suffix? }` or `{ literal }`, `title`, `shortTitle`, `container`, `publisher`, `place`, `issued` and `accessed` as `{ year, month?, day?, season?, literal? }` (`literal: 'in press'`), `volume`, `issue`, `pages` (kept with a plain hyphen; each style draws its dash), `edition`, `doi`, `url`, `number`, `genre`, `medium`, `note`, `keepCase`.
+
+**Names.** `parseName` reads "Family, Given", "Given Family", "von Last, Jr, First"; lowercase particles (van, von, de, de la, di, da, al-, bin, ibn, ter, ten…) go to `particle`, capitalised Irish prefixes stay with the family name (Ó Briain), Jr./Sr./II/III go to `suffix`, one word is a mononym. An organisation is only ever one the user marked: the Organisation tick, `{World Health Organization}` in braces, a BibTeX brace group, a RIS name without a comma (that format's own rule) or a CSL `literal`. `initials` gives J.-P. for Jean-Paul, keeps typed initials, takes the first letter of any script, and keeps a lowercase particle ("Miguel de" → "M. de").
+
+**Capitals.** `sentenceCase` (APA, Harvard, IEEE article titles) first asks how the title was typed (`typedInTitleCase`: every major word after the first has a capital). Typed in title case, the capitals belong to the page it was copied from, so every word is lowered except the first, the first after `:` `?` `!` or a dash, words with a capital inside (iPhone, NASA, McDonald, COVID-19; each part of a hyphenated word is looked at alone), the word I, single capital letters other than A, and anything in `{braces}`. Typed in sentence case ("The rise of Rome"), the capitals that are left are names and are kept. A title typed all in capitals is lowercased first. `loweredWords` lists the words that lost a capital (small words left out); the page shows them as buttons under the title and `protectWord` puts the pressed one in braces. `titleCase` capitalises major words by the style's own list of small words (APA: three letters or fewer; MLA and Chicago: every preposition); a word that starts with a digit ("90s") is left as typed. "Keep my capitals" switches both off for an entry.
+
+**Quotation marks.** `curly` runs over the whole finished entry: straight `"` and `'` become “ ” ‘ ’, an apostrophe before a digit ('90s) stays an apostrophe, and web addresses (with or without `https://`) are left alone. Tests compare with straight quotes through a helper and check the curly ones in a test of their own.
+
+**Pages.** APA, Chicago, Harvard and IEEE use an en dash, MLA a hyphen. Chicago shortens the second number by its rule 9.64 (321–28, 101–8, 1496–500, 100–104); MLA keeps the last two digits past 99 (115-29, 1198-202; also 100-04, which is how we read the rule). Letters (S12–S15) and roman numerals (xii–xv) are never shortened; `e0123456` is an article number (APA "Article e0123456", IEEE "Art. no."). **DOIs**: `doi:`, `https://doi.org/`, `http://dx.doi.org/` and a bare `10.` all print as `https://doi.org/…` (IEEE `doi: 10.…`); something that is not a DOI is left out and flagged. **URLs** are only trimmed; MLA drops `http://` and `https://`.
+
+**Order and letters.** `arrange` sorts letter by letter on the first author's family name as printed (particle included, so de la Cruz under D, van Gogh under V), ignoring case, accents and punctuation (ß = ss, ø = o); then the other authors, with fewer authors first; then year (author-date styles; undated first, in press last); then title without a leading A, An or The. An entry with no author is filed by its title. Same authors and year get a, b, c in title order (`2020a`, `n.d.-a`, Harvard `no date a`), used in the list and in the text. MLA prints `---.` and Chicago `———.` for the same authors again, and MLA's in-text citation adds a short title when two works share an author. IEEE keeps the order the entries were added and numbers them. Duplicates (same DOI, or same title, year and first author) are marked, never merged.
+
+**Files.** `fromBibtex` reads in one pass: `@string` macros, `#`, month macros, `{}` and `""` values, `@comment` and `@preamble`, LaTeX accents and `\emph`; an entry with an unclosed brace or quote is skipped with its reason and the text near it, and reading starts again at the next entry, so one broken entry costs only itself. 10,000 entries read in about 0.2 s. `fromRis` takes CRLF or LF, wrapped lines and a last record without ER. `fromCslJson` maps unknown types to book (web page when it has a URL) and says so. `toBibtex` writes keys such as `smith2020swing` (a, b on clashes), `entrysubtype` for newspaper, magazine and video, and `keepcase = {true}`; `toRis` uses `U1 - keepcase`; `toCslJson` uses `<i>` and `<span class="nocase">` for italics and braces and `custom.keepCase`. Round trips keep every field of the model (tested for all ten types).
+
+**Real exports (checked 12 December 2026).** The importers were run over 550 real files from the test fixtures of retorquere/zotero-better-bibtex (read as data only, not copied into this repo): 523 BibTeX and BibLaTeX files written by Zotero, Mendeley, JabRef, EndNote, BibDesk, Qiqqa and Calibre, and 24 CSL-JSON files; 66,287 entries came in, none crashed, and every entry prints in all six styles. 15 were skipped, each with its reason (12 have no title and no author, 2 are past the 20,000 limit, 1 is commented out mid-entry). What those files taught, all now tests in `cite.test.mjs`: JabRef fields that start with `_`; EndNote entries with no key; keys with brackets; `%` comment lines inside an entry; Mendeley's second layer of escapes (`{\{}NHTS{\}}`, `{\_}`, `{\$}`); `$…$` maths, `\textsubscript`, `_{2}` (digits become real sub- and superscripts), Greek letters and common symbols; a bar over a digit (`\=1`); `<i>`, `<sub>`, `<sup>`, MathML and `&amp;` left in titles by publishers and Crossref (`demarkup`); biblatex long-form names (`family=…, given=…, prefix=…`) and date ranges (`2004-01-01/..`); `howpublished` holding `\href{…}{…}` or a bare address; web addresses with `{\_}`, two addresses in one field, and disk paths in `url` (dropped: `plainUrl`); "pp 77---84" and "1st ed.."; Crossref's one-item lists for `title` and `container-title`, `name` for an organisation, `published` when `issued` is missing; EndNote RIS with the year in `PY` and "May 24" in `DA`; `M3` holding "Article" or a DOI. One stray `{` in a field no longer costs the entry or the ones after it: the value is ended at the last `}` before the next field (`mendedEnd`, and the candidate kept while scanning) and the import summary names the field. Not available offline here: real RIS files from EndNote and publisher sites; the RIS cases are written from the format's documentation and known exports.
+
+**Word and PDF.** The list is a block list (`listDocument`) with one-inch margins: the heading as a line of text the size of the entries (centred, bold in APA; centred and plain in MLA and Chicago; left and bold in Harvard and IEEE), then one paragraph per entry with `hang: 36` (half an inch) and `line: 2` when double spacing is ticked (APA, MLA, Chicago), set in Times New Roman / Liberation Serif with a real italic. `docx-write.js` writes `w:ind w:left="720" w:hanging="720"` and `w:spacing w:line="480"`; `pdf-write.js` indents the lines after the first and lets the first line run wider; `toHtmlBody` writes `padding-left` and `text-indent`. IEEE entries are `[1]` and a tab: Word aligns the text at the hanging indent and the PDF writer draws the number in the hanging space. Paragraphs without `hang` or `line` are written exactly as before. In the PDF writer a word made of two runs (italic `8` then `(3)`) now moves to the next line whole instead of breaking between the runs.
+
+**Store.** `whitewash-citations`: `{ style, current, lists: [{ id, name, records }], draft, double }`. A broken store starts fresh and broken entries are dropped one by one; when storage is full the half-typed entry is given up before any list, and the page says so once.
+
+**Patterns.** One record with every field each type uses (author Ann B. Author, title "Title of work", container "Container", editor Ed Editor where the type has one), exactly as the engine prints it today. `*…*` is italics.
+
+**Book**
+
+| Style | Reference list | In the text (page 120) |
+| --- | --- | --- |
+| apa7 | Author, A. B. (2020). *Title of work* (2nd ed.). Publisher. https://doi.org/10.1000/xyz | (Author, 2020, p. 120) |
+| mla9 | Author, Ann B. *Title of Work*. 2nd ed., Publisher, 2020, https://doi.org/10.1000/xyz. | (Author 120) |
+| chicago17-notes | Author, Ann B. *Title of Work*. 2nd ed. City: Publisher, 2020. https://doi.org/10.1000/xyz. | Ann B. Author, *Title of Work*, 2nd ed. (City: Publisher, 2020), 120, https://doi.org/10.1000/xyz. / Author, *Title of Work*, 120. |
+| chicago17-author-date | Author, Ann B. 2020. *Title of Work*. 2nd ed. City: Publisher. https://doi.org/10.1000/xyz. | (Author 2020, 120) |
+| harvard | Author, A.B. (2020) *Title of work*. 2nd edn. City: Publisher. Available at: https://doi.org/10.1000/xyz. | (Author, 2020, p. 120) |
+| ieee | A. B. Author, *Title of Work*, 2nd ed. City: Publisher, 2020, doi: 10.1000/xyz. | [1, p. 120] |
+
+**Chapter in a book**
+
+| Style | Reference list | In the text (page 120) |
+| --- | --- | --- |
+| apa7 | Author, A. B. (2020). Title of work. In E. Editor (Ed.), *Container* (2nd ed., pp. 115–129). Publisher. https://doi.org/10.1000/xyz | (Author, 2020, p. 120) |
+| mla9 | Author, Ann B. "Title of Work." *Container*, edited by Ed Editor, 2nd ed., Publisher, 2020, pp. 115-29, https://doi.org/10.1000/xyz. | (Author 120) |
+| chicago17-notes | Author, Ann B. "Title of Work." In *Container*, edited by Ed Editor, 115–29. 2nd ed. City: Publisher, 2020. https://doi.org/10.1000/xyz. | Ann B. Author, "Title of Work," in *Container*, ed. Ed Editor, 2nd ed. (City: Publisher, 2020), 120, https://doi.org/10.1000/xyz. / Author, "Title of Work," 120. |
+| chicago17-author-date | Author, Ann B. 2020. "Title of Work." In *Container*, edited by Ed Editor, 115–29. 2nd ed. City: Publisher. https://doi.org/10.1000/xyz. | (Author 2020, 120) |
+| harvard | Author, A.B. (2020) 'Title of work', in Editor, E. (ed.) *Container*. 2nd edn. City: Publisher, pp. 115–129. Available at: https://doi.org/10.1000/xyz. | (Author, 2020, p. 120) |
+| ieee | A. B. Author, "Title of work," in *Container*, 2nd ed., E. Editor, Ed. City: Publisher, May 2020, pp. 115–129, doi: 10.1000/xyz. | [1, p. 120] |
+
+**Journal article**
+
+| Style | Reference list | In the text (page 120) |
+| --- | --- | --- |
+| apa7 | Author, A. B. (2020). Title of work. *Container*, *8*(3), 115–129. https://doi.org/10.1000/xyz | (Author, 2020, p. 120) |
+| mla9 | Author, Ann B. "Title of Work." *Container*, vol. 8, no. 3, May 2020, pp. 115-29, https://doi.org/10.1000/xyz. | (Author 120) |
+| chicago17-notes | Author, Ann B. "Title of Work." *Container* 8, no. 3 (May 2020): 115–29. https://doi.org/10.1000/xyz. | Ann B. Author, "Title of Work," *Container* 8, no. 3 (May 2020): 120, https://doi.org/10.1000/xyz. / Author, "Title of Work," 120. |
+| chicago17-author-date | Author, Ann B. 2020. "Title of Work." *Container* 8, no. 3 (May): 115–29. https://doi.org/10.1000/xyz. | (Author 2020, 120) |
+| harvard | Author, A.B. (2020) 'Title of work', *Container*, 8(3), pp. 115–129. Available at: https://doi.org/10.1000/xyz. | (Author, 2020, p. 120) |
+| ieee | A. B. Author, "Title of work," *Container*, vol. 8, no. 3, pp. 115–129, May 2020, doi: 10.1000/xyz. | [1, p. 120] |
+
+**Newspaper article**
+
+| Style | Reference list | In the text (page 120) |
+| --- | --- | --- |
+| apa7 | Author, A. B. (2020, May 4). Title of work. *Container*, 115–129. https://site.org/page | (Author, 2020, p. 120) |
+| mla9 | Author, Ann B. "Title of Work." *Container*, 4 May 2020, pp. 115-29, site.org/page. | (Author 120) |
+| chicago17-notes | Author, Ann B. "Title of Work." *Container*, May 4, 2020. https://site.org/page. | Ann B. Author, "Title of Work," *Container*, May 4, 2020, 120, https://site.org/page. / Author, "Title of Work," 120. |
+| chicago17-author-date | Author, Ann B. 2020. "Title of Work." *Container*, May 4, 2020. https://site.org/page. | (Author 2020, 120) |
+| harvard | Author, A.B. (2020) 'Title of work', *Container*, 4 May, pp. 115–129. Available at: https://site.org/page. | (Author, 2020, p. 120) |
+| ieee | A. B. Author, "Title of work," *Container*, pp. 115–129, May 4, 2020. [Online]. Available: https://site.org/page | [1, p. 120] |
+
+**Magazine article**
+
+| Style | Reference list | In the text (page 120) |
+| --- | --- | --- |
+| apa7 | Author, A. B. (2020, May 4). Title of work. *Container*, *8*(3), 115–129. https://site.org/page | (Author, 2020, p. 120) |
+| mla9 | Author, Ann B. "Title of Work." *Container*, vol. 8, no. 3, 4 May 2020, pp. 115-29, site.org/page. | (Author 120) |
+| chicago17-notes | Author, Ann B. "Title of Work." *Container*, May 4, 2020. https://site.org/page. | Ann B. Author, "Title of Work," *Container*, May 4, 2020, 120, https://site.org/page. / Author, "Title of Work," 120. |
+| chicago17-author-date | Author, Ann B. 2020. "Title of Work." *Container*, May 4, 2020. https://site.org/page. | (Author 2020, 120) |
+| harvard | Author, A.B. (2020) 'Title of work', *Container*, 8(3), pp. 115–129. Available at: https://site.org/page. | (Author, 2020, p. 120) |
+| ieee | A. B. Author, "Title of work," *Container*, vol. 8, no. 3, pp. 115–129, May 2020. [Online]. Available: https://site.org/page | [1, p. 120] |
+
+**Web page**
+
+| Style | Reference list | In the text (page 120) |
+| --- | --- | --- |
+| apa7 | Author, A. B. (2020, May 4). *Title of work*. Container. https://site.org/page | (Author, 2020, p. 120) |
+| mla9 | Author, Ann B. "Title of Work." *Container*, 4 May 2020, site.org/page. Accessed 6 July 2021. | (Author 120) |
+| chicago17-notes | Author, Ann B. "Title of Work." Container. May 4, 2020. https://site.org/page. | Ann B. Author, "Title of Work," Container, May 4, 2020, https://site.org/page. / Author, "Title of Work," 120. |
+| chicago17-author-date | Author, Ann B. 2020. "Title of Work." Container. May 4, 2020. https://site.org/page. | (Author 2020, 120) |
+| harvard | Author, A.B. (2020) *Title of work*. Available at: https://site.org/page (Accessed: 6 July 2021). | (Author, 2020, p. 120) |
+| ieee | A. B. Author, "Title of work," Container, May 4, 2020. Accessed: Jul. 6, 2021. [Online]. Available: https://site.org/page | [1, p. 120] |
+
+**Report**
+
+| Style | Reference list | In the text (page 120) |
+| --- | --- | --- |
+| apa7 | Author, A. B. (2020). *Title of work* (Report No. 12). Publisher. https://site.org/page | (Author, 2020, p. 120) |
+| mla9 | Author, Ann B. *Title of Work*. Report no. 12, Publisher, 2020, site.org/page. | (Author 120) |
+| chicago17-notes | Author, Ann B. *Title of Work*. Report no. 12. City: Publisher, 2020. https://site.org/page. | Ann B. Author, *Title of Work*, report no. 12 (City: Publisher, 2020), 120, https://site.org/page. / Author, *Title of Work*, 120. |
+| chicago17-author-date | Author, Ann B. 2020. *Title of Work*. Report no. 12. City: Publisher. https://site.org/page. | (Author 2020, 120) |
+| harvard | Author, A.B. (2020) *Title of work*. Report no. 12. City: Publisher. Available at: https://site.org/page. | (Author, 2020, p. 120) |
+| ieee | A. B. Author, "Title of work," Publisher, City, Rep. 12, May 2020. [Online]. Available: https://site.org/page | [1, p. 120] |
+
+**Thesis or dissertation**
+
+| Style | Reference list | In the text (page 120) |
+| --- | --- | --- |
+| apa7 | Author, A. B. (2020). *Title of work* [Doctoral dissertation, Publisher]. https://site.org/page | (Author, 2020, p. 120) |
+| mla9 | Author, Ann B. *Title of Work*. 2020. Publisher, Doctoral dissertation. site.org/page. | (Author 120) |
+| chicago17-notes | Author, Ann B. "Title of Work." Doctoral dissertation, Publisher, 2020. https://site.org/page. | Ann B. Author, "Title of Work" (Doctoral dissertation, Publisher, 2020), 120, https://site.org/page. / Author, "Title of Work," 120. |
+| chicago17-author-date | Author, Ann B. 2020. "Title of Work." Doctoral dissertation, Publisher. https://site.org/page. | (Author 2020, 120) |
+| harvard | Author, A.B. (2020) *Title of work*. Doctoral dissertation. Publisher. Available at: https://site.org/page. | (Author, 2020, p. 120) |
+| ieee | A. B. Author, "Title of work," Doctoral dissertation, Publisher, City, May 2020. [Online]. Available: https://site.org/page | [1, p. 120] |
+
+**Conference paper**
+
+| Style | Reference list | In the text (page 120) |
+| --- | --- | --- |
+| apa7 | Author, A. B. (2020). Title of work. In E. Editor (Ed.), *Container* (pp. 115–129). Publisher. https://doi.org/10.1000/xyz | (Author, 2020, p. 120) |
+| mla9 | Author, Ann B. "Title of Work." *Container*, edited by Ed Editor, Publisher, 2020, pp. 115-29, https://doi.org/10.1000/xyz. | (Author 120) |
+| chicago17-notes | Author, Ann B. "Title of Work." In *Container*, edited by Ed Editor, 115–29. City: Publisher, 2020. https://doi.org/10.1000/xyz. | Ann B. Author, "Title of Work," in *Container*, ed. Ed Editor (City: Publisher, 2020), 120, https://doi.org/10.1000/xyz. / Author, "Title of Work," 120. |
+| chicago17-author-date | Author, Ann B. 2020. "Title of Work." In *Container*, edited by Ed Editor, 115–29. City: Publisher. https://doi.org/10.1000/xyz. | (Author 2020, 120) |
+| harvard | Author, A.B. (2020) 'Title of work', in Editor, E. (ed.) *Container*. City: Publisher, pp. 115–129. Available at: https://doi.org/10.1000/xyz. | (Author, 2020, p. 120) |
+| ieee | A. B. Author, "Title of work," in *Container*, E. Editor, Ed., City, May 2020, pp. 115–129, doi: 10.1000/xyz. | [1, p. 120] |
+
+**Video**
+
+| Style | Reference list | In the text (page 120) |
+| --- | --- | --- |
+| apa7 | Author, A. B. (2020, May 4). *Title of work* [Video]. Container. https://site.org/page | (Author, 2020, p. 120) |
+| mla9 | Author, Ann B. "Title of Work." *Container*, 4 May 2020, site.org/page. Accessed 6 July 2021. | (Author 120) |
+| chicago17-notes | Author, Ann B. "Title of Work." Container video. May 4, 2020. https://site.org/page. | Ann B. Author, "Title of Work," Container video, May 4, 2020, https://site.org/page. / Author, "Title of Work," 120. |
+| chicago17-author-date | Author, Ann B. 2020. "Title of Work." Container video. May 4, 2020. https://site.org/page. | (Author 2020, 120) |
+| harvard | Author, A.B. (2020) *Title of work*. Available at: https://site.org/page (Accessed: 6 July 2021). | (Author, 2020, p. 120) |
+| ieee | A. B. Author, "Title of work," Container, May 4, 2020. Accessed: Jul. 6, 2021. [Online Video]. Available: https://site.org/page | [1, p. 120] |
+
+**Not sure of.** These follow our best reading of each manual and need checking against the books: Harvard initials without spaces (`J.S.`) and every author listed in the reference list; Harvard `(forthcoming)` for in press and `no date a`; Harvard DOIs as "Available at: https://doi.org/…" with no access date; MLA 100-04 style page shortening; Chicago and MLA keeping a particle in front of the family name (`van Gogh, Vincent`) rather than after the given name; APA `(2nd ed.; Report No. 12)` when a report has both; IEEE "Sep." for September; IEEE web pages and videos ("Accessed: … [Online]. Available:"); Chicago video entries ("YouTube video"); MLA and Chicago thesis layouts; magazine entries in Chicago and IEEE; APA conference papers treated like chapters in proceedings; the four-word short title used when there is no author and no short title is given.
+
+**Gaps.** No lookups by DOI, ISBN or URL (a product decision not yet made). No CSL style files: six styles are written by hand. APA's rule for two works whose et al. forms look the same (add more names) is not applied. MLA's rule to leave out an organisation author that is also the publisher is not applied (APA's is). Proper nouns in titles need braces for sentence case. Dropping a `.bib` or `.ris` file on the homepage does not offer this tool, because the converter does not know those formats; drop it on the tool's page instead (a `.json` or `.txt` file does narrow the grid to it).

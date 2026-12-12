@@ -1,5 +1,5 @@
 {
- "version": "1a96a756c100",
+ "version": "3c48ad2b4f53",
  "shell": [
   "./",
   "./.nojekyll",
@@ -15,6 +15,11 @@
   "./barcode.js",
   "./brand.js",
   "./catalog.js",
+  "./cite-import.js",
+  "./cite-model.js",
+  "./cite-store.js",
+  "./cite-styles.js",
+  "./cite-ui.js",
   "./conv-archive.js",
   "./conv-audio.js",
   "./conv-data.js",

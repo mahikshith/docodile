@@ -3,7 +3,7 @@
 import { detectFormat, targets, FORMATS } from './convert.js';
 
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp', 'image/avif'];
-export const PICKER_ACCEPT = '.txt,.md,.markdown,.tex,.html,.htm,.docx,.pptx,.xlsx,.odt,.ods,.epub,.pdf,.csv,.tsv,.json,.srt,.vtt,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif,.svg,.mp3,.wav,.flac,.ogg,.opus,.m4a,.aac,.weba,.mp4,.m4v,.mov,.mkv,.webm,.zip,.7z,.rar,.tar,.tgz,.gz,.bz2,.xz';
+export const PICKER_ACCEPT = '.txt,.md,.markdown,.tex,.html,.htm,.docx,.pptx,.xlsx,.odt,.ods,.epub,.pdf,.csv,.tsv,.json,.srt,.vtt,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif,.svg,.mp3,.wav,.flac,.ogg,.opus,.m4a,.aac,.weba,.mp4,.m4v,.mov,.mkv,.webm,.zip,.7z,.rar,.tar,.tgz,.gz,.bz2,.xz,.bib,.ris';
 const IMAGES = ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic'];
 const WIPEABLE = ['jpg', 'png', 'webp', 'gif', 'pdf', 'docx', 'pptx', 'xlsx', 'mp3', 'm4a', 'flac', 'wav', 'mp4', 'mov'];
 const AUDIO = ['mp3', 'wav', 'flac', 'ogg', 'opus', 'm4a', 'aac', 'weba'];
@@ -16,6 +16,7 @@ export const VIA_WORD = ['pdf', 'html', 'odt', 'epub'];
 // Text can be pulled out of these for AI tells, hidden characters and Edit.
 const READABLE = ['txt', 'md', 'docx', 'pptx', 'pdf', 'html', 'odt', 'epub'];
 
+const REFERENCES = /\.(bib|bibtex|biblatex|ris)$/i;
 export function fileKind(file) {
   const format = detectFormat(file);
   if (IMAGES.includes(format)) return 'image';
@@ -98,6 +99,8 @@ export function fileActions(files) {
 
 function rawActions(files) {
   if (!files.length) return { actions: [], reason: 'No file found.' };
+  // A reference file from Zotero, Mendeley, EndNote or a journal's "Export citation" button has one job.
+  if (files.length === 1 && REFERENCES.test(files[0].name || '')) return { actions: [tool('cite', 'Reference list', 'APA, MLA, Chicago, Harvard, IEEE', 'cite')], kind: 'references' };
   const formats = files.map(detectFormat);
   if (formats.includes(null)) return { actions: [], reason: files.length > 1 ? 'Some of these files aren’t supported.' : 'This site can’t open this file type yet.' };
   const same = new Set(formats).size === 1 ? formats[0] : null;

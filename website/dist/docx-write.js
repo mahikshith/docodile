@@ -136,7 +136,12 @@ export async function toDocx(doc) {
     const tall = lineRule < 240 && (b.runs || []).some((r) => r.pic || r.math);
     // A line with its second half at the right margin (a job and its dates): one right tab stop.
     const tabs = b.spread ? '<w:tabs><w:tab w:val="right" w:pos="' + TEXT_WIDTH_HERE + '"/></w:tabs>' : '';
-    return para(runs(b.runs), { align: b.align, tabs, indent: left ? '<w:ind w:left="' + left + '"/>' : '', spacing: tall ? '<w:spacing w:line="240" w:lineRule="auto"/>' : '' });
+    // A hanging indent (reference lists): the first line at the margin, the rest `hang` points in. A tab after a label lines the text up there.
+    const hang = b.hang > 0 ? Math.min(tw(b.hang), 2880) : 0;
+    const indent = hang ? '<w:ind w:left="' + (left + hang) + '" w:hanging="' + hang + '"/>' : left ? '<w:ind w:left="' + left + '"/>' : '';
+    // `line` is the line spacing as a multiple: 2 is double spacing.
+    const spacing = b.line >= 1 && b.line <= 3 ? '<w:spacing w:line="' + Math.round(240 * b.line) + '" w:lineRule="auto"/>' : tall ? '<w:spacing w:line="240" w:lineRule="auto"/>' : '';
+    return para(runs(b.runs), { align: b.align, tabs, indent, spacing });
   }
 
   const heading = (n, size, color) => '<w:style w:type="paragraph" w:styleId="Heading' + n + '"><w:name w:val="heading ' + n + '"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="' + (n === 1 ? 360 : 280) + '" w:after="100"/><w:outlineLvl w:val="' + (n - 1) + '"/></w:pPr><w:rPr><w:b/><w:color w:val="' + color + '"/><w:sz w:val="' + Math.round(size * bodySize / 22) + '"/></w:rPr></w:style>';

@@ -34,7 +34,7 @@ A `\n` inside `text` is a line break. Runs with `math` or `pic` are never merged
 | `t` | Fields | Notes |
 | --- | --- | --- |
 | `h` | `level` 1-6, `runs`, `align?`, `color?`, `size?` | heading. `color` and `size` only when the source sets them |
-| `p` | `runs`, `align?`, `indent?` | paragraph. `indent` is a list depth for text that continues a list item |
+| `p` | `runs`, `align?`, `indent?`, `hang?`, `line?` | paragraph. `indent` is a list depth for text that continues a list item. `hang` is a hanging indent in points (first line at the margin, the rest that far in; a tab near the start ends a label such as `[1]` that sits in the hanging space). `line` is the line spacing as a multiple (2 is double). Word, PDF and HTML use them; the others ignore them |
 | `li` | `ordered`, `depth`, `n`, `runs`, `task?` | one list item. `n` is its number. `task` is `true`/`false` for a checkbox item |
 | `code` | `text`, `lang?` | code block, whitespace kept |
 | `quote` | `runs` | one quoted paragraph |

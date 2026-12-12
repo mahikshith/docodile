@@ -89,7 +89,8 @@ export async function toPdf(doc, libs) {
 
   // ----- Line layout -----
   // Breaks runs into pieces, measures them and wraps them to a width.
-  function layout(runs, width, { size = 11, boldAll = false, color = INK, keepSpaces = false } = {}) {
+  // `firstExtra` lets the first line run wider than the rest (a hanging indent).
+  function layout(runs, width, { size = 11, boldAll = false, color = INK, keepSpaces = false, firstExtra = 0 } = {}) {
     width += 0.01;
     const pieces = [];
     for (const r of runs || []) {
@@ -129,16 +130,27 @@ export async function toPdf(doc, libs) {
     const lines = [];
     let line = [], used = 0;
     const flush = (wrapped = false) => { while (line.length && line[line.length - 1].space) used -= line.pop().w; lines.push({ items: line, w: used, wrapped }); line = []; used = 0; };
+    const room = () => width + (lines.length ? 0 : firstExtra);
     for (const piece of pieces) {
       if (piece.br) { flush(); continue; }
       if (piece.space) { if (line.length || keepSpaces) { line.push(piece); used += piece.w; } continue; }
-      if (used + piece.w > width && line.length) flush(true);
-      if (piece.w > width && !piece.glyph) {
+      if (used + piece.w > room() && line.length) {
+        // A word that runs across two runs ("12" in italics, then "(3)") moves to the next line whole.
+        // Text with no spaces between its letters (Chinese, Japanese) still breaks anywhere, and a carry never empties most of a line.
+        let k = line.length, back = 0;
+        if (!piece.glyph) while (k > 0 && !line[k - 1].space && !line[k - 1].glyph) back += line[--k].w;
+        if (back > room() / 2) k = line.length;
+        const carry = k > 0 && k < line.length ? line.splice(k) : [];
+        for (const c of carry) used -= c.w;
+        flush(true);
+        for (const c of carry) { line.push(c); used += c.w; }
+      }
+      if (piece.w > room() && !piece.glyph) {
         // A single word longer than the line is broken between letters.
         let chunk = '';
         for (const ch of graphemes(piece.text)) {
           const w = piece.font.widthOfTextAtSize(chunk + ch, piece.size);
-          if (used + w > width && (chunk || line.length)) { if (chunk) { line.push({ ...piece, text: chunk, w: piece.font.widthOfTextAtSize(chunk, piece.size) }); used += line[line.length - 1].w; } flush(); chunk = ch; }
+          if (used + w > room() && (chunk || line.length)) { if (chunk) { line.push({ ...piece, text: chunk, w: piece.font.widthOfTextAtSize(chunk, piece.size) }); used += line[line.length - 1].w; } flush(); chunk = ch; }
           else chunk += ch;
         }
         if (chunk) { const w = piece.font.widthOfTextAtSize(chunk, piece.size); line.push({ ...piece, text: chunk, w }); used += w; }
@@ -178,8 +190,9 @@ export async function toPdf(doc, libs) {
 
   // Lays out and draws a paragraph. `before(lineIndex, top, lineHeight)` lets
   // the caller paint a background or a list marker for a line.
-  function paragraph(runs, { size = 11, lead = LEAD, x = M, width = CONTENT, align, boldAll, color, before, block } = {}) {
-    const lines = layout(runs, width, { size, boldAll, color, keepSpaces: block });
+  // `hang`: the first line starts at x, the others `hang` points further in.
+  function paragraph(runs, { size = 11, lead = LEAD, x = M, width = CONTENT, align, boldAll, color, before, block, hang = 0 } = {}) {
+    const lines = hang ? layout(runs, width - hang, { size, boldAll, color, firstExtra: hang }) : layout(runs, width, { size, boldAll, color, keepSpaces: block });
     lines.forEach((line, i) => {
       let lineHeight = Math.max(size, ...line.items.map((item) => item.run.sup || item.run.sub ? 0 : item.size)) * lead;
       // A tall formula (a fraction, a matrix) opens the line up to fit.
@@ -196,7 +209,8 @@ export async function toPdf(doc, libs) {
       // Justified text: wrapped lines share the spare room between their spaces.
       const spaces = align === 'justify' && line.wrapped ? line.items.filter((item) => item.space) : [];
       if (spaces.length && width - line.w < width * 0.25) { const extra = (width - line.w) / spaces.length; for (const item of spaces) item.w += extra; }
-      drawLine(line, x + Math.max(0, shift), y - lineHeight + drop, size);
+      const lineX = hang && i ? x + hang : x;
+      drawLine(line, lineX + Math.max(0, shift), y - lineHeight + drop, size);
       y -= lineHeight;
     });
     return lines.length;
@@ -303,6 +317,21 @@ export async function toPdf(doc, libs) {
     });
   }
 
+  // A reference-list paragraph: a hanging indent and, when asked, wider line spacing.
+  // A tab near the start ends a label ("[1]") that sits in the hanging space, with the text lined up after it.
+  function hanging(b, x, width, color, nextDepth) {
+    const hang = Math.min(Math.max(0, b.hang || 0), width / 3), lead = b.line > 1 ? Math.min(3, b.line) * 1.17 : LEAD;
+    const runs = b.runs || [], first = runs[0]?.text || '', tab = first.indexOf('\t');
+    if (hang && tab >= 0 && tab < 12) {
+      const labelRuns = [{ ...runs[0], text: first.slice(0, tab) }], rest = [{ ...runs[0], text: first.slice(tab + 1) }, ...runs.slice(1)].filter((r) => r.text || r.math || r.pic);
+      const labelWidth = layout(labelRuns, 1e6)[0]?.w || 0;
+      // A label wider than the space pushes the first line along, like Word's next tab stop.
+      const push = Math.max(hang, labelWidth + 4);
+      paragraph(rest.length ? rest : [{ text: ' ' }], { x: x + push, width: width - push, align: b.align, color, lead, before: (i, top, lineHeight) => { if (!i) { const base = top - lineHeight + (lineHeight - 11) / 2 + 11 * 0.22; drawLine(layout(labelRuns, 1e6)[0], x, base, 11); } } });
+    } else paragraph(runs, { x, width, align: b.align, color, lead, hang });
+    gap(b.line > 1 ? 4 : 7, nextDepth);
+  }
+
   await prepareFormulas();
   await prepare(doc.blocks.flatMap((b) => b.t === 'table' ? b.rows.flatMap((row, r) => row.map((cell) => ({ runs: cell, boldAll: r < (b.head ?? 1) }))) : b.t === 'code' ? [{ runs: [{ text: b.text, code: true }] }] : [{ runs: b.runs, boldAll: b.t === 'h' }]));
 
@@ -375,6 +404,7 @@ export async function toPdf(doc, libs) {
       gap(10, nextDepth);
     } else if (b.t === 'table') { ensure(40); table(b, x, width); gap(12, nextDepth); }
     else if (b.spread && spreadLines(b.runs, { x, width, color })) gap(7, nextDepth);
+    else if (b.hang > 0 || b.line > 1) hanging(b, x, width, color, nextDepth);
     else { paragraph(b.runs, { x, width, align: b.align, color }); gap(7, nextDepth); }
   }
   tracker.trim();

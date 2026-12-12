@@ -565,6 +565,11 @@ export function toHtmlBody({ blocks }, { image } = {}) {
       const row = (cells, r) => '<tr>' + cells.map((runs, c) => cell(runs, r, c)).join('') + '</tr>';
       html += '<table>' + (head ? '<thead>' + b.rows.slice(0, head).map(row).join('') + '</thead>' : '') + '<tbody>' + b.rows.slice(head).map((cells, r) => row(cells, r + head)).join('') + '</tbody></table>\n';
     }
+    else if (b.hang > 0 || b.line > 1) {
+      // A hanging indent and line spacing (reference lists), in the same style attribute as alignment.
+      const css = [b.align && b.align !== 'left' ? 'text-align:' + b.align : '', b.hang > 0 ? 'padding-left:' + Math.round(b.hang) + 'pt;text-indent:-' + Math.round(b.hang) + 'pt' : '', b.line > 1 ? 'line-height:' + Math.min(3, b.line) : ''].filter(Boolean).join(';');
+      html += wrap('<p style="' + css + '">' + htmlRuns(b.runs) + '</p>');
+    }
     else html += wrap('<p' + align(b) + '>' + htmlRuns(b.runs) + '</p>');
   }
   closeLists(0);

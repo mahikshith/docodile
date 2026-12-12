@@ -1271,3 +1271,69 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
 .ocr-language select { min-height:36px; padding:4px 10px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--ink); font:inherit; }
 .ocr-language[hidden] { display:none; }
 .office-entry .pick-row { margin-top:12px; }
+/* Citation generator: the form beside the live entry, the list below. Inputs reuse the invoice maker's fields. */
+.cite-page { display:grid; gap:16px; min-width:0; }
+.cite-two { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr); gap:16px; align-items:start; }
+.cite-form { display:grid; gap:12px; min-width:0; padding:14px; border:1px solid var(--border); border-radius:14px; background:var(--surface); }
+.cite-form input:not([type=checkbox]), .cite-form select, .cite-form textarea, .cite-page-row input, .cite-lists select, .cite-paste { width:100%; box-sizing:border-box; min-height:36px; padding:7px 10px; border:1px solid var(--border); border-radius:10px; background:var(--page); color:var(--ink); font:inherit; font-size:14px; }
+.cite-form input:disabled, .cite-form select:disabled { opacity:.55; }
+.cite-title { resize:vertical; }
+.cite-title-help { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; margin-top:6px; }
+.cite-title-help .dev-note { font-size:12.5px; }
+.cite-caps { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px; }
+.cite-caps[hidden], .cite-name-row[hidden] { display:none; }
+.cite-caps .dev-note { font-size:12.5px; flex-basis:100%; margin:0; }
+.cite-cap { min-height:28px; padding:3px 10px; font-size:12.5px; font-family:Georgia, "Times New Roman", serif; }
+.cite-name-row { align-items:center; }
+.cite-name-row label { display:flex; align-items:center; gap:8px; font-size:13.5px; }
+.cite-list-name { min-height:36px; width:min(260px, 60vw); padding:7px 10px; border:1px solid var(--border); border-radius:10px; background:var(--page); color:var(--ink); font:inherit; font-size:14px; }
+.cite-people { display:grid; gap:6px; justify-items:start; }
+.cite-person { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto; gap:6px; align-items:center; width:100%; }
+.cite-person-org { grid-template-columns:minmax(0,2fr) auto auto; }
+.cite-person .inv-tick { font-size:12.5px; white-space:nowrap; color:var(--muted); }
+.cite-person-buttons { display:inline-flex; gap:4px; }
+.cite-person-buttons button:disabled { opacity:.4; }
+.cite-date { display:grid; grid-template-columns:90px minmax(0,1fr) 70px auto; gap:6px; align-items:center; }
+.cite-side { display:grid; gap:12px; position:sticky; top:72px; min-width:0; }
+.cite-preview { display:grid; gap:10px; padding:14px; border:1px solid var(--border); border-radius:14px; background:var(--soft); min-width:0; overflow-wrap:anywhere; }
+.cite-entry { margin:0; padding-left:2em; text-indent:-2em; line-height:1.55; font-family:Georgia, "Times New Roman", serif; font-size:15px; overflow-wrap:anywhere; }
+.cite-intext { display:grid; gap:2px; }
+.cite-label { font-size:12px; font-weight:650; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+.cite-line { margin:0; font-family:Georgia, "Times New Roman", serif; font-size:15px; overflow-wrap:anywhere; }
+.cite-page-row { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); }
+.cite-page-row input { max-width:120px; }
+.cite-missing { margin:0; padding:10px 14px 10px 30px; border:1px solid color-mix(in srgb, #d98a00 45%, var(--border)); border-radius:12px; background:var(--surface); font-size:13.5px; display:grid; gap:3px; }
+.cite-missing[hidden] { display:none; }
+.cite-actions { gap:10px; }
+.cite-actions [hidden] { display:none; }
+.cite-list-box { display:grid; gap:12px; padding:14px; border:1px solid var(--border); border-radius:14px; background:var(--surface); min-width:0; }
+.cite-list-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+.cite-list-title { margin:0; font-size:18px; }
+.cite-lists select { width:auto; max-width:240px; }
+.cite-saves[hidden], .cite-saves label[hidden] { display:none; }
+.cite-list { margin:0; padding:0; list-style:none; display:grid; gap:0; }
+.cite-item { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 14px; align-items:start; padding:10px 0; border-top:1px solid var(--border); }
+.cite-item:first-child { border-top:0; }
+.cite-item-text { display:grid; gap:4px; min-width:0; }
+.cite-item-buttons { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; }
+.cite-item-buttons .text-button { min-height:30px; padding:4px 11px; font-size:12.5px; }
+.cite-sub { margin:6px 0 0; font-size:14.5px; }
+.cite-import { display:grid; gap:8px; }
+.cite-paste { resize:vertical; font-family:ui-monospace, Consolas, monospace; font-size:13px; }
+.cite-summary { display:grid; gap:4px; padding:10px 12px; border:1px solid var(--border); border-radius:12px; background:var(--soft); }
+.cite-summary-bad { border-color:color-mix(in srgb, #d98a00 45%, var(--border)); }
+.cite-skipped { margin:0; padding-left:20px; font-size:13px; color:var(--muted); display:grid; gap:2px; }
+.cite-status { min-height:1.4em; }
+.cite-page.drop-active { outline:2px dashed var(--ink); outline-offset:6px; border-radius:14px; }
+@media (max-width:900px) { .cite-two { grid-template-columns:1fr; } .cite-side { position:static; } }
+@media (max-width:560px) {
+  .cite-person { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  .cite-person-org { grid-template-columns:minmax(0,1fr); }
+  .cite-person .inv-tick, .cite-person-buttons { grid-column:auto; }
+  .cite-date { grid-template-columns:80px minmax(0,1fr) 64px; }
+  .cite-date .inv-tick { grid-column:1 / -1; }
+  .cite-item { grid-template-columns:1fr; }
+  .cite-item-buttons { justify-content:flex-start; }
+  .cite-form, .cite-list-box, .cite-preview { padding:12px; }
+}
+.cite-status:empty { display:none; }
