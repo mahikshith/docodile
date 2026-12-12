@@ -1,5 +1,5 @@
 {
- "version": "827da2223bf9",
+ "version": "1227883e5537",
  "shell": [
   "./",
   "./.nojekyll",
@@ -55,10 +55,13 @@
   "./image-ui.js",
   "./images.js",
   "./index.html",
+  "./invoice-learn.js",
   "./invoice-model.js",
   "./invoice-pdf.js",
+  "./invoice-plan.js",
   "./invoice-read-ui.js",
   "./invoice-read.js",
+  "./invoice-store.js",
   "./invoice-ui.js",
   "./island.js",
   "./label.js",

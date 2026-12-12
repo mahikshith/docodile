@@ -14,12 +14,23 @@ const cut = (cells) => cells.flatMap((c) => {
   // One drawn string can hold a whole row ("Widget      2     10.00"): three or more spaces start a new cell.
   if (!/\s{3,}/.test(c.text)) return [c];
   const unit = (c.right - c.x) / (c.text.length || 1), out = [];
-  for (const m of c.text.matchAll(/\S(?:.*?\S)??(?=\s{3,}|$)/g)) out.push({ text: m[0], x: c.x + m.index * unit, right: c.x + (m.index + m[0].length) * unit });
+  for (const m of c.text.matchAll(/\S(?:.*?\S)??(?=\s{3,}|$)/g)) out.push({ text: m[0], x: c.x + m.index * unit, right: c.x + (m.index + m[0].length) * unit, y0: c.y0, y1: c.y1 });
   return out;
 });
 
+// Every page also carries `frame`: the whole sheet of paper in the same units as its cells
+// ({ x0, y0, x1, y1 }, y growing down), so a place on it can be drawn over a picture of the page.
+const frameOf = (rows, given) => {
+  if (given) return given;
+  const cells = rows.flatMap((r) => r.cells);
+  if (!cells.length) return { x0: 0, y0: 0, x1: 1, y1: 1 };
+  return { x0: Math.min(0, ...cells.map((c) => c.x)), y0: Math.min(...cells.map((c) => c.y0)), x1: Math.max(...cells.map((c) => c.right)), y1: Math.max(...cells.map((c) => c.y1)) };
+};
+const sizeOk = (view) => view && Number(view.width) > 0 && Number(view.height) > 0;
+
 // items: [{ str, x, y, size, width }] as pdf.js gives them, y measured up from the foot of the page.
-export function rowsFromItems(items) {
+// view: { width, height } of the page in the same units, when known.
+export function rowsFromItems(items, view) {
   const live = (items || []).filter((i) => i.str && i.str.trim()).map((i) => ({ ...i, size: i.size || 10 }));
   const lines = [];
   for (const item of [...live].sort((a, b) => b.y - a.y || a.x - b.x)) {
@@ -33,18 +44,20 @@ export function rowsFromItems(items) {
     for (const item of line.items.sort((a, b) => a.x - b.x)) {
       const lead = item.str.length - item.str.trimStart().length, text = item.str.trim(), per = item.width / (item.str.length || 1);
       const x = item.x + lead * per, right = x + text.length * per, gap = prev ? x - prev.right : 0, last = cells[cells.length - 1];
-      if (last && gap < item.size * 0.75) { last.text += (gap > item.size * 0.12 || /\s$/.test(prev.str) || lead ? ' ' : '') + text; last.right = Math.max(last.right, right); }
-      else cells.push({ text, x, right });
+      const y0 = -item.y - item.size * 0.85, y1 = -item.y + item.size * 0.25;
+      if (last && gap < item.size * 0.75) { last.text += (gap > item.size * 0.12 || /\s$/.test(prev.str) || lead ? ' ' : '') + text; last.right = Math.max(last.right, right); last.y0 = Math.min(last.y0, y0); last.y1 = Math.max(last.y1, y1); }
+      else cells.push({ text, x, right, y0, y1 });
       prev = { right, str: item.str };
       width = Math.max(width, right);
     }
     return { y: -line.y, size: line.size, cells: cut(cells) };
   });
-  return { rows, width: width || 600 };
+  return { rows, width: width || 600, frame: frameOf(rows, sizeOk(view) ? { x0: 0, y0: -view.height, x1: view.width, y1: 0 } : null) };
 }
 
 // lines: [{ words: [{ text, x0, x1, y0, y1 }] }] from the scan reader, y measured down.
-export function rowsFromOcr(lines) {
+// view: { width, height } of the picture the words were read from, when known.
+export function rowsFromOcr(lines, view) {
   // A table rule is often read as a stray | or _ : those are not words.
   const words = (lines || []).flatMap((l) => l.words || []).map((w) => ({ ...w, text: String(w.text || '').replace(/^[|_~]+|[|_~]+$/g, '').trim() })).filter((w) => w.text);
   const heights = words.map((w) => w.y1 - w.y0).sort((a, b) => a - b), h = heights[heights.length >> 1] || 12;
@@ -58,12 +71,12 @@ export function rowsFromOcr(lines) {
     const cells = [];
     for (const w of g.words.sort((a, b) => a.x0 - b.x0)) {
       const last = cells[cells.length - 1];
-      if (last && w.x0 - last.right < h * 1.1) { last.text += ' ' + w.text.trim(); last.right = w.x1; } else cells.push({ text: w.text.trim(), x: w.x0, right: w.x1 });
+      if (last && w.x0 - last.right < h * 1.1) { last.text += ' ' + w.text.trim(); last.right = w.x1; last.y0 = Math.min(last.y0, w.y0); last.y1 = Math.max(last.y1, w.y1); } else cells.push({ text: w.text.trim(), x: w.x0, right: w.x1, y0: w.y0, y1: w.y1 });
       width = Math.max(width, w.x1);
     }
     return { y: g.y, size: h, cells };
   });
-  return { rows, width: width || 1000 };
+  return { rows, width: width || 1000, frame: frameOf(rows, sizeOk(view) ? { x0: 0, y0: 0, x1: view.width, y1: view.height } : null) };
 }
 
 // Pasted text: a tab or two spaces start a new cell.
@@ -71,10 +84,10 @@ export function rowsFromText(text) {
   let width = 0;
   const rows = String(text || '').replace(/\r/g, '').split('\n').map((line, n) => {
     const cells = [];
-    for (const m of line.replace(/\t/g, '    ').matchAll(/\S(?:.*?\S)??(?=\s{2,}|$)/g)) { cells.push({ text: m[0], x: m.index, right: m.index + m[0].length }); width = Math.max(width, m.index + m[0].length); }
+    for (const m of line.replace(/\t/g, '    ').matchAll(/\S(?:.*?\S)??(?=\s{2,}|$)/g)) { cells.push({ text: m[0], x: m.index, right: m.index + m[0].length, y0: n * 12 - 10, y1: n * 12 + 2 }); width = Math.max(width, m.index + m[0].length); }
     return { y: n * 12, size: 10, cells };
   }).filter((r) => r.cells.length);
-  return { rows, width: Math.max(width, 60) };
+  return { rows, width: Math.max(width, 60), frame: frameOf(rows, null) };
 }
 
 // ---------- Dates ----------
@@ -186,8 +199,11 @@ const L = {
   notInvoiceDate: /(?<![\p{L}\d])(?:due|deliver\w*|ship\w*|order|payment|fällig\w*|liefer\w*|échéance|venc\w*|scadenza|period|from|to|until|service)(?![\p{L}\d])/iu,
   due: /(?<![\p{L}\d])(?:due\s*date|date\s*limite(?:\s*de\s*paiement)?|termin\s*płatności|payment\s*due(?:\s*date)?|date\s*due|due\s*(?:by|on)|pay\s*by|payable\s*by|due|fällig(?:keit)?(?:sdatum)?(?:\s*am)?|zahlbar\s*bis|zahlungsziel|(?:date\s*d[’'])?échéance|echeance|(?:fecha\s*de\s*)?vencimiento|scadenza|vervaldatum|vencimento)(?![\p{L}\d])/iu,
   po: /(?<![\p{L}\d])(?:p\.?\s?o\.?\s*(?:number|no|nr|#)|p\.?o\.?(?=\s*[:#])|purchase\s*order(?:\s*(?:number|no|#))?|order\s*(?:number|no|nr|#|ref(?:erence)?)|your\s*(?:order|ref(?:erence)?)|bestellnummer|bestell-?nr|bon\s*de\s*commande|n[°º]\s*de\s*commande|n[°º]\s*pedido|ordine)(?![\p{L}\d])\.?/iu,
-  buyer: /^(?:bill(?:ed)?\s*to|billing\s*address|invoice(?:d)?\s*to|sold\s*to|customer(?:\s*name)?|client(?:\s*name)?|recipient|to|buyer|rechnung\s*an|rechnungsadresse|rechnungsempfänger|kunde|facturé\s*à|facturer\s*à|destinataire|adressé\s*à|facturar\s*a|cliente|destinatario|aan|klant|para|nabywca|factuuradres)(?![\p{L}])(?:\s*address)?\s*:?\s*/iu,
+  buyer: /^(?:bill(?:ed)?\s*to|billing\s*address|invoice\s*address|rechnungsanschrift|invoice(?:d)?\s*to|sold\s*to|customer(?:\s*name)?|client(?:\s*name)?|recipient|to|buyer|guest(?:\s*name)?|patient(?:\s*name)?|rechnung\s*an|rechnungsadresse|rechnungsempfänger|kunde|facturé\s*à|facturer\s*à|destinataire|adressé\s*à|facturar\s*a|cliente|destinatario|aan|klant|para|nabywca|factuuradres)(?![\p{L}])(?:\s*address)?\s*:?\s*/iu,
   seller: /^(?:from|seller|vendor|supplier|issued\s*by|sold\s*by|payee|remit\s*to|von|absender|lieferant|de|émetteur|vendeur|proveedor|emisor|fornitore|van|sprzedawca)\s*:\s*|^(?:from|seller|vendor|supplier|issued\s*by|sold\s*by|absender|lieferant|émetteur|vendeur|proveedor|emisor|fornitore)$/iu,
+  shipTo: /^(?:ship(?:ped|ping)?\s*to|deliver(?:ed|y)?\s*to|(?:shipping|delivery)\s*address|lieferadresse|lieferanschrift|afleveradres|adresse\s*de\s*livraison|livr[ée]\s*à|direcci[oó]n\s*de\s*env[ií]o|enviar\s*a)\s*:?\s*$/iu,
+  attn: /^(?:attn|attention|for\s*the\s*attention\s*of|t\.?\s?a\.?\s?v|z\.?\s?hd?|zu\s*händen(?:\s*von)?|c\/o|à\s*l[’']attention\s*de|a\s*la\s*atenci[oó]n\s*de)\.?\s*:?\s+/iu,
+  legal: /(?<![\p{L}])(?:si[èe]ge\s*social|registered\s*(?:office|address|in)|regd\.?\s*office|au\s*capital|share\s*capital|rcs|siret|siren|hrb|hra|handelsregister|registergericht|amtsgericht|kvk|company\s*(?:no|number|reg\w*)|cin|gesch[äa]ftsf[üu]hr\w*|vorstand)(?![\p{L}])/iu,
   kind: /^(?:tax\s*invoice|invoice|proforma(?:\s*invoice)?|pro\s*forma(?:\s*invoice)?|(?:payment\s*)?receipt|credit\s*note|quote|quotation|estimate|rechnung|gutschrift|angebot|facture|avoir|devis|factura|presupuesto|fattura|preventivo|factuur|offerte|fatura|original|copy|page\s*\d+.*)$/iu,
   company: /\b(?:inc|llc|ltd|limited|gmbh|ag|s\.?a\.?s?|s\.?r\.?l|s\.?l|pty|plc|corp(?:oration)?|co|company|b\.?v|oy|ab|kg|ug|sarl|pvt|llp|lda|e\.?k|ohg)(?![\p{L}\d])\.?/iu,
   taxId: /\b(?:VAT|TVA|USt\.?-?\s?Id\.?(?:-?\s?Nr\.?)?|UID|GSTIN|GST|ABN|ACN|EIN|TIN|NIF|CIF|NIP|P\.?\s?IVA|Partita\s*IVA|BTW|Steuernummer|Steuer-?Nr\.?|St\.?-?Nr\.?|Tax\s*(?:ID|No|Number|Reg\w*)|SIRET|SIREN|CNPJ|RFC|Company\s*(?:No|Number|Reg\w*))\b[\s.:#\-–A-Za-zÀ-ÿ°]{0,24}?((?:[A-Z]{2}\s?)?\d[\dA-Z .\-/]{5,20}[\dA-Z]|\d{2}[A-Z]{5}\d{4}[A-Z]\d[A-Z\d]{2})/u,
@@ -217,13 +233,23 @@ function currencyIn(text) {
 // ---------- Reading ----------
 
 const textOf = (row) => row.cells.map((c) => c.text).join('  ');
+// Where a cell sits: its page and box, in the units of the cells.
+const boxOf = (row, cell) => ({ page: row.page, x0: cell.x, y0: cell.y0 ?? row.y - row.size, x1: cell.right, y1: cell.y1 ?? row.y + row.size * 0.3 });
+const rowBox = (row) => row.cells.length ? row.cells.map((c) => boxOf(row, c)).reduce(union) : null;
+// Two boxes as one; a box on another page is left out (the first one wins).
+function union(a, b) {
+  if (!a) return b || null;
+  if (!b || b.page !== a.page) return a;
+  return { page: a.page, x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) };
+}
 const anchor = (a, b) => Math.min(Math.abs(a.x - b.x), Math.abs(a.right - b.right), Math.abs((a.x + a.right) / 2 - (b.x + b.right) / 2));
 
 // pages: [{ rows, width }] from one of the builders above. options.dates: 'auto' | 'dmy' | 'mdy'.
 export function readInvoice(pages, options = {}) {
   pages = (pages || []).filter((p) => p && p.rows && p.rows.length);
   const flags = {}, checks = [], fields = { kind: 'Invoice', number: '', date: '', due: '', po: '', seller: '', sellerTaxId: '', buyer: '', buyerAddress: '', buyerTaxId: '', email: '', iban: '', currency: '', subtotal: null, discount: null, shipping: null, tax: null, taxRate: null, total: null, paid: null, balance: null };
-  if (!pages.length) return { fields, lines: [], checks, flags: { total: 'missing' }, status: 'empty' };
+  const where = { lines: [] };
+  if (!pages.length) return { fields, lines: [], checks, flags: { total: 'missing' }, status: 'empty', where };
   const all = pages.flatMap((p, n) => p.rows.map((row, i) => ({ ...row, page: n, index: i, width: p.width })));
   const whole = all.map(textOf).join('\n');
 
@@ -241,6 +267,11 @@ export function readInvoice(pages, options = {}) {
     order = mdy > dmy ? 'mdy' : dmy > mdy ? 'dmy' : code === 'USD' && /\d\/\d/.test(whole) ? 'mdy' : 'dmy';
   }
   fields.currency = currencyIn(whole);
+  if (fields.currency) {
+    const marks = [fields.currency, ...SIGNS.filter(([, code]) => code === fields.currency).map(([sign]) => sign.trim()), ...(fields.currency === 'USD' ? ['$'] : [])];
+    const re = new RegExp('(?<![A-Za-z])' + fields.currency + '(?![A-Za-z])');
+    found: for (const row of all) for (const cell of row.cells) if (re.test(cell.text) || marks.slice(1).some((m) => cell.text.includes(m))) { where.currency = boxOf(row, cell); break found; }
+  }
 
   // ---- The lines table ----
   const used = new Set(), key = (row) => row.page + ':' + row.index;
@@ -263,13 +294,13 @@ export function readInvoice(pages, options = {}) {
     return (has('description') || has('code')) && (has('amount') || has('rate')) && cols.length >= 2 || (has('quantity') && has('rate') && has('amount')) ? cols : null;
   };
   const lines = [];
-  let cols = null, ended = false, pending = '', tableStart = -1, lastPage = -1;
+  let cols = null, ended = false, pending = '', pendingBox = null, tableStart = -1, lastPage = -1;
   const slack = (row) => row.width * 0.09;
   for (let i = 0; i < all.length && !ended; i++) {
     let row = all[i];
     if (cols && lastPage >= 0 && i && all[i - 1].page !== row.page) {
       // A new page: letterhead and addresses come before the table carries on. If the headings are printed again, go straight to them.
-      pending = '';
+      pending = ''; pendingBox = null;
       const again = all.findIndex((r, k) => k >= i && k < i + 25 && r.page === row.page && headerOf(r));
       if (again > i) { i = again; row = all[i]; }
     }
@@ -302,13 +333,13 @@ export function readInvoice(pages, options = {}) {
       const line = { description: (pending ? pending + ' ' : '') + (words || code), code: words ? code : '', quantity: qty ? qty.value : 1, unit: (got.unit || unitIn || '').trim(), rate: rate ? rate.value : null, discount: disc ? got.discount.trim() : '', tax: tax ? tax.value : null, amount: amount ? amount.value : null, page: row.page + 1 };
       if (line.rate === null && line.amount !== null) line.rate = line.quantity ? round2(line.amount / line.quantity) : line.amount;
       if (line.amount === null) line.amount = round2(line.quantity * line.rate);
-      lines.push(line); used.add(key(row)); pending = ''; lastPage = row.page;
+      lines.push(line); where.lines.push(union(pendingBox && pendingBox.page === row.page ? pendingBox : null, rowBox(row))); used.add(key(row)); pending = ''; pendingBox = null; lastPage = row.page;
     } else if (words && !qty && !rate && !amount && Object.keys(got).every((k) => k === 'description' || k === 'code')) {
       // Words with no numbers: the rest of a long description, or a description written above its numbers.
       const prev = lines[lines.length - 1], before = all[i - 1];
       if (row.page !== lastPage && !lines.length) continue;
-      if (prev && before && used.has(key(before)) && before.page === row.page && row.y - before.y < row.size * 3.2) { prev.description += ' ' + words; used.add(key(row)); }
-      else if (row.page === lastPage || lines.length) { pending = words; used.add(key(row)); }
+      if (prev && before && used.has(key(before)) && before.page === row.page && row.y - before.y < row.size * 3.2) { prev.description += ' ' + words; where.lines[lines.length - 1] = union(where.lines[lines.length - 1], rowBox(row)); used.add(key(row)); }
+      else if (row.page === lastPage || lines.length) { pending = words; pendingBox = rowBox(row); used.add(key(row)); }
     }
   }
   // No headed table: take rows that end in money, between the top and the sums, if they look like lines.
@@ -324,7 +355,7 @@ export function readInvoice(pages, options = {}) {
       const q = mid.length >= 2 ? mid[0].value : mid.length === 1 && Number.isInteger(mid[0].value) && mid[0].value < 1000 ? mid[0].value : 1, rate = mid.length >= 2 ? mid[mid.length - 1].value : q ? round2(amount / q) : amount;
       loose.push({ row, line: { description: first.text + row.cells.slice(1, -1).filter((c) => !numbersIn(c.text, style).length).map((c) => ' ' + c.text).join(''), code: '', quantity: q, unit: '', rate, discount: '', tax: null, amount, page: row.page + 1 } });
     }
-    if (loose.length) { for (const { row, line } of loose) { lines.push(line); used.add(key(row)); } flags.lines = 'guess'; }
+    if (loose.length) { for (const { row, line } of loose) { lines.push(line); where.lines.push(rowBox(row)); used.add(key(row)); } flags.lines = 'guess'; }
   }
 
   // ---- Sums ----
@@ -337,21 +368,22 @@ export function readInvoice(pages, options = {}) {
       if (!kind) return;
       const own = numbersIn(cell.text, style, true), rate = own.find((n) => n.percent);
       // The amount is to the right, up to the next label; failing that, in the label's own cell; failing that, straight below.
-      let value = null;
-      for (let k = c + 1; k < row.cells.length; k++) { if (summaryKind(row.cells[k].text)) break; const got = money(numbersIn(row.cells[k].text, style, true)).pop(); if (got) value = got; }
-      if (!value) value = money(own).pop();
-      if (!value) for (let d = 1; d <= 2 && !value; d++) { const below = all[i + d]; if (!below || below.page !== row.page) break; const under = below.cells.filter((b) => anchor(b, cell) < slack(row) * 0.6).map((b) => money(numbersIn(b.text, style, true)).pop()).find(Boolean); if (under) value = under; }
+      let value = null, box = null;
+      for (let k = c + 1; k < row.cells.length; k++) { if (summaryKind(row.cells[k].text)) break; const got = money(numbersIn(row.cells[k].text, style, true)).pop(); if (got) { value = got; box = boxOf(row, row.cells[k]); } }
+      if (!value) { value = money(own).pop(); box = boxOf(row, cell); }
+      if (!value) for (let d = 1; d <= 2 && !value; d++) { const below = all[i + d]; if (!below || below.page !== row.page) break; for (const b of below.cells.filter((x) => anchor(x, cell) < slack(row) * 0.6)) { const under = money(numbersIn(b.text, style, true)).pop(); if (under) { value = under; box = boxOf(below, b); break; } } }
       const rightRate = rate || row.cells.slice(c + 1).flatMap((x) => numbersIn(x.text, style)).find((n) => n.percent);
-      if (value) found[kind].push({ value: Math.abs(value.value) === 0 ? 0 : value.value, rate: rightRate ? rightRate.value : null, at: i });
+      if (value) found[kind].push({ value: Math.abs(value.value) === 0 ? 0 : value.value, rate: rightRate ? rightRate.value : null, at: i, box });
     });
   }
-  const pick = (k, how) => found[k].length ? how(found[k]) : null;
-  fields.subtotal = pick('subtotal', (l) => l[l.length - 1].value);
-  fields.discount = pick('discount', (l) => Math.abs(l[0].value));
-  fields.shipping = pick('shipping', (l) => l[0].value);
-  fields.paid = pick('paid', (l) => Math.abs(l[l.length - 1].value));
-  fields.total = pick('total', (l) => Math.max(...l.map((x) => x.value)));
-  fields.balance = pick('balance', (l) => l[l.length - 1].value);
+  // Each sum keeps the place it was read from.
+  const pick = (k, how, sign = (v) => v) => { if (!found[k].length) return null; const e = how(found[k]); where[k] = e.box; return sign(e.value); };
+  fields.subtotal = pick('subtotal', (l) => l[l.length - 1]);
+  fields.discount = pick('discount', (l) => l[0], Math.abs);
+  fields.shipping = pick('shipping', (l) => l[0]);
+  fields.paid = pick('paid', (l) => l[l.length - 1], Math.abs);
+  fields.total = pick('total', (l) => l.reduce((a, b) => b.value > a.value ? b : a));
+  fields.balance = pick('balance', (l) => l[l.length - 1]);
   if (fields.total === null && fields.balance !== null) { fields.total = round2(fields.balance + (fields.paid || 0)); }
   const lineSum = lines.length ? round2(lines.reduce((s, l) => s + (l.amount || 0), 0)) : null;
   if (found.tax.length) {
@@ -359,11 +391,12 @@ export function readInvoice(pages, options = {}) {
     const need = fields.total !== null && base !== null ? round2(fields.total - base - (fields.shipping || 0) + (fields.discount || 0)) : null;
     const one = need !== null ? found.tax.find((t) => near(t.value, need, 0.02)) : null;
     fields.tax = need === null || near(sum, need, 0.02) ? sum : one ? one.value : found.tax[0].value;
+    where.tax = fields.tax === sum ? found.tax.map((t) => t.box).reduce(union, null) : (one || found.tax[0]).box;
     const rates = [...new Set(found.tax.map((t) => t.rate).filter((r) => r !== null))];
     fields.taxRate = rates.length === 1 ? rates[0] : rates.length > 1 && near(sum, fields.tax) ? round2(rates.reduce((a, b) => a + b, 0)) : null;
   }
 
-  if (found.subtotal.length > 1 && fields.total !== null) { const fit = found.subtotal.find((c) => near(c.value + (fields.tax || 0) + (fields.shipping || 0) - (fields.discount || 0), fields.total, 0.021)); if (fit) fields.subtotal = fit.value; }
+  if (found.subtotal.length > 1 && fields.total !== null) { const fit = found.subtotal.find((c) => near(c.value + (fields.tax || 0) + (fields.shipping || 0) - (fields.discount || 0), fields.total, 0.021)); if (fit) { fields.subtotal = fit.value; where.subtotal = fit.box; } }
   // ---- Do the sums agree? ----
   const tol = (n) => 0.011 * Math.max(1, n);
   if (lines.length) {
@@ -395,29 +428,31 @@ export function readInvoice(pages, options = {}) {
   const candidates = (i, c, match) => {
     const row = all[i], cell = row.cells[c], out = [];
     const rest = cell.text.slice(match.index + match[0].length).replace(/^[\s:#.\-–]+/, '');
-    if (rest) out.push(rest);
-    for (let k = c + 1; k < row.cells.length; k++) out.push(row.cells[k].text);
-    for (let d = 1; d <= 2; d++) { const below = all[i + d]; if (!below || below.page !== row.page) break; for (const b of below.cells) if (anchor(b, cell) < slack(row) * 0.6) out.push(b.text); }
+    if (rest) out.push({ text: rest, box: boxOf(row, cell) });
+    for (let k = c + 1; k < row.cells.length; k++) out.push({ text: row.cells[k].text, box: boxOf(row, row.cells[k]) });
+    for (let d = 1; d <= 2; d++) { const below = all[i + d]; if (!below || below.page !== row.page) break; for (const b of below.cells) if (anchor(b, cell) < slack(row) * 0.6) out.push({ text: b.text, box: boxOf(below, b) }); }
     return out;
   };
-  const seek = (re, test, { skip } = {}) => {
+  // The first value a label leads to, and the place it was read from (kept in `where` under `name`).
+  const seek = (re, test, { skip, name } = {}) => {
     for (let i = 0; i < all.length; i++) for (let c = 0; c < all[i].cells.length; c++) {
       const cell = all[i].cells[c], m = re.exec(cell.text);
       if (!m || (skip && skip(cell.text, m))) continue;
-      for (const cand of candidates(i, c, m)) { const got = test(cand); if (got) return got; }
+      for (const cand of candidates(i, c, m)) { const got = test(cand.text); if (got) { if (name) where[name] = cand.box; return got; } }
     }
     return null;
   };
+  const placeOf = (text) => { for (const row of all) for (const cell of row.cells) if (text && cell.text.includes(text)) return boxOf(row, cell); return null; };
   const token = (text) => { const t = String(text).replace(/^[#:\s]+/, ''); if (parseDate(t) && parseDate(t).index === 0) return null; const m = /^(?:[A-Z]{1,3} )?[A-Z0-9][\w\-/.]*\d[\w\-/]*|^\d+/i.exec(t); return m && m[0].length <= 30 ? m[0].replace(/[.]+$/, '') : null; };
   const loose = (L.numberLoose.exec(whole) || [])[1] || '';
-  fields.number = seek(L.number, token) || (loose && !(parseDate(loose)?.index === 0) ? loose : '') || seek(L.numberBare, token) || '';
-  if (!fields.number) flags.number = 'missing';
+  fields.number = seek(L.number, token, { name: 'number' }) || (loose && !(parseDate(loose)?.index === 0) ? (where.number = placeOf(loose), loose) : '') || seek(L.numberBare, token, { name: 'number' }) || '';
+  if (!fields.number) { flags.number = 'missing'; delete where.number; }
   const dated = (text) => parseDate(text, order);
   const notes = [];
-  const mainDate = seek(L.date, dated) || seek(L.dateWeak, dated, { skip: (text, m) => L.notInvoiceDate.test(text.slice(0, m.index)) || L.due.test(text.slice(Math.max(0, m.index - 14), m.index + m[0].length + 24)) });
-  const dueDate = seek(L.due, dated);
+  const mainDate = seek(L.date, dated, { name: 'date' }) || seek(L.dateWeak, dated, { name: 'date', skip: (text, m) => L.notInvoiceDate.test(text.slice(0, m.index)) || L.due.test(text.slice(Math.max(0, m.index - 14), m.index + m[0].length + 24)) });
+  const dueDate = seek(L.due, dated, { name: 'due' });
   let first = mainDate;
-  if (!first) { for (const row of all.slice(0, 40)) { const d = dated(textOf(row)); if (d && !L.due.test(textOf(row))) { first = d; flags.date = 'guess'; break; } } }
+  if (!first) { for (const row of all.slice(0, 40)) { const d = dated(textOf(row)); if (d && !L.due.test(textOf(row))) { first = d; flags.date = 'guess'; where.date = boxOf(row, row.cells.find((c) => dated(c.text)) || row.cells[0]); break; } } }
   if (first) fields.date = first.iso; else flags.date = 'missing';
   if (dueDate) fields.due = dueDate.iso;
   // A due date before the invoice date means the day and month were read the wrong way round.
@@ -426,15 +461,15 @@ export function readInvoice(pages, options = {}) {
     if (b >= a) { fields.date = a; fields.due = b; notes.push('swapped'); }
   }
   if ((first && first.ambiguous) || (dueDate && dueDate.ambiguous)) { if (!sure && !notes.length) flags.date = flags.date || 'day or month first?'; }
-  fields.po = seek(L.po, (text) => { if (/^\s*box\b/i.test(text)) return null; const m = /^[#:\s]*([\w\-/.]*\d[\w\-/]*)/.exec(text); return m ? m[1] : null; }) || '';
+  fields.po = seek(L.po, (text) => { if (/^\s*box\b/i.test(text)) return null; const m = /^[#:\s]*([\w\-/.]*\d[\w\-/]*)/.exec(text); return m ? m[1] : null; }, { name: 'po' }) || '';
 
   // ---- Who it is from and for ----
   const top = all.filter((row) => row.page === 0 && (tableStart < 0 || row.index < all[tableStart].index || all[tableStart].page > 0));
   const zone = top.length ? top : all.filter((row) => row.page === 0).slice(0, 25);
-  const isLabel = (text) => L.number.test(text) || L.date.test(text) || L.due.test(text) || L.po.test(text) || L.dateWeak.test(text) || summaryKind(text) || /^(?:terms|payment terms|currency|page|tel|phone|fax|email|e-mail|web|www|ship\s*to|deliver\s*to|lieferadresse|afleveradres|factuuradres|(?:delivery|shipping|billing)\s*address|nip|adres)\b/i.test(text);
+  const isLabel = (text) => L.number.test(text) || L.date.test(text) || L.due.test(text) || L.po.test(text) || L.dateWeak.test(text) || summaryKind(text) || /^(?:terms|payment terms|currency|page|tel|phone|fax|email|e-mail|web|www|ship\s*to|deliver\s*to|lieferadresse|afleveradres|factuuradres|(?:delivery|shipping|billing|invoice)\s*address|nip|adres)\b/i.test(text);
   const column = (i, c, name) => {
-    const row = zone[i], cell = row.cells[c], out = [];
-    if (name) out.push(name);
+    const row = zone[i], cell = row.cells[c], out = [], boxes = [];
+    if (name) { out.push(name); boxes.push(boxOf(row, cell)); }
     let prevY = row.y;
     for (let d = i + 1; d < zone.length && out.length < 6; d++) {
       const below = zone[d];
@@ -442,11 +477,13 @@ export function readInvoice(pages, options = {}) {
       const b = below.cells.find((x) => Math.abs(x.x - cell.x) < slack(row) * 0.5);
       if (!b) { if (out.length) break; continue; }
       if (isLabel(b.text) || L.buyer.test(b.text) && b.text.length < 30) { if (out.length) break; prevY = below.y; continue; }
-      out.push(b.text); prevY = below.y;
+      out.push(b.text); boxes.push(boxOf(below, b)); prevY = below.y;
     }
+    out.boxes = boxes;
     return out;
   };
   let buyerCell = null;
+  const inBuyer = (row, cell) => buyerCell && buyerCell.texts.includes(cell.text);
   outer: for (let i = 0; i < zone.length; i++) for (let c = 0; c < zone[i].cells.length; c++) {
     const cell = zone[i].cells[c], m = L.buyer.exec(cell.text);
     if (!m || (/^to\s*:?\s*/i.test(m[0]) && !/^to\s*:?\s*$/i.test(cell.text) && !/^to\s*:/i.test(cell.text))) continue;
@@ -454,33 +491,93 @@ export function readInvoice(pages, options = {}) {
     // The name can sit beside the label ("Customer:  Pine Co") with the address under the name.
     const side = !rest && beside && /\p{L}{2}/u.test(beside.text) && !isLabel(beside.text) && !L.buyer.test(beside.text) && !parseDate(beside.text);
     const got = side ? column(i, c + 1, beside.text) : column(i, c, rest && !isLabel(rest) ? rest : '');
-    if (got.length) { fields.buyer = got[0]; fields.buyerAddress = got.slice(1).filter((t) => !L.taxId.test(t) && !L.email.test(t)).join(', '); buyerCell = { x: cell.x, from: zone[i].y, to: zone[i].y + (got.length + 1) * zone[i].size * 2.2, texts: got }; break outer; }
+    if (got.length) { fields.buyer = got[0]; where.buyer = got.boxes[0]; fields.buyerAddress = got.slice(1).filter((t) => !L.taxId.test(t) && !L.email.test(t)).join(', '); buyerCell = { x: cell.x, from: zone[i].y, to: zone[i].y + (got.length + 1) * zone[i].size * 2.2, texts: got }; break outer; }
   }
-  const inBuyer = (row, cell) => buyerCell && buyerCell.texts.includes(cell.text);
-  let seller = '';
+  // A delivery address is neither who pays nor who sells.
+  const shipped = new Set();
+  for (let i = 0; i < zone.length; i++) zone[i].cells.forEach((cell, c) => { if (L.shipTo.test(cell.text.trim())) for (const t of column(i, c, '')) shipped.add(t); });
+  const nameLike = (t) => /\p{L}{2}/u.test(t) && !/^\d/.test(t) && t.length <= 70 && !isLabel(t) && !L.kind.test(t.trim()) && !/^(?:tax\s+)?(?:invoice|receipt|rechnung|facture|factura|fattura|factuur|faktura|kopie|copy)(?![\p{L}])/iu.test(t.trim()) && !L.buyer.test(t) && !L.shipTo.test(t) && !parseDate(t) && !L.email.test(t) && !/^(?:www\.|https?:)/i.test(t) && !/^\+?[\d\s()./-]{7,}$/.test(t)
+    // A bare heading word or a code is not a name.
+    && !/^(?:order|klant|kunde|client|customer|account|reference|ref|artikel|item|guest|hotel details)\.?:?$/i.test(t.trim()) && !(/\d/.test(t) && !/\s/.test(t.trim()));
+  let seller = '', how = '';
+  const take = (row, cell, text, kind) => { seller = text; how = kind; where.seller = boxOf(row, cell); };
   for (let i = 0; i < zone.length && !seller; i++) for (let c = 0; c < zone[i].cells.length && !seller; c++) {
     const cell = zone[i].cells[c], m = L.seller.exec(cell.text);
     if (!m) continue;
-    const rest = cell.text.slice(m[0].length).trim();
-    seller = column(i, c, rest)[0] || '';
+    const rest = cell.text.slice(m[0].length).trim(), got = column(i, c, rest);
+    seller = got[0] || ''; where.seller = got.boxes[0]; how = 'label';
     // A look that prints the name elsewhere leaves the address first under From: that is not a name.
-    if (/^\d/.test(seller) || !/\p{L}{2}/u.test(seller)) seller = '';
+    if (/^\d/.test(seller) || !/\p{L}{2}/u.test(seller)) { seller = ''; delete where.seller; }
   }
+  // The small sender line over a letter's address window: "Firm AG - Street 4 - 12345 Town". The address under it is the customer's.
+  let sender = null;
+  for (let i = 0; i < Math.min(zone.length, 10) && !sender; i++) zone[i].cells.forEach((cell, c) => {
+    const parts = cell.text.split(/\s+[-–—·|•]\s+|\s*[|•·]\s*/).map((t) => t.trim()).filter(Boolean);
+    if (!sender && parts.length >= 3 && nameLike(parts[0]) && !/\d/.test(parts[0]) && parts.slice(1).some((t) => /\d/.test(t))) sender = { i, c, name: parts[0] };
+  });
+  if (!seller && sender) take(zone[sender.i], zone[sender.i].cells[sender.c], sender.name, 'sender');
+  if (sender && !fields.buyer) {
+    const got = column(sender.i, sender.c, '').map((t, k, list) => ({ t, box: list.boxes[k] })).filter((x) => !shipped.has(x.t));
+    if (got.length && nameLike(got[0].t)) { fields.buyer = got[0].t; where.buyer = got[0].box; fields.buyerAddress = got.slice(1).map((x) => x.t).filter((t) => !L.taxId.test(t) && !L.email.test(t)).join(', '); buyerCell = { x: zone[sender.i].cells[sender.c].x, texts: got.map((x) => x.t) }; flags.buyer = 'guess'; }
+  }
+  const pool = zone.slice(0, 18).flatMap((row) => row.cells.filter((cell) => nameLike(cell.text) && !inBuyer(row, cell) && !shipped.has(cell.text)).map((cell) => ({ cell, row })));
   if (!seller) {
-    const pool = zone.slice(0, 18).flatMap((row) => row.cells.filter((cell) => /\p{L}{2}/u.test(cell.text) && !L.kind.test(cell.text.trim()) && !/^(?:tax\s+)?(?:invoice|receipt|rechnung|facture|factura|fattura|factuur|faktura|kopie|copy)(?![\p{L}])/iu.test(cell.text.trim()) && !isLabel(cell.text) && !L.buyer.test(cell.text) && !inBuyer(row, cell) && !parseDate(cell.text) && !L.email.test(cell.text) && !/^\+?[\d\s()./-]{7,}$/.test(cell.text) && cell.text.length <= 70).map((cell) => ({ cell, row })));
     const sizes = zone.map((r) => r.size).sort((a, b) => a - b), usual = sizes[sizes.length >> 1] || 10;
     const firm = pool.filter((p) => p.row.index < 12).find((p) => L.company.test(p.cell.text)), big = [...pool].filter((p) => p.row.size > usual * 1.25).sort((a, b) => b.row.size - a.row.size)[0];
-    seller = (firm || big || pool[0])?.cell.text || '';
-    if (seller && !firm && !big) flags.seller = 'guess';
+    const chosen = firm || big;
+    if (chosen) take(chosen.row, chosen.cell, chosen.cell.text, firm ? 'firm' : 'big');
   }
+  // The legal line at the foot of the page names the firm: "Pine SAS au capital de…", or the name just above "Registered office…".
+  if (!seller) {
+    const foot = [0, pages.length - 1].filter((n, k, list) => list.indexOf(n) === k).flatMap((n) => all.filter((r) => r.page === n).slice(-14));
+    outer: for (let k = 0; k < foot.length; k++) for (const cell of foot[k].cells) {
+      if (!L.legal.test(cell.text)) continue;
+      const lead = /^(.{2,60}?)\s+(?:au\s+capital|share\s+capital)/iu.exec(cell.text) || /^(?:regd\.?\s*office|registered\s*office)\s*:\s*([^,]{2,60}?(?:limited|ltd\.?|gmbh|inc\.?|llc|s\.?a\.?s?|b\.?v\.?|ag|plc|pvt\.?\s*ltd\.?))\s*,/iu.exec(cell.text);
+      if (lead && nameLike(lead[1])) { take(foot[k], cell, lead[1].trim(), 'foot'); break outer; }
+      for (let up = 1; up <= 2 && k - up >= 0; up++) {
+        const above = foot[k - up];
+        if (above.page !== foot[k].page) break;
+        const name = above.cells.find((x) => nameLike(x.text) && !/\d/.test(x.text) && x.text.split(/\s+/).length <= 5 && !/[.!?]$/.test(x.text) && !L.legal.test(x.text) && (L.company.test(x.text) || /^[\p{Lu}\s&.'’-]+$/u.test(x.text.trim())));
+        if (name) { take(above, name, name.text, 'foot'); break outer; }
+      }
+    }
+  }
+  // Address blocks at the top: a name with lines under it, one of them with a number (a street, a postcode).
+  const blocks = [], claimed = new Set(), height = (cell, row) => (cell.y1 ?? row.y + row.size * 0.3) - (cell.y0 ?? row.y - row.size);
+  for (let i = 0; i < zone.length; i++) for (const cell of zone[i].cells) {
+    if (claimed.has(cell) || !nameLike(cell.text) || inBuyer(zone[i], cell) || shipped.has(cell.text)) continue;
+    const h = height(cell, zone[i]), members = [{ row: zone[i], cell }];
+    let last = zone[i];
+    for (let d = i + 1; d < zone.length && members.length < 7; d++) {
+      const r = zone[d];
+      if (r.y - last.y > Math.max(h, r.size) * 2.6) break;
+      const b = r.cells.find((x) => Math.abs(x.x - cell.x) < Math.max(3, h * 0.6) && Math.abs(height(x, r) - h) < h * 0.35);
+      if (!b) continue;
+      if (isLabel(b.text) || L.buyer.test(b.text) || L.shipTo.test(b.text)) break;
+      members.push({ row: r, cell: b }); last = r;
+    }
+    if (members.length >= 2 && members.slice(1).some((m) => /\d/.test(m.cell.text) && /\p{L}{2}/u.test(m.cell.text))) { members.forEach((m) => claimed.add(m.cell)); blocks.push(members); }
+  }
+  const words = (t) => new Set(String(t).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3));
+  const sharesWord = (a, b) => { const x = words(b); return [...words(a)].some((w) => x.has(w)); };
+  const ofSeller = (block) => seller && (block.some((m) => m.cell.text === seller || (where.seller && m.row.page === where.seller.page && boxOf(m.row, m.cell).x0 === where.seller.x0 && boxOf(m.row, m.cell).y0 === where.seller.y0)) || sharesWord(block[0].cell.text, seller));
+  if (!seller && blocks.length) { const b = blocks[0][0]; take(b.row, b.cell, b.cell.text, 'block'); }
+  if (!fields.buyer) {
+    const block = blocks.find((b) => !ofSeller(b));
+    if (block) { fields.buyer = block[0].cell.text; where.buyer = boxOf(block[0].row, block[0].cell); fields.buyerAddress = block.slice(1).map((m) => m.cell.text).filter((t) => !L.taxId.test(t) && !L.email.test(t)).join(', '); buyerCell = { x: block[0].cell.x, texts: block.map((m) => m.cell.text) }; flags.buyer = 'guess'; }
+  }
+  if (!seller && pool.length) take(pool[0].row, pool[0].cell, pool[0].cell.text, 'first');
+  if (seller && (how === 'block' || how === 'first')) flags.seller = 'guess';
+  // "Attn: Pine Co" names the company; the words in front are only the way of writing to it.
+  if (fields.buyer && L.attn.test(fields.buyer) && fields.buyer.replace(L.attn, '').trim()) fields.buyer = fields.buyer.replace(L.attn, '').trim();
   fields.seller = seller.replace(/\s+(?:tax\s+)?(?:invoice|rechnung|facture|factura)$/i, '').replace(/[,;:]+$/, '');
   if (!seller) flags.seller = 'missing';
-  if (!fields.buyer) flags.buyer = 'missing';
+  if (!fields.buyer) flags.buyer = 'missing'; else if (flags.buyer === 'missing') delete flags.buyer;
   for (const row of all) for (const cell of row.cells) {
     const id = L.taxId.exec(cell.text);
     if (id) { const value = id[1].trim().replace(/[\s.]+$/, ''); if (inBuyer(row, cell)) fields.buyerTaxId ||= value; else if (!fields.sellerTaxId) fields.sellerTaxId = value; else if (!fields.buyerTaxId && value !== fields.sellerTaxId && buyerCell && Math.abs(cell.x - buyerCell.x) < slack(row)) fields.buyerTaxId = value; }
     const bank = L.iban.exec(cell.text.toUpperCase());
-    if (bank && !fields.iban && ibanOk(bank[1])) fields.iban = bank[1].replace(/\s/g, '');
+    if (bank && !fields.iban && ibanOk(bank[1])) { fields.iban = bank[1].replace(/\s/g, ''); where.iban = boxOf(row, cell); }
     const mail = L.email.exec(cell.text);
     if (mail && !fields.email && !inBuyer(row, cell)) fields.email = mail[0];
   }
@@ -491,8 +588,24 @@ export function readInvoice(pages, options = {}) {
   const failed = checks.filter((c) => !c.ok).length, proved = checks.some((c) => c.ok);
   const status = fields.total === null && !lines.length ? 'empty' : failed || fields.total === null || flags.number || flags.date === 'missing' || flags.lines === 'guess' && !proved ? 'check' : proved ? 'ok' : 'check';
   if (!checks.length && fields.total !== null) checks.push({ id: 'none', ok: false, text: 'Only a total was found, so nothing could be checked against it' });
-  return { fields, lines, checks, flags, status, style, order };
+  for (const k of Object.keys(where)) if (k !== 'lines' && (!where[k] || (k in fields && (fields[k] === '' || fields[k] === null)))) delete where[k];
+  return { fields, lines, checks, flags, status, style, order, where, alt: { date: altOf(first, fields.date), due: altOf(dueDate, fields.due) } };
 }
+
+// A box from `where` as parts of its page (0 to 1 from the top-left), for drawing over a picture of
+// any size. Null when the box or the page's frame is missing or makes no sense.
+export function boxOnPage(box, frame) {
+  if (!box || !frame) return null;
+  const w = frame.x1 - frame.x0, h = frame.y1 - frame.y0;
+  if (!(w > 0 && h > 0) || ![box.x0, box.x1, box.y0, box.y1].every(Number.isFinite)) return null;
+  const clip = (v) => Math.min(1, Math.max(0, v));
+  const left = clip((Math.min(box.x0, box.x1) - frame.x0) / w), right = clip((Math.max(box.x0, box.x1) - frame.x0) / w);
+  const top = clip((Math.min(box.y0, box.y1) - frame.y0) / h), bottom = clip((Math.max(box.y0, box.y1) - frame.y0) / h);
+  return right > left && bottom > top ? { left, top, width: right - left, height: bottom - top } : null;
+}
+
+// The other way to read an ambiguous date (03/04 as 3 April or 4 March), given the one in use.
+const altOf = (d, used) => !d || !d.other ? '' : used === d.iso ? d.other : used === d.other ? d.iso : '';
 
 // ---------- Out to a spreadsheet ----------
 
@@ -518,6 +631,39 @@ export function invoiceBooks(list, layout = 'book') {
   return [{ name: 'invoices.xlsx', sheets: [{ name: 'Invoices', rows: [INVOICE_COLUMNS, ...list.map(invoiceRow)] }, { name: 'Lines', rows: [READ_LINE_COLUMNS, ...list.flatMap(lineRows)] }] }];
 }
 
+// ---------- The same invoice twice ----------
+// One rule for the review list and for adding to a workbook: the same supplier and the same number,
+// or, when neither has a number, the same supplier, date and total.
+const fold = (v) => String(v ?? '').normalize('NFKC').toLowerCase();
+const compact = (v) => fold(v).replace(/[^\p{L}\p{N}]+/gu, '');
+const SUFFIX = /(?:\s+(?:inc|llc|ltd|limited|gmbh|ag|sa|sas|sarl|srl|sl|bv|nv|pty|plc|corp|corporation|co|company|oy|ab|kg|ug|pvt|llp|lda|ek|ohg|spa|s\.?p\.?a|kft|as|aps|sp z o ?o))+$/u;
+// A supplier's name made comparable: case, accents' composed forms, punctuation and a trailing company form do not count.
+export function supplierKey(name) {
+  const words = fold(name).replace(/[^\p{L}\p{N}&]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  return words.replace(SUFFIX, '').replace(/\s+/g, '') || words.replace(/\s+/g, '');
+}
+// a, b: { seller, sellerTaxId, iban }. A seller that is undefined is unknown and matches any name.
+export function sameSupplier(a, b) {
+  const ta = compact(a?.sellerTaxId), tb = compact(b?.sellerTaxId), ia = compact(a?.iban), ib = compact(b?.iban);
+  if ((ta && tb && ta !== tb) || (ia && ib && ia !== ib)) return false;
+  if ((ta && ta === tb) || (ia && ia === ib)) return true;
+  if (a?.seller === undefined || b?.seller === undefined) return true;
+  return supplierKey(a.seller) === supplierKey(b.seller);
+}
+const cash = (v) => { if (v === null || v === undefined || v === '') return null; const n = typeof v === 'number' ? v : amountOf(v); return Number.isFinite(n) ? n : null; };
+export function sameInvoice(a, b) {
+  if (!a || !b || !sameSupplier(a, b)) return false;
+  const na = compact(a.number), nb = compact(b.number);
+  if (na || nb) return na === nb;
+  const ta = cash(a.total), tb = cash(b.total), da = String(a.date ?? '').trim();
+  return !!da && da === String(b.date ?? '').trim() && ta !== null && tb !== null && Math.abs(ta - tb) < 0.005;
+}
+// For each result, the places of the others in the list that look like the same invoice.
+export function findCopies(list) {
+  const live = (r) => r && r.fields && !r.problem && r.status !== 'empty';
+  return (list || []).map((r, i) => live(r) ? list.map((o, j) => j !== i && live(o) && sameInvoice(r.fields, o.fields) ? j : -1).filter((j) => j >= 0) : []);
+}
+
 // Adds new invoices to a workbook made here before (or any sheet whose first row uses these column names, in any order).
 // An invoice already in the sheet (same seller and number) is left out and counted.
 export function appendToBook(book, list) {
@@ -528,13 +674,14 @@ export function appendToBook(book, list) {
   if (!main) { main = { name: 'Invoices', rows: [INVOICE_COLUMNS] }; sheets.push(main); }
   if (!detail) { detail = { name: 'Lines', rows: [READ_LINE_COLUMNS] }; sheets.push(detail); }
   const place = (sheet, names, row) => { const head = sheet.rows[0].map(norm), out = Array(head.length).fill(''); names.forEach((name, i) => { const at = head.indexOf(norm(name)); if (at >= 0) out[at] = row[i]; }); return out; };
-  const head = main.rows[0].map(norm), nAt = head.indexOf('invoice number'), sAt = head.indexOf('seller');
-  const seen = new Set(main.rows.slice(1).map((r) => norm(r[nAt]) + '|' + (sAt >= 0 ? norm(r[sAt]) : '')));
+  const head = main.rows[0].map(norm), at = (name) => head.indexOf(name), get = (row, name) => at(name) >= 0 ? row[at(name)] : undefined;
+  // A sheet with no seller column compares on the number alone, as it always has.
+  const seen = main.rows.slice(1).map((row) => ({ number: get(row, 'invoice number') ?? '', seller: at('seller') >= 0 ? String(row[at('seller')] ?? '') : undefined, sellerTaxId: get(row, 'seller tax id'), iban: get(row, 'iban'), date: get(row, 'invoice date'), total: get(row, 'total') }));
   let added = 0, skipped = 0;
   for (const r of list) {
-    const id = norm(r.fields.number) + '|' + (sAt >= 0 ? norm(r.fields.seller) : '');
-    if (r.fields.number && seen.has(id)) { skipped++; continue; }
-    seen.add(id); added++;
+    const mine = at('seller') >= 0 ? r.fields : { ...r.fields, seller: undefined };
+    if (seen.some((old) => sameInvoice(mine, old))) { skipped++; continue; }
+    seen.push(mine); added++;
     main.rows.push(place(main, INVOICE_COLUMNS, invoiceRow(r)));
     for (const line of lineRows(r)) detail.rows.push(place(detail, READ_LINE_COLUMNS, line));
   }

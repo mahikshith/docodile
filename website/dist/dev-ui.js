@@ -442,6 +442,8 @@ const BUILD = {
   'pdf-edit': () => pdfEditPage({ el, button, note, pickFile, onDrop: (read) => { DROP['pdf-edit'] = read; } }),
   write: () => writePage({ el, button, note, pickFile, onDrop: (read) => { DROP.write = read; } }),
   invoice: () => invoicePage({ el, button, note, pickFile, onDrop: (read) => { DROP.invoice = read; } }),
+  receipt: () => invoicePage({ el, button, note, pickFile, kind: 'receipt', onDrop: (read) => { DROP.receipt = read; } }),
+  quote: () => invoicePage({ el, button, note, pickFile, kind: 'quote', onDrop: (read) => { DROP.quote = read; } }),
   'invoice-to-excel': () => invoiceReadPage({ el, button, note, onDrop: (read) => { DROP['invoice-to-excel'] = read; } }),
   latex: () => latexPage({ el, button, note, pickFile, onDrop: (read) => { DROP.latex = read; } }),
   'image-join': () => imageJoinPage({ el, button, note, onDrop: (read) => { DROP['image-join'] = read; } }),

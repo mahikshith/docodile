@@ -4,10 +4,11 @@
 // items are remembered in this browser and nowhere else.
 import * as libs from './libs.js';
 import { saveBlob } from './island.js';
-import { KINDS, TEMPLATES, CURRENCIES, NUMBER_STYLES, DATE_STYLES, TERMS, LABELS, emptyInvoice, emptyLine, sampleInvoice, normalize, totals, formatMoney, dueFor, nextNumber, toSheets, linesFromRows, invoicesFromRows, payString, isoDate, kindOf, templateOf, parseNumber, formatDate } from './invoice-model.js';
+import { KINDS, TEMPLATES, CURRENCIES, NUMBER_STYLES, DATE_STYLES, TERMS, LABELS, emptyInvoice, emptyLine, sampleInvoice, normalize, totals, formatMoney, dueFor, nextNumber, numberFor, toSheets, linesFromRows, invoicesFromRows, payString, isoDate, kindOf, templateOf, parseNumber, formatDate } from './invoice-model.js';
 import { invoicePdf } from './invoice-pdf.js';
+import { loadStore, saveStore } from './invoice-store.js';
+import { EVERY, makeRepeat, dueList, fillRepeat, reminderIcs } from './invoice-plan.js';
 
-const KEY = 'whitewash-invoice';
 // Starting points only: tax rates change, so every rate stays editable.
 const TAX_PRESETS = [
   ['No tax', [['Tax', 0]]], ['US sales tax (type your rate)', [['Sales tax', 0]]], ['UK VAT 20%', [['VAT', 20]]], ['Germany USt 19%', [['USt', 19]]], ['France TVA 20%', [['TVA', 20]]], ['EU VAT (type your rate)', [['VAT', 0]]],
@@ -23,7 +24,7 @@ const SAMPLE_SHEET = [['Invoice number', 'Customer', 'Address', 'Email', 'Date',
 let waiting = null, receive = null, onScreen = () => false;
 export function handToInvoice(invoice) { if (receive && onScreen()) receive(invoice); else waiting = invoice; }
 
-const load = () => { try { const got = JSON.parse(localStorage.getItem(KEY) || '{}'); return { draft: got.draft || null, business: got.business || null, clients: Array.isArray(got.clients) ? got.clients : [], items: Array.isArray(got.items) ? got.items : [], numbers: Array.isArray(got.numbers) ? got.numbers : [] }; } catch { return { draft: null, business: null, clients: [], items: [], numbers: [] }; } };
+const browserStore = () => { try { return window.localStorage; } catch { return null; } };
 
 export async function rowsOfSheet(file) {
   const ext = (file.name.split('.').pop() || '').toLowerCase(), bytes = new Uint8Array(await file.arrayBuffer()), data = await import('./conv-data.js');
@@ -32,21 +33,33 @@ export async function rowsOfSheet(file) {
   return data.parseDelimited(new TextDecoder().decode(bytes));
 }
 
-export function invoicePage({ el, button, note, pickFile, onDrop }) {
-  const now = () => new Date();
-  let store = load();
+// kind: 'receipt' or 'quote' opens the same maker with that type chosen (the Receipt maker and Quote maker cards).
+// Each of those keeps its own draft, so moving between the three never overwrites another one.
+export function invoicePage({ el, button, note, pickFile, onDrop, kind = 'invoice' }) {
+  const now = () => new Date(), storage = browserStore(), slot = KINDS.some((k) => k.id === kind) && kind !== 'invoice' ? kind : '';
+  let store = loadStore(storage), warned = false;
   // A new invoice starts from what you used last: your details, look, taxes and wording.
   const fresh = () => {
     const inv = emptyInvoice(now()), b = store.business;
-    if (b) Object.assign(inv, { from: b.from, logo: b.logo, taxes: b.taxes, currency: b.currency, taxMode: b.taxMode, payment: b.payment, pay: b.pay, termsText: b.termsText, notes: b.notes, terms: b.terms, settings: b.settings });
-    if (store.numbers.length) inv.number = nextNumber(store.numbers[store.numbers.length - 1]);
+    if (b) Object.assign(inv, { from: b.from, logo: b.logo, signatureImage: b.signatureImage, taxes: b.taxes, currency: b.currency, taxMode: b.taxMode, payment: b.payment, pay: b.pay, termsText: b.termsText, notes: b.notes, terms: b.terms, settings: b.settings });
+    inv.kind = slot || 'invoice';
+    inv.number = numberFor(store.numbers, inv.kind);
     return normalize(inv, now());
   };
-  let inv = store.draft ? normalize(store.draft, now()) : fresh();
+  const saved = slot ? store.drafts[slot] : store.draft;
+  let inv = saved ? normalize(saved, now()) : fresh();
   let saveTimer = 0, drawTimer = 0, run = 0, urls = [];
   const status = el('p', { class: 'dev-note inv-status', role: 'status' }, '');
   const say = (text, bad = false) => { status.textContent = text; status.classList.toggle('dev-bad', bad); };
-  const keep = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify({ ...store, draft: inv })); } catch { /* private mode or full: the page still works */ } }, 500); };
+  const keep = () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      if (slot) store.drafts = { ...store.drafts, [slot]: inv }; else store.draft = inv;
+      // A full or locked storage never stops the page: the open draft is kept first, and you are told once.
+      const done = storage ? saveStore(storage, store) : 'failed';
+      if (done !== 'saved' && !warned) { warned = true; say(done === 'trimmed' ? 'This browser’s storage is full: your draft is kept, but older customers and items may not be. Save to reopen later to be safe.' : 'This browser won’t keep your draft. Use “Save to reopen later” before you leave.', true); }
+    }, 500);
+  };
   const snapshot = () => normalize(JSON.parse(JSON.stringify(inv)), now());
   const fileName = (i) => (kindOf(i).name + ' ' + (i.number || '')).trim().replace(/[^\p{L}\p{N}.\- ]+/gu, '-');
 
@@ -56,7 +69,8 @@ export function invoicePage({ el, button, note, pickFile, onDrop }) {
   function paintSums() {
     const t = totals(inv), m = (v) => formatMoney(v, inv.currency, inv.settings.numbers), row = (name, value, strong) => el('div', { class: 'inv-sum' + (strong ? ' inv-sum-strong' : '') }, el('span', {}, name), el('span', {}, value));
     amounts.forEach((cell, i) => { if (t.lines[i]) cell.textContent = m(t.lines[i].net); });
-    sums.replaceChildren(row('Subtotal', m(t.subtotal)), ...(t.discount ? [row('Discount', m(-t.discount))] : []), ...(t.shipping ? [row('Shipping', m(t.shipping))] : []), ...t.taxes.map((x) => row(x.name + ' ' + x.rate + '%' + (inv.taxMode === 'inclusive' ? ' (included)' : ''), m(x.amount))), ...(t.rounding ? [row('Rounding', m(t.rounding))] : []), row('Total', m(t.total), !t.paid), ...(t.paid ? [row('Paid', m(-t.paid)), row('Balance due', m(t.balance), true)] : []));
+    sums.replaceChildren(row('Subtotal', m(t.subtotal)), ...(t.discount ? [row('Discount', m(-t.discount))] : []), ...(t.shipping ? [row('Shipping', m(t.shipping))] : []), ...t.taxes.map((x) => row(x.name + ' ' + x.rate + '%' + (inv.taxMode === 'inclusive' ? ' (included)' : ''), m(x.amount))), ...(t.rounding ? [row('Rounding', m(t.rounding))] : []), row('Total', m(t.total), !t.paid), ...(t.paid ? [row('Paid', m(-t.paid)), row('Balance due', m(t.balance), true)] : []),
+      ...(t.overpaid ? [note('The payments are ' + m(t.overpaid) + ' more than the total.', true)] : []), ...(t.exact ? [] : [note('Amounts this large can’t be added up to the cent. Check the total.', true)]));
   }
   async function draw() {
     const mine = ++run;
@@ -97,6 +111,33 @@ export function invoicePage({ el, button, note, pickFile, onDrop }) {
       inv.logo = { data, width: canvas.width, height: canvas.height };
       changed(true);
     } catch { say('That picture couldn’t be read. Use a PNG or JPG logo.', true); }
+  }
+  // A signature: a picture of one, or drawn here with a finger or the mouse. Kept small, with its see-through background.
+  function keepSignature(source, w, h) {
+    const k = Math.min(1, 600 / w, 200 / h), canvas = el('canvas', {});
+    canvas.width = Math.max(1, Math.round(w * k)); canvas.height = Math.max(1, Math.round(h * k));
+    canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
+    const data = canvas.toDataURL('image/png');
+    if (data.length > 900_000) throw new Error('too big');
+    inv.signatureImage = { data, width: canvas.width, height: canvas.height }; inv.settings.signature = true;
+    changed(true);
+  }
+  async function setSignature(file) {
+    try { const bmp = await createImageBitmap(file); keepSignature(bmp, bmp.width, bmp.height); say('Signature added. It is drawn above the signature line.'); }
+    catch { say('That picture couldn’t be used. Use a PNG or JPG of your signature, ideally on white or see-through.', true); }
+  }
+  let padOpen = false;
+  function signPad() {
+    const pad = el('canvas', { class: 'inv-pad', width: 600, height: 200, 'aria-label': 'Draw your signature here' }), c = pad.getContext('2d');
+    let drawing = false, any = false;
+    c.lineWidth = 3; c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = '#111';
+    const at = (e) => { const r = pad.getBoundingClientRect(); return [(e.clientX - r.left) * pad.width / (r.width || 1), (e.clientY - r.top) * pad.height / (r.height || 1)]; };
+    pad.addEventListener('pointerdown', (e) => { drawing = true; any = true; pad.setPointerCapture?.(e.pointerId); c.beginPath(); c.moveTo(...at(e)); c.lineTo(...at(e)); c.stroke(); e.preventDefault(); });
+    pad.addEventListener('pointermove', (e) => { if (!drawing) return; c.lineTo(...at(e)); c.stroke(); e.preventDefault(); });
+    for (const end of ['pointerup', 'pointercancel', 'pointerleave']) pad.addEventListener(end, () => { drawing = false; });
+    return el('div', { class: 'inv-pad-box' }, pad, el('div', { class: 'dev-row' },
+      button('Use this signature', () => { if (!any) { say('Draw your signature in the box first.', true); return; } padOpen = false; keepSignature(pad, pad.width, pad.height); say('Signature added. It is drawn above the signature line.'); }),
+      button('Clear', () => { c.clearRect(0, 0, pad.width, pad.height); any = false; }), button('Cancel', () => { padOpen = false; render(); })));
   }
 
   function render() {
@@ -178,10 +219,14 @@ export function invoicePage({ el, button, note, pickFile, onDrop }) {
       el('div', { class: 'inv-grid' },
         field('Discount on the whole invoice', el('span', { class: 'inv-pair' }, number(inv.discount, (v) => { inv.discount = v; }), pick([['percent', '%'], ['amount', currencySign()]], inv.discountType, (v) => { inv.discountType = v; }))),
         field('Shipping', el('span', { class: 'inv-pair' }, number(inv.shipping, (v) => { inv.shipping = v; }), tick('taxed', inv.shippingTaxed, (v) => { inv.shippingTaxed = v; }))),
-        field('Already paid (deposit)', number(inv.paid, (v) => { inv.paid = v; })),
-        field('Round the total', pick([['0', 'No rounding'], ['0.05', 'To 0.05'], ['0.1', 'To 0.10'], ['1', 'To a whole number']], String(inv.roundTo || 0), (v) => { inv.roundTo = Number(v); }))));
+        field('Round the total', pick([['0', 'No rounding'], ['0.05', 'To 0.05'], ['0.1', 'To 0.10'], ['1', 'To a whole number']], String(inv.roundTo || 0), (v) => { inv.roundTo = Number(v); }))),
+      // Money already received: a deposit and part payments, each on its own line of the PDF, then the balance due.
+      ...inv.payments.map((p, i) => el('div', { class: 'dev-row inv-paid-row' },
+        field('Paid on', text(p.date, (v) => { p.date = v; }, { type: 'date' })), field('Note', text(p.note, (v) => { p.note = v.slice(0, 80); }, { placeholder: i ? 'Part payment' : 'Deposit', maxlength: 80 })),
+        field('Amount', number(p.amount, (v) => { p.amount = Math.max(0, v); })), button('Remove', () => { inv.payments.splice(i, 1); changed(true); }))),
+      el('div', { class: 'dev-row' }, inv.payments.length < 50 ? button(inv.payments.length ? 'Add another payment' : 'Add a deposit or payment', () => { inv.payments.push({ id: 'p' + Date.now().toString(36), date: isoDate(now()), note: '', amount: 0 }); changed(true); }) : null));
 
-    const pay = inv.pay, why = payString(inv).why;
+    const pay = inv.pay, why = payString(inv).why, signInput = pickFile('image/png,image/jpeg,image/webp', setSignature);
     const words = group('Notes and how to pay', isOpen('Notes and how to pay'),
       el('div', { class: 'inv-grid' },
         field('Notes', text(inv.notes, (v) => { inv.notes = v; }, { rows: 2, placeholder: 'Thank you for your business.' }), 'inv-wide'),
@@ -191,7 +236,11 @@ export function invoicePage({ el, button, note, pickFile, onDrop }) {
         ...(pay.type === 'epc' ? [field('Account name', text(pay.name, (v) => { pay.name = v; }, { placeholder: inv.from.name })), field('IBAN', text(pay.iban, (v) => { pay.iban = v; })), field('BIC (optional)', text(pay.bic, (v) => { pay.bic = v; }))] : []),
         ...(pay.type === 'upi' ? [field('Name', text(pay.name, (v) => { pay.name = v; }, { placeholder: inv.from.name })), field('UPI ID', text(pay.upi, (v) => { pay.upi = v; }, { placeholder: 'name@bank' }))] : [])),
       pay.type !== 'none' ? note(why || 'The code holds the account, the amount still to pay and the invoice number. The customer checks them in their own app before paying.', !!why) : null,
-      tick('Signature line', s.signature, (v) => { s.signature = v; }));
+      el('div', { class: 'dev-row' }, tick('Signature line', s.signature || !!inv.signatureImage, (v) => { s.signature = v; if (!v) inv.signatureImage = null; }, true), signInput,
+        button(inv.signatureImage ? 'Change signature picture' : 'Add a signature picture', () => signInput.click()), button('Draw it', () => { padOpen = true; opened['Notes and how to pay'] = true; render(); }),
+        inv.signatureImage ? button('Remove signature', () => { inv.signatureImage = null; changed(true); }) : null),
+      inv.signatureImage ? el('img', { class: 'inv-sign', src: inv.signatureImage.data, alt: 'Your signature' }) : null,
+      padOpen ? signPad() : null);
 
     const wording = group('Wording and number style', isOpen('Wording and number style'),
       el('div', { class: 'inv-grid' },
@@ -206,10 +255,12 @@ export function invoicePage({ el, button, note, pickFile, onDrop }) {
 
   // ---------- Saving and opening ----------
   function remember(done) {
+    // A repeat moves on only now, when its invoice is really saved: filling one in and walking away must not skip a month.
+    if (pending && (done.number === pending.number || done.date === pending.date)) { store.repeats = store.repeats.map((r) => r.id === pending.id ? { ...pending.repeat, last: done.number || pending.repeat.last } : r); pending = null; paintDue(); }
     if (done.number && !store.numbers.includes(done.number)) store.numbers = [...store.numbers, done.number].slice(-500);
     if (done.to.name.trim()) store.clients = [done.to, ...store.clients.filter((c) => c.name !== done.to.name)].slice(0, 200);
     for (const l of done.lines) if (l.description.trim() && l.rate) store.items = [{ description: l.description, rate: l.rate, unit: l.unit }, ...store.items.filter((x) => x.description !== l.description)].slice(0, 300);
-    store.business = { from: done.from, logo: done.logo, taxes: done.taxes, currency: done.currency, taxMode: done.taxMode, payment: done.payment, pay: done.pay, termsText: done.termsText, notes: done.notes, terms: done.terms, settings: done.settings };
+    store.business = { from: done.from, logo: done.logo, signatureImage: done.signatureImage, taxes: done.taxes, currency: done.currency, taxMode: done.taxMode, payment: done.payment, pay: done.pay, termsText: done.termsText, notes: done.notes, terms: done.terms, settings: done.settings };
     keep();
   }
   const blank = () => !inv.lines.some((l) => l.description.trim() || l.rate);
@@ -261,7 +312,44 @@ export function invoicePage({ el, button, note, pickFile, onDrop }) {
     } catch (error) { say(error.message || 'That file couldn’t be opened.', true); }
   }
   async function sampleSheet() { const { writeXlsx } = await import('./conv-data.js'); saveBlob(new Blob([await writeXlsx({ sheets: [{ name: 'Invoices', rows: SAMPLE_SHEET }] })]), 'invoices-sample.xlsx'); say('Fill in this sheet, one row per line, then use Open: each invoice number becomes its own PDF.'); }
-  function next() { const copy = snapshot(); copy.number = nextNumber(store.numbers.includes(copy.number) || !store.numbers.length ? copy.number : store.numbers[store.numbers.length - 1]); copy.date = isoDate(now()); copy.paid = 0; inv = normalize(copy, now()); changed(true); say('A copy with the next number and today’s date. Change what is different this time.'); }
+  function next() { const copy = snapshot(); copy.number = store.numbers.includes(copy.number) || !store.numbers.length ? nextNumber(copy.number) : numberFor(store.numbers, copy.kind); copy.date = isoDate(now()); copy.paid = 0; copy.payments = []; inv = normalize(copy, now()); changed(true); say('A copy with the next number and today’s date. Change what is different this time.'); }
+
+  // ---------- Dates ahead ----------
+  function remind() {
+    const got = reminderIcs(snapshot());
+    if (got.why) { say(got.why, true); return; }
+    saveBlob(new Blob([got.text], { type: 'text/calendar' }), got.name);
+    say('Saved ' + got.name + '. Open it to put the due date in your calendar.');
+  }
+  let every = 'monthly', pending = null;   // pending: the repeat whose next invoice is filled in but not saved yet
+  const dueBox = el('div', { class: 'inv-due', hidden: true });
+  function paintDue() {
+    const list = dueList(store.repeats, isoDate(now()));
+    dueBox.hidden = !list.length;
+    if (!list.length) { dueBox.replaceChildren(); return; }
+    const name = (r) => (r.invoice?.to?.name || '').trim() || 'No customer yet';
+    const label = (x) => name(x.repeat) + ' · ' + (EVERY.find(([id]) => id === x.repeat.every)?.[1] || '').toLowerCase() + ' · ' + (x.due ? 'due ' : 'next ') + formatDate(x.next, 'short');
+    dueBox.replaceChildren(el('strong', {}, 'Due to send'),
+      el('ul', { class: 'inv-due-list' }, list.slice(0, 8).map((x) => el('li', { class: x.due ? 'inv-due-now' : '' },
+        button(label(x), () => fillFrom(x.repeat), { tip: 'Fill in the next one: next number, its date' }),
+        el('button', { type: 'button', class: 'text-button inv-mini', 'aria-label': 'Stop repeating', 'data-tip': 'Stop repeating this', onclick: () => { store.repeats = store.repeats.filter((r) => r.id !== x.repeat.id); keep(); paintDue(); say('Stopped. Invoices already made are not touched.'); } }, '✕')))),
+      ...(list.length > 8 ? [note('And ' + (list.length - 8) + ' more later.')] : []),
+      note('Nothing is sent anywhere: this list is a reminder in this browser.'));
+  }
+  function fillFrom(repeat) {
+    const got = fillRepeat(repeat, store.numbers, now());
+    if (!got) { say('That repeat is broken. Remove it with ✕ and set it up again.', true); return; }
+    pending = { id: repeat.id, repeat: got.repeat, number: got.invoice.number, date: got.invoice.date };
+    inv = got.invoice; changed(true); paintDue();
+    say('Filled in ' + kindOf(inv).name.toLowerCase() + ' ' + inv.number + ' dated ' + formatDate(inv.date, inv.settings.dates) + '. Check it, then download: it stays on this list until you do.');
+  }
+  function repeatThis() {
+    if (blank()) { say('Add at least one line first.', true); return; }
+    if (store.repeats.length >= 50) { say('Up to 50 repeating invoices. Stop one you no longer need first.', true); return; }
+    const r = makeRepeat(snapshot(), every, now());
+    store.repeats = [...store.repeats, r]; keep(); paintDue();
+    say('Saved. It shows under Due to send from ' + formatDate(dueList([r], '')[0]?.next || '', inv.settings.dates) + '.');
+  }
   async function email() {
     const done = await savePdf();
     if (!done) return;
@@ -274,16 +362,20 @@ export function invoicePage({ el, button, note, pickFile, onDrop }) {
   const opener = pickFile('.json,.xlsx,.xlsm,.ods,.csv,.tsv', open);
   const bar = el('div', { class: 'dev-row inv-bar' }, opener,
     button('Download PDF', savePdf, { primary: true }), button('Excel', saveExcel, { tip: 'The invoice and its lines as a spreadsheet' }), button('Email it', email, { tip: 'Downloads the PDF and opens your mail app with the message written' }),
-    button('Next invoice', next, { tip: 'A copy with the next number and today’s date' }), button('New', () => { inv = fresh(); changed(true); say('A new invoice with your details.'); }),
+    button('Next ' + (kind === 'invoice' ? 'invoice' : kind), next, { tip: 'A copy with the next number and today’s date' }), button('New', () => { inv = fresh(); changed(true); say('A new ' + (kind === 'invoice' ? 'invoice' : kind) + ' with your details.'); }),
     button('Open', () => opener.click(), { tip: 'An invoice saved here, or an Excel or CSV sheet of lines or of many invoices' }));
   const more = el('div', { class: 'dev-row' }, button('Save to reopen later', saveFile, { tip: 'A small file you can open here again' }),
+    button('Remind me', remind, { tip: 'A calendar file for the due date' }),
+    (() => { const node = el('select', { 'aria-label': 'How often' }, EVERY.map(([id, name]) => el('option', { value: id }, name))); node.value = every; node.addEventListener('change', () => { every = node.value; }); return node; })(),
+    button('Repeat this ' + (kind === 'invoice' ? 'invoice' : kind), repeatThis, { tip: 'Keep it as a template; it shows under Due to send when the next one is due' }),
     button('Sample sheet for many invoices', sampleSheet, { tip: 'Fill it in, then Open it: every invoice number becomes a PDF' }), button('Show an example', () => { const keepFrom = inv.from.name ? inv.from : null; inv = sampleInvoice(now()); if (keepFrom) inv.from = keepFrom; changed(true); say('An example to look at. “New” clears it.'); }));
 
   onScreen = () => form.isConnected;
   receive = (given) => { inv = normalize(given, now()); changed(true); say('Opened what was read from your file. Check it, then download.'); };
   onDrop?.((file) => open(file));
   render();
+  paintDue();
   // The site can build this page twice in one move between tools, so what was handed over stays on offer for a moment.
   if (waiting) { const given = waiting; setTimeout(() => { if (waiting === given) waiting = null; }, 2000); receive(given); } else setTimeout(draw, 0);
-  return [bar, status, el('div', { class: 'inv-two' }, form, el('div', { class: 'inv-side' }, pages)), more, note('Your details, customers and items are remembered in this browser only. Nothing is uploaded.')];
+  return [bar, status, dueBox, el('div', { class: 'inv-two' }, form, el('div', { class: 'inv-side' }, pages)), more, note('Your details, customers and items are remembered in this browser only. Nothing is uploaded.')];
 }

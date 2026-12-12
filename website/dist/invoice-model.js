@@ -74,10 +74,10 @@ export function emptyInvoice(today = new Date()) {
     kind: 'invoice', number: 'INV-0001', date: iso, terms: 'net30', due: addDays(iso, 30), po: '', currency: 'USD',
     from: { name: '', address: '', email: '', phone: '', website: '', taxId: '' },
     to: { name: '', address: '', email: '', phone: '', taxId: '' },
-    shipTo: '', logo: null,
+    shipTo: '', logo: null, signatureImage: null,
     lines: [emptyLine()],
     taxes: [{ id: 't1', name: 'Tax', rate: 0 }],
-    taxMode: 'exclusive', discount: 0, discountType: 'percent', shipping: 0, shippingTaxed: false, paid: 0, reverseCharge: false, roundTo: 0,
+    taxMode: 'exclusive', discount: 0, discountType: 'percent', shipping: 0, shippingTaxed: false, paid: 0, payments: [], reverseCharge: false, roundTo: 0,
     notes: '', termsText: '', payment: '',
     pay: { type: 'none', name: '', iban: '', bic: '', upi: '', reference: '' },
     settings: { template: 'classic', accent: '', font: '', page: 'A4', numbers: 'en', dates: 'long', showUnit: false, showLineDiscount: false, showLineTax: false, showDetails: true, signature: false, labels: {} },
@@ -116,7 +116,13 @@ export function normalize(raw, today = new Date()) {
   for (const key of ['discount', 'shipping', 'paid', 'roundTo']) out[key] = Math.max(0, num(src[key]));
   out.shippingTaxed = !!src.shippingTaxed; out.reverseCharge = !!src.reverseCharge;
   for (const side of ['from', 'to']) { out[side] = { ...base[side] }; for (const key of Object.keys(base[side])) if (src[side] && key in src[side]) out[side][key] = str(src[side][key]).slice(0, 2000); }
-  out.logo = src.logo && typeof src.logo.data === 'string' && /^data:image\/(png|jpeg);base64,/.test(src.logo.data) ? { data: src.logo.data, width: num(src.logo.width) || 1, height: num(src.logo.height) || 1 } : null;
+  const picture = (p, max) => p && typeof p.data === 'string' && p.data.length <= max && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(p.data) ? { data: p.data, width: Math.max(1, num(p.width) || 1), height: Math.max(1, num(p.height) || 1) } : null;
+  out.logo = picture(src.logo, 3_000_000);
+  out.signatureImage = picture(src.signatureImage, 1_000_000);
+  // Money already received: a list of payments (a deposit, part payments). An old single "paid" amount becomes the first.
+  out.payments = (Array.isArray(src.payments) ? src.payments : []).filter((p) => p && typeof p === 'object').slice(0, 50).map((p) => ({ id: str(p.id) || newId(), date: isIso(p.date) ? p.date : '', note: str(p.note).slice(0, 80), amount: Math.max(0, num(p.amount)) }));
+  if (out.paid > 0 && !out.payments.length) out.payments = [{ id: newId(), date: '', note: '', amount: out.paid }];
+  out.paid = 0;
   out.taxes = (Array.isArray(src.taxes) ? src.taxes : base.taxes).slice(0, 6).map((t, i) => ({ id: str(t?.id) || 't' + (i + 1), name: str(t?.name).slice(0, 40) || 'Tax', rate: Math.max(0, Math.min(100, num(t?.rate))), ...(t?.compound ? { compound: true } : {}) }));
   if (!out.taxes.length) out.taxes = base.taxes;
   out.lines = (Array.isArray(src.lines) ? src.lines : base.lines).slice(0, 500).map((l) => ({
@@ -220,8 +226,13 @@ export function totals(invoice) {
   let rounding = 0;
   const step = toMinor(inv.roundTo, d);
   if (step > 0) { const snapped = roundHalf(total / step) * step; rounding = snapped - total; total = snapped; }
-  const paid = Math.min(Math.max(0, toMinor(inv.paid, d)), Math.max(0, total));
-  return { currency: c.code, decimals: d, lines, subtotal, lineDiscounts: lines.reduce((n, l) => n + l.discount, 0), discount: overall, shipping, taxes, tax, included, net: total - tax, rounding, total, paid, balance: total - paid };
+  // Payments are shown as they were made; what counts as paid never goes past the total.
+  const payments = (Array.isArray(inv.payments) ? inv.payments : []).map((p) => ({ id: p.id, date: p.date || '', note: p.note || '', amount: Math.max(0, toMinor(p.amount, d)) })).filter((p) => p.amount > 0);
+  const given = Math.max(0, toMinor(inv.paid, d)) + payments.reduce((n, p) => n + p.amount, 0);
+  const paid = Math.min(given, Math.max(0, total));
+  // Past this the sums can no longer be counted exactly in a JavaScript number.
+  const exact = [subtotal, total, given, ...lines.map((l) => l.gross)].every((v) => Math.abs(v) <= Number.MAX_SAFE_INTEGER);
+  return { currency: c.code, decimals: d, lines, subtotal, lineDiscounts: lines.reduce((n, l) => n + l.discount, 0), discount: overall, shipping, taxes, tax, included, net: total - tax, rounding, total, paid, payments, overpaid: Math.max(0, given - Math.max(0, total)), balance: total - paid, exact };
 }
 
 // "INV-0009" gives "INV-0010"; "2026/099" gives "2026/100"; no number gives a 1 on the end.
@@ -232,6 +243,15 @@ export function nextNumber(number) {
   if (!m) return s + '-1';
   const next = String(BigInt(m[2]) + 1n).padStart(m[2].length, '0');
   return m[1] + next + m[3];
+}
+
+// The next number for a kind of document, from the numbers already used on this device:
+// receipts go on from the last REC- number, quotes from the last QUO-, and invoices from the last
+// number that is not another kind's.
+export function numberFor(numbers, kind = 'invoice') {
+  const k = KINDS.find((x) => x.id === kind) || KINDS[0], others = KINDS.filter((x) => x.id !== k.id).map((x) => x.prefix);
+  const mine = (Array.isArray(numbers) ? numbers : []).map(str).filter((n) => n.trim() && (n.startsWith(k.prefix) || (k.id === 'invoice' && !others.some((p) => n.startsWith(p)))));
+  return mine.length ? nextNumber(mine[mine.length - 1]) : k.prefix + '0001';
 }
 
 // ---------- Spreadsheets ----------

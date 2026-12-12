@@ -8,7 +8,7 @@ const MAX_PAGES = 50;
 const MAX_PIXELS = 16e6;     // largest upscaled page
 const SMALL_LINE = 16;       // lines shorter than this (px) are read again at twice the size
 
-async function makeWorker(onProgress) {
+async function makeWorker(onProgress, psm = '3') {
   const T = await libs.tesseract();
   const worker = await T.createWorker('eng', 1, {
     ...libs.tesseractPaths(),
@@ -17,17 +17,17 @@ async function makeWorker(onProgress) {
   });
   // Automatic page segmentation: finds columns and table cells. The library's
   // default treats the page as one block, which interleaves columns.
-  await worker.setParameters({ tessedit_pageseg_mode: '3' });
+  await worker.setParameters({ tessedit_pageseg_mode: psm });
   return worker;
 }
 
 // sources: [Blob|HTMLCanvasElement]. Returns { pages: [{ text, confidence, pdf,
 // width, height, lines, pageWidth }] }. `lines` feed blocksFromOcr; `pageWidth`
 // is the page width in points for joinPdfs.
-export async function recognize(sources, { pdf = false, onPage } = {}) {
+export async function recognize(sources, { pdf = false, onPage, psm } = {}) {
   if (sources.length > MAX_PAGES) throw new Error('Up to ' + MAX_PAGES + ' pages at a time.');
   let worker;
-  try { worker = await makeWorker((p) => onPage?.(current, sources.length, p)); }
+  try { worker = await makeWorker((p) => onPage?.(current, sources.length, p), psm); }
   catch { throw new Error('The text reader couldn’t start. Reload the page and try again.'); }
   let current = 0;
   const pages = [];

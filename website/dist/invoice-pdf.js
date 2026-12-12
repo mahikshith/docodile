@@ -141,7 +141,11 @@ export async function invoicePdf(invoice, libs) {
   for (const x of t.taxes) rows.push([clean(x.name) + ' (' + formatQuantity(x.rate, s.numbers) + '%)' + (inv.taxMode === 'inclusive' ? ', included' : ''), money(x.amount)]);
   if (t.rounding) rows.push(['Rounding', money(t.rounding)]);
   const sumW = 230, sumX = W - M - sumW, totalH = base * 2.6;
-  const need = rows.length * base * 1.7 + totalH + (t.paid ? base * 1.7 + totalH : 0) + 16;
+  // Each payment is a line of its own; an old single "paid" amount with no list is one line.
+  const paidRows = t.paid ? (t.payments.length ? t.payments.map((p) => [L('paid') + (p.date ? ' ' + formatDate(p.date, s.dates) : '') + (p.note ? ' (' + p.note + ')' : ''), p.amount]) : [[L('paid'), t.paid]]) : [];
+  // A long note wraps under its date rather than being cut.
+  const paidLines = paidRows.map(([label, amount]) => [wrap(label, base - 0.5, sumW - 96).slice(0, 3), amount]);
+  const need = rows.length * base * 1.7 + totalH + (t.paid ? paidLines.reduce((n, [l]) => n + l.length, 0) * base * 1.45 + paidLines.length * base * 0.3 + totalH : 0) + 16;
   if (y - need < bottom) newPage();
   y -= 10;
   const sumsTop = y;
@@ -153,7 +157,11 @@ export async function invoicePdf(invoice, libs) {
     draw(key, sumX, y - 5, { font: F.b, size: base + 1.5, color }); draw(value, sumX, y - 5, { font: F.b, size: base + (strong ? 3.5 : 1.5), align: 'right', w: sumW - pad, color });
     y -= totalH;
   };
-  if (t.paid) { big(L('total'), money(t.total), false); draw(L('paid'), sumX, y + 2, { color: grey }); draw(money(-t.paid), sumX, y + 2, { align: 'right', w: sumW - pad }); y -= base * 1.7; big(L('balance'), money(t.balance), true); }
+  if (t.paid) {
+    big(L('total'), money(t.total), false);
+    for (const [label, amount] of paidLines) { label.forEach((l, k) => draw(l, sumX, y + 2 - k * base * 1.45, { color: grey, size: base - 0.5 })); draw(money(-amount), sumX, y + 2, { align: 'right', w: sumW - pad }); y -= label.length * base * 1.45 + base * 0.3; }
+    big(L('balance'), money(t.balance), true);
+  }
   else big(L('total'), money(t.total), true);
   const sumsEnd = y;
 
@@ -181,7 +189,16 @@ export async function invoicePdf(invoice, libs) {
     } catch { /* too long for a code: the bank details are still printed */ }
   }
   y = Math.min(ny, page === pages[pages.length - 1] ? sumsEnd : ny);
-  if (s.signature) { if (y - 60 < bottom) newPage(); const sx = W - M - 180; rule(sx, W - M, y - 46, grey, 0.75); draw('Signature', sx, y - 50, { size: base - 1.5, color: grey }); }
+  // A signature picture sits on the line, above the word Signature.
+  let sign = null;
+  if (inv.signatureImage) { try { const bytes = Uint8Array.from(atob(inv.signatureImage.data.split(',')[1]), (c) => c.charCodeAt(0)); sign = /^data:image\/png/.test(inv.signatureImage.data) ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes); } catch { sign = null; } }
+  if (s.signature || sign) {
+    const k = sign ? Math.min(170 / sign.width, 50 / sign.height, 1) : 0, sh = sign ? sign.height * k : 0, room = 60 + sh;
+    if (y - room < bottom) { newPage(); y = H - M; }
+    const sx = W - M - 180, lineY = y - 46 - Math.max(0, sh - 36);
+    if (sign) page.drawImage(sign, { x: sx + 4, y: lineY + 2, width: sign.width * k, height: sh });
+    rule(sx, W - M, lineY, grey, 0.75); draw('Signature', sx, lineY - 4, { size: base - 1.5, color: grey });
+  }
   if (pages.length > 1) pages.forEach((p, i) => { page = p; draw(inv.number + '  ·  ' + L('page') + ' ' + (i + 1) + ' / ' + pages.length, M, M - 6, { size: base - 1.5, color: grey, align: 'right', w: W - 2 * M }); });
   pdf.setTitle(clean(kindOf(inv).name + ' ' + inv.number));
   return { bytes: await pdf.save(), pages: pages.length };
