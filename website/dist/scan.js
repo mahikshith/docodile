@@ -51,9 +51,54 @@ export function otsu(gray) {
 export function findPage(img) {
   const { gray, width: w, height: h, scale } = shrinkGray(img);
   const t = otsu(gray);
+  // A shadow across the sheet splits it at the first cut (lit paper against
+  // everything else), and the lit part alone can look like a whole sheet when
+  // the shadow's edge is straight. Paper in shadow is still brighter than most
+  // desks, so lower cuts are tried too. A bigger clean outline replaces a
+  // smaller one only when the part it adds has writing on it: that is paper
+  // in shadow. A part with nothing written on it is desk, and is left out.
+  let best = null, clean = null;
+  const fine = shrinkGray(img, 640), ink = inkMap(fine.gray, fine.width, fine.height), up = fine.scale / scale;   // writing shows better at twice the size
+  for (let step = 0; step <= 8; step++) {
+    const found = sheetAt(gray, w, h, t * (1 - 0.08 * step));
+    if (!found) continue;
+    if (!best || found.fill > best.fill + 0.02) best = found;
+    if (found.fill < 0.93) continue;
+    if (!clean) clean = found;
+    else if (found.area > 1.08 * clean.area && writtenBetween(ink, fine.width, fine.height, clean.corners.map(([x, y]) => [x * up, y * up]), found.corners.map(([x, y]) => [x * up, y * up]))) clean = found;
+  }
+  best = clean || best;
+  if (!best) return null;
+  // A hair inside the edge, so no strip of desk shows on the clean page.
+  const corners = best.corners, mx = corners.reduce((a, p) => a + p[0], 0) / 4, my = corners.reduce((a, p) => a + p[1], 0) / 4;
+  const quad = corners.map(([x, y]) => [x + (mx - x) * 0.012, y + (my - y) * 0.012]).map(([x, y]) => [Math.min(img.width, Math.max(0, x / scale)), Math.min(img.height, Math.max(0, y / scale))]);
+  if (quadArea(quad) <= 0.1 * img.width * img.height) return null;
+  quad.fill = best.fill;   // how much of the outline the bright patch fills: near 1 for a real sheet
+  return quad;
+}
+
+// Pixels that are clearly darker than the brightest thing right next to them: writing, at this size.
+function inkMap(gray, w, h) {
+  const rows = new Float32Array(w * h), ink = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let m = 0; for (let d = -2; d <= 2; d++) { const v = gray[y * w + Math.min(w - 1, Math.max(0, x + d))]; if (v > m) m = v; } rows[y * w + x] = m; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let m = 0; for (let d = -2; d <= 2; d++) { const v = rows[Math.min(h - 1, Math.max(0, y + d)) * w + x]; if (v > m) m = v; } if (gray[y * w + x] < 0.72 * m && m - gray[y * w + x] >= 32) ink[y * w + x] = 1; }   // by share and by amount: grain and camera noise on a dim desk are neither
+  return ink;
+}
+const inQuad = (q, x, y) => { for (let i = 0; i < 4; i++) { const [x1, y1] = q[i], [x2, y2] = q[(i + 1) % 4]; if ((x2 - x1) * (y - y1) - (y2 - y1) * (x - x1) < 0) return false; } return true; };
+// Is there writing in the part of `outer` that `inner` leaves out? The edges themselves (a rim 8 pixels wide) don't count.
+function writtenBetween(ink, w, h, inner, outer) {
+  const shrink = (q, by) => { const mx = q.reduce((a, p) => a + p[0], 0) / 4, my = q.reduce((a, p) => a + p[1], 0) / 4; return q.map(([x, y]) => { const d = Math.hypot(x - mx, y - my) || 1; return [x + (mx - x) * by / d, y + (my - y) * by / d]; }); };
+  const core = shrink(outer, 8), rim = shrink(inner, -8);
+  let area = 0, marks = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (inQuad(core, x + 0.5, y + 0.5) && !inQuad(rim, x + 0.5, y + 0.5)) { area++; marks += ink[y * w + x]; }
+  return area > 0 && marks > 0.03 * area;
+}
+
+// The biggest patch brighter than `cut` and its four-sided outline, in the small picture's pixels.
+function sheetAt(gray, w, h, cut) {
   // Rules and dark bars that cross the whole sheet would cut it into strips,
   // so close small gaps in the bright mask before looking for the sheet.
-  const bright = close(Uint8Array.from(gray, (v) => v > t ? 1 : 0), w, h, Math.max(2, Math.round(Math.max(w, h) / 120)));
+  const bright = close(Uint8Array.from(gray, (v) => v > cut ? 1 : 0), w, h, Math.max(2, Math.round(Math.max(w, h) / 120)));
   const label = new Int32Array(w * h).fill(-1);
   const stack = [];
   let best = null;
@@ -84,10 +129,7 @@ export function findPage(img) {
   for (const [y, [x0, x1]] of best.rows) points.push([x0, y], [x0, y + 1], [x1 + 1, y], [x1 + 1, y + 1]);
   const corners = fourSides(hull(points), Math.max(w, h));
   if (!corners) return null;
-  // A hair inside the edge, so no strip of desk shows on the clean page.
-  const mx = corners.reduce((a, p) => a + p[0], 0) / 4, my = corners.reduce((a, p) => a + p[1], 0) / 4;
-  const quad = corners.map(([x, y]) => [x + (mx - x) * 0.012, y + (my - y) * 0.012]).map(([x, y]) => [Math.min(img.width, Math.max(0, x / scale)), Math.min(img.height, Math.max(0, y / scale))]);
-  return quadArea(quad) > 0.1 * img.width * img.height ? quad : null;
+  return { corners, area: best.area, fill: Math.min(1, best.area / (quadArea(corners) || 1)) };
 }
 
 // Andrew's monotone chain; returns the hull clockwise on screen (y down).
@@ -303,7 +345,7 @@ export function rotate(img, turns = 1) {
 
 // Dark pixels are slid along each test angle; at the right one, text lines
 // pile up into sharp bands. Returns the tilt in degrees (counter-clockwise as
-// you look at it), how sharp the bands are there (1 = no bands at all), and
+// you look at it), how sharp the bands are there (1 = an even spread, no bands), and
 // the usual height of a band in pixels (about the height of a small letter).
 export function textBands(gray, width, height, { range = 6, threshold = 140 } = {}) {
   const xs = [], ys = [];
@@ -322,12 +364,13 @@ export function textBands(gray, width, height, { range = 6, threshold = 140 } = 
   const rough = best(-range, range, 0.5);
   const angle = Math.round(best(rough - 0.5, rough + 0.5, 0.05) * 100) / 100;
   const sum = score(angle);
-  let used = 0, max = 0; for (const b of bins) { if (b) used++; if (b > max) max = b; }
+  let first = -1, last = 0, max = 0; bins.forEach((b, i) => { if (b) { if (first < 0) first = i; last = i; } if (b > max) max = b; });
+  const span = last - first + 1;   // bands with gaps between them score above 1; an even spread scores 1
   const runs = []; let run = 0;
   for (const b of bins) { if (b >= 0.4 * max) run++; else { if (run) runs.push(run); run = 0; } }
   if (run) runs.push(run);
   runs.sort((a, b) => a - b);
-  return { angle, sharp: sum * used / (xs.length * xs.length), body: (runs[runs.length >> 1] || 0) * stride };
+  return { angle, sharp: sum * span / (xs.length * xs.length), body: (runs[runs.length >> 1] || 0) * stride };
 }
 
 export const skewAngle = (gray, width, height, options) => textBands(gray, width, height, options).angle;
@@ -365,7 +408,7 @@ export function invert(img) {
 // left outside it has to be plain: bright writing out there means a dark
 // banner or sidebar of the page itself, which must not be cut away.
 export function sheetStandsOut(img, quad) {
-  if (!quad) return false;
+  if (!quad || (quad.fill ?? 1) < 0.9) return false;
   const { width: W, height: H } = img, near = (v, edge) => Math.abs(v - edge) < 0.02 * Math.max(W, H);
   const [a, b, c, d] = quad;
   const flush = [near(a[1], 0) && near(b[1], 0), near(b[0], W) && near(c[0], W), near(c[1], H) && near(d[1], H), near(d[0], 0) && near(a[0], 0)].filter(Boolean).length;

@@ -113,6 +113,6 @@ When a job finishes, a green card says what was saved. **Use it for another job*
 - **"Too large when unpacked."** Office files are limited to 60 MB, and 200 MB once unpacked.
 - **A PDF made from Word looks different from Word.** That is expected: see "Word to PDF" above. For an exact copy, print to PDF from Word itself.
 - **Odd characters in a PDF.** Emoji, Chinese, Japanese, Korean, Arabic and similar scripts are drawn as small pictures, so they show but can't be selected as text.
-- **OCR got words wrong.** It reads English print. Photos taken at an angle, handwriting and low-resolution scans do poorly.
+- **OCR got words wrong.** It reads English print. Shadows, a tilt, a page on its side or upside down and a photo of a sheet on a desk are put right before reading, and the summary says what was done. Handwriting, and small dim photos that a chat app has shrunk, still do poorly: use the original photo.
 
 What each conversion keeps and drops, and how it was tested, is in [conversions.md](conversions.md).

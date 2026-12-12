@@ -81,7 +81,7 @@ const TOOL = {
   compress: { title: 'Shrink PDF', rows: [['You get', 'The same PDF, smaller, with photos re-saved at a lower resolution'], ['Keeps', 'Text, fonts and drawings, sharp and selectable'], ['Note', 'If it can’t get smaller you get the original back']] },
   sign: { title: 'Sign', rows: [['You get', 'Your drawn signature placed on the page you pick'], ['Note', 'A visible signature, not a certificate-based digital signature']] },
   squeeze: { title: 'Shrink images', rows: [['You get', 'Smaller files at up to 2560 px, tuned with MozJPEG and OxiPNG'], ['Drops', 'Camera details like location']] },
-  ocr: { title: 'Read the text', rows: [['You get', 'The words in the image, with headings, lists and tables kept, to save as Word, Markdown or text'], ['Also', 'A searchable PDF of the image'], ['Note', 'English only for now. Clear, straight photos work best']] },
+  ocr: { title: 'Read the text', rows: [['You get', 'The words in the image, with headings, lists and tables kept, to save as Word, Markdown or text'], ['Also', 'A searchable PDF that looks like the page'], ['Fixed first', 'Shadows, a tilt, a page on its side, a sheet photographed on a desk'], ['Note', 'English only for now. Handwriting does poorly']] },
   edit: { title: 'Edit', rows: [['You get', 'The text in the editor, already humanized, with every change marked'], ['Then', 'Undo any change, edit by hand, copy or download']] },
   protect: { title: 'Lock with a password', rows: [['You get', 'The same PDF, needing a password to open (AES-256)']] },
   unlock: { title: 'Remove the password', rows: [['You get', 'A copy that opens without a password'], ['Needs', 'The password, typed once']] },

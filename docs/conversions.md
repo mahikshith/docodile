@@ -62,6 +62,8 @@ Nothing written by the site carries a producer, author or date.
 - **Unwrapped slide text** (`wrap="none"`) is still aligned inside its box.
 - **PDF to PowerPoint text removal** relies on a private pdf.js method (`_renderPageChunk`, pdf.js 4.10.38). If it disappears after an upgrade the slides fall back to a full picture with no text boxes. Re-check after any pdf.js update.
 - **OCR** uses automatic page segmentation and rebuilds reading order from line positions; Tesseract's own block order is wrong on multi-column pages.
+- **OCR reads each page up a ladder** (`recognize` in `conv-ocr.js`, pixel work in `scan.js`), and only as far as the page needs: (1) the picture is got ready: a sheet lying on a desk is cut out and flattened (`findPage`, only when `sheetStandsOut`), a dark page is turned light, shadows are evened out (`clean`), a tilt of up to 20° is levelled (`textBands`); (2) it is read; small print, or a poor reading of middling print, is read again enlarged; (3) a reading that is still weak, or lines that run down the page, gets the other three ways up tried on a small copy; (4) a page with cells side by side is read a second way (Tesseract mode 4) that keeps table rows whole. At every rung the reading with more trusted letters (`strength`) is kept, so a rung can't make a page worse, only slower. Word boxes are in the pixels of the straightened picture.
+- **The searchable PDF is ours**, not Tesseract's (`pagePdf`): the straightened page in its own colours as a JPEG, with each word written over itself in text render mode 3 and squeezed (`Tz`) to its width. Tesseract's PDF would show the cleaned grey picture the reader works on.
 
 ## How a PDF page is read (11 December 2026)
 
@@ -109,7 +111,8 @@ That pass found and fixed:
 - Charts are not drawn from their data in any route.
 - Markdown tables written to Word can give a short first column less width than it needs.
 - PDF to Word can put a full-width abstract after the first column on two-column papers.
-- OCR was measured on synthetic scans (0 to 2% word errors at 100 dpi and up) and spot-checked on 11 real ones; phone photos taken at an angle do badly.
+- OCR is measured on a hard-case set of 68 pictures (12 December 2026; `website/scripts/ocr-bench/`: `gen.py` draws and damages the pages, `bench.mjs` reads them in Chromium and scores them; run it before and after any change to `conv-ocr.js` or `scan.js`): a letter, an invoice, a till receipt and a two-column page, each damaged 6 to 21 ways (100 and 72 dpi, blur, noise, heavy JPEG, tilted 2° and 7°, turned 90° and 180°, uneven light, a shadow, faint print, tinted paper, white on dark, folds and a stain, and photos on a desk at an angle, with a shadow, dim, or small as from a chat app). On the 62 pictures of the first three pages, words read went from 61% to 92% and numbers from 55% to 89%; pictures with under half the words read went from 19 to 3; a page takes 3.3 s on average, up from 1.5 s. What still fails: small, dim, soft photos (letters under about 8 pixels high after a messenger has shrunk the picture), where 30 to 50% of words are read.
+- PaddleOCR (PP-OCRv4 mobile, detection and recognition through onnxruntime-web's WASM build, no eval, runs under our CSP) was tried on the same 68 pictures from the same cleaned picture: 85% of words against our 92%, 7.3 s a page against 3.3 s, and about 30 MB more to download (18 MB gzipped). It was better on 4 pictures (heavy blur), worse on 24. It is not shipped. It would be the way to add Chinese, Japanese and Korean.
 - The outputs were checked in LibreOffice and with python-docx and python-pptx. They were not opened in Microsoft Office or Keynote.
 - CSV files with more than about ten thousand rows take 10 to 25 seconds to turn into a PDF.
 

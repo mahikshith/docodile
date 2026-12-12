@@ -3,31 +3,78 @@
 // (headings, paragraphs, lists, tables, columns), or a searchable PDF that keeps
 // the page images and puts invisible, selectable text on top.
 import * as libs from './libs.js';
+import { findPage, sheetStandsOut, sheetSize, warp, clean, isDarkPage, invert, shrinkGray, textBands, transposed } from './scan.js';
 
 const MAX_PAGES = 50;
 const MAX_PIXELS = 16e6;     // largest upscaled page
 const SMALL_LINE = 16;       // lines shorter than this (px) are read again at twice the size
 
-async function makeWorker(onProgress, psm = '3') {
+async function makeWorker(onProgress) {
   const T = await libs.tesseract();
-  const worker = await T.createWorker('eng', 1, {
+  return T.createWorker('eng', 1, {
     ...libs.tesseractPaths(),
     logger: (m) => { if (m.status === 'recognizing text') onProgress?.(m.progress); },
     errorHandler: () => {},
   });
-  // Automatic page segmentation: finds columns and table cells. The library's
-  // default treats the page as one block, which interleaves columns.
-  await worker.setParameters({ tessedit_pageseg_mode: psm });
-  return worker;
+}
+
+// One reading of a picture. Mode 3 finds columns and blocks by itself; mode 4
+// reads the page as one column of lines, which keeps the cells of a table row
+// together (mode 3 drops narrow number columns and cuts prices in two).
+async function read(worker, image, mode, pdf = false) {
+  await worker.setParameters({ tessedit_pageseg_mode: mode });
+  const { data } = await worker.recognize(image, {}, { text: true, blocks: true, pdf });
+  return data;
+}
+
+// How much of a reading can be trusted: letters and digits in words the engine is sure of.
+const tessWords = (data) => tessLines(data.blocks).flatMap((l) => l.words || []);
+const letters = (text) => (text.match(/[\p{L}\p{N}]/gu) || []).length;
+function strength(data) {
+  let sure = 0, all = 0;
+  for (const w of tessWords(data)) {
+    const n = letters(w.text); all += n;
+    // Words that stand on end don't count: the engine can read a page lying on its side, but nothing after it can use that.
+    if (w.confidence >= 60 && (n < 3 || w.bbox.x1 - w.bbox.x0 > w.bbox.y1 - w.bbox.y0)) sure += n;
+  }
+  return { sure, all, weak: all < 8 || sure < 0.55 * all };
+}
+
+// Lines that sit beside another line. Short ones (table cells, form fields,
+// prices) are the sign that mode 4 is worth a try; long ones side by side are
+// columns of prose, which mode 3 already reads in the right order.
+function sideBySide(data) {
+  const lines = tessLines(data.blocks).map((l) => ({ ...l.bbox, words: (l.words || []).length })).sort((a, b) => a.y0 - b.y0);
+  let cells = 0, columns = 0;
+  for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length && lines[j].y0 < lines[i].y1; j++) {
+    const a = lines[i], b = lines[j], overlap = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+    if (overlap > 0.5 * Math.min(a.y1 - a.y0, b.y1 - b.y0) && (a.x1 < b.x0 || b.x1 < a.x0)) { if (a.words >= 5 && b.words >= 5) columns++; else cells++; }
+  }
+  return cells >= 2 && cells > columns;
 }
 
 // sources: [Blob|HTMLCanvasElement]. Returns { pages: [{ text, confidence, pdf,
-// width, height, lines, pageWidth }] }. `lines` feed blocksFromOcr; `pageWidth`
-// is the page width in points for joinPdfs.
-export async function recognize(sources, { pdf = false, onPage, psm } = {}) {
+// width, height, lines, pageWidth, fixed }] }. `lines` feed blocksFromOcr;
+// `pageWidth` is the page width in points for joinPdfs; `fixed` lists what was
+// put right before reading ('sheet', 'dark', 'tilt', 'turn', 'enlarged').
+// Word boxes are in the pixels of the straightened picture, which is what the
+// one-page searchable PDF in `pdf` shows (in its own colours, not the cleaned
+// grey the reader works on). With keep set, that picture comes back as `picture`.
+//
+// Each page goes up a ladder, and only as far as it needs to:
+//   1. the picture is got ready: a sheet lying on a desk is cut out and
+//      flattened, a dark page is turned light, shadows are evened out, a tilt
+//      is levelled;
+//   2. it is read; small print, or a poor reading of middling print, is read
+//      again enlarged and the stronger reading kept;
+//   3. a reading that is still weak (or lines that run down the page) gets the
+//      other three ways up tried on a small copy, and the best one wins;
+//   4. a page with cells side by side is read a second way that keeps rows
+//      whole, and that reading is kept unless it read clearly less.
+export async function recognize(sources, { pdf = false, onPage, keep = false, prepare: ready = true } = {}) {
   if (sources.length > MAX_PAGES) throw new Error('Up to ' + MAX_PAGES + ' pages at a time.');
   let worker;
-  try { worker = await makeWorker((p) => onPage?.(current, sources.length, p), psm); }
+  try { worker = await makeWorker((p) => onPage?.(current, sources.length, p)); }
   catch { throw new Error('The text reader couldn’t start. Reload the page and try again.'); }
   let current = 0;
   const pages = [];
@@ -35,24 +82,93 @@ export async function recognize(sources, { pdf = false, onPage, psm } = {}) {
     for (const source of sources) {
       current++;
       onPage?.(current, sources.length, 0);
-      const want = { text: true, blocks: true, pdf };
-      let { data } = await worker.recognize(source, {}, want), scale = 1;
-      const lineHeight = median(tessLines(data.blocks).map((l) => l.bbox.y1 - l.bbox.y0));
       const bitmap = await openBitmap(source);
-      if (bitmap && lineHeight && lineHeight < SMALL_LINE) {
-        // Whole factors only: in tests ×2 kept ruled tables readable where ×1.8 or ×2.4 lost them.
-        scale = Math.min(lineHeight < 8 ? 3 : 2, Math.sqrt(MAX_PIXELS / (bitmap.width * bitmap.height)));
-        if (scale > 1.15) ({ data } = await worker.recognize(enlarge(bitmap, scale), {}, want)); else scale = 1;
+      const got = bitmap ? prepare(bitmap, ready, pdf || keep) : null, fixed = got ? got.fixed : [];
+      let image = got ? got.canvas : source, picture = got?.picture, scale = 1;
+      let data = await read(worker, image, '3', pdf && !got);
+      // The tilt is measured from dark streaks, and a desk's grain or a ruled form can fool it: a poor reading is checked against the picture as it came.
+      if (got?.untilted && strength(data).weak) {
+        const plain = await read(worker, got.untilted.canvas, '3');
+        if (strength(plain).sure > strength(data).sure) { data = plain; image = got.untilted.canvas; picture = got.untilted.picture; fixed.splice(fixed.indexOf('tilt'), 1); }
+      }
+      const size = got ? { width: image.width, height: image.height } : null;
+      const lineHeight = median(tessLines(data.blocks).map((l) => l.bbox.y1 - l.bbox.y0));
+      // Whole factors only: in tests ×2 kept ruled tables readable where ×1.8 or ×2.4 lost them.
+      if (size && lineHeight && (lineHeight < SMALL_LINE || (strength(data).weak && lineHeight < 2 * SMALL_LINE))) {
+        const factor = Math.min(lineHeight < 8 ? 3 : 2, Math.sqrt(MAX_PIXELS / (size.width * size.height)));
+        if (factor > 1.15) {
+          const big = enlarge(image, factor), again = await read(worker, big, '3');
+          if (strength(again).sure >= strength(data).sure) { image = big; data = again; scale = factor; fixed.push('enlarged'); }
+        }
+      }
+      if (got && ready && (strength(data).weak || got.sideways)) {
+        const small = fit(image, TRY_SIDE), order = got.sideways ? [1, 3, 2] : [2, 1, 3];
+        let best = 0, top = strength(await read(worker, small, '3')).sure;
+        for (const turns of order) {
+          const s = strength(await read(worker, turned(small, turns), '3'));
+          if (!s.weak && s.sure > 1.3 * top + 8) { best = turns; top = s.sure; }
+          else if (best) break;   // found it; the rest can only be worse
+        }
+        if (best) {
+          image = turned(image, best); data = await read(worker, image, '3'); fixed.push('turn');
+          if (picture) picture = turned(picture, best);
+          if (best % 2) [size.width, size.height] = [size.height, size.width];
+        }
+      }
+      if (sideBySide(data)) {
+        const other = await read(worker, image, '4', pdf && !got);
+        // Rows kept whole are worth more than a few letters: the second way wins unless it read clearly less.
+        if (strength(other).sure >= 0.97 * strength(data).sure) data = other;
       }
       const page = pageFromTesseract(data.blocks, scale);
-      if (bitmap) { page.width = bitmap.width; page.height = bitmap.height; }
+      if (size) { page.width = size.width; page.height = size.height; }
+      const moved = fixed.includes('sheet') || fixed.includes('turn');
+      const pageWidth = (!moved && source.pageWidth) || paperWidth(page.width, page.height, !moved && source instanceof Blob ? imageDpi(new Uint8Array(await source.slice(0, 65536).arrayBuffer())) : 0);
+      const made = pdf ? (picture ? await pagePdf(picture, page, pageWidth) : data.pdf ? new Uint8Array(data.pdf) : null) : null;
+      pages.push({ text: data.text || '', confidence: data.confidence || 0, pdf: made, ...page, pageWidth, fixed, ...(keep && picture ? { picture } : {}) });
       bitmap?.close?.();
-      const pageWidth = source.pageWidth || paperWidth(page.width, page.height, source instanceof Blob ? imageDpi(new Uint8Array(await source.slice(0, 65536).arrayBuffer())) : 0);
-      pages.push({ text: data.text || '', confidence: data.confidence || 0, pdf: data.pdf ? new Uint8Array(data.pdf) : null, ...page, pageWidth });
     }
   } finally { await worker.terminate().catch(() => {}); }
   return { pages };
 }
+
+// One searchable page: the picture, and each word written on top of itself in
+// invisible ink (text render mode 3), stretched to the width it has in the picture.
+async function pagePdf(picture, page, pageWidth) {
+  const L = await libs.pdfLib();
+  const doc = await L.PDFDocument.create({ updateMetadata: false });
+  const blob = await new Promise((done) => picture.toBlob(done, 'image/jpeg', 0.85));
+  const image = await doc.embedJpg(new Uint8Array(await blob.arrayBuffer()));
+  const k = pageWidth / page.width, W = pageWidth, H = page.height * k;
+  const sheet = doc.addPage([W, H]);
+  sheet.drawImage(image, { x: 0, y: 0, width: W, height: H });
+  const plain = await doc.embedFont(L.StandardFonts.Helvetica);
+  let wide = null, known = null;   // a full font, only when a word has letters the standard one can't write
+  sheet.pushOperators(L.pushGraphicsState(), L.setTextRenderingMode(L.TextRenderingMode.Invisible));
+  for (const line of page.lines) {
+    const size = Math.max(1, (line.y1 - line.y0) * k * 0.78);
+    for (const word of line.words) {
+      let text = word.text, font = plain;
+      if (!WINANSI.test(text)) {
+        if (!wide) {
+          doc.registerFontkit(await libs.fontkit());
+          wide = await doc.embedFont(await libs.fontBytes('NotoSans-Regular.ttf'), { subset: false });
+          known = new Set(wide.getCharacterSet());
+        }
+        text = Array.from(text).filter((ch) => known.has(ch.codePointAt(0))).join(''); font = wide;
+      }
+      if (!text) continue;
+      const natural = font.widthOfTextAtSize(text, size), width = (word.x1 - word.x0) * k;
+      if (!(natural > 0) || !(width > 0)) continue;
+      sheet.pushOperators(L.setCharacterSqueeze(Math.max(5, Math.min(1000, 100 * width / natural))));
+      sheet.drawText(text, { x: word.x0 * k, y: H - line.y1 * k + 0.22 * size, size, font });
+    }
+  }
+  sheet.pushOperators(L.popGraphicsState());
+  return doc.save();
+}
+// What the standard PDF fonts can write: Latin-1 and the few extras of WinAnsi.
+const WINANSI = /^[\x20-\x7e\xa0-\xff€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]*$/;
 
 // A photo's EXIF rotation is applied, the way Tesseract applies it itself.
 async function openBitmap(source) {
@@ -67,6 +183,64 @@ function enlarge(bitmap, scale) {
   context.imageSmoothingQuality = 'high';
   context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+const fit = (image, longest) => { const scale = longest / Math.max(image.width, image.height); return scale < 1 ? enlarge(image, scale) : image; };
+
+// The picture turned a quarter turn clockwise, `turns` times.
+function turned(image, turns) {
+  const canvas = document.createElement('canvas'), side = turns % 2;
+  canvas.width = side ? image.height : image.width; canvas.height = side ? image.width : image.height;
+  const context = canvas.getContext('2d');
+  context.translate(canvas.width / 2, canvas.height / 2); context.rotate(turns * Math.PI / 2);
+  context.drawImage(image, -image.width / 2, -image.height / 2);
+  return canvas;
+}
+
+// ---------- Getting a picture ready ----------
+
+const WORK_SIDE = 3200;   // the longest side worked on: a 12-megapixel photo of a page still has 30-pixel letters at this size
+const TRY_SIDE = 1500;    // the small copy used to find which way up a page is
+
+// bitmap → { canvas, picture, fixed, sideways }. The canvas is what the reader
+// sees: grey, evenly lit and level. `picture` (when asked for) is the same view
+// in the photo's own colours. With `ready` off the picture is only drawn.
+function prepare(bitmap, ready = true, wantPicture = false) {
+  const fixed = [];
+  const start = enlarge(bitmap, Math.min(1, WORK_SIDE / Math.max(bitmap.width, bitmap.height)));
+  if (!ready) return { canvas: start, picture: wantPicture ? start : null, fixed, sideways: false };
+  let img = start.getContext('2d').getImageData(0, 0, start.width, start.height);
+  // A sheet of paper photographed on a desk: cut it out and flatten it.
+  const quad = findPage(img);
+  if (sheetStandsOut(img, quad)) { const { width, height } = sheetSize(quad, WORK_SIDE); img = warp(img, quad, width, height); fixed.push('sheet'); }
+  const colour = wantPicture ? (fixed.length ? toCanvas(img) : start) : null;
+  if (isDarkPage(img)) { img = invert(img); fixed.push('dark'); }
+  img = clean(img, 'grey');
+  // Tilt, and whether the lines run across or down, measured on a small copy.
+  const small = shrinkGray(img, 900), bands = textBands(small.gray, small.width, small.height, { range: 20, threshold: 150 });
+  const down = textBands(transposed(small.gray, small.width, small.height), small.height, small.width, { range: 20, threshold: 150 });
+  const sideways = down.sharp > 1.25 * bands.sharp, tilt = sideways ? 0 : bands.angle, flat = toCanvas(img);
+  if (Math.abs(tilt) < 0.3) return { canvas: flat, picture: colour, fixed, sideways };
+  fixed.push('tilt');
+  return { canvas: levelled(flat, tilt), picture: colour && levelled(colour, tilt), fixed, sideways, untilted: { canvas: flat, picture: colour } };
+}
+
+function toCanvas(img) {
+  const canvas = document.createElement('canvas'); canvas.width = img.width; canvas.height = img.height;
+  canvas.getContext('2d').putImageData(new ImageData(img.data, img.width, img.height), 0, 0);
+  return canvas;
+}
+
+// The picture turned by `tilt` degrees so its lines lie level. The canvas grows so no corner is lost.
+function levelled(image, tilt) {
+  const rad = tilt * Math.PI / 180, cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(image.width * cos + image.height * sin); canvas.height = Math.ceil(image.width * sin + image.height * cos);
+  const context = canvas.getContext('2d');
+  context.imageSmoothingQuality = 'high';
+  context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
+  context.translate(canvas.width / 2, canvas.height / 2); context.rotate(rad);
+  context.drawImage(image, -image.width / 2, -image.height / 2);
   return canvas;
 }
 
@@ -294,6 +468,9 @@ function findGutter(rows, em) {
   const left = open.map((r) => r.words.filter((w) => w.x1 < middle)).filter((w) => w.length), right = open.map((r) => r.words.filter((w) => w.x0 > middle)).filter((w) => w.length);
   const from = Math.max(...left.map((w) => w[w.length - 1].x1)), to = Math.min(...right.map((w) => w[0].x0));
   if (left.length < 3 || right.length < 3 || to - from < em / 2) return null;
+  // A side that is mostly numbers is a table's columns, not a column of prose.
+  const numbers = (side) => { const all = side.flat(); return all.filter((w) => /^[\p{Sc}(+-]?[\d.,:%/-]*\d[\d.,:%/-]*\)?$/u.test(w.text)).length / (all.length || 1); };
+  if (numbers(left) > 0.5 || numbers(right) > 0.5) return null;
   const leftEdge = Math.min(...left.map((w) => w[0].x0)), full = left.filter((w) => w[w.length - 1].x1 > from - (from - leftEdge) * 0.25).length;
   if (full < left.length * 0.4 || mean(left.map((w) => w.length)) < 2.5 || mean(right.map((w) => w.length)) < 2.5) return null;
   return { x: (from + to) / 2, covers: (row) => covers(row, (from + to) / 2) };

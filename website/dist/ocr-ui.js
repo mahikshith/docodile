@@ -33,8 +33,18 @@ export async function loadOcr(list) {
     const text = textFromOcr(result.pages);
     const confidence = Math.round(result.pages.reduce((s, p) => s + p.confidence, 0) / result.pages.length);
     $('ocr-text').value = text;
-    say(text.trim() ? 'Found ' + text.split(/\s+/).filter(Boolean).length.toLocaleString() + ' words on ' + result.pages.length + (result.pages.length === 1 ? ' page' : ' pages') + ' · ' + (confidence >= 85 ? 'clear read' : confidence >= 65 ? 'mostly clear, check it' : 'hard to read, check carefully') : 'No text found. Try a sharper, straighter scan.');
+    say(text.trim() ? 'Found ' + text.split(/\s+/).filter(Boolean).length.toLocaleString() + ' words on ' + result.pages.length + (result.pages.length === 1 ? ' page' : ' pages') + ' · ' + (confidence >= 85 ? 'clear read' : confidence >= 65 ? 'mostly clear, check it' : 'hard to read, check carefully') + fixedNote(result.pages) : 'No text found. Try a sharper photo with more light.');
   } catch (error) { if (version === generation) { $('ocr-output').hidden = true; fail(error.message); } }
+}
+
+// What was put right before reading, said once for the whole file.
+function fixedNote(pages) {
+  const did = new Set(pages.flatMap((p) => p.fixed || [])), said = [];
+  if (did.has('sheet')) said.push('page cut out of the photo');
+  if (did.has('turn')) said.push('turned upright');
+  if (did.has('tilt')) said.push('straightened');
+  if (did.has('dark')) said.push('dark page read as light');
+  return said.length ? ' · ' + said.join(', ') : '';
 }
 
 function fail(message) { $('ocr-error').textContent = message; $('ocr-error').hidden = false; }

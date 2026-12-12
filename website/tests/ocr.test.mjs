@@ -235,3 +235,12 @@ test('page size for a searchable PDF made from an image', () => {
   assert.equal(imageDpi(new Uint8Array([1, 2, 3])), 0);
   assert.equal(imageDpi(new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, 200, 0x45, 0x78, 0x69, 0x66])), 0, 'a cut-off header is not an error');
 });
+
+test('a table whose right side is all numbers is not taken for two columns of prose', () => {
+  // Rows as the reader gives them: a long description, then quantity, price and amount far to the right.
+  const rows = [['Cordless drill 18V, twin battery', '4', '129.00', '516.00'], ['Masonry bit set, 8 piece', '12', '14.75', '177.00'], ['Oak dowel 10 mm x 1000 mm', '250', '0.86', '215.00'], ['Site delivery, zone B', '1', '38.50', '38.50'], ['Returned pallet, credit', '1', '-22.00', '-22.00'], ['Bench vice 100 mm, cast', '2', '41.20', '82.40']];
+  const lines = rows.map(([what, qty, price, amount], i) => line(what.padEnd(46) + qty.padStart(4) + price.padStart(12) + amount.padStart(12), [100, 100 + i * PITCH]));
+  const doc = blocksFromOcr([page(lines)]);
+  assert.deepEqual(kinds(doc), ['table']);
+  assert.deepEqual(doc.blocks[0].rows.map((row) => row.map((cell) => cell.map((r) => r.text).join(''))), rows);
+});
