@@ -48,7 +48,7 @@ export function routeNote(from, to) {
   } else if (from === 'pdf') {
     rows.push(['You get', 'An editable ' + name(to) + ' rebuilt from the PDF']);
     rows.push(['Keeps', to === 'docx' ? 'Headings, paragraphs, bold and italic, lists, simple tables and pictures. Page size, margins, two columns, margin notes and justified text. Formulas and drawn diagrams, as sharp pictures in their place' : 'Headings, paragraphs, bold and italic, lists, simple tables, pictures, formulas and drawn diagrams (as pictures) and two-column reading order']);
-    rows.push(['Drops', 'Formulas can’t be edited: they are pictures. Fonts are swapped for the nearest Word has. Complex tables can come out as plain lines. Scanned pages are read with OCR (English), which is slower and can misread words']);
+    rows.push(['Drops', 'Formulas can’t be edited: they are pictures. Fonts are swapped for the nearest Word has. Complex tables can come out as plain lines. Scanned pages are read with OCR in the language picked on the Read text page, which is slower and can misread words']);
   } else if (DATA.includes(from) || (['html', 'md'].includes(from) && DATA.includes(to))) {
     rows.push(['You get', to === 'csv' || to === 'tsv' ? 'One ' + FORMATS[to].label + ' per sheet' : to === 'json' ? 'A list of rows keyed by the header row. Numbers stay numbers' : to === 'pdf' || to === 'docx' ? 'Each sheet as a table' : 'A ' + name(to) + ' with every sheet']);
     rows.push(['Keeps', 'Cell values as shown']);
@@ -81,7 +81,7 @@ const TOOL = {
   compress: { title: 'Shrink PDF', rows: [['You get', 'The same PDF, smaller, with photos re-saved at a lower resolution'], ['Keeps', 'Text, fonts and drawings, sharp and selectable'], ['Note', 'If it can’t get smaller you get the original back']] },
   sign: { title: 'Sign', rows: [['You get', 'Your drawn signature placed on the page you pick'], ['Note', 'A visible signature, not a certificate-based digital signature']] },
   squeeze: { title: 'Shrink images', rows: [['You get', 'Smaller files at up to 2560 px, tuned with MozJPEG and OxiPNG'], ['Drops', 'Camera details like location']] },
-  ocr: { title: 'Read the text', rows: [['You get', 'The words in the image, with headings, lists and tables kept, to save as Word, Markdown or text'], ['Also', 'A searchable PDF that looks like the page'], ['Fixed first', 'Shadows, a tilt, a page on its side, a sheet photographed on a desk'], ['Note', 'Printed English only for now. Other languages, accented letters and handwriting can come out wrong']] },
+  ocr: { title: 'Read the text', rows: [['You get', 'The words in the image, with headings, lists and tables kept, to save as Word, Markdown or text'], ['Also', 'A searchable PDF that looks like the page'], ['Fixed first', 'Shadows, a tilt, a page on its side, a sheet photographed on a desk'], ['Languages', 'English, German, French, Spanish, Italian, Portuguese and Dutch: pick the language of the text first']] },
   edit: { title: 'Edit', rows: [['You get', 'The text in the editor, already humanized, with every change marked'], ['Then', 'Undo any change, edit by hand, copy or download']] },
   protect: { title: 'Lock with a password', rows: [['You get', 'The same PDF, needing a password to open (AES-256)']] },
   unlock: { title: 'Remove the password', rows: [['You get', 'A copy that opens without a password'], ['Needs', 'The password, typed once']] },

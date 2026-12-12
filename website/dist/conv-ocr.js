@@ -1,4 +1,4 @@
-// OCR with Tesseract (English, LSTM engine), fully on this device. Images and
+// OCR with Tesseract (LSTM engine; English and six more languages), fully on this device. Images and
 // scanned PDF pages become text, a block list that keeps the layout of the scan
 // (headings, paragraphs, lists, tables, columns), or a searchable PDF that keeps
 // the page images and puts invisible, selectable text on top.
@@ -9,9 +9,13 @@ const MAX_PAGES = 50;
 const MAX_PIXELS = 16e6;     // largest upscaled page
 const SMALL_LINE = 16;       // lines shorter than this (px) are read again at twice the size
 
-async function makeWorker(onProgress) {
+// The languages whose data ships with the site (vendor/tesseract/lang). All
+// are written in Latin letters, so the fonts of the searchable PDF and of the
+// PDF editor can write what is read.
+export const LANGS = ['eng', 'deu', 'fra', 'spa', 'ita', 'por', 'nld'];
+async function makeWorker(onProgress, lang = 'eng') {
   const T = await libs.tesseract();
-  return T.createWorker('eng', 1, {
+  return T.createWorker(LANGS.includes(lang) ? lang : 'eng', 1, {
     ...libs.tesseractPaths(),
     logger: (m) => { if (m.status === 'recognizing text') onProgress?.(m.progress); },
     errorHandler: () => {},
@@ -22,7 +26,8 @@ async function makeWorker(onProgress) {
 // reads the page as one column of lines, which keeps the cells of a table row
 // together (mode 3 drops narrow number columns and cuts prices in two).
 async function read(worker, image, mode, pdf = false) {
-  await worker.setParameters({ tessedit_pageseg_mode: mode });
+  // The engine's own remarks ("Estimating resolution as…") would land in the browser's console as errors: they go nowhere.
+  await worker.setParameters({ tessedit_pageseg_mode: mode, debug_file: '/dev/null' });
   const { data } = await worker.recognize(image, {}, { text: true, blocks: true, pdf });
   return data;
 }
@@ -74,10 +79,10 @@ function sideBySide(data) {
 //      other three ways up tried on a small copy, and the best one wins;
 //   4. a page with cells side by side is read a second way that keeps rows
 //      whole, and that reading is kept unless it read clearly less.
-export async function recognize(sources, { pdf = false, onPage, keep = false, prepare: ready = true, still = false } = {}) {
+export async function recognize(sources, { pdf = false, onPage, keep = false, prepare: ready = true, still = false, lang = 'eng' } = {}) {
   if (sources.length > MAX_PAGES) throw new Error('Up to ' + MAX_PAGES + ' pages at a time.');
   let worker;
-  try { worker = await makeWorker((p) => onPage?.(current, sources.length, p)); }
+  try { worker = await makeWorker((p) => onPage?.(current, sources.length, p), lang); }
   catch { throw new Error('The text reader couldn’t start. Reload the page and try again.'); }
   let current = 0;
   const pages = [];

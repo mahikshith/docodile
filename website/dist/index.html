@@ -302,7 +302,7 @@
   <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
   <div class="tool-heading"><h1 id="ocr-title"></h1><p id="ocr-description"></p></div>
   <section class="panel" aria-label="Read text from scans">
-    <div class="office-entry"><button id="ocr-pick" class="primary large">Choose a scan or photo</button><p>JPG, PNG, WebP or a scanned PDF · printed English · up to 50 pages · or drop it here</p></div>
+    <div class="office-entry"><button id="ocr-pick" class="primary large">Choose a scan or photo</button><p>JPG, PNG, WebP or a scanned PDF · up to 50 pages · or drop it here</p><div id="ocr-language" class="pick-row"></div></div>
     <section id="ocr-output" class="office-output" hidden aria-live="polite">
       <h2 id="ocr-summary"></h2>
       <textarea id="ocr-text" class="ocr-text" rows="12" spellcheck="false" aria-label="Text found"></textarea>
@@ -310,7 +310,7 @@
       <p>Word and Markdown keep the headings, lists and tables from the scan. Copy and .txt use the text above, with any edits you made.</p>
     </section>
     <p id="ocr-error" class="office-error" role="alert" hidden></p>
-    <p class="image-note"><span id="ocr-limits"></span> Downloads about 7 MB once.</p>
+    <p class="image-note">Downloads 5 to 7 MB once for each language. Check names and numbers.</p>
   </section>
   <input id="ocr-input" type="file" multiple hidden accept="image/jpeg,image/png,image/webp,image/bmp,image/gif,.heic,.heif,.pdf,application/pdf">
 </main>
@@ -323,7 +323,8 @@
     <div id="scan-options" class="image-settings" hidden>
       <label>Look <select id="scan-look"><option value="colour">Clean colour</option><option value="grey">Clean grey</option><option value="bw">Black and white</option><option value="original">As photographed</option></select></label>
       <label>Page size <select id="scan-size"><option value="a4">A4</option><option value="letter">US Letter</option><option value="fit">Same as the page</option></select></label>
-      <label class="check" data-tip="Reads the words so you can search and copy them. Printed English only: other languages and handwriting can come out wrong. Downloads about 7 MB once"><input type="checkbox" id="scan-ocr"> Make the text searchable (printed English)</label>
+      <label class="check" data-tip="Reads the words so you can search and copy them. Downloads 5 to 7 MB once for each language"><input type="checkbox" id="scan-ocr"> Make the text searchable</label>
+      <span id="scan-language"></span>
     </div>
     <div class="primary-row" id="scan-run-row" hidden><button id="scan-run" class="primary">Make PDF</button></div>
     <section id="scan-output" class="office-output" hidden aria-live="polite"><h2 id="scan-summary"></h2><div class="image-buttons"><button class="primary" id="scan-download">Save again</button></div></section>

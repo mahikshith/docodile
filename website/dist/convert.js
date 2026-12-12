@@ -176,7 +176,8 @@ async function readDoc(file, from, progress) {
     // Scanned pages have no text to copy, so read them with OCR instead.
     const ocr = await import('./conv-ocr.js');
     const sources = await ocr.pdfPagesForOcr(await bytesOf(file), (n, total) => progress?.('Preparing page ' + n + ' of ' + total));
-    const read = await ocr.recognize(sources, { onPage: (n, total) => progress?.('Reading scanned page ' + n + ' of ' + total + ' as printed English') });
+    const { ocrLanguage } = await import('./ocr-note.js');
+    const read = await ocr.recognize(sources, { lang: ocrLanguage(), onPage: (n, total) => progress?.('Reading scanned page ' + n + ' of ' + total) });
     const scanned = ocr.blocksFromOcr(read.pages);
     if (!scanned.blocks.length) throw new Error('No text found in this PDF, even after reading it as a scan.');
     return scanned;

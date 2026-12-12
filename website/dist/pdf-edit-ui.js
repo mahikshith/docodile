@@ -6,7 +6,7 @@ import { loadForReading } from './conv-pdf.js';
 import { applyEdits, plainToTex, FORMULA_PIECES, FACES, LINE, faceFor, turnItem } from './pdf-edit.js';
 import { saveBlob } from './island.js';
 import { handToWrite } from './write-ui.js';
-import { OCR_LIMITS } from './ocr-note.js';
+import { ocrLanguage, ocrLanguagePicker } from './ocr-note.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const TOOLS = [
@@ -73,7 +73,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const reader = await loadForReading(bytes);
       if (S.pages.length + reader.numPages > MAX_PAGES) { await reader.destroy(); say('This editor takes up to ' + MAX_PAGES + ' pages. Split the PDF first.', true); return; }
-      if (first) { for (const r of S.readers) r.destroy(); Object.assign(S, { sources: [], readers: [], names: [], pages: [], items: [], selected: null, undo: [], redo: [], dirty: false }); S.lines.clear(); S.scans.clear(); S.blobs.clear(); }
+      if (first) { for (const r of S.readers) r.destroy(); Object.assign(S, { sources: [], readers: [], names: [], pages: [], items: [], selected: null, undo: [], redo: [], dirty: false }); S.lines.clear(); S.scans.clear(); S.blobs.clear(); scanLanguage.hidden = true; }
       else remember();
       const src = S.sources.length;
       S.sources.push(bytes); S.readers.push(reader); S.names.push(file.name);
@@ -329,7 +329,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     const pdfjs = await libs.pdfjs(), helpers = await import('./pdf-extract.js');
     const page = await S.readers[p.src].getPage(p.index + 1);
     const read = await helpers.extractPage(page, pdfjs, { images: false });
-    if (!read.lines.length) { S.scans.add(p.key); return []; }
+    if (!read.lines.length) { S.scans.add(p.key); scanLanguage.hidden = false; return []; }
     const usable = read.lines.filter((l) => !l.angle && l.spans?.length && helpers.lineText(l).trim());
     const blocks = blocksFrom(p, usable, helpers);
     S.lines.set(p.key, blocks);
@@ -393,12 +393,12 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
       context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvas.width, canvas.height);
       await page.render({ canvasContext: context, viewport }).promise;
       const { recognize } = await import('./conv-ocr.js');
-      const result = await recognize([canvas], { still: true, onPage: (n, all, share) => { if (typeof share === 'number' && share > 0 && share < 1) say('Reading this page… ' + Math.round(share * 100) + '%'); } });
+      const result = await recognize([canvas], { still: true, lang: ocrLanguage(), onPage: (n, all, share) => { if (typeof share === 'number' && share > 0 && share < 1) say('Reading this page… ' + Math.round(share * 100) + '%'); } });
       const read = result.pages[0];
       const blocks = read && read.width ? blocksFrom(p, scanLines(read, canvas, p), await import('./pdf-extract.js')) : [];
       for (const b of blocks) b.scan = true;
       S.lines.set(p.key, blocks);
-      say(blocks.length ? 'Click a framed line or paragraph to change it. This page is a scan: ' + OCR_LIMITS : 'No words were found on this page.', !blocks.length);
+      say(blocks.length ? 'Click a framed line or paragraph to change it.' : 'No words were found on this page.', !blocks.length);
     } catch (error) { S.lines.set(p.key, []); say((error.message || 'This page couldn’t be read.') + ' Choose Edit text again to try once more.', true); S.retry = p.key; }
     S.reading = null;
     showLines();
@@ -1066,6 +1066,13 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   const saveBtn = button('Download PDF', save, { primary: true });
   function syncButtons() { undoBtn.disabled = !S.undo.length; redoBtn.disabled = !S.redo.length; saveBtn.disabled = !S.pages.length; syncProps(); }
 
+  // Shown once a page turns out to be a scan. Another language reads again the scanned pages nothing was changed on.
+  const scanLanguage = ocrLanguagePicker(() => {
+    for (const p of S.pages) if (S.scans.has(p.key) && !S.items.some((i) => String(i.from || '').startsWith(p.key + ':'))) S.lines.delete(p.key);
+    showLines();
+  });
+  scanLanguage.hidden = true;
+
   let warned = '';
   async function save() {
     if (!S.pages.length) return;
@@ -1142,7 +1149,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   const entry = el('div', { class: 'pe-entry' }, button('Choose a PDF', () => pdfInput.click(), { primary: true }), note('Or drop one anywhere on this page. It opens here and is never uploaded.'));
   entry.querySelector('button').classList.add('large');
   const work = el('div', { class: 'pe-work', hidden: true },
-    el('div', { class: 'pe-top' }, toolbar,
+    el('div', { class: 'pe-top' }, toolbar, scanLanguage,
       el('div', { class: 'pe-bar' }, textProps, shapeProps, tableProps, el('span', { class: 'pe-group' }, duplicateBtn, deleteBtn), el('span', { class: 'pe-group' }, undoBtn, redoBtn), el('span', { class: 'pe-group' }, zoomOut, zoomLabel, zoomIn)), status, flowBar),
     padBox, formulaPanel, pagesBox,
     el('div', { class: 'dev-row pe-foot' }, saveBtn, button('Edit as a document', () => { handToWrite(new File([S.sources[0]], S.names[0] || 'document.pdf', { type: 'application/pdf' })); location.hash = '#write'; }, { tip: 'Open the words in Write, where everything re-flows freely. The pages are laid out again when you save' }), button('Add pages from another PDF', () => pdfInput.click(), { tip: 'They go at the end. Move them with Up and Down' }), button('Open a different PDF', () => { if (!S.dirty || confirmOnce()) { work.hidden = true; entry.hidden = false; entryStatus.hidden = false; Object.assign(S, { pages: [], items: [] }); pagesBox.replaceChildren(); say(''); } })));

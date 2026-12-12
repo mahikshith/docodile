@@ -1,0 +1,8 @@
+Language data for reading text from scans (dist/vendor/tesseract/lang/*.traineddata.gz):
+English, German, French, Spanish, Italian, Portuguese and Dutch, the "best, integer" models.
+
+Source: https://github.com/tesseract-ocr/tessdata (Apache License 2.0), as packaged for
+tesseract.js in https://github.com/naptha/tessdata and the npm packages @tesseract.js-data/*
+(MIT, version 1.0.0, folder 4.0.0_best_int). The files are used unchanged.
+
+The Apache License 2.0 text is in tesseract.js.txt in this folder.

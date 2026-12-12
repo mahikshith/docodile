@@ -5,7 +5,7 @@ import { saveBlob } from './island.js';
 import { readInvoice, rowsFromItems, rowsFromOcr, rowsFromText, audit, invoiceBooks, appendToBook, toMakerInvoice, findCopies, boxOnPage } from './invoice-read.js';
 import { loadMemory, saveMemory, forgetAll, learn, applyMemory } from './invoice-learn.js';
 import { handToInvoice } from './invoice-ui.js';
-import { OCR_LIMITS } from './ocr-note.js';
+import { ocrLanguage, ocrLanguagePicker } from './ocr-note.js';
 
 const MAX_FILES = 100, MAX_BYTES = 30_000_000;
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -43,14 +43,14 @@ export function invoiceReadPage({ el, button, note, onDrop }) {
         via = 'scan';
         const { pdfPagesForOcr, recognize } = await import('./conv-ocr.js');
         tell('reading the scan');
-        const read = await recognize(await pdfPagesForOcr(bytes.slice()), { onPage: (n, of) => tell('reading page ' + n + ' of ' + of) });
+        const read = await recognize(await pdfPagesForOcr(bytes.slice()), { lang: ocrLanguage(), onPage: (n, of) => tell('reading page ' + n + ' of ' + of) });
         pages = read.pages.map((p) => rowsFromOcr(p.lines, p));
       }
     } else {
       via = 'photo';
       const { recognize } = await import('./conv-ocr.js');
       tell('reading the picture');
-      const read = await recognize([file]);
+      const read = await recognize([file], { lang: ocrLanguage() });
       pages = read.pages.map((p) => rowsFromOcr(p.lines, p));
       pictures = [file];
     }
@@ -196,9 +196,9 @@ export function invoiceReadPage({ el, button, note, onDrop }) {
   each.addEventListener('change', () => { perPage = each.checked; });
   const bar = el('div', { class: 'dev-row' }, chooser, book, button('Choose invoices', () => chooser.click(), { primary: true }),
     el('label', {}, 'Dates like 03/04/2026 ', select([['auto', 'Work it out'], ['dmy', 'Day first'], ['mdy', 'Month first']], order, (v) => { order = v; reread(); })),
-    el('label', { class: 'inv-tick' }, each, 'Each page is its own invoice'), forget);
+    el('label', { class: 'inv-tick' }, each, 'Each page is its own invoice'), ocrLanguagePicker(), forget);
   after.append(button('Save to Excel', saveExcel, { primary: true }), select(LAYOUTS, layout, (v) => { layout = v; }), button('Add to my Excel file', () => book.click(), { tip: 'Choose a file saved here before: the new invoices are added under the old ones' }), button('CSV', saveCsv), button('Clear', () => { thumbs.flat().forEach((u) => u && URL.revokeObjectURL(u)); thumbs = []; results = []; draw(); say('Cleared.'); }));
   after.hidden = true;
   onDrop?.((file, files) => add(files?.length ? [...files] : [file]));
-  return [bar, status, list, after, note('Read by rules, not by an AI: labels are found by their words in English, German, French, Spanish, Italian, Dutch and Portuguese, and the sums are checked against each other. Nothing is uploaded.'), note('Photos and scans: ' + OCR_LIMITS)];
+  return [bar, status, list, after, note('Read by rules, not by an AI: labels are found by their words in English, German, French, Spanish, Italian, Dutch and Portuguese, and the sums are checked against each other. Nothing is uploaded.')];
 }

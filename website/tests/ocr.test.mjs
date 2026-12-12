@@ -244,3 +244,25 @@ test('a table whose right side is all numbers is not taken for two columns of pr
   assert.deepEqual(kinds(doc), ['table']);
   assert.deepEqual(doc.blocks[0].rows.map((row) => row.map((cell) => cell.map((r) => r.text).join(''))), rows);
 });
+
+import { existsSync, readFileSync as readSource } from 'node:fs';
+import { LANGS } from '../dist/conv-ocr.js';
+import { OCR_LANGUAGES, ocrLanguage, ocrLanguageName } from '../dist/ocr-note.js';
+
+test('every language offered has its data on the site and is known to the engine', () => {
+  assert.deepEqual(OCR_LANGUAGES.map(([code]) => code), LANGS);
+  for (const [code] of OCR_LANGUAGES) assert.ok(existsSync(new URL('../dist/vendor/tesseract/lang/' + code + '.traineddata.gz', import.meta.url)), code + ' data is missing');
+  // With nothing kept and no browser language to go by, English is used.
+  assert.equal(ocrLanguage(), 'eng');
+  assert.equal(ocrLanguageName('deu'), 'German');
+  assert.equal(ocrLanguageName('xxx'), 'English');
+});
+
+test('every page that reads a picture passes the language on', () => {
+  for (const file of ['ocr-ui.js', 'scan-ui.js', 'invoice-read-ui.js', 'pdf-edit-ui.js', 'convert.js']) {
+    const source = readSource(new URL('../dist/' + file, import.meta.url), 'utf8');
+    const calls = source.match(/recognize\([^\n]*/g) || [];
+    assert.ok(calls.length, file + ' no longer reads pictures: take it off this list');
+    for (const call of calls) assert.ok(/lang: ocrLanguage\(\)/.test(call), file + ': ' + call.slice(0, 80));
+  }
+});
