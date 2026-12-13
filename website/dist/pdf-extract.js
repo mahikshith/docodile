@@ -206,6 +206,7 @@ export function groupLines(items) {
         if (last && word && gap < item.size * 0.6 && !/\s$/.test(last.text)) last.text += ' ';
         const span = { text: item.str.replace(/^\s+/, ''), x: item.x, y: item.y, width: item.width, size: item.size, font: item.font || '', b: !!item.b, i: !!item.i, mono: !!item.mono, ops: [...item.ops || []] };
         if (item.serif) span.serif = true;
+        if (item.fid) span.fid = item.fid;
         if (item.color) span.color = item.color;
         if (item.hidden) span.hidden = true;
         if (item.spacing) span.spacing = item.spacing;
@@ -714,7 +715,7 @@ export async function extractPage(page, pdfjs, { images = true, formulas = image
     const size = Math.hypot(t[2], t[3]) || it.height || 0;
     if (!size) continue;
     const name = font?.name || '';
-    items.push({ str: it.str, x: round(t[4]), y: round(t[5]), width: round(it.width), size: round(size), angle: Math.round(Math.atan2(t[1], t[0]) * 1800 / Math.PI) / 10, font: name || family || '', ...fontStyle(name, { ...font, fontFamily: family }), ...(font?.fallbackName === 'serif' || /serif/i.test(family || '') && !/sans/i.test(family || '') ? { serif: true } : {}) });
+    items.push({ str: it.str, x: round(t[4]), y: round(t[5]), width: round(it.width), size: round(size), angle: Math.round(Math.atan2(t[1], t[0]) * 1800 / Math.PI) / 10, font: name || family || '', fid: it.fontName, ...fontStyle(name, { ...font, fontFamily: family }), ...(font?.fallbackName === 'serif' || /serif/i.test(family || '') && !/sans/i.test(family || '') ? { serif: true } : {}) });
   }
   matchShows(items, walked.shows);
   const size = { width: round(view.width), height: round(view.height) };

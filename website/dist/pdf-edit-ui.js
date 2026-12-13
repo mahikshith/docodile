@@ -3,7 +3,7 @@
 // items into the file when it is saved. Nothing in the file changes before then.
 import * as libs from './libs.js';
 import { loadForReading } from './conv-pdf.js';
-import { applyEdits, plainToTex, FORMULA_PIECES, FACES, LINE, faceFor, turnItem } from './pdf-edit.js';
+import { applyEdits, plainToTex, FORMULA_PIECES, FACES, LINE, faceFor, turnItem, ownTable, plainFontName, learnSpacing } from './pdf-edit.js';
 import { saveBlob } from './island.js';
 import { handToWrite } from './write-ui.js';
 import { ocrLanguage, ocrLanguagePicker } from './ocr-note.js';
@@ -30,7 +30,7 @@ const TOOLS = [
 ];
 const DRAGGED = ['highlight', 'whiteout', 'rect', 'ellipse', 'line', 'arrow'];
 const MAX_PAGES = 300, MAX_BYTES = 150_000_000;
-let nextId = 1;
+let nextId = 1, ownCount = 0;
 const faces = new Map();
 
 // The same font files the saved PDF uses, so text sits where it will be saved.
@@ -46,11 +46,29 @@ function loadFace(name) {
   return done;
 }
 
+// The pieces of a line's text (as lineText writes it) and where each was drawn:
+// [{ from, to, x, width }], `from` and `to` indices into the trimmed text.
+function letterSpans(raw) {
+  const out = [];
+  let text = '';
+  raw.spans.forEach((s, n) => {
+    const prev = raw.spans[n - 1];
+    if (prev && !/\s$/.test(text) && s.x - (prev.x + prev.width) > s.size * 0.15) text += ' ';
+    out.push({ from: text.length, to: text.length + s.text.length, x: s.x, width: s.width });
+    text += s.text;
+  });
+  const lead = text.length - text.trimStart().length;
+  return out.map((p) => ({ ...p, from: p.from - lead, to: p.to - lead }));
+}
+
 export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
-  const S = { sources: [], readers: [], names: [], pages: [], items: [], blobs: new Map(), tool: 'select', selected: null, zoom: 1.25, undo: [], redo: [], lines: new Map(), scans: new Set(), reading: null, dirty: false };
+  // `own` holds the file's own fonts a changed paragraph can be written with (by id; items keep only the id, so undo keeps them), `ownFonts` the search for each, by PDF and pdf.js font.
+  const S = { sources: [], readers: [], names: [], pages: [], items: [], blobs: new Map(), tool: 'select', selected: null, zoom: 1.25, undo: [], redo: [], lines: new Map(), scans: new Set(), reading: null, dirty: false, own: new Map(), ownFonts: new Map() };
   const status = note(''), entryStatus = note('');
   status.classList.add('pe-status');
   const say = (text, bad = false) => { for (const n of [status, entryStatus]) { n.textContent = text; n.classList.toggle('dev-bad', bad); } };
+  // A status line that names letters the person typed: each is marked as typed input, which also keeps the line out of the log.
+  const sayTyped = (before, letters, after) => { for (const n of [status, entryStatus]) { n.replaceChildren(before, ...letters.flatMap((ch, i) => [...(i ? [i === letters.length - 1 ? ' or ' : ', '] : []), el('kbd', {}, ch)]), after); n.classList.remove('dev-bad'); } };
 
   // ---------- History ----------
   const snapshot = () => JSON.stringify({ pages: S.pages.map(({ key, src, index, turn, blank, vw, vh, base, flowTo, flowFrom }) => ({ key, src, index, turn, blank, vw, vh, base, flowTo, flowFrom })), items: S.items });
@@ -71,9 +89,9 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     say('Opening ' + file.name + '…');
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const reader = await loadForReading(bytes);
+      const reader = await loadForReading(bytes, { fontExtraProperties: true });
       if (S.pages.length + reader.numPages > MAX_PAGES) { await reader.destroy(); say('This editor takes up to ' + MAX_PAGES + ' pages. Split the PDF first.', true); return; }
-      if (first) { for (const r of S.readers) r.destroy(); Object.assign(S, { sources: [], readers: [], names: [], pages: [], items: [], selected: null, undo: [], redo: [], dirty: false }); S.lines.clear(); S.scans.clear(); S.blobs.clear(); scanLanguage.hidden = true; }
+      if (first) { for (const r of S.readers) r.destroy(); Object.assign(S, { sources: [], readers: [], names: [], pages: [], items: [], selected: null, undo: [], redo: [], dirty: false }); S.lines.clear(); S.scans.clear(); S.blobs.clear(); S.own.clear(); S.ownFonts.clear(); scanLanguage.hidden = true; }
       else remember();
       const src = S.sources.length;
       S.sources.push(bytes); S.readers.push(reader); S.names.push(file.name);
@@ -217,9 +235,13 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     const by = item.band ? { dx: 0, dy: dyOf(item) } : carryOf(item);
     node.style.left = px(x - pad + by.dx); node.style.top = px(y - pad + by.dy);
     if (item.type === 'text') {
-      const face = FACES[item.font] || FACES.sans;
+      const face = FACES[item.font] || FACES.sans, own = ownOf(item);
       node.style.fontSize = px(item.size); node.style.lineHeight = String(item.lead || LINE);
-      node.style.fontFamily = '"' + face.css + '", ' + face.generic;
+      // The file's own font first: its unicode-range lists only the letters it can write, so the browser takes every other one from the stand-in.
+      node.style.fontFamily = (own ? '"' + own.family + '", ' : '') + '"' + face.css + '", ' + face.generic;
+      node.classList.toggle('pe-own', !!own);
+      node.style.wordSpacing = own?.gap ? own.gap + 'em' : '';
+      node.style.letterSpacing = own && item.track ? item.track + 'em' : '';
       node.style.fontWeight = item.bold ? '700' : '400'; node.style.fontStyle = item.italic ? 'italic' : 'normal';
       node.style.color = item.color || '#000000';
       node.style.width = item.wrap ? px(item.w) : 'auto';
@@ -240,8 +262,8 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     if (item.type === 'text') {
       node = el('div', { class: 'pe-item pe-text', 'data-id': item.id, spellcheck: 'false', role: 'textbox', 'aria-label': 'Text on the page' });
       node.textContent = item.text;
-      node.addEventListener('input', () => { item.text = node.innerText.replace(/\n$/, ''); S.dirty = true; if (item.band && Math.abs(heightOf(node, item.page) - (item.hNow ?? item.h0)) > 0.5) reflow(item.page); });
-      node.addEventListener('blur', () => { node.removeAttribute('contenteditable'); if (!item.text.replace(/^(\u2022|\d+[.)])\s*$/, '').trim()) removeItem(item.id, false); });
+      node.addEventListener('input', () => { item.text = node.innerText.replace(/\n$/, ''); S.dirty = true; if (item.band && Math.abs(heightOf(node, item.page) - (item.hNow ?? item.h0)) > 0.5) reflow(item.page); sayLacking(item); });
+      node.addEventListener('blur', () => { node.removeAttribute('contenteditable'); if (!item.text.replace(/^(\u2022|\d+[.)])\s*$/, '').trim()) { removeItem(item.id, false); return; } if (item.links) measureLinks(item, node); });
       // In a list, Enter starts the next point: a bullet, or the next number.
       node.addEventListener('keydown', (event) => {
         if (event.key !== 'Enter' || event.shiftKey || !getSelection().rangeCount) return;
@@ -277,7 +299,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   }
   const nodeOf = (id) => pagesBox.querySelector('[data-id="' + id + '"]');
   // A paragraph opened for a change and left exactly as it was goes back to the page's own words.
-  const stateOf = (item) => JSON.stringify([item.text, item.size, item.font, !!item.bold, !!item.italic, item.color, item.x, item.y, item.w, !!item.justify, item.lead]);
+  const stateOf = (item) => JSON.stringify([item.text, item.size, item.font, !!item.bold, !!item.italic, item.color, item.x, item.y, item.w, !!item.justify, item.lead, !!item.useOwn]);
   function putBack(id, next = null) {
     const item = find(id), other = next && find(next);
     if (!item || !item.from || item.type !== 'text' || item.asWas !== stateOf(item) || (other && other.group === item.group)) return;
@@ -350,10 +372,11 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
       for (const raw of [...column].sort((a, b) => a.y - b.y || a.x - b.x)) {
         const spans = raw.spans.filter((s) => s.text.trim());
         if (!spans.length) continue;
-        const fonts = new Map();
-        for (const s of spans) fonts.set(s.font || '', (fonts.get(s.font || '') || 0) + s.text.length);
-        const font = [...fonts].sort((a, b) => b[1] - a[1])[0][0];
-        const line = { x: raw.x, y: raw.y, width: raw.width, size: raw.size, ink: raw.ink, text: lineText(raw), font, b: spans.every((s) => s.b), i: spans.every((s) => s.i), mono: spans.every((s) => s.mono), serif: spans.filter((s) => s.serif || looksSerif(s.font)).length * 2 > spans.length, color: spans[0].color || '', paper: raw.paper };
+        const fonts = new Map(), ids = new Map();
+        for (const s of spans) { fonts.set(s.font || '', (fonts.get(s.font || '') || 0) + s.text.length); ids.set(s.fid || '', (ids.get(s.fid || '') || 0) + s.text.length); }
+        const font = [...fonts].sort((a, b) => b[1] - a[1])[0][0], fid = [...ids].sort((a, b) => b[1] - a[1])[0][0];
+        // `fid` is pdf.js's own name for the line's main font (to write with it again), `xs` the pieces of `text` and where each was drawn.
+        const line = { x: raw.x, y: raw.y, width: raw.width, size: raw.size, ink: raw.ink, text: lineText(raw), xs: letterSpans(raw), font, fid, b: spans.every((s) => s.b), i: spans.every((s) => s.i), mono: spans.every((s) => s.mono), serif: spans.filter((s) => s.serif || looksSerif(s.font)).length * 2 > spans.length, color: spans[0].color || '', paper: raw.paper };
         const prev = last?.lines[last.lines.length - 1], step = prev ? line.y - prev.y : 0;
         // The same type, the same pitch, a full line above and no new indent or bullet: the paragraph goes on.
         const follows = prev && Math.abs(prev.size - line.size) < Math.max(0.6, line.size * 0.12) && prev.b === line.b && prev.mono === line.mono
@@ -514,19 +537,240 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     await loadFace(font);
     const many = block.lines.length > 1;
     const lead = many ? Math.max(1, Math.min(2.2, (last.y - first.y) / (block.lines.length - 1) / first.size)) : LINE;
-    const top = first.y - first.size * (FACES[font].base + (lead - LINE) / 2), group = 'g' + nextId++;
-    const text = block.lines.map((l) => l.text.trim()).reduce((all, t) => !all ? t : /[a-z]-$/.test(all) && /^[a-z]/.test(t) ? all.slice(0, -1) + t : all + ' ' + t, '');
+    // The paragraph's words as one text; `starts` is where each line begins in it.
+    let text = '';
+    const starts = [];
+    for (const l of block.lines) {
+      const t = l.text.trim();
+      if (!text) { starts.push(0); text = t; } else if (/[a-z]-$/.test(text) && /^[a-z]/.test(t)) { starts.push(text.length - 1); text = text.slice(0, -1) + t; } else { starts.push(text.length + 1); text += ' ' + t; }
+    }
+    // The file's own font, when it has most of the paragraph's letters: then the baseline is where the browser puts it for that font.
+    const fids = new Map();
+    for (const l of block.lines) if (l.fid) fids.set(l.fid, (fids.get(l.fid) || 0) + l.text.length);
+    const ownId = block.scan ? null : await ownFontFor(p, [...fids].sort((a, b) => b[1] - a[1])[0]?.[0], text, font);
+    const own = ownId ? S.own.get(ownId) : null;
+    // The browser can't kern the way the page did, so the paragraph's adjustments are shared out as letter-spacing: its lines come out as long as the page's.
+    const track = own ? Array.from(text).reduce((sum, ch, i, all) => sum + (i ? own.kern[all[i - 1] + ch] || 0 : 0), 0) / 1000 / Math.max(1, text.length) : 0;
+    const top = first.y - first.size * ((own ? own.base : FACES[font].base) + (lead - LINE) / 2), group = 'g' + nextId++;
+    const links = await linksOn(p, block, text, starts, own ? '"' + own.family + '", "' + FACES[font].css + '"' : '"' + FACES[font].css + '"');
     const tie = { band: block.band, top0: block.top };
     const fill = block.scan && first.paper ? first.paper : paperAt(p, ...toShown(p, block.x - 3, first.y - first.size * 0.4));
     // On a scan the cover is the box of the ink the reader found; in a PDF's own text, the lines' type.
     const ink = block.scan && block.lines.every((l) => l.ink) ? [Math.min(...block.lines.map((l) => l.ink[0])), Math.min(...block.lines.map((l) => l.ink[1])), Math.max(...block.lines.map((l) => l.ink[2])), Math.max(...block.lines.map((l) => l.ink[3]))] : null;
     const area = ink ? { x: Math.min(ink[0], block.x - 1.5), y: Math.min(ink[1], first.y - first.size * 0.98), w: Math.max(ink[2], block.x + block.width + 1.5) - Math.min(ink[0], block.x - 1.5), h: Math.max(ink[3], last.y + first.size * 0.32) - Math.min(ink[1], first.y - first.size * 0.98) } : { x: block.x - 1.5, y: first.y - first.size * 0.98, w: block.width + 3, h: last.y - first.y + first.size * 1.3 };
     addItem({ page: p.key, type: 'whiteout', group, ...tie, from: p.key + ':' + n, ...area, fill });
-    addItem({ page: p.key, type: 'text', group, ...tie, cut: block.cut, h0: block.lines.length * lead * first.size, size0: first.size, ...(block.justify ? { justify: true } : {}), from: p.key + ':' + n, text, x: block.x, y: top, size: first.size, font, bold: first.b, italic: first.i, color: /^[0-9a-f]{6}$/i.test(first.color) ? '#' + first.color : '#000000', lead, wrap: true, w: (many ? block.width : Math.max(block.width, block.edge - block.x)) + 1 }, { edit: true });
+    addItem({ page: p.key, type: 'text', group, ...tie, cut: block.cut, h0: block.lines.length * lead * first.size, size0: first.size, ...(block.justify ? { justify: true } : {}), ...(own ? { ownFont: ownId, useOwn: true, font0: font, bold0: !!first.b, italic0: !!first.i, ...(Math.abs(track) > 0.0002 ? { track } : {}) } : {}), ...(links.length ? { links } : {}), from: p.key + ':' + n, text, x: block.x, y: top, size: first.size, font, bold: first.b, italic: first.i, color: /^[0-9a-f]{6}$/i.test(first.color) ? '#' + first.color : '#000000', lead, wrap: true, w: own && many ? fitWidth(block, own, font, track) : (many ? block.width : Math.max(block.width, block.edge - block.x)) + 1 }, { edit: true });
     const made = S.items[S.items.length - 1];
     made.asWas = stateOf(made);
     reflow(p.key);
-    say((many ? 'Type to change this paragraph. It re-wraps, and what is under it moves to make room.' : 'Type to change this line.') + ' Set in ' + FACES[font].label + '.');
+    say((many ? 'Type to change this paragraph. It re-wraps, and what is under it moves to make room.' : 'Type to change this line.') + ' ' + fontLine(made));
+  }
+
+  // ---------- The file's own fonts ----------
+  // A changed paragraph is written with the font object it was set in when
+  // that font can write the letters (ownTable), and only the letters the
+  // browser proves it can: the glyph is really in the font (the same width
+  // whichever generic family follows it), it leaves ink, and its advance is
+  // the PDF's width within 1.5%. The face the edit box uses lists exactly
+  // those in its unicode-range, so every other letter comes from the stand-in
+  // and what is on screen is what can be written.
+  const ownOf = (item) => item?.type === 'text' && item.ownFont && item.useOwn && !!item.bold === !!item.bold0 && !!item.italic === !!item.italic0 ? S.own.get(item.ownFont) || null : null;
+  async function ownFontFor(p, fid, text, font) {
+    if (!fid || p.blank) return null;
+    const key = p.src + ':' + fid;
+    if (!S.ownFonts.has(key)) S.ownFonts.set(key, buildOwn(p, fid, font, text).catch(() => null));
+    const id = await S.ownFonts.get(key), own = id && S.own.get(id);
+    if (!own) return null;
+    // A font with too few of the paragraph's letters (a symbol font, a broken map) is not used at all.
+    const letters = [...new Set(Array.from(text).filter((ch) => ch.trim()))];
+    return letters.length && letters.filter((ch) => own.kept.has(ch)).length >= letters.length * 0.6 ? id : null;
+  }
+  async function buildOwn(p, fid, font, text) {
+    const page = await S.readers[p.src].getPage(p.index + 1);
+    let info = null;
+    try { info = page.commonObjs.get(fid); } catch { return null; }
+    const table = ownTable(info);
+    if (!table) return null;
+    const n = ++ownCount, test = 'DocoOwnTest' + n, family = 'DocoOwn' + n;
+    const data = info.data instanceof Uint8Array ? info.data : new Uint8Array(info.data);
+    const probe = new FontFace(test, data);
+    await probe.load();
+    document.fonts.add(probe);
+    const kept = new Map(), PX = 100;
+    const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    const ink = document.createElement('canvas');
+    ink.width = 96; ink.height = 96;
+    const pen = ink.getContext('2d', { willReadFrequently: true });
+    const inked = (ch) => { pen.clearRect(0, 0, 96, 96); pen.font = '48px "' + test + '", monospace'; pen.fillText(ch, 24, 64); const d = pen.getImageData(0, 0, 96, 96).data; for (let i = 3; i < d.length; i += 4) if (d[i]) return true; return false; };
+    // A whole font can hold tens of thousands of letters: the paragraph's own come first, and 3000 are checked at most.
+    const wanted = new Set(Array.from(text || ''));
+    const order = [...table.codes].sort((a, b) => (wanted.has(b[0]) ? 1 : 0) - (wanted.has(a[0]) ? 1 : 0)).slice(0, 3000);
+    for (const [ch, [code, width]] of order) {
+      if (ch === ' ') continue;
+      context.font = PX + 'px "' + test + '", monospace';
+      const a = context.measureText(ch).width;
+      context.font = PX + 'px "' + test + '", serif';
+      if (Math.abs(a - context.measureText(ch).width) > 0.01) continue;
+      const want = width / 1000 * PX;
+      if (Math.abs(a - want) > Math.max(want * 0.015, 0.05)) continue;
+      if (ch.trim() && !inked(ch)) continue;
+      kept.set(ch, [code, width]);
+    }
+    document.fonts.delete(probe);
+    if (!kept.size) return null;
+    // The file's space is written with its own code. On screen it comes from whichever font the browser finds it in, so the gap is evened out with word-spacing.
+    const space = table.codes.get(' ');
+    if (space && space[1] > 0) kept.set(' ', space);
+    // The space is always in the range, so this font is the line's first font and sets the baseline, even when spaces come from the stand-in.
+    const range = [...new Set([' ', ...kept.keys()])].map((ch) => 'U+' + ch.codePointAt(0).toString(16).toUpperCase()).join(', ');
+    const face = new FontFace(family, data, { unicodeRange: range });
+    await face.load();
+    document.fonts.add(face);
+    const id = 'f' + n;
+    // How the page spaced this font: pair adjustments, and the word gap when it has no space.
+    let spacing = { kern: {}, gap: 0 };
+    try { spacing = learnSpacing(await page.getOperatorList(), (await libs.pdfjs()).OPS, fid); } catch { /* nominal widths, then */ }
+    const kern = Object.fromEntries(Object.entries(spacing.kern).filter(([pair]) => Array.from(pair).every((ch) => kept.has(ch))));
+    const spaceWidth = kept.has(' ') ? kept.get(' ')[1] : spacing.gap;
+    const stack = '"' + family + '", "' + FACES[font].css + '", ' + FACES[font].generic;
+    context.font = PX + 'px ' + stack;
+    const gap = spaceWidth ? (spaceWidth / 1000 * PX - context.measureText(' ').width) / PX : 0;
+    S.own.set(id, { name: info.name, label: plainFontName(info.name), family, two: table.two, kept, kern, space: kept.has(' ') ? 0 : spacing.gap, gap: Math.abs(gap) > 0.0005 ? gap : 0, base: baselineOf(stack, [...kept.keys()].filter((ch) => ch.trim()).slice(0, 12).join('')) });
+    return id;
+  }
+  // The width of the edit box for a paragraph in the file's own font: wide
+  // enough for every line as the browser measures it, and too narrow for any
+  // line plus the next line's first word, so the browser breaks where the page
+  // did. When no width does both, the paragraph's own width is kept.
+  function fitWidth(block, own, font, track) {
+    const first = block.lines[0], plain = block.width + 1, face = FACES[font];
+    const probe = el('span', { 'aria-hidden': 'true' });
+    Object.assign(probe.style, { position: 'absolute', left: '-9999px', top: '0', visibility: 'hidden', whiteSpace: 'pre', fontSize: '100px', fontFamily: '"' + own.family + '", "' + face.css + '", ' + face.generic, fontWeight: first.b ? '700' : '400', fontStyle: first.i ? 'italic' : 'normal', letterSpacing: track ? track + 'em' : '', wordSpacing: own.gap ? own.gap + 'em' : '' });
+    probe.className = 'pe-own';
+    document.body.append(probe);
+    const width = (t) => { probe.textContent = t; return probe.getBoundingClientRect().width / 100 * first.size; };
+    const lines = block.lines.map((l) => l.text.trim());
+    let need = 0, limit = Infinity;
+    lines.forEach((t, k) => {
+      need = Math.max(need, width(t));
+      const next = lines[k + 1]?.split(' ')[0];
+      if (next && !/-$/.test(t)) limit = Math.min(limit, width(t + ' ' + next));
+    });
+    probe.remove();
+    if (need >= limit - 0.2) return plain;
+    return Math.min(Math.max(plain, need + 0.3), limit - 0.1);
+  }
+  // Where the baseline sits in a line of height LINE for a font list, as a share of the size, measured in the browser.
+  function baselineOf(family, sample) {
+    const box = el('div', { 'aria-hidden': 'true' }), mark = el('span', {});
+    Object.assign(box.style, { position: 'absolute', left: '-9999px', top: '0', visibility: 'hidden', fontSize: '100px', lineHeight: String(LINE), fontFamily: family, whiteSpace: 'pre' });
+    Object.assign(mark.style, { display: 'inline-block', width: '0', height: '0' });
+    box.append(document.createTextNode(sample || 'H'), mark);
+    document.body.append(box);
+    const base = (mark.getBoundingClientRect().bottom - box.getBoundingClientRect().top) / 100;
+    box.remove();
+    return Number.isFinite(base) && base > 0.3 && base < 1.2 ? base : 0.95;
+  }
+  // The status line's word on the font a changed paragraph is set in.
+  function fontLine(item) {
+    const own = ownOf(item), face = FACES[item.font] || FACES.sans;
+    if (own) return 'Set in the file’s own font, ' + own.label + '.';
+    const was = item.ownFont && S.own.get(item.ownFont);
+    if (was && item.useOwn) return 'The file’s font has no ' + (item.bold !== item.bold0 ? (item.bold ? 'bold' : 'regular') : (item.italic ? 'italic' : 'upright')) + ' style here, so this paragraph is set in ' + face.label + '.';
+    return 'Set in ' + face.label + '.';
+  }
+  // Letters typed that the file's font lacks, and where they go.
+  function sayLacking(item) {
+    const own = ownOf(item);
+    if (!own) return;
+    const lacking = [...new Set(Array.from(item.text).filter((ch) => ch.trim() && !own.kept.has(ch)))];
+    const key = lacking.join('');
+    if (key === (item.lacking || '')) return;
+    item.lacking = key;
+    if (lacking.length) sayTyped('The file’s font has no ', lacking.slice(0, 8), (lacking.length > 8 ? ' and more' : '') + '. Those are set in ' + (FACES[item.font] || FACES.sans).label + '.');
+    else say(fontLine(item));
+  }
+
+  // ---------- Links on a changed paragraph ----------
+  // Each link on the paragraph remembers its Rect in the file and the words
+  // under it (which occurrence of them in the paragraph). When the lines are
+  // read again its box is the box of those words in the edit box, in the
+  // item's own frame, so it follows the paragraph when edits above move it.
+  async function linksOn(p, block, text, starts, family) {
+    if (block.scan) return [];
+    let notes, viewport;
+    try { const page = await S.readers[p.src].getPage(p.index + 1); viewport = page.getViewport({ scale: 1 }); notes = (await page.getAnnotations()).filter((a) => a.subtype === 'Link' && Array.isArray(a.rect) && a.rect.length === 4); } catch { return []; }
+    const first = block.lines[0], last = block.lines[block.lines.length - 1];
+    const area = { x0: block.x - 1.5, x1: block.x + block.width + 1.5, y0: first.y - first.size * 0.98, y1: last.y + first.size * 0.32 };
+    const out = [];
+    for (const a of notes) {
+      const v = viewport.convertToViewportRectangle(a.rect), x0 = Math.min(v[0], v[2]), x1 = Math.max(v[0], v[2]), y0 = Math.min(v[1], v[3]), y1 = Math.max(v[1], v[3]);
+      if ((x0 + x1) / 2 < area.x0 || (x0 + x1) / 2 > area.x1 || (y0 + y1) / 2 < area.y0 || (y0 + y1) / 2 > area.y1) continue;
+      // The words whose middle is under the link, line by line.
+      const parts = [];
+      block.lines.forEach((l, k) => {
+        const mid = l.y - l.size * 0.3;
+        if (mid < y0 - 0.5 || mid > y1 + 0.5 || !l.xs) return;
+        const t = l.text.trim(), xs = lettersAt(l, family);
+        let from = -1, to = -1;
+        for (const m of t.matchAll(/\S+/g)) {
+          const a0 = xs[m.index], a1 = xs[m.index + m[0].length - 1];
+          if (!a0 || !a1) continue;
+          const c = (a0[0] + a1[1]) / 2;
+          if (c >= x0 - 0.5 && c <= x1 + 0.5) { if (from < 0) from = m.index; to = m.index + m[0].length; }
+        }
+        if (from >= 0) parts.push({ at: starts[k] + from, words: t.slice(from, to) });
+      });
+      if (!parts.length) continue;
+      const words = parts.map((q) => q.words).join(' '), joined = parts.map((q) => q.words).reduce((all, w) => /[a-z]-$/.test(all) && /^[a-z]/.test(w) ? all.slice(0, -1) + w : all + ' ' + w);
+      const found = [words, joined].map((w) => { const at = []; for (let i = text.indexOf(w); i >= 0; i = text.indexOf(w, i + 1)) at.push(i); return { w, at }; }).find((f) => f.at.length);
+      if (!found) continue;
+      const nth = found.at.reduce((best, i, k) => Math.abs(i - parts[0].at) < Math.abs(found.at[best] - parts[0].at) ? k : best, 0);
+      out.push({ from: [Math.min(a.rect[0], a.rect[2]), Math.min(a.rect[1], a.rect[3]), Math.max(a.rect[0], a.rect[2]), Math.max(a.rect[1], a.rect[3])], words: found.w, nth });
+    }
+    return out;
+  }
+  // Where each letter of a line sits: [left, right], each piece of the line
+  // shared out by the letters' widths in `family` (null for a space put between pieces).
+  function lettersAt(line, family) {
+    const t = line.text.trim(), out = new Array(t.length).fill(null);
+    const context = (lettersAt.canvas ||= document.createElement('canvas')).getContext('2d');
+    context.font = (line.b ? 'bold ' : '') + (line.i ? 'italic ' : '') + '100px ' + family;
+    for (const piece of line.xs) {
+      const from = Math.max(0, piece.from), to = Math.min(t.length, piece.to);
+      const widths = [];
+      for (let i = from; i < to; i++) widths.push(Math.max(0.01, context.measureText(t[i]).width));
+      const total = widths.reduce((a, b) => a + b, 0) || 1;
+      let x = piece.x;
+      for (let i = from; i < to; i++) { const w = widths[i - from] / total * piece.width; out[i] = [x, x + w]; x += w; }
+    }
+    return out;
+  }
+  // Each link's box now, from the edit box's layout: `at` in the item's own
+  // frame (base frame, from its top-left corner), or null when the words are gone.
+  function measureLinks(item, node) {
+    const p = pageOf(item.page);
+    if (!p || !node.isConnected) return;
+    const texts = [], walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    let all = '';
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) { texts.push({ node: t, at: all.length }); all += t.nodeValue; }
+    const spot = (i) => { const t = texts.findLast((x) => x.at <= i) || texts[0]; return [t.node, Math.min(t.node.nodeValue.length, i - t.at)]; };
+    const box = node.getBoundingClientRect(), z = S.zoom, turn = (p.turn || 0) % 360;
+    // A point on screen in the item's own frame, whichever way its page is turned.
+    const local = (X, Y) => turn === 90 ? [(Y - box.top) / z, (box.right - X) / z] : turn === 180 ? [(box.right - X) / z, (box.bottom - Y) / z] : turn === 270 ? [(box.bottom - Y) / z, (X - box.left) / z] : [(X - box.left) / z, (Y - box.top) / z];
+    for (const l of item.links) {
+      const at = []; for (let i = all.indexOf(l.words); i >= 0 && texts.length; i = all.indexOf(l.words, i + 1)) at.push(i);
+      if (!at.length) { l.at = null; continue; }
+      const start = at[Math.min(l.nth, at.length - 1)], range = document.createRange();
+      range.setStart(...spot(start)); range.setEnd(...spot(start + l.words.length));
+      const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+      if (!rects.length) { l.at = null; continue; }
+      // Words that wrap keep the first line's part.
+      const pts = rects.map((r) => [local(r.left, r.top), local(r.right, r.bottom)].flat()).map(([a, b, c, d]) => [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)]);
+      const line = pts.filter((q) => Math.abs(q[1] - pts[0][1]) < (pts[0][3] - pts[0][1]) * 0.5);
+      const x0 = Math.min(...line.map((q) => q[0])), y0 = Math.min(...line.map((q) => q[1])), x1 = Math.max(...line.map((q) => q[2])), y1 = Math.max(...line.map((q) => q[3]));
+      l.at = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    }
   }
   // The height of a text box in the base frame, whichever way its page is turned.
   const heightOf = (node, key) => { const r = node.getBoundingClientRect(), p = pageOf(key); return (p && p.turn % 180 ? r.width : r.height) / S.zoom; };
@@ -899,7 +1143,9 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
 
   // ---------- What the next thing looks like, and the selected thing ----------
   const props = { font: 'sans', size: 12, bold: false, italic: false, color: '#000000', stroke: '#d92d20', fill: '', thick: 1.5 };
-  const faceSel = el('select', { 'aria-label': 'Typeface', onchange: () => change('font', faceSel.value) }, ...Object.entries(FACES).map(([id, f]) => new Option(f.like ? f.label + ' (like ' + f.like + ')' : f.label, id)));
+  // The first choice, shown for a changed paragraph that can be written with the file's own font.
+  const ownChoice = new Option('From the file', 'own');
+  const faceSel = el('select', { 'aria-label': 'Typeface', onchange: () => change('font', faceSel.value) }, ownChoice, ...Object.entries(FACES).map(([id, f]) => new Option(f.like ? f.label + ' (like ' + f.like + ')' : f.label, id)));
   const sizeBox = el('input', { type: 'number', min: '4', max: '200', step: '0.5', value: '12', class: 'text-input pe-num', 'aria-label': 'Text size', onchange: () => change('size', Math.max(4, Math.min(200, Number(sizeBox.value) || 12))) });
   const boldBtn = button('Bold', () => change('bold', !current('bold')), { tip: 'Bold' }), italicBtn = button('Italic', () => change('italic', !current('italic')), { tip: 'Italic' });
   const colorBox = el('input', { type: 'color', value: '#000000', 'aria-label': 'Text colour', oninput: () => change('color', colorBox.value) });
@@ -923,11 +1169,20 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   const duplicateBtn = button('Duplicate', () => duplicate(), { tip: 'Make a copy (Ctrl D)' }), deleteBtn = button('Delete', () => S.selected && removeItem(S.selected), { tip: 'Remove the selected thing (Delete)' });
   const current = (key) => { const it = find(S.selected); return it && key in it ? it[key] : props[key]; };
   async function change(key, value) {
+    const chosen = find(S.selected);
+    // "From the file" puts the paragraph back in the file's own font, in its own style and with the stand-in it was measured with.
+    if (key === 'font' && value === 'own') {
+      if (chosen?.ownFont && S.own.has(chosen.ownFont)) { remember(); Object.assign(chosen, { useOwn: true, font: chosen.font0 || chosen.font, bold: chosen.bold0, italic: chosen.italic0 }); mount(chosen); if (chosen.band) reflow(chosen.page); say(fontLine(chosen)); }
+      syncProps();
+      return;
+    }
+    if (key === 'font' && chosen?.ownFont) chosen.useOwn = false;
     props[key] = value;
     if (key === 'font') await loadFace(value);
     const it = find(S.selected);
     const applies = it && (it.type === 'text' ? ['font', 'size', 'bold', 'italic', 'color'].includes(key) : it.type === 'table' ? ['stroke'].includes(key) : ['stroke', 'fill', 'thick'].includes(key) && !['image', 'whiteout', 'highlight'].includes(it.type));
     if (applies) { remember(); if (key === 'fill' && !value) delete it.fill; else it[key] = value; mount(it); if (it.band) reflow(it.page); }
+    if (applies && it.ownFont && ['font', 'bold', 'italic'].includes(key)) { delete it.lacking; say(fontLine(it)); sayLacking(it); }
     syncProps();
   }
   function syncProps() {
@@ -936,7 +1191,10 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     const shapey = it ? ['rect', 'ellipse', 'line', 'arrow', 'draw', 'check', 'cross', 'table'].includes(it.type) : ['rect', 'ellipse', 'line', 'arrow', 'draw', 'check', 'cross'].includes(S.tool);
     textProps.hidden = !texty; shapeProps.hidden = !shapey; tableProps.hidden = it?.type !== 'table';
     fillSel.hidden = fillBox.hidden = !(it ? ['rect', 'ellipse'].includes(it.type) : ['rect', 'ellipse'].includes(S.tool));
-    faceSel.value = current('font') || 'sans'; sizeBox.value = String(Math.round((current('size') || 12) * 10) / 10);
+    const own = it?.ownFont && S.own.get(it.ownFont);
+    ownChoice.hidden = ownChoice.disabled = !own;
+    if (own) ownChoice.textContent = 'From the file: ' + own.label;
+    faceSel.value = ownOf(it) ? 'own' : current('font') || 'sans'; sizeBox.value = String(Math.round((current('size') || 12) * 10) / 10);
     boldBtn.setAttribute('aria-pressed', String(!!current('bold'))); italicBtn.setAttribute('aria-pressed', String(!!current('italic')));
     colorBox.value = current('color') || '#000000'; strokeBox.value = current('stroke') || props.stroke;
     fillSel.value = current('fill') ? 'fill' : 'none'; thickSel.value = String(current('thick') || 1.5);
@@ -1092,6 +1350,10 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
         const p = pageOf(i.page), out = { ...i, page: order.get(i.page) };
         if (i.type === 'image') { const b = S.blobs.get(i.blob); out.bytes = b.bytes; out.mime = b.mime; }
         if (i.type === 'text' && i.wrap) { const n = nodeOf(i.id); if (n) Object.assign(out, shownLines(n, i.band ? p : null)); }
+        // The file's own font is found on the page the paragraph came from; the engine gets the letters it may write with it.
+        const own = ownOf(i);
+        if (own) Object.assign(out, { own: { name: own.name, page: order.get(i.page), two: own.two, codes: Object.fromEntries(own.kept), kern: own.kern, ...(own.space ? { space: own.space } : {}) }, base: own.base });
+        delete out.ownFont; delete out.links; delete out.lacking;
         if (i.band) {
           // Kept in the page's base frame: moved by the edits above, then turned with the page.
           out.y = i.y + dyOf(i); if (i.type === 'whiteout') out.h = Math.max(1, i.h + shrinkOf(i));
@@ -1102,6 +1364,17 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
         if (c.page && order.has(c.page)) out.page = order.get(c.page);
         return out;
       });
+      // Links on changed paragraphs: moved onto their words, or taken away with them. Placed like the paragraph itself.
+      for (const i of S.items) {
+        if (i.type !== 'text' || !i.links?.length || !order.has(i.page)) continue;
+        const p = pageOf(i.page), n = nodeOf(i.id);
+        if (n) measureLinks(i, n);
+        for (const l of i.links) {
+          if (l.at === undefined) continue;
+          if (!l.at) { items.push({ type: 'link', page: order.get(i.page), from: l.from, drop: true }); continue; }
+          items.push({ ...turnItem({ type: 'link', x: i.x + l.at.x, y: i.y + dyOf(i) + l.at.y, w: l.at.w, h: l.at.h }, p.turn, ...baseSize(p)), page: order.get(i.page), from: l.from });
+        }
+      }
       // What moved goes first, so everything added is drawn over it.
       S.pages.forEach((p, n) => {
         if (p.blank) return;
@@ -1113,7 +1386,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
       saveBlob(new Blob([bytes], { type: 'application/pdf' }), name);
       S.dirty = false;
       const left = report.unsure + report.forms + report.failed;
-      say('Saved as ' + name + '. Your original file is untouched.' + (report.removed ? ' Covered and replaced words are taken out of the file.' : '') + (left ? ' Some covered words couldn’t be taken out and are only hidden.' : ''), !!left);
+      say('Saved as ' + name + '. Your original file is untouched.' + (report.removed ? ' Covered and replaced words are taken out of the file.' : '') + (left ? ' Some covered words couldn’t be taken out and are only hidden.' : '') + (report.ownMissed ? ' The file’s own font couldn’t be used again for ' + (report.ownMissed === 1 ? 'one paragraph' : report.ownMissed + ' paragraphs') + ', so ' + (report.ownMissed === 1 ? 'it is' : 'they are') + ' set in the closest free font.' : ''), !!left);
     } catch (error) { say(error.message || 'That couldn’t be saved.', true); }
     saveBtn.disabled = false;
   }
@@ -1158,5 +1431,5 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   onDrop?.((file) => { if (/^image\//.test(file.type) && S.pages.length) placePicture(file); else addPdf(file, { first: !S.pages.length }); });
   syncButtons();
   return [entry, entryStatus, work, pictureInput, pdfInput,
-    note('Changes are written when you download. Words under a cover, and words you replace, are taken out of the file. Pictures under a cover are only covered: to hide private text in a picture for good, use Black out private info. Text you change is set in the closest free font.')];
+    note('Changes are written when you download. Words under a cover, and words you replace, are taken out of the file. Pictures under a cover are only covered: to hide private text in a picture for good, use Black out private info. Text you change is set in the file’s own font when it has the letters, otherwise in the closest free font.')];
 }
