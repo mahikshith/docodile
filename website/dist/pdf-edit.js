@@ -82,6 +82,8 @@ export function ownTable(font) {
     if (!Number.isFinite(width)) continue;
     codes.set(u, [code, width]);
   }
+  // TeX fonts often file their hyphen under the soft hyphen (or U+2010): that glyph writes a typed hyphen too.
+  if (!codes.has('-')) for (const alt of ['\u00AD', '\u2010', '\u2011']) if (codes.has(alt)) { codes.set('-', codes.get(alt)); break; }
   return codes.size ? { two, codes } : null;
 }
 // How the page itself spaced a font, from pdf.js's operator list: the
@@ -217,7 +219,8 @@ export function turnItem(item, turn, width, height) {
 // A text item's `pinned[k]` ({ dx, w, at, keep }) draws line k at x + dx with its
 // gaps fitted so it is w wide (or each word at x + dx + at[i]); lines without
 // one (the tail) start at x + `tailDx` when `pinned` is given. A line with
-// `keep` is not written at all: the caller left it uncovered in the file.
+// `keep` is not written at all: the caller left it uncovered in the file. A line
+// with `end` is flush right: it ends at x + end however wide its words are.
 export function applyEdits(sources, pages, items = [], options = {}) {
   const report = options.report || (options.report = {}), kinds = {};
   for (const item of items) kinds[item.type] = (kinds[item.type] || 0) + 1;
@@ -467,56 +470,102 @@ async function writeEdits(sources, pages, items = [], options = {}) {
         const text = String(item.text || '');
         if (!text.trim()) { if (turned) page.pushOperators(popGraphicsState()); continue; }
         const size = Math.max(2, Number(item.size) || 12), lead = size * (item.lead || LINE);
-        // Letters the file's own font has are written with it; the rest, letter by letter, with the stand-in face.
-        const own = item.own ? ownFor(item.own, n) : null;
-        if (item.own) { if (own) report.own++; else report.ownMissed++; }
-        const codes = own ? item.own.codes : null, kern = own && item.own.kern && typeof item.own.kern === 'object' ? item.own.kern : {};
         const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
-        // A font with no space: words are set apart by a gap the way the page did it (a TJ number), nothing is drawn.
-        const gap = own && !has(codes, ' ') && Number.isFinite(item.own.space) && item.own.space > 0 ? item.own.space : 0;
-        const isOwn = (ch) => !!codes && (has(codes, ch) || (ch === ' ' && gap > 0));
-        const advance = (ch) => has(codes, ch) ? codes[ch][1] : gap;
-        const kernOf = (a, b) => { const k = has(kern, a + b) ? Number(kern[a + b]) : 0; return Number.isFinite(k) ? k : 0; };
         // A soft hyphen shows only where the browser broke the line at it.
         // A line marked `keep` is still in the file as it was (its place was not covered), so it is not written again.
-        const raw = (item.lines || text.split('\n')).map((line, k) => Array.isArray(item.pinned) && item.pinned[k]?.keep === true ? '' : line.replace(/[\t\r]/g, ' ').replace(/\u00AD+$/, '-').replace(/\u00AD/g, ''));
-        const others = Array.from(raw.join('')).filter((ch) => !isOwn(ch));
-        // Only spaces left over: they are measured with the stand-in face, which is then not put in the file.
-        const { font, standard } = !others.length ? { font: null, standard: true } : await fontFor({ ...item, text: raw.join(' ') }, !!own && !others.some((ch) => ch.trim()));
-        const face = FACES[item.font] || FACES.sans, base = own && Number.isFinite(item.base) ? item.base : face.base;
-        const color = rgb(...hex(item.color));
-        // Letters the stand-in has no shape for are left out rather than written as boxes.
-        const known = font && !standard ? new Set(font.getCharacterSet()) : null;
-        const clean = (line) => Array.from(line).filter((ch) => isOwn(ch) || ch === ' ' || !known || known.has(ch.codePointAt(0))).join('');
-        const runsOf = (line) => { const out = []; for (const ch of line) { const mine = isOwn(ch), last = out[out.length - 1]; if (last && last.own === mine) last.text += ch; else out.push({ own: mine, text: ch }); } return out; };
-        const runWidth = (r) => r.own ? Array.from(r.text).reduce((sum, ch, i, all) => sum + advance(ch) + (i ? kernOf(all[i - 1], ch) : 0), 0) * size / 1000 : font.widthOfTextAtSize(r.text, size);
-        const widthOf = (line) => runsOf(line).reduce((sum, r) => sum + runWidth(r), 0);
-        const gs = own && (item.opacity ?? 1) < 1 ? page.node.newExtGState('DcdGS', out.context.obj({ Type: 'ExtGState', ca: opacity, CA: opacity })) : null;
-        const put = (line, x, y) => {
-          for (const r of runsOf(line)) {
+        // Styled runs: each letter of a line has a style (`item.runs[k]`, [[letters, style], \u2026] over the line; `item.styles[s]`,
+        // style 0 being the item itself). A line whose runs or styles don't make sense is written in style 0.
+        const sourceLines = item.lines || text.split('\n');
+        const styleOk = (st) => !!st && typeof st === 'object' && Number.isFinite(st.k ?? 1) && (st.k ?? 1) > 0.05 && (st.k ?? 1) < 20 && Number.isFinite(st.rise ?? 0) && Math.abs(st.rise ?? 0) < 5 && (st.color === undefined || /^#[0-9a-f]{6}$/i.test(String(st.color)));
+        const given = Array.isArray(item.styles) && Array.isArray(item.runs) ? item.styles : null;
+        const lineStyles = (line, k) => {
+          const runs = given ? item.runs[k] : null, out = new Array(line.length).fill(0);
+          if (!Array.isArray(runs)) return out;
+          let i = 0;
+          for (const r of runs) {
+            if (!Array.isArray(r) || !Number.isInteger(r[0]) || r[0] < 0 || !Number.isInteger(r[1]) || r[1] < 0 || r[1] >= given.length || (r[1] && !styleOk(given[r[1]])) || i + r[0] > line.length) return out.fill(0);
+            out.fill(r[1], i, i + r[0]); i += r[0];
+          }
+          return i === line.length ? out : out.fill(0);
+        };
+        // Each line as letters (whole code points) and the style of each.
+        const raw = sourceLines.map((line, k) => {
+          if (Array.isArray(item.pinned) && item.pinned[k]?.keep === true) return { t: [], s: [] };
+          line = String(line);
+          const marks = lineStyles(line, k), t = [], s = [];
+          for (let i = 0; i < line.length;) { const ch = String.fromCodePoint(line.codePointAt(i)); t.push(/[\t\r]/.test(ch) ? ' ' : ch); s.push(marks[i]); i += ch.length; }
+          let end = t.length;
+          while (end > 0 && t[end - 1] === '\u00AD') end--;
+          if (end < t.length) { t.splice(end, t.length - end, '-'); s.splice(end + 1); }
+          for (let i = t.length - 1; i >= 0; i--) if (t[i] === '\u00AD') { t.splice(i, 1); s.splice(i, 1); }
+          return { t, s };
+        });
+        const used = new Set([0, ...raw.flatMap((l) => l.s)]);
+        // Letters the file's own font has are written with it; the rest, letter by letter, with the stand-in face.
+        // Style 0 is the item; another style has its own font, stand-in face, colour, size (k, share of the item's) and rise (in em).
+        const S = [];
+        for (const s of [...used].sort((a, b) => a - b)) {
+          const st = s ? given[s] : item, ownSpec = st.own && typeof st.own === 'object' ? st.own : null;
+          const own = ownSpec ? ownFor(ownSpec, n) : null;
+          if (!s && item.own) { if (own) report.own++; else report.ownMissed++; }
+          const codes = own ? ownSpec.codes : null, kern = own && ownSpec.kern && typeof ownSpec.kern === 'object' ? ownSpec.kern : {};
+          // A font with no space: words are set apart by a gap the way the page did it (a TJ number), nothing is drawn.
+          const gap = own && !has(codes, ' ') && Number.isFinite(ownSpec.space) && ownSpec.space > 0 ? ownSpec.space : 0;
+          S[s] = { s, own, codes, kern, gap, look: s ? { ...item, font: st.font, bold: !!st.bold, italic: !!st.italic } : item, color: s ? st.color || item.color : item.color, size: s ? size * (st.k ?? 1) : size, rise: s ? size * (st.rise ?? 0) : 0 };
+        }
+        const isOwn = (st, ch) => !!st.codes && (has(st.codes, ch) || (ch === ' ' && st.gap > 0));
+        const advance = (st, ch) => has(st.codes, ch) ? st.codes[ch][1] : st.gap;
+        const kernOf = (st, a, b) => { const k = has(st.kern, a + b) ? Number(st.kern[a + b]) : 0; return Number.isFinite(k) ? k : 0; };
+        for (const st of S) {
+          if (!st) continue;
+          const letters = raw.flatMap((l) => l.t.filter((ch, i) => l.s[i] === st.s)), others = letters.filter((ch) => !isOwn(st, ch));
+          // Only spaces left over: they are measured with the stand-in face, which is then not put in the file.
+          const mine = st.s ? letters.join('') : raw.map((l) => l.t.join('')).join(' ');
+          Object.assign(st, !others.length ? { font: null, standard: true } : await fontFor({ ...st.look, text: mine }, !!st.own && !others.some((ch) => ch.trim())));
+          // Letters the stand-in has no shape for are left out rather than written as boxes.
+          st.known = st.font && !st.standard ? new Set(st.font.getCharacterSet()) : null;
+          st.rgb = rgb(...hex(st.color));
+        }
+        const S0 = S[0] || { own: null };
+        const face = FACES[item.font] || FACES.sans, base = S0.own && Number.isFinite(item.base) ? item.base : face.base;
+        // A line is { t: letters, s: their styles }.
+        const seg = (t, s) => ({ t, s });
+        const clean = (l) => { const t = [], s = []; l.t.forEach((ch, i) => { const st = S[l.s[i]]; if (isOwn(st, ch) || ch === ' ' || !st.known || st.known.has(ch.codePointAt(0))) { t.push(ch); s.push(l.s[i]); } }); return seg(t, s); };
+        const runsOf = (l) => { const out = []; l.t.forEach((ch, i) => { const st = S[l.s[i]], mine = isOwn(st, ch), last = out[out.length - 1]; if (last && last.own === mine && last.st === st) last.text += ch; else out.push({ own: mine, st, text: ch }); }); return out; };
+        const runWidth = (r) => r.own ? Array.from(r.text).reduce((sum, ch, i, all) => sum + advance(r.st, ch) + (i ? kernOf(r.st, all[i - 1], ch) : 0), 0) * r.st.size / 1000 : r.st.font.widthOfTextAtSize(r.text, r.st.size);
+        const widthOf = (l) => runsOf(l).reduce((sum, r) => sum + runWidth(r), 0);
+        const gs = S.some((st) => st?.own) && (item.opacity ?? 1) < 1 ? page.node.newExtGState('DcdGS', out.context.obj({ Type: 'ExtGState', ca: opacity, CA: opacity })) : null;
+        const put = (l, x, y) => {
+          for (const r of runsOf(l)) {
+            const st = r.st, ry = y + st.rise;
             if (r.own) {
               // One TJ array: runs of codes as hex strings, with the page's own pair adjustments and word gaps as numbers between them.
               const parts = [];
               let codesHex = '', pending = 0;
               Array.from(r.text).forEach((ch, i, all) => {
-                if (i) pending -= kernOf(all[i - 1], ch);
-                if (!has(codes, ch)) { pending -= gap; return; }
+                if (i) pending -= kernOf(st, all[i - 1], ch);
+                if (!has(st.codes, ch)) { pending -= st.gap; return; }
                 if (pending) { if (codesHex) parts.push(PDFHexString.of(codesHex)); codesHex = ''; parts.push(PDFNumber.of(Math.round(pending * 1000) / 1000)); pending = 0; }
-                codesHex += codes[ch][0].toString(16).padStart(own.two ? 4 : 2, '0');
+                codesHex += st.codes[ch][0].toString(16).padStart(st.own.two ? 4 : 2, '0');
               });
               if (codesHex) parts.push(PDFHexString.of(codesHex));
-              if (parts.length) page.pushOperators(...(gs ? [pushGraphicsState(), setGraphicsState(gs)] : []), beginText(), setFontAndSize(own.name, size), setCharacterSpacing(0), setWordSpacing(0), setCharacterSqueeze(100), setTextRise(0), setTextRenderingMode(TextRenderingMode.Fill), setFillingRgbColor(...hex(item.color)), setTextMatrix(1, 0, 0, 1, x, y), PDFOperator.of(PDFOperatorNames.ShowTextAdjusted, [out.context.obj(parts)]), endText(), ...(gs ? [popGraphicsState()] : []));
-            } else if (r.text.trim()) page.drawText(r.text, { x, y, size, font, color, opacity });
+              if (parts.length) page.pushOperators(...(gs ? [pushGraphicsState(), setGraphicsState(gs)] : []), beginText(), setFontAndSize(st.own.name, st.size), setCharacterSpacing(0), setWordSpacing(0), setCharacterSqueeze(100), setTextRise(0), setTextRenderingMode(TextRenderingMode.Fill), setFillingRgbColor(...hex(st.color)), setTextMatrix(1, 0, 0, 1, x, ry), PDFOperator.of(PDFOperatorNames.ShowTextAdjusted, [out.context.obj(parts)]), endText(), ...(gs ? [popGraphicsState()] : []));
+            } else if (r.text.trim()) page.drawText(r.text, { x, y: ry, size: st.size, font: st.font, color: st.rgb, opacity });
             x += runWidth(r);
           }
         };
+        // trim() and split(/ +/) of a line, keeping each letter's style.
+        const trimSeg = (l) => { const text = l.t.join(''), lead = text.length - text.trimStart().length, body = text.trim(); let a = 0, i = 0; while (i < lead) i += l.t[a++].length; let b = a; for (let j = 0; j < body.length;) j += l.t[b++].length; return seg(l.t.slice(a, b), l.s.slice(a, b)); };
+        const wordsOf = (l) => { const out = [[]]; l.t.forEach((ch, i) => { if (ch === ' ') { if (out[out.length - 1].length) out.push([]); } else out[out.length - 1].push(i); }); if (!out[out.length - 1].length && out.length > 1) out.pop(); return out.map((idx) => seg(idx.map((i) => l.t[i]), idx.map((i) => l.s[i]))); };
+        const joined = (words) => { const t = [], s = []; words.forEach((w, i) => { if (i) { t.push(' '); s.push(s[s.length - 1] ?? 0); } t.push(...w.t); s.push(...w.s); }); return seg(t, s); };
+        const space = seg([' '], [0]);
         const lines = raw.map(clean);
         lines.forEach((line, k) => {
-          if (!line) return;
+          if (!line.t.length) return;
           const w = widthOf(line);
           // The baseline sits where the browser puts it: the font's own place in a line, plus half of any extra line height.
           const at = Y(item.y + k * lead + size * (base + ((item.lead || LINE) - LINE) / 2));
-          const words = line.trim().split(/ +/);
+          const trimmed = trimSeg(line), words = wordsOf(trimmed);
           // A pinned line (one the person did not re-wrap) stays where it was: at its own offset, its words where they were
           // (`at`, while its text is as it was) or its gaps fitted so it is exactly `w` wide, whatever `justify` says.
           const pin = Array.isArray(item.pinned) ? item.pinned[k] : null;
@@ -525,15 +574,16 @@ async function writeEdits(sources, pages, items = [], options = {}) {
             if (Array.isArray(pin.at) && pin.at.length === words.length && pin.at.every(Number.isFinite)) { words.forEach((word, i) => put(word, x0 + pin.at[i], at)); return; }
             const gap = words.length > 1 && Number.isFinite(pin.w) && pin.w > 0 ? (pin.w - words.reduce((sum, word) => sum + widthOf(word), 0)) / (words.length - 1) : 0;
             if (gap > 0) { let x = x0; for (const word of words) { put(word, x, at); x += widthOf(word) + gap; } return; }
-            put(line.trim(), x0, at);
+            // A flush-right line ends where it ended, by this file's own measure of the words.
+            put(trimmed, Number.isFinite(pin.end) ? item.x + pin.end - widthOf(trimmed) : x0, at);
             return;
           }
           // Lines after the pinned ones (the tail) may start further in: a hanging indent.
           const ox = Array.isArray(item.pinned) && Number.isFinite(item.tailDx) ? item.tailDx : 0, room = (item.w || 0) - ox;
           // A justified line is set word by word, the spare width shared between the gaps. A paragraph's last line is left as it is.
-          const spare = room - widthOf(words.join(' '));
+          const spare = room - widthOf(joined(words));
           if (item.justify && item.w && k < lines.length - 1 && !item.ends?.[k] && words.length > 1 && spare > -size && spare < room * 0.4) {
-            const gap = widthOf(' ') + spare / (words.length - 1);
+            const gap = widthOf(space) + spare / (words.length - 1);
             let x = item.x + ox;
             for (const word of words) { put(word, x, at); x += widthOf(word) + gap; }
             return;

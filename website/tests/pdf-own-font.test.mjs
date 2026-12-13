@@ -118,6 +118,15 @@ test('the table of what a font can write: lowest code per letter, one code point
   font.toUnicode._map[3] = '\t\r ';
   font.widths[3] = 226;
   assert.deepEqual(ownTable(font).codes.get(' '), [3, 226]);
+  // A font with no hyphen of its own writes a typed one with its soft hyphen (TeX files the hyphen there); one that has a hyphen keeps it.
+  assert.equal(ownTable(font).codes.has('-'), false);
+  font.toUnicode._map[45] = '\u00AD'; font.toFontChar[45] = 0xE004; font.widths[45] = 333;
+  assert.deepEqual(ownTable(font).codes.get('-'), [45, 333]);
+  font.toUnicode._map[40] = '-'; font.toFontChar[40] = 0xE005; font.widths[40] = 300;
+  assert.deepEqual(ownTable(font).codes.get('-'), [40, 300]);
+  // Word's hyphen, mapped to hyphen, soft hyphen and hyphen at once, is a hyphen.
+  font.toUnicode._map[40] = '-\u00AD\u2010';
+  assert.deepEqual(ownTable(font).codes.get('-'), [40, 300]);
 });
 
 test('how the page spaced a font: steady pair adjustments, and the word gap of a font with no space', () => {
@@ -399,6 +408,23 @@ test('a pinned line in a look-alike face lands and ends the same way', { skip: !
   assert.ok(Math.abs(word('five').x0 - 40) < 0.05);
   assert.ok(Math.abs(word('seven').x0 - (40 + tight - w('seven'))) < 0.1, word('seven').x0 + ' vs ' + (40 + tight - w('seven')));
   assert.ok(Math.abs(word('six').x0 - (40 + w('five') + (tight - natural1) / 2)) < 0.1);
+});
+
+test('a flush-right line of one word ends where it ended, whatever its offset says', { skip: !poppler }, async () => {
+  const doc = await PDFDocument.create({ updateMetadata: false });
+  doc.addPage([400, 200]);
+  const bytes = await doc.save();
+  const helv = await doc.embedFont(StandardFonts.Helvetica), size = 11, w = (s) => helv.widthOfTextAtSize(s, size);
+  const item = { type: 'text', page: 0, x: 40, y: 40, text: 'Back-end', lines: ['Back-end'], ends: [true], size, font: 'sans', w: 300, wrap: true };
+  // The edit box measured the word 2 pt wider than this file does: the offset is off by that, the end is not.
+  const end = 65.4, dx = end - w('Back-end') - 2;
+  const flush = boxes(await applyEdits([bytes], [{ index: 0 }], [{ ...item, pinned: [{ dx, w: end - dx, end }] }], { libs: nodeLibs }));
+  assert.ok(Math.abs(flush.find((b) => b.text === 'Back-end').x0 - (40 + end - w('Back-end'))) < 0.05, flush[0].x0);
+  // Without `end`, or with one that is not a number, the line starts at its offset as before.
+  for (const pin of [{ dx, w: end - dx }, { dx, w: end - dx, end: 'x' }]) {
+    const left = boxes(await applyEdits([bytes], [{ index: 0 }], [{ ...item, pinned: [pin] }], { libs: nodeLibs }));
+    assert.ok(Math.abs(left.find((b) => b.text === 'Back-end').x0 - (40 + dx)) < 0.05);
+  }
 });
 
 // A kept line: one the person left alone. Its place is not covered, so it is
