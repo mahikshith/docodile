@@ -3,6 +3,7 @@
 // (headings, paragraphs, lists, tables, columns), or a searchable PDF that keeps
 // the page images and puts invisible, selectable text on top.
 import * as libs from './libs.js';
+import { timed } from './log.js';
 import { findPage, sheetStandsOut, sheetSize, warp, clean, isDarkPage, invert, shrinkGray, textBands, transposed } from './scan.js';
 
 const MAX_PAGES = 50;
@@ -79,7 +80,9 @@ function sideBySide(data) {
 //      other three ways up tried on a small copy, and the best one wins;
 //   4. a page with cells side by side is read a second way that keeps rows
 //      whole, and that reading is kept unless it read clearly less.
-export async function recognize(sources, { pdf = false, onPage, keep = false, prepare: ready = true, still = false, lang = 'eng' } = {}) {
+// Every reading is written to the log: pages, language, how sure, what was put right first.
+export const recognize = (sources, options = {}) => timed('ocr', 'Read ' + sources.length + (sources.length === 1 ? ' page' : ' pages'), () => readPages(sources, options), (read) => ({ lang: options.lang || 'eng', sure: Math.round((read.pages || []).reduce((n, p) => n + (p.confidence || 0), 0) / Math.max(1, read.pages?.length || 0)), words: (read.pages || []).reduce((n, p) => n + (p.text || '').split(/\s+/).filter(Boolean).length, 0), fixed: [...new Set((read.pages || []).flatMap((p) => p.fixed || []))].join(',') }));
+async function readPages(sources, { pdf = false, onPage, keep = false, prepare: ready = true, still = false, lang = 'eng' } = {}) {
   if (sources.length > MAX_PAGES) throw new Error('Up to ' + MAX_PAGES + ' pages at a time.');
   let worker;
   try { worker = await makeWorker((p) => onPage?.(current, sources.length, p), lang); }

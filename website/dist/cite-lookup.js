@@ -6,6 +6,7 @@
 // DataCite is asked), never a retry loop. Never throws.
 import { cleanDoi, parseName, parseDate, date, normalize, titleCase, shortJournalName } from './cite-model.js';
 import { fromCslJson, demarkup } from './cite-import.js';
+import { note } from './log.js';
 
 const TIMEOUT = 12000;
 const CROSSREF = 'https://api.crossref.org/works/';
@@ -52,7 +53,14 @@ export function whatIsIt(text) {
 
 // ---------- The one request ----------
 
-async function get(url, { fetch: f = globalThis.fetch, timeout = TIMEOUT } = {}) {
+// Each request is written to the log by its site's name and its answer, never by what was asked.
+async function get(url, options = {}) {
+  const from = Date.now(), answer = await ask(url, options);
+  let host = ''; try { host = new URL(url).host; } catch { /* not an address */ }
+  note('lookup', 'Asked ' + (host || 'a site'), { answer: answer.why || 'ok', ...(answer.status ? { status: answer.status } : {}), ms: Date.now() - from });
+  return answer;
+}
+async function ask(url, { fetch: f = globalThis.fetch, timeout = TIMEOUT } = {}) {
   if (typeof f !== 'function') return { why: 'blocked' };
   if (globalThis.navigator && globalThis.navigator.onLine === false) return { why: 'offline' };
   const abort = typeof AbortController === 'function' ? new AbortController() : null;

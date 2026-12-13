@@ -7,6 +7,7 @@
 // own axes, so text, pictures and shapes are all drawn the same simple way.
 import * as libs from './libs.js';
 import { openPdf } from './conv-pdf.js';
+import { timed } from './log.js';
 
 export const LINE = 1.2;
 // The typefaces on offer. A changed paragraph gets the one closest to the
@@ -127,7 +128,13 @@ export function turnItem(item, turn, width, height) {
 // under it, and the words under it, and under the old place of a shift, are
 // taken out of the page's drawing (pdf-strip.js). options.report is filled
 // with what that did: { removed, unsure, forms, failed }.
-export async function applyEdits(sources, pages, items = [], options = {}) {
+export function applyEdits(sources, pages, items = [], options = {}) {
+  const report = options.report || (options.report = {}), kinds = {};
+  for (const item of items) kinds[item.type] = (kinds[item.type] || 0) + 1;
+  // Every save is written to the log: how much was changed and what the clean-up of old words did.
+  return timed('pdf-edit', 'Wrote the edited PDF', () => writeEdits(sources, pages, items, options), (bytes) => ({ pages: pages.length, things: Object.entries(kinds).map(([k, n]) => k + ':' + n).join(','), removed: report.removed || 0, unsure: report.unsure || 0, failed: report.failed || 0, out_bytes: bytes?.length || 0 }));
+}
+async function writeEdits(sources, pages, items = [], options = {}) {
   const loaders = options.libs || libs;
   const lib = await loaders.pdfLib();
   const { PDFDocument, rgb, BlendMode, LineCapStyle, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject, PDFName } = lib;

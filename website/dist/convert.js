@@ -2,6 +2,7 @@
 // this device with the engines in conv-doc.js, conv-data.js, conv-pdf.js and
 // the browser canvas.
 import * as libs from './libs.js';
+import { timed } from './log.js';
 import * as docs from './conv-doc.js';
 import * as data from './conv-data.js';
 import { STRUCT_IN, STRUCT_OUT } from './conv-struct.js';
@@ -443,7 +444,9 @@ async function writeImage(file, from, to) {
 // A table as JSON values: a list of records, or one list per sheet.
 const recordsOf = (table) => JSON.parse(data.writeJson(table));
 
-export async function convertFile(file, to, progress) {
+// Every conversion is written to the log: which route, how long, how big.
+export const convertFile = (file, to, progress) => timed('convert', (detectFormat(file) || 'unknown') + ' to ' + to, () => convertOne(file, to, progress), (out) => ({ in_bytes: file.size, files: out?.length || 0, out_bytes: (out || []).reduce((n, o) => n + (o.blob?.size || 0), 0) }));
+async function convertOne(file, to, progress) {
   const from = detectFormat(file);
   if (!from) throw new Error('This file type isn’t recognised.');
   if (!targets(from).includes(to)) throw new Error(FORMATS[from].label + ' to ' + FORMATS[to].label + ' isn’t supported.');

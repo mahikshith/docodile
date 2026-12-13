@@ -17,3 +17,6 @@ Conversions go through one block list (`docs/conversion-model.md`; readers and w
 Never copy code from GPL or AGPL projects (Open-Tangerine, og-converter, BentoPDF, IT-Tools); MIT projects such as Reactive Resume can be reused with credit in `dist/vendor/licenses/`. Headings use the vendored Bricolage Grotesque (OFL, `dist/fonts/`); body text uses the system sans-serif. Libraries and fonts are self-hosted, never loaded from a CDN.
 
 The CSP allows `'wasm-unsafe-eval'` but never `'unsafe-eval'`: a library that needs `eval` or `new Function` (heic2any, for example) can't ship. Heavy WASM (qpdf, Tesseract, jSquash, Mediabunny encoders, libarchive) is loaded only when its tool runs. Every homepage job and conversion route needs a "You get / Keeps / Drops" note in `notes.js`, and new tools need `tags` in `tools.js` so the menu search finds them by everyday words.
+
+The site keeps a log on the device (`log.js`, shown by `log-ui.js` from the footer's Log button or `#log`), loaded by its own script tag so it works when the rest fails. Call `note(area, sentence, facts)` or wrap a job in `timed(...)` when a new engine or network call is added. Never put a file name, file contents or anything a person typed into it: pass kinds, sizes, counts and times. Nothing may send the log anywhere.
+

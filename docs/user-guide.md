@@ -10,7 +10,7 @@ The homepage is every tool on one page. There are three ways in:
 2. **Search.** Click Search tools in the top bar, or press `/` or Ctrl/⌘ K on any page. "pdf to word", "merge" and "compress" all work. Enter opens the first match; the down arrow moves into the results.
 3. **Browse.** Every tool is on the page, in six sections: PDF, Convert, Images, Writing and resume, Audio and video, Text and code. The links in the top bar open one section on its own. Each card starts with a small picture of what goes in and what comes out: two PDFs, an arrow and one PDF means "several files become one". Arrow keys move between tools.
 
-The bottom of every page lists every tool by name, with About, Contact, Privacy and Help.
+The bottom of every page lists every tool by name, with About, Contact, Privacy, Help and Log.
 
 When a job finishes, a green card says what was saved. **Use it for another job** loads that new file straight back in, so you can, for example, convert a Word file to PDF and then add a password without downloading and re-dropping it. The same button is on the status pill at the top of the screen after any tool saves a file.
 
@@ -128,3 +128,9 @@ When a job finishes, a green card says what was saved. **Use it for another job*
 - **OCR got words wrong.** Check the language first: it reads printed English, German, French, Spanish, Italian, Portuguese or Dutch, one at a time, and every page that reads a picture has the same "Language of the text" box (Read text, Scan pages, Invoices to Excel, the PDF editor on a scanned page; a scanned PDF in Convert uses the last choice). The choice is kept on the device and starts as your browser's language when it is one of the seven. A German letter read as English loses its ä, ö, ü and ß. Other languages and handwriting can come out wrong; the pages themselves carry no note about this (taken off on 12 December 2026 at the owner's ask). Shadows, a tilt, a page on its side or upside down and a photo of a sheet on a desk are put right before reading, and the summary says what was done. Handwriting, and small dim photos that a chat app has shrunk, still do poorly: use the original photo.
 
 What each conversion keeps and drops, and how it was tested, is in [conversions.md](conversions.md).
+
+## The log
+
+Log, at the foot of every page (or the address ending `#log`), shows what the site did on this device: which pages were opened, what each tool's status line said, how long a conversion or a save took, files taken and saved by kind and size, each citation lookup by the site asked and its answer, errors, and anything the page's security policy refused. Copy log puts it on the clipboard so it can be pasted into a bug report; Save as a file and Clear do what they say.
+
+The log stays in this browser and is never sent anywhere. It holds no file names (only endings such as `.pdf`), no file contents and nothing typed into a tool; anything in quotation marks is cut out. It keeps the last 300 lines.

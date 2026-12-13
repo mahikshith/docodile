@@ -1,5 +1,5 @@
 {
- "version": "c5cb558e7658",
+ "version": "c9e474ab3aa6",
  "shell": [
   "./",
   "./.nojekyll",
@@ -78,6 +78,8 @@
   "./latex-ui.js",
   "./libs.js",
   "./limits.js",
+  "./log-ui.js",
+  "./log.js",
   "./manifest.webmanifest",
   "./mark.svg",
   "./math-draw.js",

@@ -1387,3 +1387,11 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
 .cite-flag { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; }
 .cite-flag .dev-note { margin:0; }
 .cite-entry sup, .cite-line sup { font-size:.72em; line-height:0; }
+
+/* The Log window (log-ui.js). */
+#log-dialog { max-width:760px; }
+.log-about { margin:14px 0 12px; font-size:14.5px; line-height:1.6; color:var(--muted); }
+#log-text { margin:0; max-height:46vh; overflow:auto; padding:12px 14px; border:1px solid var(--border); border-radius:14px; background:var(--page); color:var(--ink); font:12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+.log-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:14px; }
+.log-said { min-height:1.4em; margin:10px 0 0; font-size:13.5px; color:var(--muted); }
+
