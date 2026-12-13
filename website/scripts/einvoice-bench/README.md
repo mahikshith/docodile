@@ -34,3 +34,17 @@ shipping, rounding, part payments, yen, eight seller countries, every VAT catego
 one the engine accepts in all five formats, says why the others were stopped, and checks that the
 payable amount and the VAT in each file equal `totals()`. Run `validate.py` over its folders the
 same way. On 13 December 2026: 400 invoices (seeds 20261213 and 777), 1,131 files, all pass.
+
+## ZUGFeRD / Factur-X PDFs
+
+`make-pdf.mjs <folder>` writes every invoice as the PDF with the data inside, going through the
+looks of the invoice maker in turn. Check them with the Mustang project's validator (Apache-2.0,
+`org.mustangproject:Mustang-CLI` on Maven Central; needs Java), which runs veraPDF for PDF/A-3 and
+the Factur-X rules on the XML inside:
+
+```
+node scripts/einvoice-bench/make-pdf.mjs /tmp/einv-pdf
+java -jar Mustang-CLI-2.27.0.jar --action validate --source /tmp/einv-pdf/basic-classic.pdf --no-notices
+```
+
+The report must end with `<summary status="valid"/>` and say `isCompliant="true"` for PDF/A-3b.

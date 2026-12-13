@@ -44,7 +44,7 @@ test('every bench invoice is written in every format, parses, has the right iden
   for (const f of FORMATS) for (const [name, invoice] of CASES) {
     const label = f.id + ' ' + name, got = einvoiceXml(forFormat(invoice, f.id));
     assert.deepEqual(got.problems, [], label);
-    assert.ok(got.name.endsWith('-' + f.id + '.xml'), label);
+    assert.ok(got.name.endsWith('-' + f.id + (f.hybrid ? '.pdf' : '.xml')), label);
     const root = parse(got.xml).documentElement;
     const credit = invoice.kind === 'credit';
     assert.equal(root.namespaceURI, f.syntax === 'cii' ? NS.cii : credit ? NS.credit : NS.ubl, label);
@@ -294,5 +294,5 @@ test('a file with totals only (the Minimum profile) gives its amount before tax 
 
 test('the format first offered follows the seller’s country', () => {
   const start = (country, buyer = 'US') => { const inv = normalize({ ...emptyInvoice(), kind: 'invoice', from: { name: 'A', address: 'Street 1\n1000 Town\n' + country }, to: { name: 'B', address: 'Road 2\n2000 City\n' + buyer } }); return prefillEinvoice(inv).einvoice.format; };
-  assert.deepEqual([start('Germany'), start('France'), start('Netherlands'), start('United Kingdom'), start('United States'), start('India'), start('United States', 'Germany')], ['xrechnung-ubl', 'en-cii', 'peppol', 'peppol', 'en-ubl', 'en-ubl', 'xrechnung-ubl']);
+  assert.deepEqual([start('Germany'), start('France'), start('Netherlands'), start('United Kingdom'), start('United States'), start('India'), start('United States', 'Germany')], ['xrechnung-ubl', 'facturx', 'peppol', 'peppol', 'en-ubl', 'en-ubl', 'xrechnung-ubl']);
 });

@@ -18,7 +18,9 @@ export const FORMATS = [
   { id: 'xrechnung-cii', name: 'XRechnung (CII)', syntax: 'cii', spec: CIUS_XR, process: BILLING, rules: 'xrechnung', note: 'For public offices in Germany, in the CII syntax.' },
   { id: 'peppol', name: 'Peppol BIS Billing 3.0', syntax: 'ubl', spec: PEPPOL_SPEC, process: BILLING, rules: 'peppol', note: 'For buyers on the Peppol network (many public offices and firms in Europe).' },
   { id: 'en-ubl', name: 'EN 16931 (UBL)', syntax: 'ubl', spec: EN, process: '', rules: 'en', note: 'The European standard on its own, in UBL.' },
-  { id: 'en-cii', name: 'EN 16931 (CII), the data inside ZUGFeRD and Factur-X', syntax: 'cii', spec: EN, process: '', rules: 'en', note: 'The European standard in CII: the XML a ZUGFeRD or Factur-X PDF carries.' },
+  { id: 'en-cii', name: 'EN 16931 (CII)', syntax: 'cii', spec: EN, process: '', rules: 'en', note: 'The European standard on its own, in CII.' },
+  // A PDF, not an .xml: the invoice people read with the EN 16931 data (CII) inside it. Built by einvoice-pdf.js.
+  { id: 'facturx', name: 'ZUGFeRD / Factur-X (PDF with the data inside)', syntax: 'cii', spec: EN, process: '', rules: 'en', hybrid: true, note: 'One PDF for people and software: what ZUGFeRD (Germany) and Factur-X (France) are.' },
 ];
 export const formatOf = (id) => FORMATS.find((f) => f.id === id) || FORMATS[3];
 // The Factur-X / ZUGFeRD guideline ids, for a later hybrid PDF: toCii(model, { guideline: FACTURX.en16931 }).
@@ -159,7 +161,7 @@ export function prefillEinvoice(invoice) {
   if (!str(pay.name).trim() && str(pay.iban).trim()) pay.name = inv.from?.name || '';
   // Germany's public offices take XRechnung, France's businesses the CII data of Factur-X, and the countries where
   // Peppol is the everyday network take Peppol BIS; anywhere else the plain European standard is the safe start.
-  set('format', e.sellerCountry === 'DE' || e.buyerCountry === 'DE' ? 'xrechnung-ubl' : e.sellerCountry === 'FR' ? 'en-cii' : PEPPOL_LANDS.has(e.sellerCountry) ? 'peppol' : 'en-ubl');
+  set('format', e.sellerCountry === 'DE' || e.buyerCountry === 'DE' ? 'xrechnung-ubl' : e.sellerCountry === 'FR' ? 'facturx' : PEPPOL_LANDS.has(e.sellerCountry) ? 'peppol' : 'en-ubl');
   set('zeroCategory', inv.reverseCharge ? 'AE' : 'Z');
   set('payMeans', str(pay.iban).trim() ? (currencyOf(inv.currency).code === 'EUR' ? '58' : '30') : '1');
   return { einvoice: e, pay };
@@ -523,7 +525,7 @@ export function toCii(m, options = {}) {
 export function einvoiceXml(invoice) {
   const { model, problems } = buildEinvoice(invoice);
   const base = (kindOf(invoice).name + ' ' + (invoice.number || '')).trim().replace(/[^\p{L}\p{N}.\- ]+/gu, '-');
-  const name = base + '-' + model.format + '.xml';
+  const name = base + '-' + model.format + (formatOf(model.format).hybrid ? '.pdf' : '.xml');
   if (problems.length) return { xml: '', name, problems };
   return { xml: model.syntax === 'cii' ? toCii(model) : toUbl(model), name, problems };
 }

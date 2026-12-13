@@ -107,7 +107,7 @@ export function invoicePage({ el, button, note, pickFile, onDrop, kind = 'invoic
   const group = (title, open, ...children) => { const d = el('details', { class: 'inv-group' }, el('summary', {}, title), el('div', { class: 'inv-group-body' }, children)); d.open = open; d.addEventListener('toggle', () => { opened[title] = d.open; }); return d; };
   const opened = { 'From (you)': true, 'Bill to': true, 'Lines': true };
   const isOpen = (title) => !!opened[title];
-  const einv = einvoicePanel({ el, button, field, text, pick, group, isOpen, opened, get: () => inv, changed: (rebuild) => changed(rebuild), render: () => render(), say, saveBlob, snapshot, remember: (done) => remember(done) });
+  const einv = einvoicePanel({ el, button, field, text, pick, group, isOpen, opened, get: () => inv, changed: (rebuild) => changed(rebuild), render: () => render(), say, saveBlob, snapshot, remember: (done) => remember(done), hybridPdf: (done, hybrid) => invoicePdf(done, libs, { hybrid }) });
 
   async function setLogo(file) {
     try {

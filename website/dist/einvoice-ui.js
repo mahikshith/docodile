@@ -5,9 +5,9 @@ import { note as logNote } from './log.js';
 
 export const takesEinvoice = (inv) => inv.kind === 'invoice' || inv.kind === 'credit';
 
-// ctx: { el, button, field, text, pick, group, isOpen, opened, get, changed, render, say, saveBlob, snapshot, remember }
+// ctx: { el, button, field, text, pick, group, isOpen, opened, get, changed, render, say, saveBlob, snapshot, remember, hybridPdf }
 export function einvoicePanel(ctx) {
-  const { el, button, field, text, pick, group, isOpen, opened, get, render, say, saveBlob, snapshot, remember } = ctx;
+  const { el, button, field, text, pick, group, isOpen, opened, get, render, say, saveBlob, snapshot, remember, hybridPdf } = ctx;
   const needed = el('ul', { class: 'einv-needed' });
   // aria-live off: the page around it announces changes, and this list changes on every key.
   const neededBox = el('div', { class: 'einv-needed-box', 'aria-live': 'off' }, el('strong', {}, 'Still needed'), needed);
@@ -68,7 +68,7 @@ export function einvoicePanel(ctx) {
     return sectionNode;
   }
 
-  function download() {
+  async function download() {
     const done = snapshot();
     if (!done.einvoice) { start(); return; }
     const got = einvoiceXml(done);
@@ -79,10 +79,14 @@ export function einvoicePanel(ctx) {
       return;
     }
     const fmt = formatOf(done.einvoice.format);
-    saveBlob(new Blob([got.xml], { type: 'application/xml' }), got.name);
+    if (fmt.hybrid) {
+      // The invoice's own PDF with the data inside it: one file for people and for software.
+      try { const { bytes } = await hybridPdf(done, { xml: got.xml, date: done.date }); saveBlob(new Blob([bytes], { type: 'application/pdf' }), got.name); }
+      catch (error) { logNote('invoice', 'An e-invoice PDF could not be made', { format: fmt.id }); say('The PDF could not be made' + (error?.message ? ': ' + error.message : '.'), true); return; }
+    } else saveBlob(new Blob([got.xml], { type: 'application/xml' }), got.name);
     remember(done);
     logNote('invoice', 'Made an e-invoice', { format: fmt.id, lines: done.lines.filter((l) => String(l.description || '').trim() || l.rate).length });
-    say('Saved the e-invoice (.xml): ' + fmt.name + '.' + (fmt.id === 'peppol' ? ' It follows EN 16931; sending it over Peppol needs an access point.' : ''));
+    say(fmt.hybrid ? 'Saved the e-invoice: a PDF to read, with the EN 16931 data inside (ZUGFeRD / Factur-X).' : 'Saved the e-invoice (.xml): ' + fmt.name + '.' + (fmt.id === 'peppol' ? ' It follows EN 16931; sending it over Peppol needs an access point.' : ''));
   }
 
   return { start, section, refresh, download };

@@ -1,5 +1,5 @@
 {
- "version": "5914b726d644",
+ "version": "a68f924c08c4",
  "shell": [
   "./",
   "./.nojekyll",
@@ -43,6 +43,7 @@
   "./dev-ui.js",
   "./docx-read.js",
   "./docx-write.js",
+  "./einvoice-pdf.js",
   "./einvoice-ui.js",
   "./einvoice.js",
   "./engine.js",
