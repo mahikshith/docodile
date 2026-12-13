@@ -2,7 +2,11 @@
 // nobody sees an old version) and a copy is kept. Offline, the copy is used.
 // The site's own files are copied on the first visit; the big engines are
 // copied when a tool first uses them, or all at once from "Use offline".
-const SHELL = 'ww-site-', ENGINES = 'ww-engines';
+// The preview of the redesign at ./next/ shares the address with the live site, so its copies
+// get their own names and neither site throws away the other's.
+const PLACE = /\/next\/$/.test(new URL(self.registration.scope).pathname) ? 'ww-next-' : 'ww-';
+const SHELL = PLACE + 'site-', ENGINES = PLACE + 'engines';
+const NEXT = new URL('./next/', self.registration.scope).pathname;
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -30,6 +34,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || request.headers.has('range')) return;
   const url = new URL(request.url);
   if (url.origin !== location.origin || url.pathname.endsWith('/sw.js')) return;
+  if (url.pathname.startsWith(NEXT)) return;
   event.respondWith(networkFirst(request, url));
 });
 

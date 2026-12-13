@@ -3,7 +3,8 @@
 import { formatBytes } from './images.js';
 
 const $ = (id) => document.getElementById(id);
-const ENGINES = 'ww-engines';
+// Same name as in sw.js: the preview at /next/ keeps its own copy.
+const ENGINES = /\/next\//.test(location.pathname) ? 'ww-next-engines' : 'ww-engines';
 let list = null, busy = false;
 
 export function showOffline(tool) {

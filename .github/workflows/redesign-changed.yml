@@ -1,0 +1,16 @@
+name: Redesign changed
+
+# Only announces a push to the redesign branch. The "Publish site to GitHub
+# Pages" workflow on main listens for this and publishes the branch at /next/.
+on:
+  push:
+    branches: [claude/redesign]
+
+permissions:
+  contents: read
+
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Redesign branch changed at ${{ github.sha }}"
