@@ -48,3 +48,15 @@ export function saveStore(storage, store) {
   }
   return 'failed';
 }
+
+// A new list made somewhere else (the citation checker) becomes the one shown next time the generator opens.
+// Returns 'saved', 'trimmed', 'full' (already MAX_LISTS lists) or 'failed'.
+export function addList(storage, listName, records, style) {
+  const store = loadStore(storage);
+  if (store.lists.length >= MAX_LISTS) return 'full';
+  const id = newId();
+  store.lists.push({ id, name: name(listName, 'List ' + (store.lists.length + 1)), records: (Array.isArray(records) ? records : []).filter(obj).slice(0, MAX_ENTRIES).map((r) => { try { return normalize(r); } catch { return null; } }).filter(Boolean) });
+  store.current = id;
+  if (STYLE_IDS.includes(style)) store.style = style;
+  return saveStore(storage, store);
+}

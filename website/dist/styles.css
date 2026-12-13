@@ -1337,3 +1337,31 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
   .cite-form, .cite-list-box, .cite-preview { padding:12px; }
 }
 .cite-status:empty { display:none; }
+/* Citation checker: findings as buttons, the paper with each citation marked. Marks differ by line style and a word, not colour alone. */
+.cc-input { min-height:160px; }
+.cc-style { display:flex; align-items:center; gap:8px; font-size:13.5px; }
+.cc-style select { min-height:36px; padding:4px 10px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--ink); font:inherit; }
+.cc-results { display:grid; gap:14px; min-width:0; }
+.cc-results[hidden], .cc-results [hidden] { display:none; }
+.cc-summary { margin:0; font-size:16px; font-weight:600; }
+.cc-two { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; align-items:start; }
+.cc-head { margin:0 0 8px; font-size:15px; }
+.cc-findings { margin:0; padding:0; list-style:none; display:grid; gap:6px; }
+.cc-finding { display:block; width:100%; text-align:left; padding:8px 12px; border:1px solid var(--border); border-left-width:4px; border-radius:10px; background:var(--surface); color:var(--ink); font:inherit; font-size:13.5px; line-height:1.45; cursor:pointer; }
+.cc-finding:hover { border-color:var(--ink); }
+.cc-finding.cc-bad { border-left-style:solid; border-left-color:color-mix(in srgb, #d0342c 70%, var(--ink)); }
+.cc-finding.cc-warn { border-left-style:dashed; border-left-color:color-mix(in srgb, #d98a00 70%, var(--ink)); }
+.cc-level { display:inline-block; min-width:3.2em; font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+.cc-paper { max-height:70vh; overflow:auto; padding:14px 18px; border:1px solid var(--border); border-radius:14px; background:var(--surface); font-family:Georgia, "Times New Roman", serif; font-size:15px; line-height:1.65; overflow-wrap:anywhere; }
+.cc-block { margin:0 0 .8em; white-space:pre-line; }
+.cc-mark { color:inherit; background:transparent; border-radius:3px; text-decoration-line:underline; text-decoration-thickness:1px; text-underline-offset:3px; text-decoration-color:var(--muted); scroll-margin:80px; }
+.cc-mark.cc-warn { background:color-mix(in srgb, #d98a00 16%, transparent); text-decoration-style:dashed; text-decoration-thickness:2px; text-decoration-color:color-mix(in srgb, #d98a00 70%, var(--ink)); }
+.cc-mark.cc-bad { background:color-mix(in srgb, #d0342c 16%, transparent); text-decoration-style:wavy; text-decoration-thickness:1.5px; text-decoration-color:color-mix(in srgb, #d0342c 70%, var(--ink)); }
+.cc-tag { display:inline-block; margin:0 2px 0 4px; padding:0 6px; border:1px solid var(--border); border-radius:999px; font-family:system-ui, sans-serif; font-size:11px; line-height:1.6; color:var(--ink); background:var(--page); vertical-align:1px; }
+.cc-tag.cc-bad { border-style:solid; border-color:color-mix(in srgb, #d0342c 60%, var(--border)); }
+.cc-tag.cc-warn { border-style:dashed; border-color:color-mix(in srgb, #d98a00 60%, var(--border)); }
+.cc-mark:focus { outline:2px solid var(--ink); outline-offset:2px; }
+.cc-flash { animation:cc-flash 1.6s ease-out; }
+@keyframes cc-flash { 0%, 30% { background:color-mix(in srgb, var(--ink) 30%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .cc-flash { animation:none; outline:3px solid var(--ink); } }
+@media (max-width:900px) { .cc-two { grid-template-columns:1fr; } }

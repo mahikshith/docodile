@@ -16,6 +16,7 @@ import { writePage } from './write-ui.js';
 import { invoicePage } from './invoice-ui.js';
 import { invoiceReadPage } from './invoice-read-ui.js';
 import { citePage } from './cite-ui.js';
+import { citeCheckPage } from './cite-check-ui.js';
 
 const $ = (id) => document.getElementById(id);
 const base = new URL('./vendor/', import.meta.url);
@@ -447,6 +448,7 @@ const BUILD = {
   quote: () => invoicePage({ el, button, note, pickFile, kind: 'quote', onDrop: (read) => { DROP.quote = read; } }),
   'invoice-to-excel': () => invoiceReadPage({ el, button, note, onDrop: (read) => { DROP['invoice-to-excel'] = read; } }),
   cite: () => citePage({ el, button, note, pickFile, onDrop: (read) => { DROP.cite = read; } }),
+  'cite-check': () => citeCheckPage({ el, button, note, pickFile, onDrop: (read) => { DROP['cite-check'] = read; } }),
   latex: () => latexPage({ el, button, note, pickFile, onDrop: (read) => { DROP.latex = read; } }),
   'image-join': () => imageJoinPage({ el, button, note, onDrop: (read) => { DROP['image-join'] = read; } }),
   'image-split': () => imageSplitPage({ el, button, note, onDrop: (read) => { DROP['image-split'] = read; } }),

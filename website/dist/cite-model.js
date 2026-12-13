@@ -15,6 +15,7 @@ export const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter', 'Fall'];
 const NAME_ROLES = ['author', 'editor', 'translator'];
 const TEXT_FIELDS = ['title', 'shortTitle', 'container', 'publisher', 'place', 'volume', 'issue', 'pages', 'edition', 'doi', 'url', 'number', 'genre', 'medium', 'note'];
 const MAX_TEXT = 4000, MAX_NAMES = 500;
+export const CHECK_FIELDS = ['author', 'title', 'container', 'publisher', 'year', 'type', 'editor', 'pages', 'volume', 'issue'];
 
 const str = (v, max = MAX_TEXT) => typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max) : typeof v === 'number' && Number.isFinite(v) ? String(v) : '';
 const obj = (v) => v && typeof v === 'object' && !Array.isArray(v) ? v : null;
@@ -349,6 +350,8 @@ export function normalize(r) {
   if (issued) out.issued = issued;
   if (accessed) out.accessed = accessed;
   if (o.keepCase === true) out.keepCase = true;
+  // Fields the plain-text reader guessed at, shown as "Check the title" until the entry is opened and saved.
+  if (Array.isArray(o.check)) { const check = [...new Set(o.check.filter((f) => CHECK_FIELDS.includes(f)))].slice(0, CHECK_FIELDS.length); if (check.length) out.check = check; }
   return out;
 }
 export const isEmpty = (r) => !r || (!r.title && !r.author?.length && !r.editor?.length && !r.container && !r.url && !r.doi);

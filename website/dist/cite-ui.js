@@ -16,6 +16,11 @@ const LABELS = { title: 'Title', edition: 'Edition', volume: 'Volume', issue: 'I
 const HINTS = { edition: '2nd, or Revised', pages: '207-217', doi: '10.1037/ppm0000185', url: 'https://', genre: 'Doctoral dissertation', medium: 'Video', volume: '8', issue: '3' };
 const ROLE = { author: ['Authors', 'author'], editor: ['Editors', 'editor'], translator: ['Translators', 'translator'] };
 const SUFFIX_AT_END = /,?\s+(Jr\.?|Sr\.?|II|III|IV)$/;
+// "Check the title and journal": the fields the reader of pasted references wasn't sure of.
+function checkNote(r) {
+  const words = [...new Set(r.check.map((f) => f === 'container' ? (CONTAINER[r.type] || 'Journal').split(' (')[0].toLowerCase() : f === 'author' ? 'authors' : f === 'editor' ? 'editors' : f))];
+  return 'Check the ' + (words.length > 1 ? words.slice(0, -1).join(', ') + ' and ' + words.at(-1) : words[0]);
+}
 const safeName = (s) => (String(s || 'references').replace(/[^\p{L}\p{N}.\- ]+/gu, '-').trim() || 'references').slice(0, 60);
 
 export function citePage({ el, button, note, pickFile, onDrop }) {
@@ -217,6 +222,7 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
 
   function add() {
     const record = normalize(rec);
+    delete record.check;   // saved by a person: nothing left to check
     if (isEmpty(record)) { say('Type a title or an author first.', true); return; }
     const list = listNow();
     if (editing < 0 && list.records.length >= MAX_ENTRIES) { say('A list holds up to ' + MAX_ENTRIES.toLocaleString() + ' entries. Start a new list.', true); return; }
@@ -243,7 +249,8 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
     const where = () => listNow().records.indexOf(e.record);
     const intext = () => store.style === 'chicago17-notes' ? chicagoNotes(e.record, {}).full : inText(e.record, store.style, { context: e.context });
     return el('li', { class: 'cite-item' },
-      el('div', { class: 'cite-item-text' }, runsNode(e.label ? [{ text: e.label + ' ' }, ...e.runs] : e.runs), twin ? el('p', { class: 'dev-note dev-bad' }, 'Looks like the same work as entry ' + twin + '.') : null),
+      el('div', { class: 'cite-item-text' }, runsNode(e.label ? [{ text: e.label + ' ' }, ...e.runs] : e.runs), twin ? el('p', { class: 'dev-note dev-bad' }, 'Looks like the same work as entry ' + twin + '.') : null,
+        e.record.check?.length ? el('p', { class: 'dev-note cite-check-note' }, checkNote(e.record)) : null),
       el('div', { class: 'cite-item-buttons' },
         button('Edit', () => { const i = where(); if (i < 0) return; editing = i; rec = normalize(JSON.parse(JSON.stringify(e.record))); keep(); renderForm(); refresh(); form.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); form.querySelector('input[type=text],textarea')?.focus({ preventScroll: true }); say('Editing. Save changes when you are done.'); }, { tip: 'Change this entry' }),
         button('Copy', () => copyRich(runsHtml(e.runs), (e.label ? e.label + ' ' : '') + plainText(e.runs), 'the entry'), { tip: 'Copy this entry with its italics' }),
@@ -265,7 +272,7 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
     const token = ++drawing;
     const rows = entries.map((e, n) => {
       const twin = twins.has(e.index) ? position.get(twins.get(e.index)) : 0;
-      const sig = [store.style, e.label, e.context.suffix, e.context.shared ? 1 : 0, twin, plainText(e.runs)].join('\u0001');
+      const sig = [store.style, e.label, e.context.suffix, e.context.shared ? 1 : 0, twin, plainText(e.runs), (e.record.check || []).join()].join('\u0001');
       const old = drawn.get(e.record);
       return { e, twin, sig, node: old && (old.sig === sig || n >= FIRST_ROWS) ? old.node : null, fresh: !!old && old.sig === sig };
     });
@@ -359,11 +366,18 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
   }
 
   // ---------- Import ----------
-  const pasteBox = el('textarea', { rows: 3, spellcheck: 'false', class: 'cite-paste', placeholder: 'Paste BibTeX, RIS or CSL-JSON here (from Zotero, Mendeley, EndNote or Google Scholar)', 'aria-label': 'Paste references to import' });
-  function importFrom(textIn, source) {
+  const pasteBox = el('textarea', { rows: 3, spellcheck: 'false', class: 'cite-paste', placeholder: 'Paste references in any style, or BibTeX, RIS or CSL-JSON', 'aria-label': 'Paste references to import' });
+  // Pasted from a web page or a document, the clipboard also holds HTML: its italics show which words are the journal or the book.
+  let pasted = null;
+  pasteBox.addEventListener('paste', (event) => {
+    const html = event.clipboardData?.getData('text/html') || '';
+    const plain = event.clipboardData?.getData('text/plain') || '';
+    pasted = html && plain.trim() ? { html: html.slice(0, 4_000_000), plain: plain.trim().slice(0, 200) } : null;
+  });
+  function importFrom(textIn, source, html) {
     let got;
-    try { got = importText(textIn, source); } catch { got = { kind: null, records: [], skipped: [], notes: [] }; }
-    if (!got.kind) { say('That isn’t BibTeX, RIS or CSL-JSON, so nothing came in.', true); return; }
+    try { got = importText(textIn, source, { html }); } catch { got = { kind: null, records: [], skipped: [], notes: [] }; }
+    if (!got.kind) { say('Those don’t look like references, so nothing came in. Put each one on its own line.', true); return; }
     const list = listNow();
     const room = Math.max(0, MAX_ENTRIES - list.records.length);
     const taken = got.records.slice(0, room);
@@ -372,8 +386,9 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
     for (const r of taken) { const k = duplicateKey(r); if (k && known.has(k)) twins++; if (k) known.add(k); }
     list.records.push(...taken);
     keep(); renderList(); refresh();
-    const kind = { bibtex: 'BibTeX', ris: 'RIS', csl: 'CSL-JSON' }[got.kind];
-    const lines = [(taken.length ? 'Added ' + taken.length + (taken.length === 1 ? ' entry' : ' entries') : 'Nothing was added') + ' from ' + (source || 'the pasted ' + kind) + '.'];
+    const kind = { bibtex: 'BibTeX', ris: 'RIS', csl: 'CSL-JSON', text: 'references' }[got.kind];
+    const look = taken.filter((r) => r.check?.length).length;
+    const lines = [(taken.length ? 'Added ' + taken.length + (taken.length === 1 ? ' entry' : ' entries') : 'Nothing was added') + ' from ' + (source || 'the pasted ' + kind) + '.' + (look ? ' ' + look + (look === 1 ? ' needs' : ' need') + ' a look.' : '')];
     if (got.records.length > taken.length) lines.push((got.records.length - taken.length) + ' more didn’t fit: a list holds up to ' + MAX_ENTRIES.toLocaleString() + '.');
     if (twins) lines.push(twins + (twins === 1 ? ' looks like an entry' : ' look like entries') + ' already in the list: marked, not merged.');
     for (const n of got.notes.slice(0, 5)) lines.push(n);
@@ -394,7 +409,11 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
   }
   const opener = pickFile('.bib,.ris,.json,.txt', openFile);
   const importRow = el('div', { class: 'cite-import' }, pasteBox, el('div', { class: 'dev-row' },
-    button('Import', () => { if (!pasteBox.value.trim()) { say('Paste some BibTeX, RIS or CSL-JSON first.', true); return; } importFrom(pasteBox.value, ''); pasteBox.value = ''; }, { tip: 'Add every entry in the box to the list' }),
+    button('Import', () => {
+      if (!pasteBox.value.trim()) { say('Paste some references first.', true); return; }
+      importFrom(pasteBox.value, '', pasted && pasteBox.value.includes(pasted.plain) ? pasted.html : '');
+      pasteBox.value = ''; pasted = null;
+    }, { tip: 'Add every entry in the box to the list' }),
     button('Open a file', () => opener.click(), { tip: '.bib, .ris, .json or .txt' }), el('span', { class: 'dev-note' }, 'Or drop a file anywhere on this page.')), opener, summaryBox);
 
   // ---------- Save ----------

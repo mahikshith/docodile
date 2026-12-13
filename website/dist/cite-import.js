@@ -3,6 +3,7 @@
 // and everything else still comes in. Every reader runs in one pass, so a file
 // of 10,000 entries reads in well under a second.
 import { normalize, parseName, parseDate, date, cleanDoi, sortKey } from './cite-model.js';
+import { looksLikeReferences, parseReferences } from './cite-parse.js';
 
 export const MAX_IMPORT = 20000;
 const near = (text, at) => String(text).slice(Math.max(0, at), at + 60).replace(/\s+/g, ' ').trim();
@@ -488,9 +489,15 @@ export function detect(text) {
   return null;
 }
 // Reads whatever was pasted or dropped. `name` (a file name) helps when the text alone can't tell.
-export function importText(text, name = '') {
+export function importText(text, name = '', { html } = {}) {
   const ext = String(name).split('.').pop().toLowerCase();
   const kind = detect(text) || (ext === 'bib' ? 'bibtex' : ext === 'ris' ? 'ris' : ext === 'json' ? 'csl' : null);
+  // Plain references typed in any style: one per entry, each with the fields the reader guessed at marked to check.
+  if (!kind && looksLikeReferences(text)) {
+    const got = parseReferences(text, { html });
+    const records = got.records.slice(0, MAX_IMPORT).map((r, i) => got.unsure[i]?.length ? normalize({ ...r, check: got.unsure[i] }) : r);
+    return { kind: 'text', records, skipped: got.skipped.map((s) => ({ reason: s.why, near: s.text.slice(0, 60) })), notes: [] };
+  }
   if (!kind) return { kind: null, records: [], skipped: [], notes: [] };
   const got = kind === 'bibtex' ? fromBibtex(text) : kind === 'ris' ? fromRis(text) : fromCslJson(text);
   return { kind, ...got };

@@ -28,7 +28,7 @@ const ACCEPTS = {
   metadata: ['jpg', 'png', 'webp', 'gif', 'pdf', 'docx', 'pptx', 'xlsx', 'mp3', 'm4a', 'flac', 'wav', 'mp4', 'mov'],
   'image-convert': IMAGES, 'image-compress': ['jpg', 'png', 'webp'], 'image-resize': IMAGES, 'image-crop': IMAGES, 'image-rotate': IMAGES, 'image-watermark': IMAGES, 'image-blur': IMAGES, 'image-adjust': IMAGES, 'image-frame': IMAGES, favicon: ['png', 'jpg', 'webp', 'svg'],
   offline: [], invoice: ['json', 'xlsx', 'csv'], receipt: ['json', 'xlsx', 'csv'], quote: ['json', 'xlsx', 'csv'], 'invoice-to-excel': ['pdf', ...IMAGES], write: ['docx', 'pdf', 'tex', 'md', 'html', 'odt', 'rtf', 'epub', 'txt'], latex: ['tex'], 'dev-count': [], 'dev-diff': [], 'dev-case': [], 'dev-base64': [], 'dev-hash': [], 'dev-jwt': [], 'dev-uuid': [], 'dev-time': [], 'dev-json': ['json'], 'dev-sql': [], 'dev-password': [], 'dev-color': [], 'dev-cron': [], 'dev-chmod': [], 'dev-base': [], 'dev-bytes': [], 'dev-lorem': [], 'dev-entities': ['html'], 'dev-url': [], 'dev-regex': [], 'qr-make': [], 'qr-read': IMAGES,
-  cite: ['bib', 'ris', 'json', 'txt'], resume: ['pdf', 'docx', 'tex', 'txt', 'md', 'json'], 'resume-check': ['pdf', 'docx', 'txt', 'md'], 'resume-tailor': [],
+  cite: ['bib', 'ris', 'json', 'txt'], 'cite-check': ['docx', 'pdf', 'odt', 'rtf', 'txt', 'md', 'tex'], resume: ['pdf', 'docx', 'tex', 'txt', 'md', 'json'], 'resume-check': ['pdf', 'docx', 'txt', 'md'], 'resume-tailor': [],
   'audio-convert': AUDIO, 'video-to-audio': VIDEO, 'audio-cut': AUDIO, 'audio-join': AUDIO, barcode: [], 'image-join': IMAGES, 'image-split': IMAGES, 'audio-volume': AUDIO, archives: ARCHIVES,
 };
 
@@ -44,7 +44,7 @@ const FLOWS = {
   'images-to-docx': 'img>docx', 'images-to-pptx': 'img>pptx', ocr: 'img>txt', 'pdf-attach': 'pdf+any>pdf', 'pdf-compare': 'pdf+pdf', 'pdf-nup': 'pdf+pdf>pdf', 'pdf-polish': 'pdf',
   'image-compress': 'img>img.small', 'image-resize': 'img>img.small', 'image-join': 'img+img>img', 'image-split': 'img>img+img', favicon: 'img>ico',
   'audio-join': 'audio+audio>audio', 'video-to-audio': 'mp4>mp3', 'excel-to-csv': 'xlsx>csv', convert: 'any', archives: 'any+any>zip', ebook: 'docx>epub', 'data-convert': 'json>yaml',
-  'word-humanize': 'docx', presentations: 'pptx', spreadsheets: 'xlsx', 'text-file': 'txt', metadata: 'any', 'qr-read': 'img>txt', 'qr-make': 'txt>img', latex: 'txt>pdf', write: 'txt>docx', cite: 'txt>docx', invoice: 'txt>pdf', receipt: 'txt>pdf', quote: 'txt>pdf', 'invoice-to-excel': 'pdf+pdf>xlsx', barcode: 'txt>img', offline: '',
+  'word-humanize': 'docx', presentations: 'pptx', spreadsheets: 'xlsx', 'text-file': 'txt', metadata: 'any', 'qr-read': 'img>txt', 'qr-make': 'txt>img', latex: 'txt>pdf', write: 'txt>docx', cite: 'txt>docx', 'cite-check': 'docx>txt', invoice: 'txt>pdf', receipt: 'txt>pdf', quote: 'txt>pdf', 'invoice-to-excel': 'pdf+pdf>xlsx', barcode: 'txt>img', offline: '',
 };
 // The icon on the corner of a card's file, where the tool's own icon doesn't say what happens to it.
 const CARD_ICON = { 'word-humanize': 'sparkle', presentations: 'sparkle', spreadsheets: 'sparkle', 'text-file': 'sparkle', 'pdf-polish': 'sparkle', 'pdf-header-footer': 'layout', 'image-convert': 'swap', 'audio-convert': 'swap', 'audio-cut': 'split' };
@@ -86,7 +86,7 @@ export const categories = [
   },
   {
     id: 'resume', title: 'Resume and cover letter', blurb: 'Build it, beat the bots, send it. All in this tab.',
-    cards: [T('resume'), T('resume-templates'), T('resume-check'), T('resume-tailor'), T('cover-letter'), T('cite'), T('resume-jobs')],
+    cards: [T('resume'), T('resume-templates'), T('resume-check'), T('resume-tailor'), T('cover-letter'), T('cite'), T('cite-check'), T('resume-jobs')],
   },
   {
     id: 'to-pdf', title: 'Convert to PDF', blurb: 'Clean PDFs with real, selectable text.',

@@ -92,6 +92,7 @@ const TOOL = {
   repair: { title: 'Repair', rows: [['You get', 'A rebuilt copy of a PDF that won’t open or shows errors']] },
   'more-pdf': { title: 'Every PDF tool', rows: [['You get', 'The PDF page with this file loaded ready for any PDF tool']] },
   cite: { title: 'Citation generator', rows: [['You get', 'Your sources in APA 7, MLA 9, Chicago, Harvard or IEEE, sorted the way the style sorts, with the in-text citation for each'], ['Keeps', 'Italics when copied, and in Word and PDF, with a hanging indent; BibTeX, RIS and CSL-JSON come in and go out with every field'], ['Drops', 'Nothing is looked up online: a DOI or ISBN is not filled in for you, and a missing year prints as the style says (n.d.)']] },
+  'cite-check': { title: 'Citation checker', rows: [['You get', 'Every in-text citation matched to the reference list, each problem with how to fix it, marked in your paper, and a report to copy or save'], ['Keeps', 'Your paper as it is: nothing is changed, and the list can go to the Citation generator to restyle or save'], ['Drops', 'Footnote citations (Chicago notes), and anything that needs a look-up online: a DOI or a source is never checked against a database']] },
   'to-pdf-images': { title: 'Images to PDF', rows: [['You get', 'One PDF, one image per page'], ['Drops', 'Camera details like location']] },
 };
 
