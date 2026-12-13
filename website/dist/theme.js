@@ -1,16 +1,14 @@
 // Colour themes. Runs before the page draws, so there's no flash of the wrong
-// colours. "Auto" follows the device's light or dark setting. Each theme sits
-// on the light or dark base (data-theme) and may add its own look (data-look).
+// colours. "Auto" follows the device's light or dark setting. High contrast
+// sits on the light base (data-theme) with its own look (data-look). The old
+// Terminal, Amber, Midnight and Sepia looks were retired in December 2026; a
+// stored one falls back to Auto.
 (() => {
   const key = 'whitewash-theme';
   const THEMES = {
     auto: { label: 'Auto' },
     light: { label: 'Light', base: 'light' },
     dark: { label: 'Dark', base: 'dark' },
-    terminal: { label: 'Terminal', base: 'dark', look: 'terminal' },
-    amber: { label: 'Amber', base: 'dark', look: 'amber' },
-    midnight: { label: 'Midnight', base: 'dark', look: 'midnight' },
-    sepia: { label: 'Sepia', base: 'light', look: 'sepia' },
     contrast: { label: 'High contrast', base: 'light', look: 'contrast' },
   };
   const system = window.matchMedia('(prefers-color-scheme: dark)');

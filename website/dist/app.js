@@ -12,10 +12,12 @@ import { showPdf, loadPdf, setPolishHandler } from './pdf-ui.js';
 import { showWipe, loadWipe, quickWipe } from './wipe-ui.js';
 import { showArchive, loadArchive } from './archive-ui.js';
 import * as island from './island.js';
-import { initMenu } from './menu.js';
-import { initSiteNav, markSection } from './site-nav.js';
+import { initMenu, closeSearch, rememberTool } from './menu.js';
+import { initSiteNav, markSection, setToolsPanel } from './site-nav.js';
+import { initLanding, useCaseCard } from './landing.js';
+import { initPages, showAll, showNotFound } from './pages.js';
 import { BRAND } from './brand.js';
-import { USE_CASES, stepLink } from './usecases.js';
+import { USE_CASES } from './usecases.js';
 import { showData, loadData } from './data-ui.js';
 import { drawFormats } from './formats-page.js';
 import { drawAside } from './aside.js';
@@ -51,6 +53,7 @@ function notify(message) {
 
 initMenu();
 initSiteNav();
+initPages();
 
 function counts() {
   $('input-count').textContent = wordCount($('draft').value).toLocaleString() + ' words';
@@ -84,26 +87,39 @@ function convertView(tool) {
   return { ...tool, from, to, title: FORMATS[from].label + ' to ' + FORMATS[to].label, description: (note.rows[0]?.[1] || 'Convert on this device') + '. Drop a ' + FORMATS[from].label + ' file and it converts straight away.', action: 'Choose a ' + FORMATS[from].label + ' file' };
 }
 
+// Pages with an address of their own (not tools, not a section of the grid).
+const PAGES = { 'use-cases': 'Use cases', formats: 'Every conversion', all: 'All tools', security: 'Security', privacy: 'Privacy', help: 'Help' };
+
 function route() {
   if (location.hash === '#content') { $('content').focus(); return; }
+  const path = location.hash.split('?')[0].replace(/^#/, '');
   const filter = filterFromHash(location.hash);
-  const useCases = location.hash.split('?')[0] === '#use-cases';
-  const formatsPage = location.hash.split('?')[0] === '#formats';
-  active = filter || useCases || formatsPage ? null : toolFromHash(location.hash);
+  const page = Object.hasOwn(PAGES, path) ? path : null;
+  const useCases = page === 'use-cases';
+  const formatsPage = page === 'formats';
+  active = filter || page ? null : toolFromHash(location.hash);
+  // An address that is none of these gets a page that says so, with a way on.
+  const missing = !active && !filter && !page && !['', 'home', 'log'].includes(path);
+  const other = !!page || missing;
   const ready = active?.state === 'ready';
   const office = ready && active.mode === 'office';
   const image = ready && active.mode === 'image';
   const mode = ready ? active.mode : null;
   const separate = ['office', 'image', 'convert', 'pdf', 'wipe', 'archive', 'ocr', 'scan', 'imgedit', 'offline', 'dev', 'data', 'resume'].includes(mode);
-  $('hub-view').hidden = !!active || useCases || formatsPage;
+  $('hub-view').hidden = !!active || other;
   $('usecases-view').hidden = !useCases;
   $('formats-view').hidden = !formatsPage;
+  for (const id of ['all', 'security', 'privacy', 'help']) $(id + '-view').hidden = page !== id;
+  $('notfound-view').hidden = !missing;
   if (useCases) drawUseCases();
   if (formatsPage) drawFormats();
-  showHub(active || useCases || formatsPage ? false : location.hash);
+  if (page === 'all') showAll(location.hash);
+  if (missing) showNotFound();
+  showHub(active || other ? false : location.hash);
   // Back links go to the section the tool lives in, and the top bar lights it up.
   const owner = categoryOf(location.hash), home = owner && sectionOf(owner.id);
-  markSection(active || useCases || formatsPage ? (home ? home.id : formatsPage ? 'files' : null) : filter ? (filter.section || (filter.category && sectionOf(filter.category)?.id) || null) : 'home');
+  markSection(active?.mode === 'convert' && active.id === 'convert' ? 'convert' : useCases ? 'use-cases' : page === 'security' ? 'security' : active || filter || page === 'all' ? 'tools' : null);
+  if (active?.state === 'ready') rememberTool(location.hash.split('?')[0] === '#convert' ? location.hash : '#' + active.id);
   // The tool's page opens with the same in-and-out picture as its card.
   const mine = active && (allCards().find((card) => card.href === location.hash) || allCards().find((card) => card.toolId === active.id));
   for (const heading of document.querySelectorAll('.tool-heading')) {
@@ -145,8 +161,8 @@ function route() {
   const sideView = ready ? (separate ? sideViews[mode] : 'tool-view') : null;
   for (const id of ['tool-view', ...Object.values(sideViews)]) drawAside($(id), id === sideView && !['pdf-edit', 'invoice', 'receipt', 'quote', 'cite', 'cite-check'].includes(active?.id) ? active : null);
   $('upcoming-view').hidden = !active || ready;
-  $('tools-menu').open = false;
-  document.title = active ? (mode === 'convert' ? convertView(active).title : active.title) + ' · ' + BRAND : useCases ? 'Use cases · ' + BRAND : formatsPage ? 'Every conversion · ' + BRAND : filter ? (filter.heading || filter.title + ' tools') + ' · ' + BRAND : BRAND + ': every file tool, in your browser';
+  closeSearch(); setToolsPanel(false);
+  document.title = active ? (mode === 'convert' ? convertView(active).title : active.title) + ' · ' + BRAND : page ? PAGES[page] + ' · ' + BRAND : missing ? 'Not found · ' + BRAND : filter ? (filter.heading || filter.title + ' tools') + ' · ' + BRAND : BRAND + ': file tools that never upload your files';
   if (ready && !separate) {
     $('page-title').textContent = active.title;
     $('page-description').textContent = active.description;
@@ -168,31 +184,12 @@ window.addEventListener('hashchange', route);
 
 function drawUseCases() {
   if ($('usecases-list').childElementCount) return;
-  $('usecases-list').replaceChildren(...USE_CASES.map((item, i) => {
-    const card = document.createElement('article'); card.className = 'usecase';
-    card.style.animationDelay = Math.min(i, 12) * 30 + 'ms';
-    const head = document.createElement('div'); head.className = 'usecase-head';
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('aria-hidden', 'true');
-    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use'); use.setAttribute('href', '#' + item.icon); svg.append(use);
-    const title = document.createElement('h2'); title.textContent = item.title;
-    head.append(svg, title);
-    const line = document.createElement('p'); line.textContent = item.line;
-    const steps = document.createElement('ol'); steps.className = 'usecase-steps'; steps.setAttribute('aria-label', 'Steps');
-    steps.append(...item.steps.map(stepLink).filter(Boolean).map((step) => {
-      const li = document.createElement('li'); const a = document.createElement('a');
-      a.href = step.href; a.textContent = step.title; a.dataset.tip = step.tip;
-      li.append(a); return li;
-    }));
-    card.append(head, line, steps);
-    return card;
-  }));
+  $('usecases-list').replaceChildren(...USE_CASES.map((item, i) => { const card = useCaseCard(item, 2); card.style.animationDelay = Math.min(i, 12) * 30 + 'ms'; return card; }));
 }
 document.addEventListener('click', (event) => {
   const link = event.target.closest('a[href^="#"]');
-  if (link && link.hash === location.hash) { event.preventDefault(); route(); }
-  if (!$('tools-menu').contains(event.target)) $('tools-menu').open = false;
+  if (link && link.hash === location.hash && !link.dataset.jump) { event.preventDefault(); route(); }
 });
-document.addEventListener('keydown', (event) => { if (event.key === 'Escape') $('tools-menu').open = false; });
 
 function snapshot() {
   previous = { text: $('draft').value, format: $('format').value, filename, fileLoaded };
@@ -356,36 +353,6 @@ $('tool-view').addEventListener('drop', (event) => {
   else notify('One text file at a time, please.');
 });
 
-function dialog(title, paragraphs) {
-  $('dialog-title').textContent = title;
-  $('dialog-content').replaceChildren();
-  for (const text of paragraphs) { const p = document.createElement('p'); p.textContent = text; $('dialog-content').append(p); }
-  $('info-dialog').showModal();
-}
-const privacy = () => dialog('Privacy', [
-  'Everything happens in this browser tab. Your text and files are never uploaded, there’s no account, and there are no analytics.',
-  'Check it yourself: open your browser’s developer tools (F12), go to the Network tab, then humanize or convert a file. You’ll only see this site’s own scripts loading, never your file going out. The page’s security policy also blocks it from talking to any other server, with one exception: pressing Look up in the Citation generator sends the DOI, ISBN or title you typed, and nothing else, to Crossref, DataCite or Open Library.',
-  'Or load the page, turn on airplane mode, and humanize some pasted text: it still works. Tools you have used once keep working offline too, and “Use offline” downloads the rest in one go.',
-  'This browser keeps your theme, your drafts (resume, Write, LaTeX, invoices and their customers and items, citation lists), the OCR language you picked, what Invoices to Excel learned from your corrections and your accounting settings, a copy of the site’s own files so it works offline, and a log of what the site did (Log, at the foot of the page; no file names or contents). None of it leaves your device. Your browser’s “clear site data” removes all of it. The site host still sees ordinary page requests, like any website.',
-]);
-$('privacy').addEventListener('click', privacy);
-$('trust-check')?.addEventListener('click', privacy);
-$('help').addEventListener('click', () => dialog('Help', [
-  'Paste text or drop a file, pick what you want done, then copy or download the result. Your original is never changed.',
-  'Polishing uses a list of English phrase rules, not an AI model. Open “See changes” to undo any edit you don’t like.',
-  'Text files: .txt or .md, up to 400 KB. Office files: .docx, .pptx or .xlsx, up to 10 MB. Password-protected, signed and macro files won’t open.',
-  'Office files keep their formatting. Only body text, slide text and long spreadsheet cells get edited. Formulas, numbers, header rows, notes and footnotes are left alone. Shorter wording can move line breaks, so give the copy a quick look.',
-  'Remove file info clears author, company, app and date fields. Comments, tracked changes and images inside the file stay.',
-  'Images: JPG, PNG, WebP, GIF, BMP, AVIF or HEIC (iPhone photos), up to 40 MB each and 50 at a time. Saved copies drop location and camera data. GIFs lose their animation.',
-  'Nothing here can prove who wrote a text or remove AI watermarks. Be wary of any tool that says it can.',
-]));
-$('close-dialog').addEventListener('click', () => $('info-dialog').close());
-$('info-dialog').addEventListener('click', (event) => {
-  if (event.target !== $('info-dialog')) return;
-  const box = $('info-dialog').getBoundingClientRect();
-  if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) $('info-dialog').close();
-});
-
 async function openTool(id) {
   if (location.hash !== '#' + id) {
     const changed = new Promise((resolve) => window.addEventListener('hashchange', resolve, { once: true }));
@@ -463,6 +430,7 @@ async function polishExtracted(text, name) {
 setPolishHandler(polishExtracted);
 setOcrPolishHandler(polishExtracted);
 initHub({ run: runAction });
+initLanding();
 // "Use for another job": the file that was just saved goes back to the homepage.
 document.addEventListener('whitewash:continue', async (event) => {
   const { blob, name } = event.detail;

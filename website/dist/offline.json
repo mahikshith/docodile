@@ -1,5 +1,5 @@
 {
- "version": "a4f16c01f214",
+ "version": "5ee3c4a223e0",
  "shell": [
   "./",
   "./.nojekyll",
@@ -54,6 +54,9 @@
   "./font-trim.js",
   "./fonts/OFL.txt",
   "./fonts/bricolage-grotesque.woff2",
+  "./fonts/inter-OFL.txt",
+  "./fonts/inter-latin-ext.woff2",
+  "./fonts/inter-latin.woff2",
   "./formats-page.js",
   "./heic.js",
   "./hubs.js",
@@ -79,6 +82,7 @@
   "./invoice-ui.js",
   "./island.js",
   "./label.js",
+  "./landing.js",
   "./latex-ui.js",
   "./libs.js",
   "./limits.js",
@@ -97,6 +101,7 @@
   "./office-zip.js",
   "./office.js",
   "./offline-ui.js",
+  "./pages.js",
   "./pdf-edit-ui.js",
   "./pdf-edit.js",
   "./pdf-extract.js",

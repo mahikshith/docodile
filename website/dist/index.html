@@ -3,14 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Docodile: free file tools that run in your browser. Fast, private and secure: convert, compress, merge, split, sign and protect PDFs, convert Office files, images and audio, and humanize AI text. No upload, no limits, no sign-up.">
-<meta name="theme-color" content="#15171c">
+<meta name="description" content="Docodile: free file tools that run in your browser. Fast, private and secure: convert, compress, merge, split, sign and protect PDFs, convert Office files, images and audio, and humanize AI text. No upload, no sign-up.">
+<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1014" media="(prefers-color-scheme: dark)">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.crossref.org https://api.datacite.org https://openlibrary.org; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Docodile: every file tool, in your browser</title>
+<title>Docodile: file tools that never upload your files</title>
 <script src="./theme.js"></script>
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="preload" href="./fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="./fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="./styles.css">
 <script type="module" src="./log-ui.js"></script>
@@ -19,27 +21,53 @@
 <body>
 <a class="skip-link" href="#content">Skip to content</a>
 <header class="header">
-  <a class="brand" href="#home" aria-label="Docodile home"><img src="./mark.svg" width="30" height="30" alt="">Docodile</a>
-  <nav id="section-tabs" class="section-tabs" aria-label="Sections"></nav>
-  <details id="tools-menu" class="tools-menu"><summary aria-label="Search all tools (Ctrl K)"><svg aria-hidden="true"><use href="#search"/></svg><span>Search tools</span><kbd>Ctrl K</kbd></summary>
-    <div class="mega" role="dialog" aria-label="Search tools">
-      <label class="menu-search"><svg aria-hidden="true"><use href="#search"/></svg><input id="menu-search" type="search" placeholder="Search, like “pdf to word” or “merge”" autocomplete="off" spellcheck="false" aria-label="Search tools and conversions"><kbd>Esc</kbd></label>
-      <nav id="menu-results" class="menu-results" aria-label="Search results" hidden></nav>
+  <div class="bar">
+    <a class="brand" href="#home" aria-label="Docodile home"><img src="./mark.svg" width="32" height="32" alt=""><span>Docodile</span></a>
+    <nav class="top-nav" aria-label="Main">
+      <button id="tools-button" class="nav-link" type="button" aria-expanded="false" aria-controls="tools-panel">Tools<svg aria-hidden="true" viewBox="0 0 24 24"><use href="#chevron"/></svg></button>
+      <a class="nav-link" href="#convert" data-nav="convert">Convert</a>
+      <a class="nav-link" href="#use-cases" data-nav="use-cases">Use cases</a>
+      <a class="nav-link" href="#security" data-nav="security">Security</a>
+    </nav>
+    <button id="search-open" class="search-field" type="button" aria-haspopup="dialog" aria-controls="palette" aria-keyshortcuts="Control+K /"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#search"/></svg><span id="search-label">Search tools</span><kbd>Ctrl K</kbd></button>
+    <div class="theme-menu"><button id="theme-toggle" class="theme-button icon-button" type="button" aria-label="Colour theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z"/></svg></button><div id="theme-list" class="theme-list" role="group" aria-label="Colour theme" hidden></div></div>
+    <button id="menu-button" class="icon-button menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="tools-panel"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#menu"/></svg></button>
+  </div>
+  <div id="tools-panel" class="tools-panel" role="region" aria-label="All tools by category" hidden>
+    <div class="tools-panel-inner">
+      <div id="tools-columns" class="tools-columns"></div>
+      <div class="tools-panel-foot">
+        <nav class="sheet-links" aria-label="Pages"><a href="#all">All tools</a><a href="#convert">Convert any file</a><a href="#use-cases">Use cases</a><a href="#security">Security</a><a href="#help">Help</a></nav>
+        <a class="text-button" href="#all" id="tools-all">See every tool</a>
+      </div>
     </div>
-  </details>
-  <div class="theme-menu"><button id="theme-toggle" class="theme-button" type="button" aria-label="Colour theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z"/></svg></button><div id="theme-list" class="theme-list" role="group" aria-label="Colour theme" hidden></div></div>
+  </div>
 </header>
 <div id="content" tabindex="-1">
 <main id="hub-view" class="home">
-  <section class="home-top">
-    <h1 id="hub-title"></h1>
-    <p id="hub-lede" class="lede"></p>
+  <section class="hero" aria-labelledby="hub-title">
+    <div class="hero-text">
+      <p class="hero-chip home-only"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#check"/></svg>Free. No sign-up. Works offline.</p>
+      <h1 id="hub-title"></h1>
+      <p id="hub-lede" class="lede"></p>
+      <div class="hero-search home-only">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><use href="#search"/></svg>
+        <input id="hero-search" type="search" autocomplete="off" spellcheck="false" placeholder="What do you need to do?" aria-label="What do you need to do? Search all tools">
+        <kbd>/</kbd>
+      </div>
+      <div class="hero-popular home-only"><span id="popular-label">Popular</span><ul id="hero-chips" class="chip-row" aria-labelledby="popular-label"></ul></div>
+    </div>
     <div id="drop-card" class="drop-card">
       <div id="hub-intro" class="drop-idle">
-        <span class="drop-files" aria-hidden="true"><span class="fb" data-kind="pdf">PDF</span><span class="fb" data-kind="word">DOC</span><span class="fb" data-kind="excel">XLS</span><span class="fb" data-kind="slides">PPT</span><span class="fb" data-kind="image">IMG</span><span class="fb glyph" data-kind="audio">♪</span><span class="fb" data-kind="zip">ZIP</span></span>
-        <strong>Drop any file here</strong>
-        <button class="primary large" id="hub-pick" type="button">Choose a file</button>
-        <span class="drop-hint">We’ll show you everything it can become.</span>
+        <div class="drop-demo" aria-hidden="true">
+          <span class="demo-file demo-in"><span class="fb" data-kind="word">DOC</span></span>
+          <svg class="demo-arrow" viewBox="0 0 24 24"><use href="#arrow-right"/></svg>
+          <span class="demo-file demo-out"><span class="fb" data-kind="pdf">PDF</span><span class="demo-tick"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span></span>
+        </div>
+        <strong class="drop-title"><span class="say-drop">Drop a file here</span><span class="say-tap">Start with a file</span></strong>
+        <span class="drop-sub">PDF, Word, Excel, PowerPoint, photos, audio and more</span>
+        <div class="drop-buttons"><button class="primary large" id="hub-pick" type="button">Choose a file</button><button class="text-button large say-tap" id="hub-photo" type="button">Take a photo</button></div>
+        <span class="drop-hint"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#lock"/></svg>It opens on this device. It is never uploaded.</span>
       </div>
       <div id="hub-work" class="hub-work" hidden>
         <div class="file-chip"><svg aria-hidden="true"><use href="#file"/></svg><span><strong id="hub-file"></strong><small id="hub-file-size"></small></span><button class="text-button" id="hub-preview" data-tip="Look inside the file" type="button">Preview</button><button class="text-button" id="hub-change" data-tip="Pick a different file" type="button">Change file</button><button class="text-button" id="hub-clear" data-tip="Clear the file and go back" type="button">Start over</button></div>
@@ -51,14 +79,116 @@
       </div>
       <p id="hub-error" class="office-error" role="alert" hidden></p>
     </div>
-    <ul class="promise" aria-label="Fast, private and secure">
-      <li><svg aria-hidden="true"><use href="#bolt"/></svg><span><strong>Fast</strong>Nothing to upload, so work starts the moment you drop a file.</span></li>
-      <li><svg aria-hidden="true"><use href="#lock"/></svg><span><strong>Private</strong>Your files never leave this device. <button type="button" id="trust-check" data-tip="See how to confirm nothing is uploaded" class="text-button small">Check it yourself</button></span></li>
-      <li><svg aria-hidden="true"><use href="#shield"/></svg><span><strong>Secure</strong>No account, no ads, no tracking. The page can’t send your files anywhere.</span></li>
-    </ul>
   </section>
   <section id="hub-tools" class="hub-tools" aria-label="Tools" aria-live="polite"></section>
+
+  <div id="landing" class="landing home-only">
+    <section class="facts" aria-label="At a glance">
+      <ul>
+        <li><strong class="num">0</strong><span>files uploaded</span><button type="button" class="link-button" data-goto="trust">How to check<span class="sr-only"> that no file is uploaded</span></button></li>
+        <li><strong class="num">0</strong><span>accounts or cookies</span><button type="button" class="link-button" data-goto="trust">How to check<span class="sr-only"> for accounts and cookies</span></button></li>
+        <li><strong class="num" id="fact-count">160</strong><span>tools and conversions</span><a class="link-button" href="#all">See them all</a></li>
+        <li><strong>Offline</strong><span>works with no internet</span><a class="link-button" href="#offline">Keep a copy</a></li>
+      </ul>
+    </section>
+
+    <section class="section" aria-labelledby="popular-title">
+      <div class="section-head"><h2 id="popular-title">Popular tools</h2><p>The jobs most people come for. Picked by hand, because we don’t track what you use.</p></div>
+      <div id="popular-grid" class="popular-grid"></div>
+      <div class="section-foot"><a class="text-button large" href="#all" id="see-all">See all tools</a></div>
+    </section>
+
+    <section class="section" aria-labelledby="browse-title">
+      <div class="section-head"><h2 id="browse-title">Browse by category</h2><p>Every tool lives on a shelf named for what it does.</p></div>
+      <div id="category-grid" class="category-grid"></div>
+    </section>
+
+    <section class="section" aria-labelledby="how-title">
+      <div class="section-head"><h2 id="how-title">How it works</h2><p>Three steps, and none of them is “upload”.</p></div>
+      <ol class="steps">
+        <li><span class="step-pic" aria-hidden="true"><span class="fb" data-kind="pdf">PDF</span></span><strong>Add your file</strong><span>Drop it, choose it, or take a photo. It opens in this tab.</span></li>
+        <li><span class="step-pic" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#grid"/></svg></span><strong>Pick what you want</strong><span>Convert, shrink, sign, merge, read the text. Your device does the work.</span></li>
+        <li><span class="step-pic" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#check"/></svg></span><strong>Save the result</strong><span>It lands in your downloads. Your original is never changed.</span></li>
+      </ol>
+      <p id="speed-line" class="speed-line">Most jobs finish in about a second, because there is nothing to upload.</p>
+    </section>
+
+    <section id="trust" class="trust" aria-labelledby="trust-title" tabindex="-1">
+      <div class="trust-inner">
+        <div class="trust-main">
+          <p class="eyebrow">Private by design</p>
+          <h2 id="trust-title">We can’t see your files. Here is how to check.</h2>
+          <p class="trust-lede">Docodile is a folder of web pages and scripts. Once they load, your browser does all the work, and the page’s own security rule stops it from talking to any server it does not name.</p>
+          <div class="checks">
+            <article class="check-card"><span class="check-num">1</span><div><h3>Turn off your Wi-Fi and convert a file.</h3><p>It still works. There is no server doing the job, so nothing needs to reach one.</p></div></article>
+            <article class="check-card"><span class="check-num">2</span><div><h3>Watch the Network panel while you work.</h3><p>You will see this site’s own files load, and nothing leave.</p>
+              <details class="how"><summary>Show me how</summary><ol><li>Press F12 (on a Mac, Option Command I) to open your browser’s developer tools.</li><li>Open the <b>Network</b> tab and leave it open.</li><li>Drop a file on this page and run any job.</li><li>Every row is a file this site sends to you. None carries your file out.</li></ol></details></div></article>
+            <article class="check-card"><span class="check-num">3</span><div><h3>Read the rule that blocks it.</h3><p>Every page carries this security policy. Browsers enforce it, so the page cannot talk to any server it does not name.</p>
+              <pre class="csp" id="csp-home" tabindex="0" aria-label="The page’s security policy"></pre>
+              <p class="small">“connect-src” lists the only places the page may contact: itself, and the three citation look-up services, used only when you press Look up.</p></div></article>
+          </div>
+        </div>
+        <aside class="live" aria-labelledby="live-title">
+          <h3 id="live-title"><span class="live-dot" aria-hidden="true"></span>This page since you opened it</h3>
+          <dl class="live-stats">
+            <div><dt>Requests made</dt><dd id="live-requests" class="num">0</dd></div>
+            <div><dt>Other servers contacted</dt><dd id="live-other" class="num">0</dd></div>
+            <div><dt>Cookies set</dt><dd id="live-cookies" class="num">0</dd></div>
+          </dl>
+          <p class="live-hosts-label">Every request went to:</p>
+          <ul id="live-hosts" class="live-hosts"></ul>
+          <p class="live-note">Read from your browser’s own list of what this page has loaded, and updated as you work. It shows where the page has connected; the security policy is what prevents uploads.</p>
+        </aside>
+      </div>
+      <ul class="trust-facts">
+        <li><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#code"/></svg><div><strong>Open source</strong><span>Every line is public.</span><a class="link-button on-dark" href="https://github.com/mahikshith/docodile" rel="noopener">Read the code</a></div></li>
+        <li><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#lock"/></svg><div><strong>No account</strong><span>Nothing to sign up for, nothing to leak.</span></div></li>
+        <li><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#eye"/></svg><div><strong>No ads or tracking</strong><span>No analytics, no cookies, no pixels.</span></div></li>
+        <li><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#arrow-up"/></svg><div><strong>Install it, use it offline</strong><span>Keep every tool on this device.</span><a class="link-button on-dark" href="#offline">Use it offline</a></div></li>
+      </ul>
+      <p class="trust-exception"><strong>The one exception:</strong> the Citation generator’s Look up sends the DOI, ISBN or title you typed to Crossref, DataCite or Open Library, only when you press Look up. Never a file.</p>
+    </section>
+
+    <section class="section orgs" aria-labelledby="orgs-title">
+      <div class="orgs-text">
+        <h2 id="orgs-title">For organisations</h2>
+        <p>Files never leave the device, so there is nothing for us to process, store or lose. That keeps the review short.</p>
+        <a class="primary" href="#security">Read the security page</a>
+      </div>
+      <ul class="orgs-list">
+        <li><strong>No data processing</strong><span>No uploads, accounts or logs on a server. There is nothing to retain or delete.</span></li>
+        <li><strong>Host it yourself</strong><span>It is a folder of static files. Put it on your intranet and it works the same.</span></li>
+        <li><strong>Third parties: none by default</strong><span>The only outside services are the three citation look-ups, and only on request.</span></li>
+        <li><strong>Every licence listed</strong><span>Each bundled library and font ships with its licence text.</span></li>
+      </ul>
+    </section>
+
+    <section class="section" aria-labelledby="jobs-title">
+      <div class="section-head"><h2 id="jobs-title">Real jobs, step by step</h2><p>Follow the numbers. Each step opens the right tool.</p></div>
+      <div id="landing-cases" class="usecase-grid"></div>
+      <div class="section-foot"><a class="text-button large" href="#use-cases">More use cases</a></div>
+    </section>
+
+    <section class="section faq" aria-labelledby="faq-title">
+      <div class="section-head"><h2 id="faq-title">Questions</h2></div>
+      <div class="faq-list">
+        <details><summary>Is it really free?</summary><p>Yes. There is no paid plan, no trial, no watermark and no sign-up. It costs very little to run, because your own device does the work: the site is a folder of static files.</p></details>
+        <details><summary>Where do my files go?</summary><p>Nowhere. They open inside this browser tab, the job runs on your device, and the result is saved to your downloads. Closing the tab clears them. <a href="#security">How to check this yourself</a>.</p></details>
+        <details><summary>Does it work without internet?</summary><p>Yes, once the page has loaded. Tools you have used keep working offline, and <a href="#offline">Use it offline</a> downloads everything at once. You can also install it as an app from your browser’s menu.</p></details>
+        <details><summary>How big a file can it take?</summary><p>It depends on your device’s memory, because the job runs there. A typical laptop or phone handles about 300 MB in one job; devices with more memory take more. If something is too big, the tool says so before it starts.</p></details>
+        <details><summary>Who makes it?</summary><p>Docodile is an independent, open-source project. The code and its full history are public on <a href="https://github.com/mahikshith/docodile" rel="noopener">GitHub</a>, and that is also where to report a problem or ask for a tool.</p></details>
+        <details><summary>What does it keep on my device?</summary><p>Your theme, the drafts some tools save so you don’t lose work (resume, invoices, citations, Write and LaTeX), your three most recent tools, a copy of the site for offline use, and a short log with no file names or contents. <a href="#privacy">The full list, and how to clear it</a>.</p></details>
+      </div>
+    </section>
+
+    <section class="closing" aria-labelledby="closing-title">
+      <h2 id="closing-title">Got a file? Start here.</h2>
+      <p>Drop it anywhere on this page, or choose it. It stays on your device.</p>
+      <div class="closing-buttons"><button class="primary large" type="button" id="closing-pick">Choose a file</button><a class="text-button large" href="#all" id="closing-all">Browse all tools</a></div>
+    </section>
+  </div>
   <input id="hub-input" type="file" multiple hidden>
+  <input id="hub-camera" type="file" accept="image/*" capture="environment" hidden>
 </main>
 <main id="tool-view" class="tool-page" hidden>
   <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
@@ -401,22 +531,176 @@
   <input id="resume-check-input" type="file" hidden accept=".pdf,.docx,.txt,.md,application/pdf">
 </main>
 <main id="upcoming-view" class="upcoming-page" hidden><a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a><div class="upcoming-content"><span id="upcoming-status" class="status">Coming soon</span><h1 id="upcoming-title"></h1><p id="upcoming-description"></p><a class="primary" href="#light-edit">Polish a draft instead</a></div></main>
+<main id="all-view" class="page all-page" hidden>
+  <header class="page-head"><h1>All tools</h1><p id="all-count">Every tool and conversion on the site, in one list.</p></header>
+  <div class="all-tools-bar">
+    <label class="filter-field"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#search"/></svg><input id="all-filter" type="search" placeholder="Filter, like “merge”, “heic” or “sign”" autocomplete="off" spellcheck="false" aria-label="Filter the list of tools" aria-describedby="all-shown"></label>
+    <div id="all-chips" class="chip-row" role="group" aria-label="Jump to a category"></div>
+    <p id="all-shown" class="all-shown" aria-live="polite"></p>
+  </div>
+  <div id="all-list" class="all-list"></div>
+  <div id="all-none" class="empty" hidden><p>No tool matches that. Try fewer words, or <button type="button" class="link-button" id="all-search">search with spelling help</button>.</p></div>
+</main>
+
+<main id="security-view" class="page prose-page" hidden>
+  <header class="page-head"><p class="eyebrow">Security</p><h1>Your files never leave your device.</h1><p class="lead">Docodile runs inside your browser. There is no upload, no account and no server that holds your files, so there is nothing for anyone, including us, to see. This page says how that works, how to check it, and what we do not have.</p></header>
+  <nav class="page-toc" aria-label="On this page"><a href="#security" data-jump="sec-knows">What it knows</a><a href="#security" data-jump="sec-verify">Check it yourself</a><a href="#security" data-jump="sec-policy">The security policy</a><a href="#security" data-jump="sec-limits">What we don’t have</a><a href="#security" data-jump="sec-it">For IT teams</a><a href="#security" data-jump="sec-report">Report a problem</a></nav>
+
+  <section id="sec-knows" class="page-section" tabindex="-1">
+    <h2>What Docodile knows, and what it doesn’t</h2>
+    <div class="table-wrap"><table class="knows">
+      <thead><tr><th scope="col">Thing</th><th scope="col">Where it goes</th><th scope="col">Who can see it</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Your files</th><td>Opened in this tab. The result goes to your downloads.</td><td><span class="tag ok">Only you</span></td></tr>
+        <tr><th scope="row">Text you paste or type</th><td>Stays in the page. Some tools keep a draft in this browser so you don’t lose work.</td><td><span class="tag ok">Only you</span></td></tr>
+        <tr><th scope="row">Citation look-up</th><td>When you press Look up, the DOI, ISBN or title you typed goes to Crossref, DataCite or Open Library. Nothing else is sent, and no cookies go with it.</td><td><span class="tag warn">That service</span></td></tr>
+        <tr><th scope="row">Theme, drafts, recent tools, log</th><td>Kept in this browser’s storage.</td><td><span class="tag ok">Only you</span></td></tr>
+        <tr><th scope="row">Page requests</th><td>Your browser asks the host for the site’s files, like any website.</td><td><span class="tag warn">The host (GitHub Pages)</span></td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="sec-verify" class="page-section" tabindex="-1">
+    <h2>Check it yourself</h2>
+    <p>You don’t have to take our word for it. Each check takes a minute.</p>
+    <ol class="numbered">
+      <li><strong>Watch the network.</strong> Open your browser’s developer tools (F12, or Option Command I on a Mac), go to the Network tab, then convert or edit a file. You will see this site’s own files load. Your file is never sent.</li>
+      <li><strong>Pull the plug.</strong> Load the page, turn on airplane mode, and run a job. It still works, because nothing needs a server.</li>
+      <li><strong>Read the code.</strong> All of it is public on <a href="https://github.com/mahikshith/docodile" rel="noopener">GitHub</a>, including the security policy below and every library we bundle.</li>
+      <li><strong>Look at the live count.</strong> The homepage shows every server this page has contacted since you opened it, read from your browser’s own records. <a href="#home" data-goto-home="trust">See it</a>.</li>
+    </ol>
+  </section>
+
+  <section id="sec-policy" class="page-section" tabindex="-1">
+    <h2>The security policy</h2>
+    <p>Every page carries a Content Security Policy. The browser enforces it: scripts may only come from this site, and the page may only connect to the addresses listed under <code>connect-src</code>. This is the policy, read from the page you are on:</p>
+    <pre class="csp" id="csp-security" tabindex="0" aria-label="The page’s security policy"></pre>
+    <ul class="plain-list">
+      <li><code>default-src 'self'</code>: everything loads from this site, nothing from anywhere else.</li>
+      <li><code>connect-src</code>: the page itself, plus the three citation services. Nothing else can receive data.</li>
+      <li><code>script-src 'self' 'wasm-unsafe-eval'</code>: only this site’s scripts, and the WebAssembly engines that read PDFs, scans and audio. No <code>eval</code>.</li>
+      <li><code>form-action 'none'</code>, <code>object-src 'none'</code>, <code>base-uri 'none'</code>: no forms posting away, no plug-ins, no address tricks.</li>
+    </ul>
+  </section>
+
+  <section id="sec-limits" class="page-section" tabindex="-1">
+    <h2>What we don’t have</h2>
+    <p>Saying what is missing is part of being trustworthy.</p>
+    <ul class="limits">
+      <li><strong>No independent certification.</strong> No SOC 2, ISO 27001 or similar. There is no company or server for those to cover.</li>
+      <li><strong>No third-party audit yet.</strong> A code review in December 2026 checked the site against hostile files and found 13 issues, all fixed or explained. <a href="https://github.com/mahikshith/docodile/blob/main/docs/security-audit-2026-12.md" rel="noopener">Read the report</a>.</li>
+      <li><strong>No bug bounty.</strong> Reports are welcome and fixed in public (see below).</li>
+      <li><strong>A shared address.</strong> The site is hosted on GitHub Pages under github.io. Other projects on the same address share browser storage with it, so drafts are checked when they are read back. A custom domain would end this.</li>
+      <li><strong>Helpers aren’t covered by the policy on this host.</strong> Background helpers (for PDFs, scans and archives) load from this site and contact nothing else, but GitHub Pages can’t apply the policy to them. A host that sends security headers would.</li>
+    </ul>
+  </section>
+
+  <section id="sec-it" class="page-section it-block" tabindex="-1">
+    <h2>For IT and security teams</h2>
+    <div class="it-grid">
+      <div><h3>Architecture</h3><p>Static HTML, CSS and JavaScript. No backend, no database, no accounts, no analytics. Every library and font is bundled; nothing loads from a CDN.</p></div>
+      <div><h3>Data flow</h3><p>Files are read with the browser’s File API and processed in memory, in the page or in Web Workers. Results are saved with a download link. Nothing is transmitted.</p></div>
+      <div><h3>Network</h3><p>Same origin only, plus <code>api.crossref.org</code>, <code>api.datacite.org</code> and <code>openlibrary.org</code> when a person presses Look up in the Citation generator. Those requests omit credentials and the referrer.</p></div>
+      <div><h3>Stored on the device</h3><p>localStorage and IndexedDB: theme, tool drafts, recent tools, the OCR language, invoice settings, and a log of kinds, sizes and times (no names or contents). Cache Storage: the offline copy. Cleared with the browser’s “clear site data”.</p></div>
+      <div><h3>Self-hosting</h3><p>Copy the <code>website/dist</code> folder to any web server. All paths are relative, so it works under a sub-folder. Serve it over HTTPS for the offline copy, and send the policy as a header (with <code>frame-ancestors 'none'</code>) if you can.</p></div>
+      <div><h3>Licences</h3><p>Every bundled library and font, with its licence text, is listed in <a href="https://github.com/mahikshith/docodile/tree/main/website/dist/vendor/licenses" rel="noopener">vendor/licenses</a>.</p></div>
+    </div>
+  </section>
+
+  <section id="sec-report" class="page-section" tabindex="-1">
+    <h2>Report a problem</h2>
+    <p>Found a security issue or a bug? <a href="https://github.com/mahikshith/docodile/issues/new" rel="noopener">Open an issue on GitHub</a>. If the details are sensitive, open an issue that says only that you have something to report privately, and we will arrange a private channel.</p>
+    <p class="see-also">See also: <a href="#privacy">Privacy</a> · <a href="#offline">Use it offline</a> · <a href="#log">The on-device log</a></p>
+  </section>
+</main>
+
+<main id="privacy-view" class="page prose-page" hidden>
+  <header class="page-head"><p class="eyebrow">Privacy</p><h1>Nothing to collect, so nothing collected.</h1><p class="lead">No account, no analytics, no ads, no cookies. Your files are opened and changed inside this browser tab and never uploaded.</p></header>
+  <section class="page-section">
+    <h2>What leaves your device</h2>
+    <ul class="limits">
+      <li><strong>Your files: never.</strong> Every tool runs in the browser. The page’s security policy blocks it from sending data to servers it doesn’t name.</li>
+      <li><strong>Citation look-ups: only when you ask.</strong> Pressing Look up in the Citation generator sends the DOI, ISBN or title you typed, and nothing else, to Crossref, DataCite or Open Library.</li>
+      <li><strong>Page requests: like any website.</strong> The host (GitHub Pages) sees ordinary requests for the site’s files, such as your IP address and browser. We don’t receive or keep these.</li>
+    </ul>
+  </section>
+  <section class="page-section">
+    <h2>What this browser keeps</h2>
+    <p>Only on this device, so your work survives a reload. None of it is sent anywhere.</p>
+    <div class="table-wrap"><table class="knows">
+      <thead><tr><th scope="col">What</th><th scope="col">Why</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Your colour theme</th><td>So the site looks the way you chose.</td></tr>
+        <tr><th scope="row">Drafts</th><td>Resume, Write, LaTeX, invoices with their customers and items, and citation lists, so you don’t lose work.</td></tr>
+        <tr><th scope="row">Recent tools</th><td>The last three tools you opened, shown when you open search.</td></tr>
+        <tr><th scope="row">Tool settings</th><td>The OCR language you picked, what Invoices to Excel learned from your corrections, and your accounting settings.</td></tr>
+        <tr><th scope="row">An offline copy</th><td>The site’s own files, so it works without internet.</td></tr>
+        <tr><th scope="row">A log</th><td>What the site did: pages opened, files saved, errors. Kinds, sizes and times only, never file names or contents. <a href="#log">Open the log</a>.</td></tr>
+      </tbody>
+    </table></div>
+    <p>To remove all of it, use your browser’s “clear site data” (or “delete browsing data” for this site).</p>
+  </section>
+  <section class="page-section">
+    <h2>Questions</h2>
+    <p>Ask on <a href="https://github.com/mahikshith/docodile/issues/new" rel="noopener">GitHub</a>. For how the protection works and how to check it, read the <a href="#security">Security page</a>.</p>
+  </section>
+</main>
+
+<main id="help-view" class="page prose-page" hidden>
+  <header class="page-head"><p class="eyebrow">Help</p><h1>How to use Docodile</h1><p class="lead">Three ways in, from any page: drop a file, search, or browse. Your original file is never changed.</p></header>
+  <section class="page-section">
+    <h2>Find the right tool</h2>
+    <ul class="limits">
+      <li><strong>Drop a file.</strong> Drop it on the homepage (or choose it) and you get the jobs it can do: convert, shrink, sign, merge and more. One click, and the result is in your downloads.</li>
+      <li><strong>Search.</strong> Press <kbd>Ctrl</kbd> <kbd>K</kbd> or <kbd>/</kbd> anywhere and type what you want, in your own words: “photo to text”, “shrink pdf”, “heic to jpg”.</li>
+      <li><strong>Browse.</strong> Open <b>Tools</b> in the top bar for the categories, or <a href="#all">All tools</a> for the full list with a filter.</li>
+    </ul>
+  </section>
+  <section class="page-section">
+    <h2>Good to know</h2>
+    <ul class="plain-list">
+      <li>Office files keep their formatting. Humanize edits only body text, slide text and long spreadsheet cells; formulas and numbers are left alone. Open “See changes” to undo any edit.</li>
+      <li>Polishing text uses a list of English phrase rules, not an AI model. Nothing here can prove who wrote a text or remove AI watermarks.</li>
+      <li>Photos: JPG, PNG, WebP, GIF, BMP, AVIF and HEIC (iPhone photos). Saved copies drop location and camera data. GIFs lose their animation.</li>
+      <li>How much one job can take depends on your device’s memory; the tool tells you before it starts if something is too big.</li>
+      <li>Password-protected, signed and macro Office files won’t open.</li>
+    </ul>
+  </section>
+  <section class="page-section">
+    <h2>Keyboard</h2>
+    <dl class="keys">
+      <div><dt><kbd>Ctrl</kbd> <kbd>K</kbd> or <kbd>/</kbd></dt><dd>Open search</dd></div>
+      <div><dt><kbd>↑</kbd> <kbd>↓</kbd> then <kbd>Enter</kbd></dt><dd>Pick a search result</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd>Close search, menus and panels</dd></div>
+      <div><dt><kbd>Tab</kbd></dt><dd>Move between controls; every control can be reached</dd></div>
+    </dl>
+  </section>
+  <section class="page-section">
+    <h2>More help</h2>
+    <p>The <a href="https://github.com/mahikshith/docodile/blob/main/docs/user-guide.md" rel="noopener">user guide</a> explains every tool step by step, with an example and its limits. <a href="#use-cases">Use cases</a> walks through real jobs. Something wrong, or a tool you want? <a href="https://github.com/mahikshith/docodile/issues/new" rel="noopener">Tell us on GitHub</a>.</p>
+  </section>
+</main>
+
+<main id="notfound-view" class="page notfound-page" hidden>
+  <header class="page-head"><p class="eyebrow">Not found</p><h1>We couldn’t find that page.</h1><p class="lead">The link may be old or mistyped. Search for what you need, or pick a popular tool.</p></header>
+  <div class="notfound-search"><button type="button" class="search-field large" id="notfound-search"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#search"/></svg><span>Search all tools</span><kbd>/</kbd></button><a class="text-button large" href="#home">Go to the homepage</a></div>
+  <div id="notfound-popular" class="popular-grid"></div>
+</main>
 </div>
 <footer class="footer">
-  <a class="brand" href="#home"><img src="./mark.svg" width="26" height="26" alt="">Docodile</a>
-  <div class="footer-top">
-    <section class="footer-about" aria-labelledby="about-title">
-      <h2 id="about-title">About</h2>
-      <p>Docodile is a free set of file tools that work inside your browser. It is fast because nothing is uploaded, private because your files stay on your device, and secure because there is no account and no server holding your files.</p>
-    </section>
-    <section class="footer-contact" aria-labelledby="contact-title">
-      <h2 id="contact-title">Contact</h2>
-      <p>Found a problem, or want a tool we don’t have yet? Tell us.</p>
-      <a class="text-button" href="https://github.com/mahikshith/docodile/issues/new" rel="noopener">Write to us on GitHub</a>
-    </section>
+  <div class="footer-inner">
+    <div class="footer-brand">
+      <a class="brand" href="#home"><img src="./mark.svg" width="28" height="28" alt=""><span>Docodile</span></a>
+      <p>Free file tools that run in your browser. Your files never leave your device.</p>
+    </div>
+    <nav class="footer-cols" aria-label="Site">
+      <div><h2>Tools</h2><ul id="footer-tools"></ul></div>
+      <div><h2>Popular</h2><ul id="footer-popular"></ul></div>
+      <div><h2>Trust</h2><ul><li><a href="#security">Security</a></li><li><a href="#privacy">Privacy</a></li><li><a href="#offline">Use it offline</a></li><li><button id="open-log" class="footer-link" type="button">Log</button></li><li><a href="https://github.com/mahikshith/docodile" rel="noopener">Source code</a></li><li><a href="https://github.com/mahikshith/docodile/tree/main/website/dist/vendor/licenses" rel="noopener">Licences</a></li></ul></div>
+      <div><h2>Help</h2><ul><li><a href="#help">Help</a></li><li><a href="#use-cases">Use cases</a></li><li><a href="#formats">Every conversion</a></li><li><a href="https://github.com/mahikshith/docodile/issues/new" rel="noopener">Contact us</a></li></ul></div>
+    </nav>
   </div>
-  <nav class="footer-tools-wrap" aria-labelledby="footer-tools-title"><h2 id="footer-tools-title">Every tool</h2><div id="footer-tools" class="footer-tools"></div></nav>
-  <nav class="footer-links" aria-label="More"><a class="text-button" href="#use-cases">Use cases</a><a class="text-button" href="#formats">Every conversion</a><a class="text-button" href="#offline">Use it offline</a><button id="privacy" class="text-button">Privacy</button><button id="help" class="text-button">Help</button><button id="open-log" class="text-button">Log</button><a class="text-button" href="https://github.com/mahikshith/docodile" rel="noopener">Source on GitHub</a></nav>
+  <p class="footer-base">Open source. No account, no ads, no tracking.</p>
 </footer>
 <div id="notice" class="notice" role="status" aria-live="polite"></div>
 
@@ -429,7 +713,13 @@
   <span id="island-bar" class="island-bar" aria-hidden="true"></span>
 </div>
 <dialog id="log-dialog" aria-labelledby="log-title"><div class="dialog-header"><h2 id="log-title">Log</h2><button id="close-log" class="icon-button" aria-label="Close">×</button></div><p class="log-about">What the site did on this device: pages opened, files saved, errors. It stays here unless you copy it, and it holds no file names or contents.</p><pre id="log-text" tabindex="0" aria-label="The log"></pre><div class="log-row"><button id="copy-log" class="primary small">Copy log</button><button id="save-log" class="text-button">Save as a file</button><button id="clear-log" class="text-button">Clear</button></div><p id="log-said" class="log-said" role="status"></p></dialog>
-<dialog id="info-dialog"><div class="dialog-header"><h2 id="dialog-title"></h2><button id="close-dialog" class="icon-button" aria-label="Close">×</button></div><div id="dialog-content"></div></dialog>
+<dialog id="palette" class="palette" aria-label="Search tools">
+  <div class="palette-box">
+    <div class="palette-search"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#search"/></svg><input id="menu-search" type="text" role="combobox" aria-expanded="true" aria-controls="menu-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Search tools and conversions" aria-label="Search tools and conversions"><button type="button" class="palette-close" id="palette-close" aria-label="Close search"><kbd>Esc</kbd></button></div>
+    <div id="menu-results" class="palette-results" role="listbox" aria-label="Results"></div>
+    <div class="palette-keys" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></div>
+  </div>
+</dialog>
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
 <symbol id="resume" viewBox="0 0 24 24"><path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><circle cx="12" cy="10" r="2.5"/><path d="M8 17c.8-1.8 2.2-2.7 4-2.7s3.2.9 4 2.7"/></symbol><symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol><symbol id="letter" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></symbol><symbol id="layout" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/></symbol><symbol id="file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6"/></symbol>
 <symbol id="clean" viewBox="0 0 24 24"><path d="m15 3 6 6M16 4 5 15l4 4L20 8M4 14l6 6M3 20h5M15 15h6M15 19h4"/></symbol>
@@ -464,6 +754,14 @@
 <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
 <symbol id="back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
 <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
+<symbol id="invoice" viewBox="0 0 24 24"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4"/></symbol>
+<symbol id="scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 10h8M8 14h5"/></symbol>
+<symbol id="pdf" viewBox="0 0 24 24"><path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></symbol>
+<symbol id="docodile" viewBox="0 0 64 64"><mask id="docodile-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><g fill="#fff"><path d="M15 25 L45 25 L56 36 L56 42 Q56 49 49 49 L15 49 Q8 49 8 42 L8 32 Q8 25 15 25 Z"/><circle cx="20.5" cy="25" r="8.5"/></g><path d="M45 25 L45 33 Q45 36 48 36 L56 36" fill="none" stroke="#000" stroke-width="1.8" stroke-linejoin="round"/><circle cx="22" cy="24" r="3.1" fill="#000"/><path d="M56 40 L52 40 L49.5 43.6 L47 40 L43 40 L40.5 43.6 L38 40 L34 40 L31.5 43.6 L29 40 L23 40 Q19.5 40 18 36.5" fill="none" stroke="#000" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/></mask><rect width="64" height="64" fill="currentColor" mask="url(#docodile-cut)"/></symbol>
 </defs></svg>
 </body>
 </html>

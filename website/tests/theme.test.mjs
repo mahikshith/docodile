@@ -59,7 +59,7 @@ test('Auto follows the device before controls load and after', () => {
 test('the picker lists every theme, opens on click and closes after a choice', () => {
   const page = boot();
   page.ready();
-  assert.deepEqual(page.list.children.map((c) => c.dataset.themeChoice), ['auto', 'light', 'dark', 'terminal', 'amber', 'midnight', 'sepia', 'contrast']);
+  assert.deepEqual(page.list.children.map((c) => c.dataset.themeChoice), ['auto', 'light', 'dark', 'contrast']);
   page.button.listeners.click();
   assert.equal(page.list.hidden, false);
   assert.equal(page.button.attributes['aria-expanded'], 'true');
@@ -68,30 +68,39 @@ test('the picker lists every theme, opens on click and closes after a choice', (
   assert.equal(page.root.dataset.theme, 'dark');
 });
 
-test('looks sit on a light or dark base, and the choice is stored', () => {
-  const page = boot({ darkSystem: false });
+test('High contrast sits on the light base with its own look, and the choice is stored', () => {
+  const page = boot({ darkSystem: true });
   page.ready();
-  page.pick('terminal');
-  assert.equal(page.root.dataset.theme, 'dark');
-  assert.equal(page.root.dataset.look, 'terminal');
-  page.pick('sepia');
+  page.pick('contrast');
   assert.equal(page.root.dataset.theme, 'light');
-  assert.equal(page.root.dataset.look, 'sepia');
-  page.pick('light');
+  assert.equal(page.root.dataset.look, 'contrast');
+  page.pick('dark');
+  assert.equal(page.root.dataset.theme, 'dark');
   assert.equal(page.root.dataset.look, undefined);
   page.pick('auto');
-  assert.deepEqual(page.writes, [['whitewash-theme', 'terminal'], ['whitewash-theme', 'sepia'], ['whitewash-theme', 'light'], ['whitewash-theme', null]]);
+  assert.deepEqual(page.writes, [['whitewash-theme', 'contrast'], ['whitewash-theme', 'dark'], ['whitewash-theme', null]]);
   assert.deepEqual(page.pressed(), ['auto']);
 });
 
 test('a saved theme overrides the device', () => {
-  const page = boot({ saved: 'amber', darkSystem: false });
-  assert.equal(page.root.dataset.theme, 'dark');
-  assert.equal(page.root.dataset.look, 'amber');
-  page.changeSystem(true);
-  assert.equal(page.root.dataset.look, 'amber');
+  const page = boot({ saved: 'contrast', darkSystem: true });
+  assert.equal(page.root.dataset.theme, 'light');
+  assert.equal(page.root.dataset.look, 'contrast');
+  page.changeSystem(false);
+  assert.equal(page.root.dataset.look, 'contrast');
   page.ready();
-  assert.deepEqual(page.pressed(), ['amber']);
+  assert.deepEqual(page.pressed(), ['contrast']);
+});
+
+test('retired looks (Terminal, Amber, Midnight, Sepia) fall back to Auto', () => {
+  for (const old of ['terminal', 'amber', 'midnight', 'sepia']) {
+    const dark = boot({ saved: old, darkSystem: true });
+    assert.equal(dark.root.dataset.theme, 'dark', old);
+    assert.equal(dark.root.dataset.look, undefined, old);
+    assert.equal(boot({ saved: old, darkSystem: false }).root.dataset.theme, 'light', old);
+    const page = boot({ saved: old }); page.ready();
+    assert.deepEqual(page.pressed(), ['auto'], old);
+  }
 });
 
 test('old saved values still work, and unknown ones fall back to Auto', () => {
@@ -103,7 +112,7 @@ test('old saved values still work, and unknown ones fall back to Auto', () => {
 test('disabled storage does not break loading or switching', () => {
   const page = boot({ blocked: true });
   page.ready();
-  page.pick('midnight');
-  assert.equal(page.root.dataset.look, 'midnight');
+  page.pick('contrast');
+  assert.equal(page.root.dataset.look, 'contrast');
   assert.equal(page.writes.length, 0);
 });

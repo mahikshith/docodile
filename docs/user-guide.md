@@ -36,7 +36,7 @@ This guide explains every tool: what it does, how to use it, an example, what yo
 
 ### How to use any tool
 
-1. **Open the tool.** Click its card on the homepage, find it with search, or drop a file on the homepage and pick a job.
+1. **Open the tool.** Drop a file on the homepage and pick a job, search for it, or pick it from **Tools** in the top bar or the **All tools** page.
 2. **Give it your file.** Press the big button at the top of the tool's page (it says what it wants, such as "Choose a PDF"), or drag the file onto the page. Many tools start working as soon as the file lands.
 3. **Save the result.** When the job is done, the file goes to your downloads, or you press the tool's save button. A green card says what was saved. Your original file is never changed.
 
@@ -46,11 +46,11 @@ After any save, **Use it for another job** loads the new file straight into the 
 
 ### Three ways in
 
-1. **Drop a file.** Drop it on the big box on the homepage (or anywhere on the page), or click "Choose a file". The box turns into a list of one-click jobs for that file: the main ones first, then rows such as Convert, Pages, Secure and Fix. Point at a job to see what you get, what is kept and what is dropped. Click it and the result goes to your downloads. The grid of tools below narrows to every tool that takes that kind of file.
-2. **Search.** Click "Search tools" in the top bar, or press Ctrl K (⌘ K on a Mac) or `/` on any page. Type everyday words: "pdf to word", "merge", "compress", "shrink photo". Enter opens the first match; the down arrow moves into the results.
-3. **Browse.** Every tool is on the homepage, in six sections: PDF, Convert, Images, Writing and resume, Audio and video, Text and code. The links in the top bar show one section on its own. Each card starts with a small picture of what goes in and what comes out: two PDFs, an arrow and one PDF means "several files become one". Arrow keys move between cards.
+1. **Drop a file.** Drop it on the big box at the top of the homepage (or anywhere on the page), or click "Choose a file". On a phone, "Take a photo" uses the camera. The box turns into a list of one-click jobs for that file: the main ones first, then rows such as Convert, Pages, Secure and Fix. Point at a job to see what you get, what is kept and what is dropped. Click it and the result goes to your downloads. The tools below narrow to every tool that takes that kind of file.
+2. **Search.** Click the search box in the top bar (or the one on the homepage), or press Ctrl K (⌘ K on a Mac) or `/` on any page. Type what you want in your own words: "photo to text", "make my pdf smaller", "cite a website", "iphone photo to jpg". Word order doesn't matter, small words like "how do I" are ignored, and one typo is forgiven. Enter opens the top result; the arrow keys move through the list. Before you type, it shows the last three tools you opened (kept only in this browser) and the popular ones. If nothing matches, it offers the closest tools and a link to all of them.
+3. **Browse.** **Tools** in the top bar opens a panel with each section (PDF, Convert, Images, Writing and resume, Audio and video, Text and code) plus two shortcuts, Scan and read text and Invoices. Each shows five popular tools and a link to the rest. **All tools** lists every tool on one page, with a box that narrows the list as you type. Each tool starts with a small picture of what goes in and what comes out: two PDFs, an arrow and one PDF means "several files become one".
 
-The bottom of every page lists every tool by name, with About, Contact, Use cases, Every conversion, Use it offline, Privacy, Help and Log.
+The bottom of every page links the sections, the popular tools, Security, Privacy, Use it offline, the Log, Help, Use cases and Every conversion.
 
 ### Finding your way around
 
@@ -58,10 +58,11 @@ The bottom of every page lists every tool by name, with About, Contact, Use case
 | --- | --- |
 | Do anything with one file | The homepage. Drop the file and pick a job |
 | See every tool for one kind of file | Drop the file on the homepage: the grid narrows to the tools that take it |
-| See one section only | The six links in the top bar |
-| See every format and both directions (EPUB to Word and Word to EPUB) | Every conversion, at the foot of every page |
-| Start from a real job (a visa form, expenses, a lease) | Use cases, at the foot of every page. Each card's numbered buttons open the tools in order |
-| Change the colours | The round button at the top right: Auto (follows your device), Light, Dark, Terminal, Amber, Midnight, Sepia or High contrast. The choice is kept in this browser |
+| See one section only | Tools in the top bar, then "All … tools" under the section |
+| See every tool on one page | All tools, from the Tools panel, the homepage or the foot of every page |
+| See every format and both directions (EPUB to Word and Word to EPUB) | Every conversion, at the foot of every page or in Help |
+| Start from a real job (a visa form, expenses, a lease) | Use cases, in the top bar. Each card's numbered buttons open the tools in order |
+| Change the colours | The round button at the top right: Auto (follows your device), Light, Dark or High contrast. The choice is kept in this browser |
 | Convert without a file in hand yet | Convert any file, in the Convert section. Pick the format you have, click the one you want, then choose the file |
 | Convert many files of one type | Convert any file, up to 50 files at once |
 | Read a scan or a photo of a page | Read text from scans, in Edit and sign PDF |
@@ -81,6 +82,7 @@ The bottom of every page lists every tool by name, with About, Contact, Use case
 Docodile has no server to store things on, so anything kept between visits is kept in your browser, on this device only:
 
 - your colour theme;
+- the last three tools you opened, shown when you open search;
 - drafts: the resume (and its job list and cover letter), the Write page, the LaTeX editor, invoices with their customers and items, and citation lists;
 - the language you picked for reading scans;
 - what Invoices to Excel learned from your corrections (names, currency and date order for up to 200 suppliers, never amounts or numbers) and your accounting settings;
@@ -149,8 +151,8 @@ Keep the tab open and in front while a big job runs. Phones may pause tabs in th
 
 ### Accessibility
 
-- Everything works with the keyboard: Ctrl K or `/` opens search, arrow keys move between tool cards, Tab moves between controls, and Esc closes a dialog.
-- The **High contrast** theme (round button at the top right) gives the strongest colours. Dark themes are there for night use.
+- Everything works with the keyboard: Ctrl K or `/` opens search, arrow keys move through search results and between tool cards on a section page, Tab moves between controls, and Esc closes search, the Tools panel and menus.
+- The **High contrast** theme (round button at the top right) gives the strongest colours. Dark is there for night use.
 - Buttons and fields have names that screen readers announce. A full screen-reader test has not been done yet, so some pages may be awkward. Please report anything that gets in your way.
 - Drawing a signature, dragging a crop box and moving things in the PDF editor work best with a mouse, a finger or a pen.
 

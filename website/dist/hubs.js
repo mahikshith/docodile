@@ -1,8 +1,9 @@
-// The homepage: one drop zone on top, every tool below in the six sections the
-// top bar and the footer also use. Dropping a file turns the drop zone into a
-// short list of the one-click jobs for that file and narrows the grid to the
+// The homepage's drop zone, and the tool grid of the section pages. On the
+// homepage the grid stays empty (the landing page in landing.js sits below
+// the drop zone, and every tool is on #all). Dropping a file turns the drop
+// zone into a short list of the one-click jobs for that file and lists the
 // tools that take it. #pdf, #images and the other section pages are the same
-// page showing one section.
+// page showing one section's grid.
 import { categories, SECTIONS, cardsFor, filterFromHash } from './catalog.js';
 import { fileActions, PICKER_ACCEPT } from './actions.js';
 import { actionNote, renderNote } from './notes.js';
@@ -75,7 +76,6 @@ function renderGrid() {
   if (filter?.section) { box.append(section(SECTIONS.find((s) => s.id === filter.section), true)); return; }
   if (filter?.category) { const c = categories.find((x) => x.id === filter.category); const wrap = el('section', 'tool-section'); wrap.setAttribute('aria-label', c.title); wrap.append(...grids(c.cards)); box.append(wrap); return; }
   if (filter?.formats) { for (const c of cardsFor(filter.formats)) box.append(group(c.title, c.blurb, c.cards, { id: c.id })); return; }
-  box.append(...SECTIONS.map((s) => section(s)));
 }
 
 const dedupe = (list) => { const seen = new Set(); return list.filter((c) => !seen.has(c.href) && seen.add(c.href)); };
@@ -136,6 +136,7 @@ function refresh() {
   $('hub-work').hidden = !loaded;
   $('hub-result').hidden = !finished;
   $('drop-card').classList.toggle('loaded', loaded);
+  $('hub-view').classList.toggle('has-file', loaded);
   renderNote($('hub-note'), null);
   renderGrid();
 }
@@ -148,12 +149,12 @@ export function showHub(filterHash) {
   const part = filter?.section && SECTIONS.find((x) => x.id === filter.section);
   $('hub-view').dataset.page = filter ? 'part' : 'home';
   const one = filter?.category && categories.find((x) => x.id === filter.category);
-  $('hub-title').textContent = part ? part.heading : filter?.category === 'humanize' ? 'Strip the AI slop. Keep your voice.' : one ? one.title : filter ? filter.title + ' tools' : 'Drop a file. Get what you need.';
+  $('hub-title').textContent = part ? part.heading : filter?.category === 'humanize' ? 'Strip the AI slop. Keep your voice.' : one ? one.title : filter ? filter.title + ' tools' : 'The file toolkit that can’t see your files.';
   $('hub-lede').textContent = part ? part.blurb + ' Drop a file, or pick a tool below.'
     : filter?.category === 'humanize' ? 'Drop a Word file, deck, sheet, PDF or plain text. One click cuts the filler, the stock AI phrases and the hidden junk, and hands back the same file.'
     : one ? one.blurb
     : filter ? 'Drop a ' + filter.title + ' file, or pick a tool below. It never leaves your device.'
-    : 'Fast, private and secure. Every tool runs on your device, so your files are never uploaded.';
+    : 'Convert, edit, sign and shrink PDFs, documents, images and audio. Everything runs in your browser, so nothing is sent anywhere.';
   refresh();
 }
 
