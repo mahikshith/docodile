@@ -58,13 +58,16 @@ function findList(text) {
 // ---------- Citations in the text ----------
 
 const PART = '(?:de|del|della|di|da|du|des|van|von|der|den|la|le|dos|das|ter|ten|St\\.)';
-const NAME = '(?:' + PART + '\\s+)*[\\p{Lu}][\\p{L}\\p{M}\'’-]*[\\p{L}\\p{M}](?:\\s+(?:of|for|and the|on|in|de|&)?\\s*[\\p{Lu}][\\p{L}\\p{M}\'’-]*){0,6}(?:\\s+\\[[^\\]\\n]{1,20}\\])?';
+// A family name in any script: "Smith", "O’Brien", "Al-Farsi", "van Gogh", "King Jr.", "Иванов", "王".
+const NAME = '(?:' + PART + '\\s+)*(?:[\\p{Lu}][\\p{L}\\p{M}\'’-]*[\\p{L}\\p{M}]|\\p{Lo}{1,8})(?:\\s+(?:Jr|Sr)\\.)?(?:\\s+(?:of|for|and the|on|in|de|&)?\\s*[\\p{Lu}][\\p{L}\\p{M}\'’-]*){0,6}(?:\\s+\\[[^\\]\\n]{1,20}\\])?';
 const SEP = '(?:\\s*,\\s*(?:&\\s*|and\\s+)?|\\s+(?:&|and)\\s+)';
 const ETAL = '(?:,?\\s+(?:et\\.?\\s*al(?:l|ii)?\\.?|and colleagues|and others))';
 const NAMES = '(' + NAME + '(?:' + SEP + NAME + ')*' + ETAL + '?)';
-const YR = '(?:\\d{4}[a-z]?|n\\.\\s?d\\.(?:-[a-z])?|in press(?:-[a-z])?|forthcoming(?:-[a-z])?|no date)';
+// "2010", "2010a", "1867/1990", "2010/11", "[1867] 1990", "ca. 1500", "n.d.-a", "in press", "forthcoming".
+const YR = '(?:(?:ca?\\.|circa)\\s*\\d{4}|\\[\\d{4}\\]\\s*\\d{4}[a-z]?|\\d{4}[a-z]?(?:\\/\\d{2,4}[a-z]?)?|n\\.\\s?d\\.(?:-[a-z])?|in press(?:-[a-z])?|forthcoming(?:-[a-z])?|no date)';
 const YEARS = '(' + YR + '(?:\\s*,\\s*' + YR + ')*)';
-const LOC = '(?:pp?\\.|paras?\\.|¶|ch(?:ap)?\\.|chapters?|sec(?:tion)?\\.?|§|fig(?:ure)?\\.?|table|loc\\.|slide|para|line|lines|\\d)';
+// What may follow the year: a page, a paragraph, a chapter, a figure or table, a timestamp ("2:15").
+const LOC = '(?:pp?\\.|paras?\\.|¶|[Cc]h(?:ap)?\\.|[Cc]hapters?|[Ss]ec(?:t|tion|tions)?\\.?|§|[Ff]ig(?:ure)?s?\\.?|[Tt]ables?|[Aa]ppendix|[Pp]arts?|[Vv]ol\\.|loc\\.|[Ss]lides?|para|lines?|n\\.|\\d)';
 const AD_FULL = new RegExp('^' + NAMES + '(?:\\s*,\\s*|\\s+)' + YEARS + '(?:\\s*[,:]\\s*(' + LOC + '[^;]{0,60}))?$', 'u');
 const AD_END = new RegExp('(?:^|[\\s,])' + NAMES + '(?:\\s*,\\s*|\\s+)' + YEARS + '(?:\\s*[,:]\\s*(' + LOC + '[^;]{0,60}))?$', 'u');
 const YEARS_ONLY = new RegExp('^' + YEARS + '(?:\\s*[,:]\\s*(' + LOC + '[^;]{0,60}))?$', 'u');
@@ -86,7 +89,7 @@ function namesOf(raw) {
   let alias = '';
   const out = [];
   for (let piece of s.split(new RegExp(SEP, 'u'))) {
-    piece = piece.trim().replace(/['’]s$/u, '');
+    piece = piece.trim().replace(/['’]s$/u, '').replace(/\s+(?:Jr|Sr)\.$/, '');
     const ab = /\s*\[([^\]]{1,20})\]$/.exec(piece);
     if (ab) { alias = ab[1].trim(); piece = piece.slice(0, ab.index); }
     if (piece) out.push(piece);
@@ -96,7 +99,10 @@ function namesOf(raw) {
 
 function yearsOf(raw) {
   return raw.split(/\s*,\s*/).map((y) => {
-    const m = /^(\d{4})([a-z])?$/.exec(y);
+    // "1867/1990" and "[1867] 1990": the original year, then the one read; either may be the list's year.
+    const two = /^\[?(\d{4})\]?\s*\/?\s*(\d{2,4})([a-z])?$/.exec(y);
+    if (two) { const late = two[2].length === 4 ? two[2] : two[1].slice(0, 4 - two[2].length) + two[2]; return { year: two[2].length === 4 ? late : two[1], alt: two[2].length === 4 ? two[1] : late, letter: two[3] || '' }; }
+    const m = /^(?:(?:ca?\.|circa)\s*)?(\d{4})([a-z])?$/.exec(y);
     if (m) return { year: m[1], letter: m[2] || '' };
     if (/^n\.\s?d\./i.test(y) || /^no date/i.test(y)) return { year: 'nd', letter: (/-([a-z])$/.exec(y) || [])[1] || '' };
     return { year: 'press', letter: (/-([a-z])$/.exec(y) || [])[1] || '' };
@@ -118,34 +124,63 @@ function* parens(text, from, to) {
 }
 
 // Author-date and author-page citations: [{ start, end, text, kind, names, etal, year, letter, page, raw }].
-function wordCitations(text, from, to, system) {
+// A group author written out ("Organisation for Economic Co-operation and Development") ending at `end`: the longest
+// group name from the list that the text before `end` ends with. { start, name } or null.
+function groupBefore(text, end, groups) {
+  if (!groups || !groups.length) return null;
+  const tail = text.slice(Math.max(0, end - 200), end).replace(/['’]s?\s*$/u, '').replace(/\s+$/, '');
+  const flatTail = tail.replace(/\s+/g, ' ').toLowerCase();
+  for (const g of groups) {
+    if (!flatTail.endsWith(g.flat)) continue;
+    const before = flatTail.slice(0, flatTail.length - g.flat.length);
+    if (before && /[\p{L}\p{N}]$/u.test(before)) continue;
+    // Count back over the same number of non-space characters in the real text to find where the name starts.
+    let need = g.flat.replace(/ /g, '').length, k = tail.length;
+    while (k > 0 && need > 0) { k--; if (!/\s/.test(tail[k])) need--; }
+    return { start: end - (text.slice(Math.max(0, end - 200), end).length - k), name: g.name };
+  }
+  return null;
+}
+function wordCitations(text, from, to, system, groups = []) {
   const out = [];
   for (const p of parens(text, from, to)) {
     const inner = p.inner;
     if (inner.length < 2 || !/\p{L}|\d/u.test(inner)) continue;
-    // A narrative citation: names, then (year).
-    const yo = YEARS_ONLY.exec(inner.trim());
+    // A narrative citation: names, then (year), maybe with more works after a semicolon: "Smith (2010; see also Jones 2011)".
+    const firstPart = inner.split(';')[0];
+    const yo = YEARS_ONLY.exec(firstPart.trim());
+    let prevWho = null, skipFirst = false;
     if (yo && system !== 'author-page') {
-      const before = text.slice(Math.max(from, p.start - 160), p.start);
+      const before = text.slice(Math.max(from, p.start - 200), p.start);
       const line = before.slice(before.lastIndexOf('\n') + 1);
-      const nm = NARRATIVE.exec(line);
-      if (nm) {
+      const end = p.start - (line.length - line.replace(/\s+$/, '').length);
+      const grp = groupBefore(text, end, groups);
+      const nm = grp ? null : NARRATIVE.exec(line);
+      const endFirst = inner.includes(';') ? p.start + 1 + firstPart.replace(/\s+$/, '').length : p.end;
+      if (grp) {
+        const who = { names: [grp.name], etal: false, etalText: '', alias: '', amp: false, and: false };
+        prevWho = who;
+        yearsOf(yo[1]).forEach((y, k) => out.push({ start: grp.start, end: endFirst, text: text.slice(grp.start, endFirst), kind: 'narrative', ...who, ...y, page: yo[2] || '', second: k > 0 }));
+      } else if (nm) {
         const lead = trimLead(nm[1]);
         if (lead) {
           const startAt = p.start - line.length + nm.index + (nm[1].length - lead.length);
           const who = namesOf(lead);
           if (who.names.length && !who.names.some((n) => NOT_NAME.has(n.split(/\s+/)[0]))) {
-            yearsOf(yo[1]).forEach((y, k) => out.push({ start: startAt, end: p.end, text: text.slice(startAt, p.end), kind: 'narrative', ...who, ...y, page: yo[2] || '', second: k > 0 }));
+            prevWho = who;
+            yearsOf(yo[1]).forEach((y, k) => out.push({ start: startAt, end: endFirst, text: text.slice(startAt, endFirst), kind: 'narrative', ...who, ...y, page: yo[2] || '', second: k > 0 }));
           }
         }
       }
-      continue;
+      if (!inner.includes(';')) continue;
+      skipFirst = true;
     }
     // A parenthetical citation: one work or several, split at semicolons.
-    let at = 0;
+    let at = 0, partNo = 0;
     for (const part of inner.split(';')) {
       const partStart = p.start + 1 + at;
       at += part.length + 1;
+      if (skipFirst && partNo++ === 0) continue;
       let body = part.replace(/^\s+/, '');
       let offset = part.length - body.length;
       const pre = PREFIX.exec(body);
@@ -169,6 +204,23 @@ function wordCitations(text, from, to, system) {
         out.push({ start: s0, end: s0 + body.length, text: body, kind: 'paren', ...who, year: '', letter: '', page: mp[2] || '' });
         continue;
       }
+      // "(Smith, 2010; 2012)": a year alone after a semicolon belongs to the names before it.
+      const yAlone = YEARS_ONLY.exec(body);
+      if (yAlone && prevWho) {
+        const s0 = partStart + offset, e0 = s0 + body.length;
+        yearsOf(yAlone[1]).forEach((y) => out.push({ start: s0, end: e0, text: text.slice(s0, e0), kind: 'paren', ...prevWho, ...y, page: yAlone[2] || '', second: true, carried: true }));
+        continue;
+      }
+      // A group written out in full: "(Organisation for Economic Co-operation and Development, 2017)".
+      const gm = groups.find((g) => body.replace(/\s+/g, ' ').toLowerCase().startsWith(g.flat) && new RegExp('^\\s*(?:\\[[^\\]]{1,20}\\])?\\s*,?\\s*' + YEARS + '(?:\\s*[,:]\\s*(' + LOC + '[^;]{0,60}))?$', 'u').test(body.replace(/\s+/g, ' ').slice(g.flat.length)));
+      if (gm) {
+        const restM = new RegExp('^\\s*(?:\\[([^\\]]{1,20})\\])?\\s*,?\\s*' + YEARS + '(?:\\s*[,:]\\s*(' + LOC + '[^;]{0,60}))?$', 'u').exec(body.replace(/\s+/g, ' ').slice(gm.flat.length));
+        const who = { names: [gm.name], etal: false, etalText: '', alias: restM[1] ? restM[1].trim() : '', amp: false, and: false };
+        prevWho = who;
+        const s0 = partStart + offset, e0 = s0 + body.length;
+        yearsOf(restM[2]).forEach((y, k) => out.push({ start: s0, end: e0, text: text.slice(s0, e0), kind: 'paren', ...who, ...y, page: restM[3] || '', second: k > 0 }));
+        continue;
+      }
       let m = AD_FULL.exec(body), shift = 0;
       if (!m) { m = AD_END.exec(body); if (m) shift = m.index + (/^[\s,]/.test(m[0]) ? 1 : 0); }
       if (!m) continue;
@@ -176,6 +228,7 @@ function wordCitations(text, from, to, system) {
       if (!lead) continue;
       const who = namesOf(lead);
       if (!who.names.length || who.names.some((n) => NOT_NAME.has(n.split(/\s+/)[0]))) continue;
+      prevWho = who;
       const s0 = partStart + offset + shift + (m[1].length - lead.length);
       const e0 = partStart + offset + body.length;
       yearsOf(m[2]).forEach((y, k) => out.push({ start: s0, end: e0, text: text.slice(s0, e0), kind: 'paren', ...who, ...y, page: m[3] || '', second: k > 0 }));
@@ -193,7 +246,7 @@ function trimLead(names) {
     s = s.slice(m[0].length);
   }
   if (NOT_NAME.has(s.split(/[\s,]/)[0])) return '';
-  return /^[\p{Lu}]|^(?:de|del|della|di|da|du|des|van|von|der|den|la|le|dos|das|ter|ten)\s/u.test(s) ? s : '';
+  return /^[\p{Lu}\p{Lo}]|^(?:de|del|della|di|da|du|des|van|von|der|den|la|le|dos|das|ter|ten)\s/u.test(s) ? s : '';
 }
 const PART_RX = /^(?:de|del|della|di|da|du|des|van|von|der|den|la|le|dos|das|ter|ten)$/;
 
@@ -219,9 +272,44 @@ function numberCitations(text, from, to, round = false) {
     }
     if (m[2]) { const a = nums[nums.length - 1], b = +m[2]; if (b > a && b - a < 500) for (let n = a + 1; n <= b; n++) nums.push(n); }
     if (!nums.length) continue;
+    // "[2005] PL 440", "[2010] UKSC 1": a year in square brackets before a law report, not a citation.
+    if (nums.length === 1 && nums[0] >= 1500 && nums[0] < 2100 && /^\s+\p{Lu}/u.test(text.slice(m.index + m[0].length, m.index + m[0].length + 3))) continue;
     out.push({ start: m.index, end: m.index + m[0].length, text: m[0], kind: 'numeric', numbers: nums, names: [], etal: false, year: '', letter: '', page: '' });
   }
-  return out;
+  return round ? dropEnumerations(text, out) : out;
+}
+// "(1) age over 40 and (2) no prior stroke": a run that starts at (1) and rises by one inside one sentence, each followed
+// by a word in lower case, is a list in the sentence, not citations.
+function dropEnumerations(text, cites) {
+  const drop = new Set();
+  for (let i = 0; i < cites.length; i++) {
+    if (cites[i].numbers.length !== 1 || cites[i].numbers[0] !== 1) continue;
+    const run = [i];
+    for (let j = i + 1; j < cites.length && cites[j].numbers.length === 1 && cites[j].numbers[0] === run.length + 1; j++) {
+      if (/[.!?]\s/.test(text.slice(cites[j - 1].end, cites[j].start))) break;
+      run.push(j);
+    }
+    if (run.length >= 2 && run.every((k) => /^\s+\p{Ll}/u.test(text.slice(cites[k].end, cites[k].end + 3)))) for (const k of run) drop.add(k);
+  }
+  return cites.filter((c, i) => !drop.has(i));
+}
+// PDF text wraps anywhere: a single line break inside a running paragraph is read as a space (same length, so every
+// offset still points into the original). A short line (a heading) and a blank line keep their breaks.
+function unwrap(text, end) {
+  let out = '', from = 0;
+  for (let i = text.indexOf('\n'); i >= 0 && i < end; i = text.indexOf('\n', i + 1)) {
+    const lineStart = text.lastIndexOf('\n', i - 1) + 1;
+    const line = text.slice(lineStart, i).trim();
+    const next = /^[^\n]*/.exec(text.slice(i + 1, i + 200))[0].trim();
+    // A short line still runs on when it breaks inside a bracket: "(Cho,\n2019)".
+    const open = /[([][^)\]]{0,60}$/.test(line) && /^[^([]{0,60}[)\]]/.test(next);
+    if ((line.length >= 40 || open) && next && !/^(?:[•·▪*–-]|\d{1,3}[.)]|\[\d)\s/.test(next)) {
+      const cr = text[i - 1] === '\r' ? 1 : 0;
+      out += text.slice(from, i - cr) + ' '.repeat(1 + cr);
+      from = i + 1;
+    }
+  }
+  return out + text.slice(from);
 }
 
 // ---------- Matching ----------
@@ -246,23 +334,23 @@ function refInfo(item, offset) {
   const people = r.author.length ? r.author : r.editor;
   const families = people.map((p) => key(familyOf(p)));
   const shown = people.map((p) => familyOf(p));
-  const yl = /\(\s*(\d{4})([a-z])\b|\b(\d{4})([a-z])\s*[.,)]/.exec(item.text.slice(0, 300));
+  const yl = /\(\s*(\d{4})([a-z])\b|\b(\d{4})([a-z])\s*[.,)]|\b(n\.\s?d\.)-([a-z])\b/.exec(item.text.slice(0, 300));
   const nd = /\(\s*n\.\s?d\.|\bn\.\s?d\.(?=[\s.,)-])|\bno date\b/i.test(item.text.slice(0, 300));
   const press = /\bin press\b|\bforthcoming\b/i.test(item.text.slice(0, 300));
   return {
     start: item.start + offset, end: item.end + offset, text: item.text, record: r, unsure: got.unsure, family: got.family, number: item.number ?? null,
-    families, shown, year: r.issued?.year ? String(r.issued.year) : nd ? 'nd' : press ? 'press' : '', letter: yl ? (yl[2] || yl[4]) : '', nd, press,
+    families, shown, year: r.issued?.year ? String(r.issued.year) : nd ? 'nd' : press ? 'press' : '', letter: yl ? (yl[2] || yl[4] || yl[6]) : '', nd, press,
     cited: 0, status: 'ok',
   };
 }
 
 // ---------- Style ----------
 
-function guessStyle(body, refs, numbersFound) {
+function guessStyle(body, refs, numbersFound, groups = []) {
   const numbered = refs.filter((r) => r.number != null).length;
   if (numbersFound >= 1 && (numbered >= Math.max(1, refs.length * 0.6) || !refs.length && numbersFound >= 3)) return 'ieee';
-  const ad = wordCitations(body, 0, body.length, 'author-date');
-  const mp = wordCitations(body, 0, body.length, 'author-page');
+  const ad = wordCitations(body, 0, body.length, 'author-date', groups);
+  const mp = wordCitations(body, 0, body.length, 'author-page', groups);
   const votes = { apa: 0, harvard: 0, chicago: 0, mla: 0 };
   for (const r of refs) if (votes[r.family] !== undefined) votes[r.family]++;
   if (numbersFound >= 3 && ad.length < numbersFound / 3) return 'ieee';
@@ -291,10 +379,17 @@ function check(input, styleIn) {
   const bodyEnd = list ? list.headAt : text.length;
   const items = list ? splitReferences(text.slice(list.start, list.end)) : [];
   const refs = items.map((it) => refInfo(it, list.start));
-  let nums = numberCitations(text, 0, bodyEnd);
-  if (!nums.length && refs.length >= 2 && refs.filter((r) => r.number != null).length >= refs.length * 0.8 && styleIn !== 'mla9' && !['apa7', 'harvard', 'chicago17-author-date'].includes(styleIn)) nums = numberCitations(text, 0, bodyEnd, true);
+  // Footnotes at the foot of the text are sources, not prose: their lines are left out of the search for citations.
+  const notes = footnoteLines(text, bodyEnd);
+  let body = unwrap(text, bodyEnd);
+  for (const [a, b] of notes) body = body.slice(0, a) + ' '.repeat(b - a) + body.slice(b);
+  let nums = numberCitations(body, 0, bodyEnd);
+  let round = false;
+  if (!nums.length && refs.length >= 2 && refs.filter((r) => r.number != null).length >= refs.length * 0.8 && styleIn !== 'mla9' && !['apa7', 'harvard', 'chicago17-author-date'].includes(styleIn)) { nums = numberCitations(body, 0, bodyEnd, true); round = true; }
+  // Group authors from the list, longest first, so the text can name them in full.
+  const groups = [...new Map(refs.map((r) => (r.record.author[0] || r.record.editor[0])).filter((p) => p?.literal && /\s/.test(p.literal)).map((p) => [p.literal.replace(/\s+/g, ' ').toLowerCase(), p.literal])).entries()].map(([flat, name]) => ({ flat, name })).sort((a, b) => b.flat.length - a.flat.length);
   let style = ['apa7', 'harvard', 'chicago17-author-date', 'mla9', 'ieee'].includes(styleIn) ? styleIn : styleIn === 'vancouver' || styleIn === 'numbered' ? 'ieee' : '';
-  if (!style) style = guessStyle(text.slice(0, bodyEnd), refs, nums.length);
+  if (!style) style = guessStyle(body.slice(0, bodyEnd), refs, nums.length, groups);
   const system = systemOf(style);
   const findings = [];
   const add = (code, level, at, cite, ref, message) => findings.push({ code, level, at: { start: at.start, end: at.end }, cite, ref, message });
@@ -302,7 +397,7 @@ function check(input, styleIn) {
   if (system === 'numeric') {
     citations = nums;
   } else {
-    citations = wordCitations(text, 0, bodyEnd, system);
+    citations = wordCitations(body, 0, bodyEnd, system, groups);
   }
   const result = { style, system, list: list ? { start: list.start, end: list.end, heading: list.heading } : null, citations: [], references: [], findings, counts: { citations: 0, references: 0, notListed: 0, notCited: 0, other: 0 }, message: '' };
   if (!list) {
@@ -313,9 +408,14 @@ function check(input, styleIn) {
   }
 
   const sname = STYLE_NAME[style] || 'This style';
-  if (system === 'numeric') checkNumbers(citations, refs, add);
-  else checkWords(citations, refs, style, system, add, sname);
-  checkList(refs, style, system, add, sname, text);
+  // A paper that cites in footnotes (law, history) has no author-date citations to match: only the list is checked.
+  const footnotes = system !== 'numeric' && !citations.length && refs.length > 0 && (notes.length > 0 || footnoted(text.slice(0, bodyEnd)));
+  // Square brackets only when the paper uses them: a list numbered "1." and citations in round brackets print "Entry 7".
+  const bracketed = !round && (citations.some((c) => c.text.startsWith('[')) || refs.some((r) => /^\s*\[/.test(text.slice(r.start, r.start + 4))));
+  const tag = (n) => bracketed ? '[' + n + ']' : String(n);
+  if (system === 'numeric') checkNumbers(citations, refs, add, tag);
+  else if (!footnotes) checkWords(citations, refs, style, system, add, sname);
+  checkList(refs, style, system, add, sname, text, footnotes);
 
   result.citations = citations.map((c) => out(c, c.ref ?? null, c.status || 'ok'));
   result.references = refs.map((r) => ({ start: r.start, end: r.end, text: r.text, record: r.record, unsure: r.unsure, cited: r.cited, status: r.status, ...(r.number != null ? { number: r.number } : {}) }));
@@ -332,7 +432,33 @@ function check(input, styleIn) {
   c.notCited = findings.filter((f) => f.code === 'not-cited').length;
   c.other = findings.length - c.notListed - c.notCited;
   result.message = summary(c);
+  if (footnotes) { result.footnotes = true; result.message = 'This paper cites in footnotes, so only the reference list was checked: ' + refs.length + (refs.length === 1 ? ' reference' : ' references') + (findings.length ? ', ' + findings.length + (findings.length === 1 ? ' thing' : ' things') + ' to look at.' : ', nothing to fix.'); }
   return result;
+}
+// Footnote lines: "1 Paul Craig, …", "2 ibid 445." numbered 1, 2, 3 … in order, when the text carries their marks
+// ("legality.1", "matters,2"), superscript digits, or "ibid". [[start, end]] of each line, or [].
+function footnoteLines(text, end) {
+  const lines = [];
+  let want = 1;
+  for (const m of text.slice(0, end).matchAll(/^[ \t]*(\d{1,3})[.)]?[ \t]+(\S[^\n]{3,600})$/gm)) {
+    if (+m[1] === want) { lines.push([m.index, m.index + m[0].length, want]); want++; }
+    else if (+m[1] === 1 && lines.length) { lines.push([m.index, m.index + m[0].length, 1]); want = 2; }   // numbering starts again on a new page
+  }
+  if (!lines.length) return [];
+  let prose = text.slice(0, end);
+  for (const [a, b] of lines) prose = prose.slice(0, a) + ' '.repeat(b - a) + prose.slice(b);
+  const marks = lines.filter(([, , n]) => new RegExp('[\\p{L}.,;:)”’"]' + n + '(?!\\d)', 'u').test(prose)).length;
+  const sourcey = lines.filter(([a, b]) => /\b(?:1[5-9]|20)\d\d\b|\b[Ii]bid\b|\bsupra\b|\bop\.\s?cit\b/.test(text.slice(a, b))).length;
+  if (sourcey && (marks >= Math.min(2, lines.length) || /[¹²³⁴⁵⁶⁷⁸⁹]/.test(prose) || lines.length >= 3 && sourcey >= lines.length / 2)) return lines.map(([a, b]) => [a, b]);
+  return [];
+}
+// Footnotes: lines that start with a note number and read as a source ("1 Paul Craig, ‘Theory …’ [2005] PL 440"),
+// "ibid", or superscript note numbers.
+function footnoted(body) {
+  if (/[¹²³⁴⁵⁶⁷⁸⁹⁰]/.test(body) || /\b[Ii]bid\b/.test(body) || /\b(?:supra|op\.\s?cit)\b/.test(body)) return true;
+  let n = 0;
+  for (const m of body.matchAll(/^[ \t]*\d{1,3}[.)]?[ \t]+(\p{Lu}[^\n]{10,400})$/gmu)) if (/\b(?:1[5-9]|20)\d\d\b/.test(m[1]) && /[,‘“'"]/.test(m[1])) { if (++n >= 1) return true; }
+  return false;
 }
 const out = (c, ref, status) => {
   const o = { start: c.start, end: c.end, text: c.text, kind: c.kind, names: c.names || [], etal: !!c.etal, year: c.year === 'nd' ? 'n.d.' : c.year === 'press' ? 'in press' : c.year || '', letter: c.letter || '', page: c.page || '', ref, status };
@@ -353,7 +479,7 @@ export function summary(c) {
   return head + ' ' + rest[0].toUpperCase() + rest.slice(1) + '.';
 }
 
-function checkNumbers(cites, refs, add) {
+function checkNumbers(cites, refs, add, tag = (n) => '[' + n + ']') {
   const byNumber = new Map();
   refs.forEach((r, i) => byNumber.set(r.number != null ? r.number : i + 1, i));
   let seenMax = 0, flaggedOrder = false;
@@ -368,15 +494,15 @@ function checkNumbers(cites, refs, add) {
       if (c.ref == null) c.ref = ri;
       (c.refs = c.refs || []).push(ri);
     }
-    for (const n of missingHere) add('number-missing', 'bad', c, ci, null, 'There is no entry [' + n + '] in the reference list. Add it, or fix the number.');
+    for (const n of missingHere) add('number-missing', 'bad', c, ci, null, 'There is no entry ' + tag(n) + ' in the reference list. Add it, or fix the number.');
     const fresh = c.numbers.filter((n) => !seen.has(n) && byNumber.has(n));
     if (!flaggedOrder && fresh.length && Math.min(...fresh) > seenMax + 1) {
       flaggedOrder = true;
-      add('number-order', 'warn', c, ci, null, 'Sources are numbered in the order they first appear, so the first new one here should be [' + (seenMax + 1) + '], not [' + Math.min(...fresh) + '].');
+      add('number-order', 'warn', c, ci, null, 'Sources are numbered in the order they first appear, so the first new one here should be ' + tag(seenMax + 1) + ', not ' + tag(Math.min(...fresh)) + '.');
     }
     for (const n of c.numbers) { seen.add(n); if (byNumber.has(n)) seenMax = Math.max(seenMax, n); }
   });
-  refs.forEach((r, i) => { if (!r.cited) add('not-cited', 'bad', r, null, i, 'Entry [' + (r.number ?? i + 1) + '] is never cited in the text. Cite it, or take it out.'); });
+  refs.forEach((r, i) => { if (!r.cited) add('not-cited', 'bad', r, null, i, 'Entry ' + tag(r.number ?? i + 1) + ' is never cited in the text. Cite it, or take it out.'); });
 }
 
 function checkWords(cites, refs, style, system, add, sname) {
@@ -411,7 +537,7 @@ function checkWords(cites, refs, style, system, add, sname) {
       add('not-listed', 'bad', c, ci, null, '“' + c.names.join(' and ') + '” is not in your works cited list. Add the entry, or check the spelling.');
       return;
     }
-    const sameYear = (r) => r.year === c.year && (!c.letter || !r.letter || c.letter === r.letter);
+    const sameYear = (r) => (r.year === c.year || c.alt && r.year === c.alt) && (!c.letter || !r.letter || c.letter === r.letter);
     const secondOk = (r) => c.names.length < 2 || c.etal || r.families[1] === key(c.names[1]);
     let hits = pool.filter((i) => sameYear(refs[i]) && secondOk(refs[i]));
     // With a/b letters on both sides, the letter decides.
@@ -477,16 +603,17 @@ function styleChecks(c, ci, r, style, add, sname, apa) {
   }
 }
 
-function checkList(refs, style, system, add, sname, text) {
+function checkList(refs, style, system, add, sname, text, footnotes = false) {
   // A spot inside an entry, found again in the paper (the entry's text may have lost its number or a line break).
   const spot = (r, idx, len) => {
     const piece = r.text.slice(idx, idx + len);
     const k = text.slice(r.start, r.end).indexOf(piece);
     return k >= 0 ? { start: r.start + k, end: r.start + k + piece.length } : { start: r.start, end: r.end };
   };
-  const authorDate = system === 'author-date';
+  // Footnoted papers (law, history) don't put the year after the author: those rules are for author-date lists.
+  const authorDate = system === 'author-date' && !footnotes;
   // Never cited.
-  if (system !== 'numeric') refs.forEach((r, i) => { if (!r.cited) add('not-cited', 'bad', r, null, i, 'This entry is never cited in the text. Cite it, or take it out.'); });
+  if (system !== 'numeric' && !footnotes) refs.forEach((r, i) => { if (!r.cited) add('not-cited', 'bad', r, null, i, 'This entry is never cited in the text. Cite it, or take it out.'); });
   // The same work twice.
   const seen = new Map(), dup = new Set();
   refs.forEach((r, i) => {
@@ -529,10 +656,13 @@ function checkList(refs, style, system, add, sname, text) {
   if (style === 'apa7') {
     refs.forEach((r, i) => {
       const t = r.text;
-      const d = /\b(?:doi|DOI)\s*:\s*10\.\S+|https?:\/\/dx\.doi\.org\/\S+|http:\/\/(?:www\.)?doi\.org\/\S+|https?:\/\/[\w.-]*doi[\w.-]*\.(?!org\/)[\w.-]+\/(?:\S*?\/)?10\.\S+/.exec(t);
+      const d = /\b(?:doi|DOI)\s*:\s*10\.\S+|https?:\/\/dx\.doi\.org\/\S+|http:\/\/(?:www\.)?doi\.org\/\S+|https?:\/\/[\w.-]*doi[\w.-]*\.(?!org\/)[\w.-]+\/(?:\S*?\/)?10\.\S+|https?:\/\/[\w.-]*proxy[\w.-]*\/\S*?(?:url=|%2F|\/)(?:https?(?::|%3A)\S*?)?10\.\S+/.exec(t);
       if (d) {
-        const doi = cleanDoi(d[0].replace(/^(?:doi|DOI)\s*:\s*/, '').replace(/^https?:\/\/[^/]+\/(?:\S*?\/)?(?=10\.)/, '').replace(/[.,;]+$/, ''));
-        add('doi-form', 'warn', spot(r, d.index, d[0].replace(/[.,;]+$/, '').length), null, i, 'APA 7 writes a DOI as a link' + (doi ? ': https://doi.org/' + doi : ' starting https://doi.org/') + '.');
+        const doi = cleanDoi(d[0].replace(/[.,;]+$/, ''));
+        // A link through a library's proxy works only for that library's readers.
+        const proxy = /^https?:\/\/(?:[\w.-]*proxy[\w.-]*|[\w.-]*doi-org[\w.-]*)\//i.test(d[0]);
+        if (proxy) add('proxy-doi', 'warn', spot(r, d.index, d[0].replace(/[.,;]+$/, '').length), null, i, 'This DOI link goes through a library login, so others can’t open it. Use ' + (doi ? 'https://doi.org/' + doi : 'a link starting https://doi.org/') + '.');
+        else add('doi-form', 'warn', spot(r, d.index, d[0].replace(/[.,;]+$/, '').length), null, i, 'APA 7 writes a DOI as a link' + (doi ? ': https://doi.org/' + doi : ' starting https://doi.org/') + '.');
       }
       const rf = /\bRetrieved from\s+(?=https?:\/\/|www\.)/.exec(t);
       if (rf) add('retrieved-from', 'warn', spot(r, rf.index, rf[0].trimEnd().length), null, i, 'APA 7 drops “Retrieved from” before a link. Keep just the link.');

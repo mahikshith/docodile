@@ -90,12 +90,17 @@ export function splitNames(text) {
   if (!s) return [];
   let parts = s.split(/\s*;\s*|\s+(?:and|&)\s+|\s*\n\s*/i).filter(Boolean);
   // "Smith, J., Jones, K., & Lee, M.": pairs separated by commas.
-  if (parts.length === 1 || parts.some((p) => (p.match(/,/g) || []).length > 1)) {
+  if (parts.length === 1 || parts.some((p) => (p.match(/,/g) || []).length > 1) || (parts.some((p) => p.includes(',')) && !parts[parts.length - 1].includes(','))) {
     parts = parts.flatMap((p) => {
       const bits = p.split(/\s*,\s*/).filter(Boolean);
       if (bits.length >= 4 && bits.length % 2 === 0 && bits.every((b, i) => i % 2 === 0 ? /\p{L}{2}/u.test(b) : /^(\p{Lu}\.?[\s-]*)+$/u.test(b))) {
         const pairs = []; for (let i = 0; i < bits.length; i += 2) pairs.push(bits[i] + ', ' + bits[i + 1]); return pairs;
       }
+      // "Ada Lovelace, Alan M. Turing, Grace Hopper": three or more whole names with commas between them.
+      // (Two could be one name turned round, "García Márquez, Gabriel José", so two are left alone.)
+      // With an "and" before a last name that is not turned round ("Ada Lovelace, Alan Turing and Grace Hopper"), two are a list too.
+      const plainLast = parts.length > 1 && !parts[parts.length - 1].includes(',');
+      if (bits.length >= (plainLast ? 2 : 3) && bits.every((b) => /^\p{L}[\p{L}.'’-]*(\s+\p{L}[\p{L}.'’-]*)+$/u.test(b) && !/^(jr|sr|ii|iii|iv)\.?$/i.test(b))) return bits;
       return [p];
     });
   }
@@ -279,14 +284,20 @@ export function editionText(edition, { word = 'ed.', revised = 'Rev.' } = {}) {
   const e = editionOf(edition);
   if (!e) return '';
   if (e.n) return ordinal(e.n) + ' ' + word;
+  if (/\bversion\b|^v\d/i.test(e.text)) return e.text;   // "Mar 14 version" (APA software and models)
   if (/^rev(ised|\.)?$/i.test(e.text)) return revised + ' ' + word;
   return e.text + ' ' + word;
 }
 
 // Accepts doi:10…, https://doi.org/10…, http://dx.doi.org/10…, or a bare 10…; gives the bare DOI, or '' when it isn't one.
+// Library proxies too: "https://doi-org.ezproxy.lib.edu/10.…", "https://ezproxy.x.edu/login?url=https://doi.org/10.…".
 export function cleanDoi(doi) {
-  let s = str(doi, 600).replace(/^doi\s*:?\s*/i, '').replace(/^(?:https?:\/\/)?(?:dx\.|www\.)?doi\.org\//i, '');
+  let s = str(doi, 600).replace(/^doi\s*:\s*|^doi\s+(?=10\.)/i, '');
   try { if (/%2F/i.test(s)) s = decodeURIComponent(s); } catch { /* keep as typed */ }
+  s = s.replace(/^(?:https?:\/\/)?(?:dx\.|www\.)?doi\.org\//i, '');
+  if (!/^10\./.test(s)) { const m = /^(?:https?:\/\/)?[^\s/]*(?:doi|proxy)[^\s/]*\/(?:[^\s]*?(?:url=|\/))??(?:https?:\/\/)?(?:(?:dx\.|www\.)?doi\.org\/)?(10\.\d{3,9}\/\S+)$/i.exec(s); if (m) s = m[1]; }
+  s = s.replace(/[.,;:]+$/, '');
+  while (/[)\]>]$/.test(s) && (s.match(/[(\[<]/g) || []).length < (s.match(/[)\]>]/g) || []).length) s = s.slice(0, -1).replace(/[.,;:]+$/, '');
   return /^10\.\d{3,9}\/\S+$/.test(s) ? s : '';
 }
 export const doiUrl = (doi) => { const d = cleanDoi(doi); return d ? 'https://doi.org/' + d : ''; };

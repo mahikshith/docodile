@@ -43,8 +43,8 @@ const R = {
   initFirst: re('(' + INIT + ')\\s*(' + PARTICLE + ')(' + CAPPART + FAM + ')(?:,?\\s+(' + SUFFIX + '))?(?=\\s*(?:[,.;:]|(?:and|&)\\s|et\\.?\\s*al|$))'),
   vanc: re('(' + PARTICLE + ')(' + FW + '(?:[\\s-]' + FW + ')?)\\s+(' + BARE_DOT + ')'),
   sep: /\s*(?:,\s*(?:\.\s?\.\s?\.|…)\s*,?\s*(?:&|and)?\s*|,?\s*(?:\.\s?\.\s?\.|…)\s*(?:&|and)?\s*|,\s*(?:&|and)\s+|;\s*(?:&|and)?\s*|\s+(?:&|and)\s+|,\s*)/y,
-  etal: /,?\s*(?:et\.?\s*al(?:ii|ia)?\b\.?|and others\b\.?|&\s*al\.)/y,
-  edParen: /\s*\(\s*(?:eds?|Eds?|editors?|Hrsg|dir|coord)\.?\s*\)/y,
+  etal: /,?\s*(?:et\.?\s*al(?:ii|ia)?\b\.?|and others\b\.?|&\s*al\.|u\.\s?a\.|y otros\b|e outros\b|et autres\b|и др\.)/uy,
+  edParen: /\s*\(\s*(?:eds?|Eds?|editors?|Hrsg|dir|coord|éds?|coords?|orgs?|a cura di)\.?\s*\)/y,
   edComma: /\s*,\s*(?:eds?|Eds?|editors?)\b\.?/y,
 };
 const STOP = new Set(['The', 'A', 'An', 'In', 'On', 'Of', 'And', 'For', 'To', 'From', 'With', 'Is', 'Are', 'Why', 'How', 'What', 'When', 'Where', 'Who', 'This', 'That', 'Retrieved', 'Available', 'Accessed', 'Proceedings', 'Proc', 'Journal', 'Vol', 'Volume', 'No', 'Edited', 'Translated', 'Et', 'Al', 'Ed', 'Eds', 'Editor', 'Editors', 'Trans', 'Press', 'University', 'January', 'February', 'March', 'April', 'June', 'July', 'August', 'September', 'October', 'November', 'December', 'Report', 'Chapter', 'Part', 'Introduction', 'Review', 'Study', 'New', 'Using', 'Toward', 'Towards', 'Between', 'About', 'Beyond', 'Do', 'Does', 'Can', 'Should']);
@@ -82,11 +82,15 @@ function readOne(s, i, mode, loose = false) {
       given = g[1];
     }
     let end = j + g[0].length;
+    // ABNT and others: "SILVA, João da": a particle after the given names belongs to the family name.
+    const tp = mode === 'inv-full' && take(/\s+(da|de|do|dos|das|di|du|van|von|der|den|la|le|del|della)(?=\s*[.,;:(]|$)/y, s, end);
+    let lateParticle = '';
+    if (tp) { lateParticle = tp[1]; end = tp.index + tp[0].length; }
     if (!/\.$/.test(given) && s[end] === '.' && /^\.\s*,/.test(s.slice(end, end + 3))) end++;   // "Dailey, M N., and"
     const sx = take(R.suffix, s, end);
     let suffix = '';
     if (sx) { suffix = sx[1]; end = sx.index + sx[0].length; }
-    return { person: person(f[2], given, f[1], suffix), end };
+    return { person: person(f[2], given, f[1] || lateParticle, suffix), end };
   }
   if (mode === 'direct' || mode === 'init-first') {
     const m = take(mode === 'direct' ? R.direct : R.initFirst, s, i);
@@ -109,14 +113,26 @@ function readOne(s, i, mode, loose = false) {
   return null;
 }
 
+const GROUP_AT = /(?:[Tt]he\s+)?(\p{Lu}[\p{L}\p{M}\d&'’.-]*(?:\s+(?:of|for|and|on|the|&|\p{Lu}[\p{L}\p{M}\d&'’.-]*)){0,8})/uy;
+function readGroup(s, i) {
+  const m = take(GROUP_AT, s, i);
+  if (!m || !ORG.test(m[1])) return null;
+  const end = m.index + m[0].replace(/[.,]$/, '').length;
+  if (!take(AFTER_NAME, s, end)) return null;
+  return { person: { literal: m[0].replace(/[.,]$/, '') }, end };
+}
 // The list of names at the start of s, read in one shape.
 function readNames(s, mode) {
   const names = [];
-  let i = 0, last = 0, andBefore = false;
+  let i = 0, last = 0, andBefore = false, semi = false;
   for (let n = 0; n < 600; n++) {
-    let got = readOne(s, i, n > 0 && mode === 'inv-full' ? 'direct' : mode, n > 0);
+    // DIN 1505 and others: "MÜLLER, Hans ; SCHMIDT, Anna": after a semicolon every name is inverted too.
+    let got = n > 0 && mode === 'inv-full' && semi ? readOne(s, i, 'inv-full') : null;
+    if (!got) got = readOne(s, i, n > 0 && mode === 'inv-full' ? 'direct' : mode, n > 0);
     if (!got && n > 0 && andBefore && mode === 'inv-init') got = readOne(s, i, 'init-first') || readOne(s, i, 'direct');
     if (!got && n > 0 && mode === 'inv-full') got = readOne(s, i, 'init-first');
+    // "Gigerenzer, G., Todd, P. M., & the ABC Research Group": a group as the last author.
+    if (!got && n > 0 && andBefore) got = readGroup(s, i);
     if (!got) break;
     // "B. Klaus and P. Horn, Robot Vision": after names with initials, two plain words are the title.
     if (mode === 'direct' && n > 0 && /^(?:\p{Lu}\.\s?)+$/u.test(names[0].given) && !/\p{Lu}\./u.test(got.person.given)) break;
@@ -125,6 +141,7 @@ function readNames(s, mode) {
     const sep = take(R.sep, s, i);
     if (!sep) break;
     andBefore = /&|and/.test(sep[0]);
+    semi = /;/.test(sep[0]);
     i = sep.index + sep[0].length;
   }
   if (!names.length) return null;
@@ -145,6 +162,7 @@ function fitAfter(s, end) {
   if (/^\s+\d{4}[a-z]?\s*,/.test(t)) return 4;
   if (s[end - 1] === '.' && /^\s+(?:\d{4}[a-z]?|n\.\s?d\.)\s*\./.test(t)) return 6;
   if (/^\s*[.,:]?\s*["“‘'«„]/.test(t)) return 4;
+  if (/^\s*:\s+\p{Lu}/u.test(t)) return 4;   // DIN 1505: "Müller, Hans ; Schmidt, Anna: Title
   if (/^\s*[.,]\s+\S/.test(t) || s[end - 1] === '.' && /^\s+\p{Lu}/u.test(t)) return 1;
   if (/^\s*$/.test(t)) return 0;
   return -3;
@@ -159,14 +177,34 @@ function readAuthors(s) {
     let score = Math.min(got.names.length, 12) * 2 + fitAfter(s, got.end) + (got.etal ? 2 : 0) + (got.editors ? 1 : 0);
     if (mode === 'vanc' && got.names.length === 1 && got.names[0].given.length === 1 && /^\.\s+\p{Lu}[\p{L}\p{M}'’-]*[.,]/u.test(s.slice(got.end, got.end + 40))) score -= 2;
     if (mode === 'direct' && got.names.length === 1) score -= 1;
+    // A colon after the names (DIN 1505) only counts when each given name is initials alone or plain words, never both:
+    // in "Kagan, J. Galen’s Prophesy: Temperament" the words after the initial are the title.
+    if (/^\s*:\s+\p{Lu}/u.test(s.slice(got.end, got.end + 4)) && got.names.some((p) => /\./.test(p.given || '') && /(?:^|\s)\p{Lu}[\p{Ll}\p{M}'’]{2,}/u.test(p.given || ''))) score -= 7;
     if (mode === 'inv-full' && got.names.length === 1 && got.names[0].given.split(/\s+/).length > 2) score -= 1;
     got.score = score;
     // "Gonzalez Castro, Luis Nicolas, Alkis M. Hadjiosif": when the first name reads either way, it is inverted (MLA, Chicago).
-    if (best && mode === 'direct' && best.mode === 'inv-full' && got.end === best.end && fitAfter(s, got.end) >= 4) continue;
+    // But "Ashish Vaswani, Noam Shazeer, and Niki Parmar" (ACM) reads as three names in the same order: when the inverted
+    // reading needs a two-word family and a two-word given name, and the plain reading finds three or more people, keep the plain one.
+    const twoByTwo = (p) => p && !p.particle && /^\p{Lu}[\p{Ll}\p{M}]+\s\p{Lu}[\p{Ll}\p{M}]+$/u.test(p.family) && /^\p{Lu}[\p{Ll}\p{M}]+\s\p{Lu}[\p{Ll}\p{M}]+$/u.test(p.given);
+    if (best && mode === 'direct' && best.mode === 'inv-full' && got.end === best.end && fitAfter(s, got.end) >= 4 && !(got.names.length >= 3 && twoByTwo(best.names[0]) && got.names.every((p) => !/\p{Lu}\./u.test(p.given)))) continue;
     if (!best || score > best.score) best = got;
   }
+  // "Kahneman D. Thinking, fast and slow": a one-name plain reading whose given names are a Vancouver name ("Kahneman D.") took the title's first word.
+  // Only when the rest says Vancouver: the title would go on in lower case, or a "; 2009" date follows.
+  if (best && best.mode === 'direct' && best.names.length === 1 && /^\p{Lu}[\p{Ll}\p{M}'’-]+\s\p{Lu}{1,3}\.?$/u.test(best.names[0].given) && (/^,?\s+\p{Ll}/u.test(s.slice(best.end, best.end + 6)) || new RegExp('[;.]\\s*' + YEAR + '(?:\\s+\\p{L}{3}(?:\\s+\\d{1,2})?)?\\s*[;:.]?\\s*(?:\\d|$)', 'u').test(s.slice(best.end)))) {
+    const v = readNames(s, 'vanc');
+    if (v && v.names.length === 1) { v.score = 3; best = v; }
+  }
+  // Chinese, Japanese and Korean names have no capitals: "王晓明, 李华, 等." (GB/T 7714).
+  const cjk = /^([\p{Script=Han}\p{Script=Hangul}]{2,4}(?:\s*[,，、]\s*[\p{Script=Han}\p{Script=Hangul}]{2,4}){0,30})(\s*[,，]?\s*(?:等|et al\.?))?(?=\s*[.．。]\s*\S)/u.exec(s);
+  if (cjk) return { names: cjk[1].split(/\s*[,，、]\s*/).map((n) => ({ literal: n })), end: cjk[0].length, etal: !!cjk[2], editors: false, mode: 'cjk', score: 6 };
   // An organisation: "World Health Organization. (2018)", "American Psychological Association."
   const org = /^((?:[\p{Lu}\d][\p{L}\p{M}\d&'’.-]*|of|for|and|the|on|in|de|des|du|für|und|&)(?:\s+(?:[\p{Lu}\d][\p{L}\p{M}\d&'’.-]*|of|for|and|the|on|in|de|des|du|für|und|&|\([A-Z]{2,8}\))){0,11}?)(?=\.\s|\s*\(\s*(?:\d{4}|n\.\s?d)|,\s*\d{4}[a-z]?[.,]|\s\d{4}[a-z]?,|\.$)/u.exec(s.slice(0, 200));
+  // A word ending a sentence inside it ("Aristotle. Poetics. Penguin, 1996") ends the name there.
+  if (org) { const cut = /\p{Ll}{2}\.\s/u.exec(org[1]); if (cut) org[1] = org[1].slice(0, cut.index + 2); }
+  // One word alone ("Aristotle.", "Homer.") is a name when a date follows, or a title and something after it.
+  const single = org && /^\p{Lu}[\p{Ll}\p{M}]{2,}$/u.test(org[1]) && !best && !STOP.has(org[1]) && (fitAfter(s, org[1].length) >= 6 || sentenceEnd(s, org[1].length + 2) > 0 && /\S/.test(s.slice(sentenceEnd(s, org[1].length + 2) + 1)));
+  if (single) return { names: [{ literal: org[1] }], end: org[1].length, etal: false, editors: false, mode: 'org', score: 3, group: true };
   if (org && !/^\p{Lu}[\p{Ll}]*$/u.test(org[1]) || (org && /^[A-Z]{2,8}$/.test(org[1]))) {
     const text = org[1].replace(/[.,]$/, '');
     const words = text.split(/\s+/);
@@ -301,7 +339,8 @@ function quotedAt(s, i) {
 // ---------- The numbers at the end of a journal entry ----------
 
 const MONTH_WORD = /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december|spring|summer|autumn|fall|winter)$/i;
-const LABEL = /^(?:vol|vols|volume|no|nos|number|issue|iss|pp|p|pages?|art|article|suppl|supplement|pt|part)$/i;
+// German, French, Spanish and Italian labels too: Jg., Bd., Nr., H., S., t., n., núm., pág.
+const LABEL = /^(?:vol|vols|volume|no|nos|number|issue|iss|pp|p|pages?|art|article|suppl|supplement|pt|part|jg|bd|nr|h|heft|s|t|n|v|núm|num|pág|págs)$/i;
 const TOKEN = /(\s+)|(\((?:[^()]{0,40})\))|((?:[A-Z]{1,3}-)?[A-Za-z]{0,3}\d+(?:\.\d+)?[A-Za-z]?(?:\s*[-–—−‐‑]+\s*(?:[A-Z]{1,3}-)?[A-Za-z]{0,3}\d+(?:\.\d+)?[A-Za-z]?)?)|([,;:.])|([^\s(),;:.\d]+)/gu;
 const isYear = (t) => /^\d{4}[a-z]?$/.test(t) && +t.slice(0, 4) >= 1500 && +t.slice(0, 4) < 2100;
 const numParen = (inner) => /^\s*(?:pp?\.?\s*)?[\w\s,.–—−-]{0,30}$/u.test(inner) && (/\d/.test(inner) || MONTH_WORD.test(inner.trim().replace(/\.$/, ''))) && inner.split(/[\s,.–—−-]+/).every((w) => !w || /\d/.test(w) || MONTH_WORD.test(w) || LABEL.test(w) || /^(?:sup|suppl|s)\d*$/i.test(w));
@@ -324,7 +363,8 @@ function findRegion(s) {
   let k = toks.length - 1;
   while (k >= 0 && toks[k].kind === 'p') k--;
   let first = -1;
-  for (; k >= 0; k--) { if (!numericToken(toks[k])) break; first = k; }
+  // A capital standing alone is a name's last letter ("U of California P"), not "p." for page.
+  for (; k >= 0; k--) { if (!numericToken(toks[k]) || /^[A-Z]$/.test(toks[k].text) && toks[k + 1]?.text !== '.') break; first = k; }
   if (first < 0) return null;
   // Labels and punctuation at the front belong to what comes next; a word like "vol" stays with its number.
   while (first < toks.length && toks[first].kind === 'p') first++;
@@ -364,9 +404,9 @@ function interpret(run) {
     const t = run[j];
     if (!t || t.kind !== 'num') continue;
     used.add(i); used.add(j);
-    if (/^vol/.test(l)) out.volume = t.text;
-    else if (/^(?:no|nos|number|issue|iss)$/.test(l)) out.issue = t.text;
-    else if (/^(?:pp|p|pages?)$/.test(l)) out.pages = t.text;
+    if (/^(?:vol|jg|bd|t|v)$|^vol/.test(l)) out.volume = t.text;
+    else if (/^(?:no|nos|number|issue|iss|nr|h|heft|n|núm|num)$/.test(l)) out.issue = t.text;
+    else if (/^(?:pp|p|pages?|s|pág|págs)$/.test(l)) out.pages = t.text;
     else if (/^(?:art|article|e)$/.test(l)) out.pages = t.text;
     else if (/^(?:suppl|supplement|pt|part)$/.test(l)) out.issue = (out.issue ? out.issue + ' ' : '') + run[i].text + ' ' + t.text;
   }
@@ -405,6 +445,8 @@ function interpret(run) {
     for (let i = 0; i < run.length; i++) {
       const t = run[i];
       if (used.has(i) || t.kind !== 'num') continue;
+      // "s2-42(1):230–265": a range followed by an issue in brackets and a colon is the volume.
+      if (run[i + 1]?.kind === 'paren' && run[i + 2]?.text === ':') continue;
       if (DASH.test(t.text) && !/^[A-Z]{1,3}-\d+$/.test(t.text)) { out.pages = t.text; used.add(i); break; }
     }
   }
@@ -438,14 +480,16 @@ const journalLike = (r) => !!(r && (r.volume || r.issue || r.pages));
 
 // ---------- Places and publishers ----------
 
-const PUBLISHER = /\b(?:Press|Books?|Publish\w*|Verlag|Editions?|Éditions|Edizioni|Editora|Editorial|Wiley|Springer|Elsevier|Routledge|Sage|SAGE|Penguin|McGraw|Pearson|Norton|Random House|Macmillan|Palgrave|Blackwell|Taylor|Francis|Harper\w*|Simon|Schuster|Addison|Wesley|Prentice|Academic|Heinemann|Mosby|Longman|Saunders|Lippincott|Wolters|Kluwer|Cengage|Thieme|Karger|Hachette|Knopf|Doubleday|Vintage|Bloomsbury|Faber|Scribner|Viking|Bantam|Little, Brown|O'Reilly|O’Reilly|Packt|Apress|Manning|No Starch|MIT|UP|Univ\.?|University|College|Institute|Association|Society|Council|Organi[sz]ation|Inc|Ltd|LLC|GmbH|Co\.|Company|Corporation|Group|Media|House|Publications|Printing|Office|Bureau|Department|Ministry|Agency|Foundation|Center|Centre|Library|Museum|Graywolf|Allyn|Bacon|Free Press)\b/;
+const PUBLISHER = /\b(?:Press|(?<![Ii]n )press|university|[Bb]ooks?|[Pp]ublish\w*|Verlag|Editions?|Éditions|Edizioni|Editora|Editorial|Wiley|Springer|Elsevier|Routledge|Sage|SAGE|Penguin|McGraw|Pearson|Norton|Random House|Macmillan|Palgrave|Blackwell|Taylor|Francis|Harper\w*|Simon|Schuster|Addison|Wesley|Prentice|Academic|Heinemann|Mosby|Longman|Saunders|Lippincott|Wolters|Kluwer|Cengage|Thieme|Karger|Hachette|Knopf|Doubleday|Vintage|Bloomsbury|Faber|Scribner|Viking|Bantam|Little, Brown|O'Reilly|O’Reilly|Packt|Apress|Manning|No Starch|MIT|UP|Univ\.?|University|College|Institute|Association|Society|Council|Organi[sz]ation|Inc|Ltd|LLC|GmbH|Co\.|Company|Corporation|Group|Media|House|Publications|Printing|Office|Bureau|Department|Ministry|Agency|Foundation|Center|Centre|Library|Museum|Graywolf|Allyn|Bacon|Free Press)\b/;
 const PLACE_PUB = /^(.*?)\s*:\s*([^:]+)$/;
-const EDITION = /(?:^|[\s,.(;])((?:\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|rev(?:ised)?\.?|revised and (?:expanded|updated)|new|updated|expanded)\s+(?:ed(?:ition)?|edn)\.?)(?=$|[\s,.;)])/i;
+const EDITION = /(?:^|[\s,.(;])((?:\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|rev(?:ised)?\.?|revised and (?:expanded|updated)|new|updated|expanded)\s+(?:ed(?:ition)?|edn)\.?|\d{1,2}\.\s?(?:Aufl(?:age)?|Ausg(?:abe)?|ed|éd)\.?|\d{1,2}(?:e|ème|re|er)\s+[ée]d(?:ition)?\.?|\d{1,2}(?:ª|a|\.ª)\s+ed(?:ición)?\.?)(?=$|[\s,.;)])/i;
+// "3rd ed." → "3rd", "3. Aufl." → "3", "2e éd." → "2", "2.ª ed." → "2".
+const editionNumber = (t) => { const n = /^(\d{1,2})(?:\.\s?(?:Aufl|Ausg|ed|éd)|e\b|ème|re\b|er\b|ª|a\b|\.ª)/i.exec(t); return n ? n[1] : t.replace(/\s+(?:ed(?:ition)?|edn)\.?$/i, '').replace(/\.$/, ''); };
 const VOLUME = /(?:^|[\s,.(;])((?:Vol|Volume|Vols)\.?\s*([\dIVXLC]+[A-Za-z]?))(?=$|[\s,.;)])/;
 function bookHead(head, rec, notes) {
   let h = ' ' + head + ' ';
   const e = EDITION.exec(h);
-  if (e) { rec.edition = e[1].replace(/\s+(?:ed(?:ition)?|edn)\.?$/i, '').replace(/\.$/, ''); h = h.slice(0, e.index) + h.slice(e.index + e[0].length).replace(/^\.?/, ' '); }
+  if (e) { rec.edition = editionNumber(e[1]); h = h.slice(0, e.index) + h.slice(e.index + e[0].length).replace(/^\.?/, ' '); }
   const v = VOLUME.exec(h);
   if (v) { rec.volume = rec.volume || v[2]; h = h.slice(0, v.index) + ' ' + h.slice(v.index + v[0].length).replace(/^\.?/, ' '); }
   h = h.replace(/\s+/g, ' ').replace(/^[\s.,;:]+|[\s.,;:]+$/g, '');
@@ -462,7 +506,7 @@ function bookHead(head, rec, notes) {
     return;
   }
   // "Publisher, Place" or just "Publisher".
-  const items = h.split(/\s*,\s*/).filter(Boolean);
+  const items = h.split(/\s*,\s*/).filter(Boolean).reduce((a, x) => { if (a.length && /^(?:Inc|Ltd|LLC|Co|GmbH|plc|S\.?A|Pty)\.?$/.test(x)) a[a.length - 1] += ', ' + x; else a.push(x); return a; }, []);
   if (!items.length) return;
   if (parts.length > 1 && !PUBLISHER.test(items[0])) { rec.publisher = parts[parts.length - 1].replace(/[.,;]+$/, ''); notes.push(parts.slice(0, -1).join('. ')); return; }
   rec.publisher = items[0].replace(/[.;]+$/, '');
@@ -520,9 +564,9 @@ function stripAnchors(s, rec, notes) {
     s = s.slice(0, start).replace(/,\s*$/, '') + ' ' + s.slice(end);
   }
   // "Accessed 6 July 2015", "(Accessed: 14 October 2018)", "Accessed: Jul. 6, 2015", "[cited 2020 May 1]", "Viewed 3 May 2019".
-  const a = /[([]?\s*\b(?:Accessed|accessed|Viewed|viewed|Cited|cited|Consulted|Last accessed|Retrieved|retrieved)(?:\s+on)?\s*:?\s*([\p{L}\d][\p{L}\d .,]{2,30}?\d{4})\s*[)\]]?\s*[.,;]?/u.exec(s);
+  const a = /[([]?\s*\b(?:Accessed|accessed|Viewed|viewed|Cited|cited|Consulted|Last accessed|Retrieved|retrieved)(?:\s+on)?\s*:?\s*([\p{L}\d][\p{L}\d .,]{2,30}?\d{4}(?:\s+\p{L}{3,9}\.?(?:\s+\d{1,2})?(?=\s*\]))?)\s*[)\]]?\s*[.,;]?/u.exec(s);
   if (a) { const ad = readDate(a[1]); if (ad) { rec.accessed = ad; s = s.slice(0, a.index) + ' ' + s.slice(a.index + a[0].length); } }
-  s = s.replace(/\s*\[Online\]\.?/gi, ' ').replace(/\s*\[(?:Internet|Online Video|Video file|online)\]\.?/gi, (m) => { if (/video/i.test(m)) notes.video = true; return ' '; });
+  s = s.replace(/\s*\[Online\]\.?/gi, ' ').replace(/\s*\[(?:Internet|Online Video|Video file|online)\](\.?)/gi, (m, dot) => { if (/video/i.test(m)) notes.video = true; return dot ? '. ' : ' '; });
   return s.replace(/\s{2,}/g, ' ').replace(/\s+([.,;:])/g, '$1').trim();
 }
 
@@ -541,15 +585,22 @@ function titleExtras(title, rec, notes) {
       else if (/video|film|podcast|audio|motion picture|television|tv series|episode/i.test(inner)) { notes.video = true; rec.medium = inner; }
       else if (/,/.test(inner) && !/^[^,]{1,40}\s[[(]/.test(inner) || /\b(?:paper|application|manuscript|unpublished|award|grant|working|draft|preprint|lecture|speech|talk|interview|photograph|painting|press release)\b/i.test(inner)) rec.medium = inner;
       else if (/^(?:data set|dataset|computer software|software|blog post|tweet|infographic|map|slides?|poster|abstract|editorial|letter|brochure|fact sheet|press release|report|white paper|lecture notes|conference session|presentation)/i.test(inner)) rec.medium = inner;
+      // APA's description of what the work is: "[Large language model]", "[Mobile app]", "[Video game]".
+      else if (/^\p{Lu}[\p{Ll}\s-]{0,40}\b(?:model|software|program|app|application|game|data|database|post|video|episode|series|podcast|recording|album|song|photograph|image|figure|chart|map|infographic|webinar|lecture|speech|interview|review|comment|preprint|code|repository|package|tool|book|manuscript|thesis|translation)$/u.test(inner) && inner.split(/\s+/).length <= 5) rec.medium = inner;
       else break;
     } else {
       let used = /(?:^|\s|,)(?:Eds?|Trans|Ed\. & Trans|Trad|Hrsg)\.$/.test(inner);
       if (!used) for (const bit of inner.split(/\s*[,;]\s*/)) {
-        const e = /^((?:\d+(?:st|nd|rd|th)|[Rr]ev(?:ised)?\.?|[A-Z][a-z]+))\s+(?:ed|edn|edition)\.?$/.exec(bit);
+        const e = /^((?:\d+(?:st|nd|rd|th)|[Rr]ev(?:ised)?\.?|[A-Z][a-z]+)(?:\s+\p{L}+){0,2}?)\s+(?:ed|edn|edition)\.?$/u.exec(bit);
         const v = /^(?:Vol|Vols|Volume)\.?\s*(\S+)$/.exec(bit);
         const no = /^(.*?(?:No\.|Number|Report|Publication|Paper|Series)\s*.*\d.*)$/i.exec(bit);
         const ed = /^(.+?),?\s+(?:Eds?|Ed|Trans|Trad|Hrsg)\.$/.exec(bit);
+        const ver = /^(?:(?:[\p{L}\d.]+\s+){0,3}version|[Vv]ersion\s+[\w.-]{1,20}|v\d[\w.-]{0,20})$/u.exec(bit);
+        // OSCOLA keeps the publisher and the year in the bracket: "(4th edn, OUP 2018)", "(Hart Publishing 2015)".
+        const oy = new RegExp('^(\\p{Lu}[^()]{0,60}?)\\s+(' + YEAR + ')$', 'u').exec(bit);
         if (e) { rec.edition = e[1]; used = true; }
+        else if (ver) { rec.edition = bit; used = true; }
+        else if (oy && !/\d/.test(oy[1]) && !/[.,:]/.test(oy[1])) { rec.publisher = rec.publisher || oy[1]; if (!rec.issued) rec.issued = { year: +oy[2] }; used = true; }
         else if (v) { rec.volume = v[1]; used = true; }
         else if (no) { rec.number = no[1].trim(); if (/report|publication|paper/i.test(no[1])) notes.report = true; used = true; }
         else if (ed) used = true;
@@ -577,6 +628,10 @@ function parseOne(raw, html) {
   const bracketed = !!mk?.[1];
   if (mk) s = s.slice(mk[0].length);
   s = stripAnchors(s, rec, notes);
+  // GB/T 7714: "Title[J]. Journal, 2020, 12(3): 45-67.": the letter in square brackets says what the work is.
+  let gbt = '';
+  const gm = /(?<=[^\s\[])\s?\[(J|M|C|D|R|N|S|P|Z|A|G|EB|DB|CP)(?:\/(?:OL|CD|DK|MT))?\](?=\s*(?:[.,:]|\/\/|$))/.exec(s);
+  if (gm) { gbt = gm[1]; s = s.slice(0, gm.index) + s.slice(gm.index + gm[0].length).replace(/^\s*\/\/\s*/, '. In '); }
 
   // ---- Authors ----
   const who = readAuthors(s);
@@ -620,6 +675,8 @@ function parseOne(raw, html) {
       if (stop === '?' || stop === '!' || delim === ',') unsure.add('title');
     }
     title = titleExtras(title.trim(), rec, notes);
+    const lp = !s.slice(titleEnd).trim() && lowerPublisher(title);
+    if (lp) { title = lp.title; s = s.slice(0, titleEnd) + ' ' + lp.rest; titleEnd = s.length - lp.rest.length; }
   }
   title = title.replace(/^[\s,.;:]+/, '').replace(/[\s,;:]+$/, '');
   if (!quoted) title = title.replace(/\.$/, '');
@@ -640,7 +697,11 @@ function parseOne(raw, html) {
     else if (d2 && (d2.nd || d2.press)) { tail = (' ' + tail).slice(d2.end).trim(); dated = d2; }
   }
   if (dated?.press) rec.issued = { literal: 'in press' };
+  // "(Original work published 1934)": kept aside, never read as the publisher.
+  let orig = '';
+  tail = tail.replace(/\s*\(\s*(?:Original(?:ly)? (?:work )?published|First published|Erstausgabe|Première publication)\s+[^()]{0,20}\)\.?/i, (m) => { orig = m.trim(); return ''; });
   tail = tailParse(tail, rec, { quoted, notes, unsure, numbered, delim });
+  if (orig) rest = (orig + ' ' + rest).trim();
   if (tail) rest = (tail + ' ' + rest).trim();
 
   // ---- The year, if it was not where an author-date style puts it ----
@@ -672,6 +733,12 @@ function parseOne(raw, html) {
   else if (rec.url && !rec.publisher && !rec.doi) rec.type = 'webpage';
   else { rec.type = 'book'; if (!rec.publisher && !rec.url && !rec.doi) unsure.add('type'); }
   if (rec.type === 'book' && notes.report) rec.type = 'report';
+  if (gbt) {
+    const t = { J: 'article-journal', M: 'book', C: 'paper-conference', D: 'thesis', R: 'report', N: 'article-newspaper', EB: 'webpage', DB: 'webpage', A: 'chapter', G: 'book' }[gbt];
+    if (t) { rec.type = t; unsure.delete('type'); }
+    if (t === 'thesis' && rec.container && !rec.publisher) { rec.publisher = rec.container; delete rec.container; }
+    if ((t === 'book' || t === 'report') && rec.container && !rec.publisher) { rec.publisher = rec.container; delete rec.container; }
+  }
 
   // ---- Italics from pasted HTML ----
   if (html) useItalics(html, rec, unsure);
@@ -705,11 +772,13 @@ function tailParse(tail, rec, ctx) {
   let t = tail.replace(/\s*\b(?:Print|Web|Online|E-?book|Kindle(?: ed(?:ition)?)?|CD-ROM|DVD|PDF file|Microform)\.?\s*$/i, '').replace(/\s*\b(?:PMID|PMCID|ISBN|ISSN|OCLC|arXiv ID)\s*:?\s*[\w-]+\.?/gi, ' ').replace(/\s*\bEpub\s+\d{4}[^.]*\.?/i, ' ').trim();
   // "Translated by …", "Edited by …", "Trans. …": people other than the authors.
   t = t.replace(/(?:^|[.,]\s*)(?:Translated|translated|Trans\.|trans\.)\s+(?:by\s+)?([^,.]+(?:\.\s?\p{Lu}\.[^,.]*)*)[,.]?/u, (m, names) => { rec.translator = namesIn(names); return ' '; }).trim();
-  if (!/^(?:In:?|in)\s/.test(t) && !(ctx.quoted && /,\s*edited by\s/i.test(t))) {
+  if (!/^[Ii]n:?\s/.test(t) && !(ctx.quoted && /,\s*edited by\s/i.test(t))) {
     t = t.replace(/(?:^|[.,]\s*)(?:Edited|edited|Ed\.|ed\.)\s+by\s+([^,.]+(?:\.\s?\p{Lu}\.[^,.]*)*)[,.]?/u, (m, names) => { rec.editor = rec.editor.length ? rec.editor : namesIn(names); return ' '; }).trim();
   }
   t = t.replace(/^[\s.,;:]+/, '');
-  if (/^(?:In:?|in)\s/.test(t) || (ctx.quoted && /,\s*edited by\s/i.test(t))) return chapter(t.replace(/^(?:In:?|in)\s+/, ''), rec, ctx);
+  // DIN: "In: Zeitschrift für Physik 12 (2010), Nr. 3, S. 45–67" is a journal, not a book: no editors, a volume and an issue or pages.
+  if (/^In:\s/.test(t) && !/\((?:Hrsg|Eds?|eds?|ed|dir|coord|éds?)\.?\)|\bedited\b|\beds?\.|\bHrsg\./.test(t)) { const jr = findRegion(t.slice(4)); if (jr && jr.volume && (jr.issue || jr.pages)) t = t.slice(4); }
+  if (/^[Ii]n:?\s/.test(t) || (ctx.quoted && /,\s*edited by\s/i.test(t))) return chapter(t.replace(/^[Ii]n:?\s+/, ''), rec, ctx);
   // Theses: "[Doctoral dissertation, University]", "PhD diss., University, 2010", "Doctoral dissertation. University".
   if (THESIS.test(t) && !/\bvol\.|\(\d+\)|\d+\s*[-–]\s*\d+/.test(t)) {
     notes.thesis = true;
@@ -723,6 +792,38 @@ function tailParse(tail, rec, ctx) {
     else if (bits[0]) { rec.publisher = rec.publisher || bits[0]; unsure.add('publisher'); }
     return '';
   }
+  // "c2006", "©2006": a copyright year. "194 p.": a page count, not a volume.
+  t = t.replace(/(^|[\s;,.(])(?:c|©)\s?((?:1[5-9]|20)\d\d)\b/g, '$1$2').replace(/[.,;]\s*\d{1,5}\s*(?:p|pp|pages|S|Bl)\.?\s*$/, '.').trim();
+  // A book with its place and publisher before the year: "New York: Oxford University Press; 2005", "Belmont, CA, USA: Wadsworth, 1993, pp. 123–135".
+  const e0 = EDITION.exec(t);
+  if (e0 && !findRegion(t.slice(0, e0.index))) { rec.edition = rec.edition || editionNumber(e0[1]); t = (t.slice(0, e0.index) + ' ' + t.slice(e0.index + e0[0].length).replace(/^\.?/, '')).replace(/^[\s.,;]+/, '').replace(/\s{2,}/g, ' '); }
+  const ppy = placePubYear(t);
+  if (ppy) {
+    const before = t.slice(0, ppy.index).replace(/[\s.,;]+$/, '');
+    if (before) bookHead(before, rec, notes);
+    rec.place = ppy.place; rec.publisher = ppy.publisher;
+    if (!rec.issued) rec.issued = { year: ppy.year };
+    const after = t.slice(ppy.end);
+    const pg = /\b(?:pp?\.|pages?)\s*([A-Za-z]{0,3}\d+[A-Za-z]?(?:\s*[-–—−]+\s*[A-Za-z]{0,3}\d+[A-Za-z]?)?)/.exec(after);
+    if (pg) rec.pages = pg[1].replace(/\s*[-–—−]+\s*/g, '-');
+    return pg ? after.slice(0, pg.index).replace(/^[\s.,;:]+|[\s.,;:]+$/g, '') : after.replace(/^[\s.,;:]+|[\s.,;:]+$/g, '');
+  }
+  // GB/T 7714 web: "(2016-04-21)[2020-05-01]": the date it went up, then the day it was read.
+  const iso = /^\(?(\d{4})-(\d{2})-(\d{2})\)?\s*(?:\[(\d{4})-(\d{2})-(\d{2})\])?\s*[.,]?\s*/.exec(t);
+  if (iso && (iso[0].startsWith('(') || iso[4])) {
+    if (!rec.issued) rec.issued = { year: +iso[1], month: +iso[2], day: +iso[3] };
+    if (iso[4]) rec.accessed = { year: +iso[4], month: +iso[5], day: +iso[6] };
+    t = t.slice(iso[0].length);
+    if (!t) return '';
+  }
+  // OSCOLA: "[2005] PL 440": the year in square brackets, the journal's abbreviation, the first page; no volume.
+  const sq = new RegExp('^\\[(' + YEAR + ')\\]\\s+(\\p{Lu}[\\p{L}\\s&.]{0,40}?)\\s+(\\d{1,6})(?:\\s*[-–]\\s*\\d+)?\\s*[.,;]?$', 'u').exec(t);
+  if (sq) { if (!rec.issued) rec.issued = { year: +sq[1] }; rec.container = sq[2].trim(); rec.pages = sq[3]; notes.journal = true; return ''; }
+  // OSCOLA with a volume: "(2010) 120 LQR 152".
+  const rv = new RegExp('^(?:\\((' + YEAR + ')\\)\\s+)?(\\d{1,4})\\s+(\\p{Lu}[\\p{L}\\s&.]{0,40}?)\\s+(\\d{1,6})(?:\\s*[-–]\\s*\\d+)?\\s*[.,;]?$', 'u').exec(t);
+  if (rv && (rv[1] || rec.issued)) { if (!rec.issued) rec.issued = { year: +rv[1] }; rec.volume = rv[2]; rec.container = rv[3].trim(); rec.pages = rv[4]; notes.journal = true; return ''; }
+  const sq2 = new RegExp('^\\[(' + YEAR + ')\\]\\s+', 'u').exec(t);
+  if (sq2) { if (!rec.issued) rec.issued = { year: +sq2[1] }; t = t.slice(sq2[0].length); }
   // A journal: its name, then its numbers. A trailing database name ("Project MUSE.") is left over.
   let region = findRegion(t), body = t, extra = '';
   if (!journalLike(region)) {
@@ -758,6 +859,11 @@ function tailParse(tail, rec, ctx) {
     notes.chapter = true;
     return '';
   }
+  // MLA web: "“Post.” Site Name, 25 Apr. 2013, site.com/…": one name after a quoted title and before a link is the site.
+  if (ctx.quoted && rec.url && !rec.doi && !head.includes(',') && !/:\s/.test(head) && head.split(/\s+/).length <= 8 && ((region?.date || rec.issued)?.month || !PUBLISHER.test(head))) {
+    rec.container = head.replace(/\.$/, '');
+    return '';
+  }
   const notesOut = [];
   const temp = { ...rec };
   bookHead(head, temp, notesOut);
@@ -767,10 +873,32 @@ function tailParse(tail, rec, ctx) {
     if (!PUBLISHER.test(rec.publisher || '') && !rec.place) unsure.add('publisher');
     return notesOut.join(' ');
   }
+  // One short name and no numbers but a year, after a title: a publisher ("routledge", "Verso books"), not a journal.
+  if (!rec.url && !rec.doi && !rec.accessed && !ctx.quoted && !((region?.date?.day || rec.issued?.day) && NEWS.test(head)) && (/^\p{Ll}/u.test(head) || rec.issued?.year && !rec.issued.month && !rec.issued.season) && !rec.issued?.literal && shortName(head)) {
+    rec.publisher = head.replace(/\.$/, '');
+    return '';
+  }
   // One name and nothing else: a journal (an article in press), a newspaper, or a website.
   rec.container = head.replace(/\.$/, '');
   if (!rec.url && !rec.doi && !rec.accessed) unsure.add('container');
   return '';
+}
+const SERIAL = /\b(?:Journal|J|Review|Rev|Quarterly|Annals|Ann|Bulletin|Bull|Letters|Lett|Transactions|Trans|Proceedings|Proc|Magazine|Gazette|Times|News|Post|Herald|Tribune|Science|Nature|Studies|Research|Reports?|Acta|Archives?|Arch|Medicine|Med|Advances|Progress|Frontiers|Communications|Newsletter|Digest|Monthly|Weekly|Daily|Today|Forum|Notes|Record)\b/i;
+// A publisher's name standing alone: a few words, no digits, no full stop inside, not a journal's name.
+const shortName = (h) => h.length <= 40 && !/\d|[.:;?!]\s/.test(h) && h.split(/\s+/).length <= 4 && !SERIAL.test(h);
+// "Title. routledge, 2013": Google Scholar prints the publisher in lower case, so the title's full stop was not seen as its end.
+function lowerPublisher(title) {
+  const m = new RegExp('^(.{8,}?[^\\s.]{2})\\.\\s+(\\p{Ll}[\\p{L}\\p{M}&\'’-]*(?:\\s[\\p{L}\\p{M}&\'’-]+){0,3})(\\s*[,;]\\s*' + YEAR + '(?:\\s+\\p{L}{3,9}\\.?(?:\\s+\\d{1,2})?)?)?\\.?$', 'u').exec(title);
+  if (!m || /^(?:in|and|the|of|a|an|for|with|on|to|by|from|vs|e\.g|i\.e|arxiv|biorxiv|medrxiv|preprint|et)$/i.test(m[2].split(/\s/)[0]) || SERIAL.test(m[2])) return null;
+  return { title: m[1], rest: m[2] + (m[3] || '') };
+}
+// "Place: Publisher; 2005" (Vancouver), "Place, ST, USA: Publisher, 1993" (IEEE): { index, end, place, publisher, year } or null.
+const PPY = new RegExp('(?:^|[.;]\\s+)([\\p{Lu}\\p{Script=Han}][\\p{L}\\p{M}\'’.-]*(?:,?\\s+\\(?\\p{Lu}[\\p{L}\\p{M}\'’.-]*\\)?){0,5})\\s?[:：]\\s*([\\p{Lu}\\p{Script=Han}][^:;,()]{1,80}?(?:,\\s*(?:Inc|Ltd|LLC|Co|GmbH)\\.?)?)\\s*[;,]\\s*(' + YEAR + ')(?![\\d/-])', 'u');
+function placePubYear(t) {
+  const m = PPY.exec(t.slice(0, 600));
+  if (!m || /\d/.test(m[1])) return null;
+  const pre = m[0].length - m[0].replace(/^[.;]?\s*/, '').length;
+  return { index: m.index + pre, end: m.index + m[0].length, place: m[1].replace(/,\s*$/, ''), publisher: m[2].trim().replace(/[.,]+$/, ''), year: +m[3] };
 }
 function lastSentence(t) {
   let k = -1;
@@ -814,6 +942,17 @@ function chapter(t, rec, ctx) {
   const { notes, unsure } = ctx;
   notes.chapter = true;
   let s = t;
+  // OSCOLA: "English Private Law (3rd edn, OUP 2013)": the book's facts in a bracket at the end.
+  const of = new RegExp('\\s*\\(([^():]{2,80}?\\s(' + YEAR + '))\\)\\s*[.,]?$', 'u').exec(s);
+  if (of && /^\s*\S/.test(s.slice(0, of.index))) {
+    for (const bit of of[1].split(/\s*,\s*/)) {
+      const e = /^(\d+(?:st|nd|rd|th))\s+(?:edn|ed)\.?$/.exec(bit);
+      const py = new RegExp('^(.*?)\\s*(' + YEAR + ')$').exec(bit);
+      if (e) rec.edition = e[1];
+      else if (py) { if (py[1]) rec.publisher = rec.publisher || py[1]; if (!rec.issued) rec.issued = { year: +py[2] }; }
+    }
+    s = s.slice(0, of.index);
+  }
   // Editors first.
   const edMark = /\s*\(\s*(?:eds?|Eds?|editors?)\.?\s*\)\s*,?\s*|\s*,\s*(?:editors?|eds?)\.\s*/y;
   for (let k = 0; k < Math.min(s.length, 600); k++) {
@@ -835,6 +974,8 @@ function chapter(t, rec, ctx) {
   add(/,\s*(?:edited|ed\.|eds\.|trans(?:lated)?\.?)\s+by\b/i);
   add(/,\s*(?:\p{Lu}\.\s?)+[^,]{1,40}(?:,\s*(?:\p{Lu}\.\s?)+[^,]{1,40})*,?\s*(?:and\s+[^,]{1,40}\s*,?\s*)?Eds?\./u);
   add(/,\s*(?:vol|no)\.\s*\d/i);
+  add(new RegExp(';\\s*' + YEAR + '\\b'));
+  add(new RegExp(',\\s*(?:\\p{L}{3,9}\\.?\\s+(?:\\d{1,2}(?:[-–]\\d{1,2})?,?\\s+)?)?' + YEAR + '(?=\\s*(?:,\\s*pp?\\.|\\.?$))', 'u'));
   if (pagesAt >= 0) marks.push(pagesAt);
   add(/,\s*[A-Za-z]{0,3}\d+[A-Za-z]?\s*[-–—−]+\s*[A-Za-z]{0,3}\d+[A-Za-z]?\.(?:\s|$)/);
   add(/,\s*(?:\d+(?:st|nd|rd|th)|rev\.?|revised)\s+(?:ed|edn)\b/i);
@@ -853,10 +994,22 @@ function chapter(t, rec, ctx) {
   if (pagesEnd > end) after = s.slice(end, pagesAt) + ' ' + s.slice(pagesEnd);
   else if (pagesAt >= 0 && pagesAt === end) after = s.slice(pagesEnd);
   // IEEE and Chicago give the editors after the book: ", J. S. Brake, Ed." / ", edited by John D’Agata,"
-  after = after.replace(/^\s*,\s*(?:edited|ed\.|eds\.)\s+by\s+([^,.]+(?:\.\s?\p{Lu}\.[^,.]*)*?)(?=,|\.\s|$)/iu, (m, names) => { if (!rec.editor.length) rec.editor = namesIn(names); return ''; });
+  {
+    // "…, edited by A, B, C, and D, 67–83. City: Press": every editor, up to the pages or the end of the sentence.
+    const eb = /^\s*,\s*(?:edited|ed\.|eds\.)\s+by\s+/i.exec(after);
+    if (eb) {
+      const from = eb[0].length;
+      const stop = editorsEnd(after, from);
+      if (!rec.editor.length) rec.editor = namesIn(after.slice(from, stop));
+      after = after.slice(stop);
+    }
+  }
   after = after.replace(/^\s*,\s*((?:(?:\p{Lu}\.\s?)+[^,]{1,40}?,?\s*(?:and\s+)?)+),?\s*Eds?\./u, (m, names) => { if (!rec.editor.length) rec.editor = namesIn(names); return ''; });
   // Our IEEE adds the place of a conference before the date: "Proc. X, City, Jun. 2020".
   book = book.replace(/\s*\((?:pp?\.|ed\.|edn).*$/, '').replace(/[\s,.;:]+$/, '');
+  // Elsevier: "Book Title, Publisher, City, 2009": the publisher, the place and the year follow the book after commas.
+  const bpy = new RegExp('^(.{3,}?),\\s*([^,]{2,60}?(?:,\\s*(?:Inc|Ltd|LLC|Co)\\.?)?),\\s*((?:\\p{Lu}[^,\\d]{1,30})(?:,\\s*\\p{Lu}[^,\\d]{1,20}){0,2})(?:,\\s*(' + YEAR + '))?$', 'u').exec(book);
+  if (bpy && PUBLISHER.test(bpy[2]) && !CONF.test(bpy[2])) { book = bpy[1]; rec.publisher = rec.publisher || bpy[2].replace(/\.$/, '') ; rec.place = rec.place || bpy[3]; if (!rec.issued && bpy[4]) rec.issued = { year: +bpy[4] }; }
   // Chicago gives the pages right after the editors: "…, edited by X, 167–95. City: Press, 2016."
   if (!pages) { const cp = /^\s*,?\s*([A-Za-z]{0,3}\d+[A-Za-z]?\s*[-–—−]+\s*[A-Za-z]{0,3}\d+[A-Za-z]?)[.,]/.exec(after); if (cp) { pages = cp[1]; after = after.slice(cp[0].length); } }
   const rg = findRegion(after);
@@ -873,6 +1026,20 @@ function chapter(t, rec, ctx) {
   rec.container = book;
   if (!book) unsure.add('container');
   return '';
+}
+
+// Where a list of editors written out in running text ends: before ", 67–83", ", pp.", ", Publisher" (a word that
+// is not a name), or at a full stop that does not follow an initial.
+function editorsEnd(s, from) {
+  const lim = Math.min(s.length, from + 400);
+  for (let k = from; k < lim; k++) {
+    const c = s[k];
+    if (c === ',' && /^,\s*(?:pp?\.\s*)?[A-Za-z]{0,3}\d/.test(s.slice(k, k + 12))) return k;
+    if (c === ',' && new RegExp('^,\\s*(?!and\\s|&)[^,]{1,60},\\s*(?:' + YEAR + '|pp?\\.)').test(s.slice(k, k + 80))) return k;
+    if (c === ',' && /^,\s*(?!and\s|&)[^,]{1,60}\b(?:[Pp]ress|Publish\w*|UP|P|Books|Verlag|Inc|Ltd)\b/.test(s.slice(k, k + 70)) && !/^,\s*(?:and\s)?\p{Lu}[\p{L}.'’-]*(?:\s\p{Lu}[\p{L}.'’-]*){0,3},/u.test(s.slice(k, k + 70))) return k;
+    if (c === '.' && /\s/.test(s[k + 1] || ' ') && !/(?:^|[\s.-])\p{Lu}$/u.test(s.slice(Math.max(from, k - 3), k))) return k;
+  }
+  return lim;
 }
 
 // ---------- Italics from pasted HTML ----------
@@ -937,11 +1104,14 @@ const PAGE_NO = /^\s*(?:page\s+)?\d{1,4}\s*$|^\s*(?:\d{1,4}\s+of\s+\d{1,4}|-\s*\
 const LIST_MARK = /^\s*(?:\[\s*(\d{1,4})\s*\]|\(\s*(\d{1,4})\s*\)|(\d{1,4})[.)](?=\s)|([•·▪◦‣∙*–-])(?=\s))\s*/;
 const SAME = /^\s*(?:[—–―]{1,3}|-{2,3}|_{2,}|―{1,3})\s*(?:\.|,)?\s*/;
 // Does this line start like an entry? An author list or a dash for the same authors, and a year somewhere soon.
+const CASE_NAME = /^(?:R\s*\([^)]{1,40}\)|\p{Lu}[\p{L}.'’&-]*(?:\s+[\p{L}.'’&()-]+){0,8}?)\s+v\.?\s+\p{Lu}/u;
 function startsEntry(line) {
   const s = line.trim().replace(LIST_MARK, '');
   if (!s) return false;
   if (SAME.test(s)) return true;
-  if (!/^[\p{Lu}\p{Ll}]/u.test(s) || /^\p{Ll}/u.test(s) && !/^(?:van|von|de|der|den|del|della|di|da|du|des|la|le|dos|das|ter|ten|al|el|d['’])\s?\S/.test(s)) return false;
+  // A case in a law bibliography: "Smith v Jones [2005] UKHL 4", "R (Miller) v Secretary of State …".
+  if (CASE_NAME.test(s) && /[([]\d{4}[)\]]/.test(s.slice(0, 200))) return true;
+  if (!/^[\p{Lu}\p{Ll}\p{Script=Han}\p{Script=Hangul}]/u.test(s) || /^\p{Ll}/u.test(s) && !/^(?:van|von|de|der|den|del|della|di|da|du|des|la|le|dos|das|ter|ten|al|el|d['’])\s?\S/.test(s)) return false;
   const who = readAuthors(s);
   if (!who) return false;
   if (who.group && !/\(\s*(?:\d{4}|n\.\s?d)/.test(s.slice(0, 140))) return false;
@@ -973,13 +1143,28 @@ function split(text) {
   for (const l of lines) if (!l.blank && PAGE_NO.test(l.text) && !/^\s*\d{1,4}[.)]\s/.test(l.text)) { l.blank = true; l.page = true; }
   const real = lines.filter((l) => !l.blank);
   if (!real.length) return [];
+  // "1 Petitti DB, …", "2 Fauci AS, …": a bare number and a space, only when the numbers run 1, 2, 3 … with none missed.
+  let bareStarts = null;
+  if (!real.some((l) => LIST_MARK.test(l.text) && !/^\s*[•·▪◦‣∙*–-]/.test(l.text))) {
+    let want = 1;
+    const hits = real.map((l) => { const b = /^(\d{1,3})\s+(?=[\p{Lu}\p{Script=Han}])/u.exec(l.text); if (b && +b[1] === want) { want++; return b; } return null; });
+    if (want > 2 && hits[0]) {
+      bareStarts = hits.map((b, i) => {
+        if (!b) return false;
+        const l = real[i];
+        const raw = /^\d{1,3}\s+/.exec(src.slice(l.start, l.start + 12));
+        l.text = l.text.slice(b[0].length); l.start += raw ? raw[0].length : b[0].length; l.bare = +b[1];
+        return true;
+      });
+    }
+  }
   // Numbered lists: "[1]", "1.", "(1)". The numbers must mostly count up.
   const marks = real.map((l) => { const mm = LIST_MARK.exec(l.text); return mm ? { n: +(mm[1] || mm[2] || mm[3] || 0), bullet: !!mm[4], kind: mm[1] ? 'b' : mm[2] ? 'p' : mm[3] ? 'd' : 'u' } : null; });
   const kinds = {};
   for (const mk of marks) if (mk) kinds[mk.kind] = (kinds[mk.kind] || 0) + 1;
   const kind = Object.keys(kinds).sort((a, b) => kinds[b] - kinds[a])[0];
-  let starts = null;
-  if (kind && kinds[kind] >= 2 || kind && kinds[kind] === 1 && real.length === 1) {
+  let starts = bareStarts;
+  if (!starts && kind && kinds[kind] >= 2 || kind && kinds[kind] === 1 && real.length === 1) {
     let lastN = 0, ok = 0, bad = 0;
     const flags = marks.map((mk) => {
       if (!mk || mk.kind !== kind) return false;
@@ -1012,7 +1197,7 @@ function split(text) {
     if (starts[i] || !cur) {
       flush();
       const mm = LIST_MARK.exec(l.text);
-      const num = mm && (mm[1] || mm[2] || mm[3]) ? +(mm[1] || mm[2] || mm[3]) : null;
+      const num = l.bare || (mm && (mm[1] || mm[2] || mm[3]) ? +(mm[1] || mm[2] || mm[3]) : null);
       cur = { parts: [l.text], start: l.start, end: l.end, number: num };
     } else { cur.parts.push(l.text); cur.end = l.end; }
   });

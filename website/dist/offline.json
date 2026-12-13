@@ -1,5 +1,5 @@
 {
- "version": "fd3c99c6952a",
+ "version": "d10acba4fbd0",
  "shell": [
   "./",
   "./.nojekyll",
@@ -18,8 +18,10 @@
   "./cite-check-ui.js",
   "./cite-check.js",
   "./cite-import.js",
+  "./cite-lookup.js",
   "./cite-model.js",
   "./cite-parse.js",
+  "./cite-pdf.js",
   "./cite-store.js",
   "./cite-styles.js",
   "./cite-ui.js",

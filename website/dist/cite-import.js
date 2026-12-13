@@ -1,8 +1,8 @@
-// Reading and writing reference files: BibTeX, RIS and CSL-JSON. Pure
+// Reading and writing reference files: BibTeX, RIS and CSL-JSON (EndNote .enw and PubMed .nbib read only). Pure
 // functions. A broken entry is skipped with the reason and the text near it,
 // and everything else still comes in. Every reader runs in one pass, so a file
 // of 10,000 entries reads in well under a second.
-import { normalize, parseName, parseDate, date, cleanDoi, sortKey } from './cite-model.js';
+import { normalize, parseName, parseDate, date, cleanDoi, sortKey, monthNumber } from './cite-model.js';
 import { looksLikeReferences, parseReferences } from './cite-parse.js';
 
 export const MAX_IMPORT = 20000;
@@ -250,6 +250,7 @@ function bibRecord(kind, key, f, notes) {
   if (f.volume) r.volume = t(f.volume);
   if (f.number || f.issue) { if (type === 'report') r.number = t(f.number || f.issue); else r.issue = t(f.issue || f.number); }
   if (f.pages) r.pages = t(f.pages);
+  else if (f.eid && type !== 'report') r.number = t(f.eid);   // an article number
   if (f.edition) r.edition = t(f.edition);
   if (f.doi) r.doi = t(f.doi);
   // howpublished is where plain BibTeX keeps a web address: \\url{…}, \\href{…}{…} or the bare address.
@@ -376,7 +377,7 @@ function risRecord(f, notes) {
   r.pages = sp && ep ? sp + '-' + ep : sp;
   r.doi = g('DO', 'DI'); r.url = plainUrl(g('UR', 'L2', 'LK').split(/[;\s]+/)[0]);
   if (type === 'report') r.number = g('M1', 'SN', 'IS');
-  else if (g('M1') && type !== 'article-journal') r.number = g('M1');
+  else if (g('M1') && (type !== 'article-journal' || !sp && /^[A-Za-z]{0,3}\d[\w.-]{0,20}$/.test(g('M1')))) r.number = g('M1');
   // M3 is the kind of thesis, or the format of a video. Elsewhere exports put "Article" or even a DOI there.
   if (type === 'thesis') r.genre = g('M3'); else if (type === 'video' && g('M3') && !/^(?:doi:|10\.|https?:)/i.test(g('M3'))) r.medium = g('M3');
   if (!r.doi && /^(?:doi:\s*)?10\.\d{3,9}\//i.test(g('M3'))) r.doi = g('M3');
@@ -452,7 +453,7 @@ export function fromCslJson(input) {
       author: names(item.author), editor: names(item.editor), translator: names(item.translator),
       title: fromCslText(item.title), shortTitle: fromCslText(item['title-short'] || item.shortTitle), container: fromCslText(item['container-title']),
       publisher: fromCslText(item.publisher), place: fromCslText(item['publisher-place'] || item['event-place']), volume: item.volume, issue: item.issue,
-      pages: item.page, edition: item.edition, doi: item.DOI, url: typeof item.URL === 'string' ? item.URL : '', number: item.number, genre: item.genre, medium: item.medium, note: item.note,
+      pages: item.page, edition: item.edition, doi: item.DOI, url: typeof item.URL === 'string' ? item.URL : '', number: item.number || item['article-number'], genre: item.genre, medium: item.medium, note: item.note,
       issued: cslDate(item.issued) || cslDate(item.published) || cslDate(item['published-print']) || cslDate(item['published-online']), accessed: cslDate(item.accessed), keepCase: item.custom?.keepCase === true,
     });
     if (!r.title && !r.author.length && !r.editor.length) { skipped.push({ reason: 'No title and no author', near: 'item ' + (n + 1) }); return; }
@@ -478,6 +479,106 @@ export function toCslJson(records) {
   }), null, 2);
 }
 
+// ---------- EndNote tagged (.enw) ----------
+
+const ENW_TYPES = { 'journal article': 'article-journal', 'electronic article': 'article-journal', book: 'book', 'edited book': 'book', 'electronic book': 'book', 'book section': 'chapter', 'electronic book section': 'chapter', 'encyclopedia article': 'chapter', 'dictionary entry': 'chapter', 'conference paper': 'paper-conference', 'conference proceedings': 'paper-conference', thesis: 'thesis', report: 'report', 'government document': 'report', manuscript: 'report', 'web page': 'webpage', blog: 'webpage', 'online database': 'webpage', 'newspaper article': 'article-newspaper', 'magazine article': 'article-magazine', 'film or broadcast': 'video', 'audiovisual material': 'video' };
+// EndNote writes an organisation with a comma at the end ("World Health Organization,").
+const enwName = (v) => { const s = String(v).trim(); if (!s) return null; return /,$/.test(s) ? { literal: s.replace(/,+$/, '').trim() } : parseName(s); };
+// Lines of "%T Title" (EndNote) or "TI  - Title" (MEDLINE): { tag: [values] } per record. `start` names the tag that opens one.
+function taggedRecords(input, line, start, cont) {
+  const out = [];
+  let cur = null, last = '';
+  for (const raw of String(input ?? '').replace(/^\uFEFF/, '').split(/\r\n|\r|\n/).slice(0, 2_000_000)) {
+    const m = line.exec(raw);
+    if (!m) {
+      if (!raw.trim()) { if (cur && start === 'PMID') last = ''; continue; }
+      if (cur && last && cont.test(raw)) { const v = cur[last]; v[v.length - 1] += ' ' + raw.trim(); }
+      continue;
+    }
+    const tag = m[1], value = (m[2] || '').trim();
+    if (tag === start) { cur = { [tag]: [value] }; out.push(cur); last = tag; continue; }
+    if (!cur) { cur = {}; out.push(cur); }
+    (cur[tag] = cur[tag] || []).push(value);
+    last = tag;
+  }
+  return out;
+}
+const pick = (f) => (...tags) => { for (const t of tags) if (f[t]?.[0]) return f[t][0]; return ''; };
+function collect(list, make) {
+  const records = [], skipped = [], notes = [];
+  list.forEach((f, n) => {
+    const r = make(f, notes);
+    if (!r.title && !r.author.length && !r.editor.length) skipped.push({ reason: 'No title and no author', near: 'entry ' + (n + 1) });
+    else if (records.length < MAX_IMPORT) records.push(r);
+  });
+  return { records, skipped, notes };
+}
+export function fromEndnote(input) {
+  return collect(taggedRecords(input, /^%([0-9A-Z@!#$&()*+^>~\]])\s?(.*)$/, '0', /^\s*[^%\s]/), (f, notes) => {
+    const g = pick(f);
+    const kind = g('0').toLowerCase();
+    let type = ENW_TYPES[kind];
+    if (!type) { type = g('U') && !g('J', 'B') ? 'webpage' : g('J') ? 'article-journal' : 'book'; notes.push('EndNote type ' + (g('0') || '(none)') + ' was read as ' + (type === 'webpage' ? 'a web page' : type === 'article-journal' ? 'an article' : 'a book') + '.'); }
+    const names = (t) => (f[t] || []).flatMap((v) => /;/.test(v) ? v.split(/\s*;\s*/) : [v]).map(enwName).filter(Boolean);
+    const r = { type, author: names('A'), editor: names('E'), translator: names('H'), title: demarkup(g('T')) };
+    if (kind === 'edited book' && !r.author.length && !r.editor.length) r.editor = names('A');
+    r.container = demarkup(type === 'article-journal' || type === 'article-newspaper' || type === 'article-magazine' ? g('J', 'B') : type === 'book' || type === 'thesis' || type === 'report' ? '' : g('B', 'J'));
+    if (type === 'report' || type === 'book') { const series = g('S', 'B'); if (series && series !== r.title && type === 'report') r.container = series; }
+    r.publisher = g('I'); r.place = g('C'); r.volume = g('V'); r.issue = g('N'); r.pages = g('P'); r.edition = g('7');
+    r.doi = g('R'); r.url = plainUrl(g('U').split(/[;\s]+/)[0]);
+    if (type === 'thesis') r.genre = g('9'); else if (type === 'video') r.medium = g('9');
+    if (type === 'report') r.number = g('N', 'M');
+    if (type === 'report') delete r.issue;
+    r.shortTitle = g('!'); r.note = g('Z');
+    if (g('F')) r.id = g('F');
+    const year = /\d{4}/.exec(g('D'))?.[0], day = g('8');
+    const whole = day && year && !/\d{4}/.test(day) ? parseDate(day + ' ' + year) : day && /\d{4}/.test(day) ? parseDate(day) : null;
+    r.issued = whole && !whole.literal ? whole : g('D') ? parseDate(g('D')) : null;
+    return normalize(r);
+  });
+}
+
+// ---------- PubMed / MEDLINE (.nbib) ----------
+
+const MEDLINE_MONTH = /^(\d{4})(?:\s+([A-Za-z]{3,9})(?:[-/][A-Za-z]{3,9})?(?:\s+(\d{1,2}))?)?/;
+// "436-44" means 436-444.
+export function medlinePages(pg) {
+  const m = /^\s*([A-Za-z]?)(\d+)\s*-\s*([A-Za-z]?)(\d+)\s*$/.exec(String(pg || ''));
+  if (!m) return String(pg || '').trim();
+  const end = m[4].length < m[2].length ? m[2].slice(0, m[2].length - m[4].length) + m[4] : m[4];
+  return m[1] + m[2] + '-' + (m[3] || m[1]) + end;
+}
+export function fromNbib(input) {
+  return collect(taggedRecords(input, /^([A-Z]{2,4})\s{0,3}- ?(.*)$/, 'PMID', /^\s{2,}\S/), (f) => {
+    const g = pick(f);
+    const types = (f.PT || []).map((t) => t.toLowerCase());
+    const book = g('BTI');
+    const type = book ? (g('TI') && g('TI') !== book ? 'chapter' : 'book') : types.some((t) => /^(?:book|monograph)$/.test(t)) ? 'book' : types.includes('preprint') ? 'report' : 'article-journal';
+    const full = (f.FAU || []).map((v) => parseName(v)).filter(Boolean);
+    // "LeCun Y": family name, then initials.
+    const short = (f.AU || []).map((v) => { const m = /^(.+?)\s+([A-Z]{1,4})$/.exec(v.trim()); return m ? { family: m[1], given: m[2].split('').map((c) => c + '.').join(' ') } : parseName(v); }).filter(Boolean);
+    const author = (full.length >= short.length ? full : short).concat((f.CN || []).map((v) => ({ literal: v })));
+    const editor = (f.FED || []).map((v) => parseName(v)).filter(Boolean);
+    const clip = (t) => demarkup(t).replace(/(?<![A-Z]|\b(?:al|vs|etc|eds?|no|vol|spp?))\.$/, '');
+    const r = { type, author, editor, translator: [], title: clip(type === 'book' ? book || g('TI') : g('TI', 'TT')) };
+    if (type === 'chapter') r.container = clip(book);
+    else if (type === 'article-journal') r.container = g('JT', 'TA');
+    else if (type === 'report') { r.genre = 'Preprint'; r.publisher = g('JT', 'TA'); }
+    if (type === 'book' || type === 'chapter') { r.publisher = g('PB'); r.place = g('PL'); r.edition = g('EN'); }
+    r.volume = g('VI'); r.issue = g('IP');
+    const pg = g('PG');
+    if (/^e\w+$/i.test(pg) && type === 'article-journal') r.number = pg; else r.pages = medlinePages(pg);
+    const ids = [...(f.LID || []), ...(f.AID || [])];
+    const doi = ids.find((v) => /\[doi\]\s*$/i.test(v));
+    if (doi) r.doi = doi.replace(/\s*\[doi\]\s*$/i, '');
+    const d = MEDLINE_MONTH.exec(g('DP'));
+    if (d) r.issued = date({ year: d[1], month: d[2], day: d[3] }) || { year: +d[1] };
+    if (d && d[2] && !monthNumber(d[2]) && /^(spring|summer|autumn|fall|winter)$/i.test(d[2])) r.issued = { year: +d[1], season: d[2][0].toUpperCase() + d[2].slice(1).toLowerCase() };
+    if (g('PMID')) r.id = 'pmid' + g('PMID').replace(/\D/g, '');
+    return normalize(r);
+  });
+}
+
 // ---------- Which one is it ----------
 
 export function detect(text) {
@@ -486,12 +587,14 @@ export function detect(text) {
   if (/^[[{]/.test(s)) { try { JSON.parse(s); return 'csl'; } catch { if (!/^\s*@/m.test(s)) return 'csl'; } }
   if (/^\s*TY\s{1,2}-/m.test(s)) return 'ris';
   if (/^\s*@\s*[A-Za-z]+\s*[{(]/m.test(s)) return 'bibtex';
+  if (/^%0 \S/m.test(s) && /^%[AT] \S/m.test(s)) return 'endnote';
+  if (/^PMID-\s*\d+/m.test(s)) return 'nbib';
   return null;
 }
 // Reads whatever was pasted or dropped. `name` (a file name) helps when the text alone can't tell.
 export function importText(text, name = '', { html } = {}) {
   const ext = String(name).split('.').pop().toLowerCase();
-  const kind = detect(text) || (ext === 'bib' ? 'bibtex' : ext === 'ris' ? 'ris' : ext === 'json' ? 'csl' : null);
+  const kind = detect(text) || (ext === 'bib' ? 'bibtex' : ext === 'ris' ? 'ris' : ext === 'json' ? 'csl' : ext === 'enw' ? 'endnote' : ext === 'nbib' ? 'nbib' : null);
   // Plain references typed in any style: one per entry, each with the fields the reader guessed at marked to check.
   if (!kind && looksLikeReferences(text)) {
     const got = parseReferences(text, { html });
@@ -499,6 +602,6 @@ export function importText(text, name = '', { html } = {}) {
     return { kind: 'text', records, skipped: got.skipped.map((s) => ({ reason: s.why, near: s.text.slice(0, 60) })), notes: [] };
   }
   if (!kind) return { kind: null, records: [], skipped: [], notes: [] };
-  const got = kind === 'bibtex' ? fromBibtex(text) : kind === 'ris' ? fromRis(text) : fromCslJson(text);
+  const got = kind === 'bibtex' ? fromBibtex(text) : kind === 'ris' ? fromRis(text) : kind === 'endnote' ? fromEndnote(text) : kind === 'nbib' ? fromNbib(text) : fromCslJson(text);
   return { kind, ...got };
 }

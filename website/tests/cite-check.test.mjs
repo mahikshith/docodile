@@ -291,3 +291,40 @@ test('speed: a 100,000-word paper with 300 references checks in under 2 seconds'
   assert.equal(r.references.length, 300);
   assert.equal(r.counts.notListed, 0); assert.equal(r.counts.notCited, 0);
 });
+
+test('proxy DOI links get their own finding with the plain doi.org link', () => {
+  const refs = [BASE_REFS[0].replace('https://doi.org/', 'https://doi-org.ezproxy.uni.edu/'), ...BASE_REFS.slice(1)];
+  const t = paper(BASE_BODY, refs);
+  const r = checkPaper(t, { style: 'apa7' });
+  assert.deepEqual(quoted(t, r, 'proxy-doi'), ['https://doi-org.ezproxy.uni.edu/10.1000/jns.4.2']);
+  assert.match(r.findings.find((f) => f.code === 'proxy-doi').message, /library login.*https:\/\/doi\.org\/10\.1000\/jns\.4\.2\.$/);
+  assert.ok(!codes(r).includes('doi-form'));
+});
+
+test('narrative citations with more after a semicolon, a year alone, group authors, a line break inside brackets', () => {
+  const refs = [BASE_REFS[0], BASE_REFS[1], 'Cho, H. (2019). More lamps. Harbour Press.', BASE_REFS[2], 'World Health Organization. (2020). Light at work. WHO.'];
+  const body = 'Reading needs light (Adler & Brandt, 2015). Cho (2018; see also Adler & Brandt, 2015) traced lamps (Cho, 2018; 2019), and the agency agreed (World Health Organization, 2020). Others did too (Dunne et al., 2020), as a short line says (Cho,\n2019).';
+  const t = paper(body, refs);
+  const r = checkPaper(t, { style: 'apa7' });
+  assert.deepEqual(codes(r), []);
+  assert.deepEqual(r.citations.map((c) => c.ref), [0, 1, 0, 1, 2, 4, 3, 2]);
+  assert.equal(t.slice(r.citations.at(-1).start, r.citations.at(-1).end), 'Cho,\n2019', 'offsets point into the text as typed');
+});
+
+test('numbered papers in round brackets: an enumeration is not a citation, and messages say "entry 4" plainly', () => {
+  const t = 'Light\n\nWe did three things: (1) measured light, (2) counted lamps, and (3) wrote it up. Lamps help (1). Light matters (2). Dark is bad (3, 4).\n\nReferences\n\n1. Adler M, Brandt K. Reading in the dark. J Night Stud. 2015;4(2):10-20.\n2. Cho H. Lamps and lanterns. Harbour Press; 2018.\n3. Dunne P. Light at work. Work Rev. 2020;9(1):33-41.\n';
+  const r = checkPaper(t, {});
+  assert.equal(r.system, 'numeric');
+  assert.equal(r.counts.citations, 3);
+  assert.deepEqual(codes(r), ['number-missing']);
+  assert.equal(r.findings[0].message, 'There is no entry 4 in the reference list. Add it, or fix the number.');
+});
+
+test('a paper that cites in footnotes: only the list is checked, cases split as entries, no author-date rules', () => {
+  const t = 'Contract and fairness\n\nCourts have long policed unfair terms.¹ The leading case set the test.² Later writers agreed.³\n\n1 Hugh Collins, The Law of Contract (4th edn, OUP 2003) 12.\n2 Smith v Jones [2005] UKHL 4.\n3 ibid 14.\n\nBibliography\n\nCollins H, The Law of Contract (4th edn, OUP 2003)\nCollins H, The Law of Contract (4th edn, OUP 2003)\nSmith v Jones [2005] UKHL 4\n';
+  const r = checkPaper(t, {});
+  assert.equal(r.footnotes, true);
+  assert.equal(r.counts.references, 3);
+  assert.deepEqual(codes(r), ['duplicate']);
+  assert.match(r.message, /^This paper cites in footnotes, so only the reference list was checked: 3 references, 1 thing to look at\.$/);
+});

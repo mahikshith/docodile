@@ -156,6 +156,8 @@ function apaDate(r, context) {
 }
 const dmy = (d, months) => d?.year ? [d.month && d.day ? d.day : '', d.month ? months[d.month - 1] : d.season || '', year(d)].filter(Boolean).join(' ') : d?.literal || '';
 const mdy = (d, months = MONTHS) => d?.year ? (d.month ? months[d.month - 1] + (d.day ? ' ' + d.day + ',' : '') + ' ' : d.season ? d.season + ' ' : '') + year(d) : d?.literal || '';
+// An article number in place of pages: "e0193972" typed as the pages, or the number field of a journal article with no pages.
+const artOf = (r) => { if (r.type !== 'article-journal' && r.type !== 'article-magazine') return ''; const p = pageParts(r.pages); return p?.article ? p.article : !r.pages && r.number ? r.number : ''; };
 const pagesWord = (pages, { dash = '–', abbreviate = '' } = {}) => { const p = pageParts(pages); if (!p) return ''; if (p.article) return p.article; return (isRange(pages) ? 'pp. ' : 'p. ') + formatPages(pages, { dash, abbreviate }); };
 
 // ---------- APA 7 ----------
@@ -200,7 +202,7 @@ function apaRef(r, context) {
     const bits = [];
     if (container) bits.push(I(container));
     if (r.type !== 'article-newspaper' && (r.volume || r.issue)) bits.push(cat(r.volume ? I(r.volume) : [], r.issue ? '(' + r.issue + ')' : ''));
-    if (r.pages) { const p = pageParts(r.pages); bits.push(p?.article ? 'Article ' + p.article : formatPages(r.pages)); }
+    if (artOf(r)) bits.push('Article ' + artOf(r)); else if (r.pages) bits.push(formatPages(r.pages));
     if (bits.length) rest.push(dot(list(bits, ', ')));
   } else if (r.type === 'webpage' || r.type === 'video') {
     if (container && !same(container)) rest.push(dot(R(container)));
@@ -264,7 +266,7 @@ function mlaRef(r, context) {
     return cat(out);
   }
   if (when) els.push(when);
-  if (r.pages) els.push(pagesWord(r.pages, { dash: '-', abbreviate: 'mla' }));
+  if (artOf(r)) els.push(artOf(r)); else if (r.pages) els.push(pagesWord(r.pages, { dash: '-', abbreviate: 'mla' }));
   const url = mlaUrl(r);
   if (url) els.push(url);
   const out = [list(head, ' ')];
@@ -326,7 +328,7 @@ function chicagoBib(r, context, dated) {
       s(ed); s(by); s(pub(chPlace(r)));
       break;
     }
-    case 'article-journal': s(chJournal(r, !dated, r.pages ? chPages(r.pages) : '')); break;
+    case 'article-journal': s(chJournal(r, !dated, artOf(r) || (r.pages ? chPages(r.pages) : ''))); break;
     case 'article-newspaper': case 'article-magazine': {
       const d = r.issued;
       s(cat(asTyped(r.container) ? I(asTyped(r.container)) : [], d?.month || !dated ? (asTyped(r.container) ? ', ' : '') + (mdy(d) || (dated ? '' : 'n.d.')) : '', r.pages && !link(r) ? ', ' + chPages(r.pages) : ''));
@@ -372,7 +374,7 @@ export function chicagoNotes(r, { page } = {}) {
       body = fixCommas(body);
       break;
     }
-    case 'article-journal': body = cat(quoted(M(title), ','), ' ', chJournal(r, true, pg || (r.pages ? chPages(r.pages) : ''))); break;
+    case 'article-journal': body = cat(quoted(M(title), ','), ' ', chJournal(r, true, pg || artOf(r) || (r.pages ? chPages(r.pages) : ''))); break;
     case 'article-newspaper': case 'article-magazine': body = cat(quoted(M(title), ','), ' ', asTyped(r.container) ? cat(I(asTyped(r.container)), ', ') : '', mdy(r.issued) || 'n.d.', pg ? ', ' + pg : ''); break;
     case 'webpage': case 'video': body = list([quoted(M(title), ','), asTyped(r.container) ? R(asTyped(r.container) + (r.type === 'video' ? ' video,' : ',')) : r.type === 'video' ? R('video,') : '', r.issued?.year ? R(mdy(r.issued)) : r.accessed ? R('accessed ' + mdy(r.accessed)) : ''], ' '); break;
     case 'thesis': body = cat(quoted(M(title)), ' (', [r.genre || 'thesis', r.publisher, chYear(r)].filter(Boolean).join(', '), ')', pg ? ', ' + pg : ''); break;
@@ -432,7 +434,7 @@ function harvardRef(r, context) {
       const bits = [container ? I(container) : ''];
       if (r.volume || r.issue) bits.push((r.volume || '') + (r.issue ? '(' + r.issue + ')' : ''));
       if (r.type === 'article-newspaper' || (r.type === 'article-magazine' && !r.volume)) { if (d?.month) bits.push((d.day ? d.day + ' ' : '') + MONTHS[d.month - 1]); }
-      if (r.pages) bits.push(pagesWord(r.pages));
+      if (artOf(r)) bits.push(artOf(r)); else if (r.pages) bits.push(pagesWord(r.pages));
       out = cat(out, ', ', list(bits, ', '));
       out = dot(out);
       break;
@@ -486,7 +488,7 @@ function ieeeRef(r) {
   const doi = cleanDoi(r.doi), url = cleanUrl(r.url);
   const container = r.type === 'chapter' ? cased(r, r.container, 'ieee') : asTyped(r.container);
   const ed = editionText(r.edition);
-  const pg = r.pages ? (pageParts(r.pages)?.article ? 'Art. no. ' + r.pages : pagesWord(r.pages)) : '';
+  const pg = artOf(r) ? 'Art. no. ' + artOf(r) : r.pages ? pagesWord(r.pages) : '';
   const pubPlace = [r.place, r.publisher].filter(Boolean).join(': ');
   const online = !doi && url ? ' [Online]. Available: ' + url : '';
   const withDoi = (runs) => doi ? cat(runs, ', doi: ', doi, '.') : dot(runs);

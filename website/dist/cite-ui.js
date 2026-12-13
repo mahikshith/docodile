@@ -8,6 +8,7 @@ import { TYPES, MONTHS, SEASONS, emptyRecord, normalize, splitNames, parseName, 
 import { STYLES, reference, inText, chicagoNotes, listTitle, fieldsFor, missing, formatList, listDocument, listText, listHtml, runsHtml, plainText, sentenceCased } from './cite-styles.js';
 import { importText, toBibtex, toRis } from './cite-import.js';
 import { loadStore, saveStore, newId, MAX_LISTS, MAX_ENTRIES } from './cite-store.js';
+import { whatIsIt, lookupDoi, lookupIsbn, lookupMessage, findDoi } from './cite-lookup.js';
 
 const browserStore = () => { try { return window.localStorage; } catch { return null; } };
 const CONTAINER = { chapter: 'Book title', 'article-journal': 'Journal', 'article-newspaper': 'Newspaper', 'article-magazine': 'Magazine', webpage: 'Website', 'paper-conference': 'Proceedings title', video: 'Where it is posted (YouTube, Vimeo…)', thesis: 'Database or archive', book: 'Book title', report: 'Series' };
@@ -42,6 +43,35 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
       if (done !== 'saved' && !warned) { warned = true; say(done === 'trimmed' ? 'This browser’s storage is full: your lists are kept, the entry you are typing is not. Save the list as BibTeX to be safe.' : 'This browser won’t keep your list. Save it as BibTeX or RIS before you leave.', true); }
     }, 400);
   };
+
+  // ---------- Look up a DOI or an ISBN ----------
+  // The only thing on the site that goes online, and only when pressed: the number typed here, nothing else.
+  const lookBox = el('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: '10.1037/rev0000126 or 978-0-14-044913-6', 'aria-label': 'DOI or ISBN', class: 'cite-lookup-box' });
+  const lookButton = button('Look up', () => lookUp(), { tip: 'Fill the form from the DOI or ISBN' });
+  lookBox.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); lookUp(); } });
+  const lookRow = el('div', { class: 'cite-lookup' },
+    el('label', { class: 'inv-field' }, el('span', {}, 'DOI or ISBN'), el('div', { class: 'cite-lookup-row' }, lookBox, lookButton)),
+    el('p', { class: 'dev-note cite-lookup-note' }, 'Look up sends only this number to Crossref or Open Library. Everything else stays on your device.'));
+  let looking = false;
+  async function lookUp(value = lookBox.value) {
+    if (looking) return;
+    const kind = whatIsIt(value);
+    if (!kind) { say(value.trim() ? 'That doesn’t look like a DOI or an ISBN.' : 'Type or paste a DOI or an ISBN first.', true); lookBox.focus(); return; }
+    looking = true; lookButton.disabled = true; lookButton.textContent = 'Looking…';
+    say(kind === 'doi' ? 'Looking up the DOI…' : 'Looking up the ISBN…');
+    try {
+      const got = kind === 'doi' ? await lookupDoi(value) : await lookupIsbn(value);
+      if (got.ok) fill(got.record, lookupMessage(got, kind));
+      else say(lookupMessage(got, kind), true);
+    } finally { looking = false; lookButton.disabled = false; lookButton.textContent = 'Look up'; }
+  }
+  // A record found online or read from a file goes into the form, never straight into the list: the person checks it and presses Add.
+  function fill(record, message, action = null) {
+    rec = normalize(record);
+    if (rec.type === 'article-journal') delete rec.publisher;
+    keep(); renderForm(); refresh();
+    say(message + (rec.check?.length ? ' ' + checkNote(rec) + '.' : ''), false, action);
+  }
 
   // ---------- Form ----------
   const form = el('div', { class: 'cite-form' });
@@ -139,7 +169,7 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
       else if (f === 'publisher') parts.push(field(PUBLISHER[rec.type] || 'Publisher', text('publisher')));
       else parts.push(field(LABELS[f] || f, text(f, HINTS[f] ? { placeholder: HINTS[f] } : {}), f === 'url' || f === 'doi' ? 'inv-wide' : ''));
     }
-    form.replaceChildren(el('div', { class: 'inv-grid' }, field('Style', styleSel), field('Source type', typeSel)), el('div', { class: 'inv-grid' }, parts));
+    form.replaceChildren(lookRow, el('div', { class: 'inv-grid' }, field('Style', styleSel), field('Source type', typeSel)), el('div', { class: 'inv-grid' }, parts));
   }
   styleSel.addEventListener('change', () => { store.style = styleSel.value; keep(); renderForm(); refresh(); renderList(); });
   typeSel.addEventListener('change', () => { rec.type = typeSel.value; changed(); renderForm(); });
@@ -366,7 +396,7 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
   }
 
   // ---------- Import ----------
-  const pasteBox = el('textarea', { rows: 3, spellcheck: 'false', class: 'cite-paste', placeholder: 'Paste references in any style, or BibTeX, RIS or CSL-JSON', 'aria-label': 'Paste references to import' });
+  const pasteBox = el('textarea', { rows: 3, spellcheck: 'false', class: 'cite-paste', placeholder: 'Paste references in any style, or BibTeX, RIS, EndNote, PubMed or CSL-JSON', 'aria-label': 'Paste references to import' });
   // Pasted from a web page or a document, the clipboard also holds HTML: its italics show which words are the journal or the book.
   let pasted = null;
   pasteBox.addEventListener('paste', (event) => {
@@ -386,7 +416,7 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
     for (const r of taken) { const k = duplicateKey(r); if (k && known.has(k)) twins++; if (k) known.add(k); }
     list.records.push(...taken);
     keep(); renderList(); refresh();
-    const kind = { bibtex: 'BibTeX', ris: 'RIS', csl: 'CSL-JSON', text: 'references' }[got.kind];
+    const kind = { bibtex: 'BibTeX', ris: 'RIS', csl: 'CSL-JSON', endnote: 'EndNote', nbib: 'PubMed', text: 'references' }[got.kind];
     const look = taken.filter((r) => r.check?.length).length;
     const lines = [(taken.length ? 'Added ' + taken.length + (taken.length === 1 ? ' entry' : ' entries') : 'Nothing was added') + ' from ' + (source || 'the pasted ' + kind) + '.' + (look ? ' ' + look + (look === 1 ? ' needs' : ' need') + ' a look.' : '')];
     if (got.records.length > taken.length) lines.push((got.records.length - taken.length) + ' more didn’t fit: a list holds up to ' + MAX_ENTRIES.toLocaleString() + '.');
@@ -401,20 +431,75 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
     say(lines[0], !taken.length);
   }
   const summaryBox = el('div', { class: 'cite-summary-box', 'aria-live': 'polite' });
+  // A paper as a PDF, or a saved web page: read on this device, never uploaded.
+  const SOURCE = /\.(pdf|html?)$/i;
+  async function readSource(file) {
+    if (file.size > 200_000_000) return { record: null, how: ['too-big'] };
+    const { citeFromPdf, citeFromHtml } = await import('./cite-pdf.js');
+    if (/\.html?$/i.test(file.name)) return file.size > 8_000_000 ? { record: null, how: ['too-big'] } : citeFromHtml(await file.text());
+    return citeFromPdf(file, await import('./libs.js'));
+  }
+  async function openSource(file) {
+    const pdf = /\.pdf$/i.test(file.name);
+    say(pdf ? 'Reading the PDF…' : 'Reading the page…');
+    let got;
+    try { got = await readSource(file); } catch { got = { record: null, how: ['unreadable'] }; }
+    if (!got.record) {
+      say(got.how.includes('too-big') ? 'That file is too big to read here.' : got.how.includes('unreadable') ? 'That file couldn’t be read.' : got.how.includes('no-text') ? 'That PDF is a scan with no text, so there was nothing to read. Type the details instead.' : 'Nothing to cite was found in that file. Type the details instead.', true);
+      return;
+    }
+    const doi = got.record.doi;
+    const rest = doi ? button('Look up the rest', () => { lookBox.value = doi; lookUp(doi); }, { tip: 'Fill the form from the DOI found in the file' }) : null;
+    fill(got.record, got.how.includes('no-text') ? 'That PDF has no text, so only its details were read. Check them, then add it.' : pdf ? 'Read from the PDF. Check it, then add it.' : 'Read from the web page. Check it, then add it.', rest);
+  }
+  // Several PDFs at once: each becomes an entry in the list, marked where it was guessed.
+  async function addSources(files) {
+    const list = listNow();
+    const room = Math.max(0, MAX_ENTRIES - list.records.length);
+    let added = 0, look = 0, failed = 0;
+    say('Reading ' + files.length + ' files…');
+    for (const file of files.slice(0, room)) {
+      let got;
+      try { got = await readSource(file); } catch { got = { record: null }; }
+      if (!got.record) { failed++; continue; }
+      list.records.push(got.record); added++;
+      if (got.record.check?.length) look++;
+    }
+    keep(); renderList(); refresh();
+    say((added ? 'Added ' + added + (added === 1 ? ' entry' : ' entries') + ' from the files.' : 'Nothing was added.') + (look ? ' ' + look + (look === 1 ? ' needs' : ' need') + ' a look.' : '') + (failed ? ' ' + failed + ' couldn’t be read.' : '') + (files.length > room ? ' ' + (files.length - room) + ' more didn’t fit.' : ''), !added);
+  }
   async function openFile(file) {
     if (!file) return;
+    if (SOURCE.test(file.name)) { await openSource(file); return; }
     if (file.size > 20_000_000) { say('That file is over 20 MB.', true); return; }
-    if (!/\.(bib|ris|json|txt|bibtex|biblatex)$/i.test(file.name)) { say('Open a .bib, .ris, .json or .txt file.', true); return; }
+    if (!/\.(bib|ris|json|txt|bibtex|biblatex|enw|nbib)$/i.test(file.name)) { say('Open a .bib, .ris, .enw, .nbib, .json, .txt, .pdf or .html file.', true); return; }
     try { importFrom(await file.text(), file.name); } catch { say('That file couldn’t be read.', true); }
   }
-  const opener = pickFile('.bib,.ris,.json,.txt', openFile);
+  // The page and the tool view both hear a drop: each file is taken once.
+  const taken = new WeakSet();
+  function openFiles(list) {
+    const files = [...(list || [])].filter((f) => f && !taken.has(f));
+    for (const f of files) taken.add(f);
+    if (!files.length) return;
+    const sources = files.filter((f) => SOURCE.test(f.name));
+    if (sources.length > 1) { addSources(sources); return; }
+    openFile(files[0]);
+  }
+  const opener = pickFile('.bib,.ris,.enw,.nbib,.json,.txt,.pdf,.html,.htm', openFile);
   const importRow = el('div', { class: 'cite-import' }, pasteBox, el('div', { class: 'dev-row' },
     button('Import', () => {
       if (!pasteBox.value.trim()) { say('Paste some references first.', true); return; }
+      // A DOI or an ISBN on its own: Import never goes online, so it points to Look up.
+      if (whatIsIt(pasteBox.value) && pasteBox.value.trim().split(/\s+/).length <= 2 && (findDoi(pasteBox.value) || pasteBox.value.trim().length < 30)) {
+        lookBox.value = pasteBox.value.trim(); pasteBox.value = '';
+        say('That’s a ' + (whatIsIt(lookBox.value) === 'doi' ? 'DOI' : 'ISBN') + ': press Look up at the top of the form to fill it in.');
+        lookBox.focus(); lookBox.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+        return;
+      }
       importFrom(pasteBox.value, '', pasted && pasteBox.value.includes(pasted.plain) ? pasted.html : '');
       pasteBox.value = ''; pasted = null;
     }, { tip: 'Add every entry in the box to the list' }),
-    button('Open a file', () => opener.click(), { tip: '.bib, .ris, .json or .txt' }), el('span', { class: 'dev-note' }, 'Or drop a file anywhere on this page.')), opener, summaryBox);
+    button('Open a file', () => opener.click(), { tip: 'BibTeX, RIS, EndNote, PubMed, CSL-JSON, text, a PDF or a saved web page' }), el('span', { class: 'dev-note' }, 'Or drop a file anywhere on this page.')), opener, summaryBox);
 
   // ---------- Save ----------
   const fileBase = () => safeName(listNow().name);
@@ -451,9 +536,9 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
     status,
     el('div', { class: 'cite-two' }, form, el('div', { class: 'cite-side' }, preview, missingBox, el('div', { class: 'dev-row cite-actions' }, primary, cancel, clear))),
     el('section', { class: 'cite-list-box', 'aria-label': 'Your list' }, el('div', { class: 'cite-list-head' }, listHead, listControls), nameRow, saves, empty, listBox, el('h4', { class: 'cite-sub' }, 'Import from Zotero, Mendeley or EndNote'), importRow),
-    note('Lists are kept in this browser only. Nothing is uploaded and nothing is looked up online: what you type is what is printed.'));
-  dropZone(root, (files) => openFile(files[0]));
-  onDrop?.((file) => openFile(file));
+    note('Lists are kept in this browser only.'));
+  dropZone(root, openFiles);
+  onDrop?.((file, all) => openFiles(all || [file]));
   renderForm(); refresh(); renderList();
   return [root];
 }

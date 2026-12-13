@@ -13,7 +13,7 @@ const DOCS = /\.(docx|pdf|odt|rtf|txt|md|markdown|tex)$/i;
 // A short word on each marked spot, so a problem never shows by colour alone.
 const TAG = {
   'not-listed': 'not in the list', 'not-cited': 'never cited', 'year-differs': 'year', 'name-differs': 'name', 'etal-needed': 'et al.', 'etal-wrong': 'et al.', 'etal-form': 'et al.',
-  'and-amp': 'and / &', 'letter-missing': 'a, b', duplicate: 'twice', order: 'order', 'doi-form': 'DOI', 'retrieved-from': 'Retrieved from', 'no-year': 'no year', place: 'city',
+  'and-amp': 'and / &', 'letter-missing': 'a, b', duplicate: 'twice', order: 'order', 'doi-form': 'DOI', 'proxy-doi': 'DOI', 'retrieved-from': 'Retrieved from', 'no-year': 'no year', place: 'city',
   'page-dash': 'dash', 'amp-missing': '&', 'number-missing': 'no entry', 'number-order': 'order',
 };
 const safeName = (s) => (String(s || 'paper').replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N}.\- ]+/gu, '-').trim() || 'paper').slice(0, 60);

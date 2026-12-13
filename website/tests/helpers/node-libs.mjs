@@ -20,3 +20,16 @@ export const fontkit = () => kit ||= (async () => {
 export const fontBytes = (name) => readFile(new URL('fonts/' + name, vendor));
 
 export const qr = () => import('../../dist/vendor/qr/qrcode.mjs').then((m) => { const qrcode = m.default; qrcode.stringToBytes = (text) => [...new TextEncoder().encode(text)]; return qrcode; });
+
+// pdf.js for code that reads PDFs (cite-pdf.js). It prints a note about its legacy build in Node; the modern build works.
+let pdf;
+export const pdfjs = () => pdf ||= (async () => {
+  const warn = console.log;
+  console.log = (...a) => { if (!/legacy/.test(a[0])) warn(...a); };
+  try {
+    const lib = await import('../../dist/vendor/pdfjs/pdf.min.mjs');
+    lib.GlobalWorkerOptions.workerSrc = new URL('pdfjs/pdf.worker.min.mjs', vendor).pathname;
+    return lib;
+  } finally { console.log = warn; }
+})();
+export const pdfjsOptions = () => ({ isEvalSupported: false, enableXfa: false, verbosity: 0 });

@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseName, splitNames, initials, sentenceCase, loweredWords, protectWord, titleCase, formatPages, cleanDoi, doiUrl, cleanUrl, editionText, normalize, arrange, sortKey, findDuplicates, emptyRecord, parseDate } from '../dist/cite-model.js';
 import { reference, inText, chicagoNotes, listTitle, plainText, formatList, listDocument, listText, listHtml, missing, fieldsFor, sentenceCased, STYLE_IDS } from '../dist/cite-styles.js';
-import { fromBibtex, fromRis, fromCslJson, toBibtex, toRis, toCslJson, detect, importText, delatex, demarkup, plainUrl, bibKeys } from '../dist/cite-import.js';
+import { fromBibtex, fromRis, fromCslJson, toBibtex, toRis, toCslJson, detect, importText, delatex, demarkup, plainUrl, bibKeys, fromEndnote, fromNbib, medlinePages } from '../dist/cite-import.js';
 import { STORE_KEY, parseStore, loadStore, saveStore, emptyStore } from '../dist/cite-store.js';
 import { toDocx } from '../dist/docx-write.js';
 import { toHtmlBody } from '../dist/conv-doc.js';
@@ -793,4 +793,143 @@ test('an entry with nothing but an editor, or nothing but an address, still show
   const bare = rec({ type: 'webpage', url: 'https://example.org/page' });
   for (const style of STYLE_IDS) assert.ok(plainText(reference(bare, style)).length > 0, style);
   assert.equal(formatList([lone, bare], 'apa7').length, 2);
+});
+
+// ---------- EndNote and PubMed files, DOIs through a proxy, article numbers ----------
+
+const ENW = `%0 Journal Article
+%A LeCun, Yann
+%A Bengio, Yoshua
+%T Deep learning
+%J Nature
+%V 521
+%N 7553
+%P 436-444
+%D 2015
+%8 May 28
+%R 10.1038/nature14539
+
+%0 Book Section
+%A World Health Organization,
+%E Smith, Jane
+%T A chapter
+%B The big book
+%I Oxford University Press
+%C Oxford
+%D 2010
+%P 1-20
+%7 2nd
+
+%0 Thesis
+%A Doe, John
+%T Something deep
+%I University of Tokyo
+%D 2019
+%9 Doctoral dissertation
+
+%0 Strange Thing
+%T Only a title
+`;
+const NBIB = `PMID- 26017442
+OWN - NLM
+DP  - 2015 May 28
+TI  - Deep learning. A very long title that wraps onto the
+      next line.
+PG  - 436-44
+LID - 10.1038/nature14539 [doi]
+FAU - LeCun, Yann
+AU  - LeCun Y
+FAU - Bengio, Yoshua
+AU  - Bengio Y
+CN  - The ABC Group
+JT  - Nature
+TA  - Nature
+VI  - 521
+IP  - 7553
+PT  - Journal Article
+
+PMID- 29596476
+TI  - Group study.
+PG  - e0193972
+AU  - Smith JA
+JT  - PloS one
+DP  - 2018 Spring
+VI  - 13
+
+PMID- 20301295
+TI  - Cystic fibrosis.
+BTI - GeneReviews
+FED - Adam, Margaret P
+PB  - University of Washington
+PL  - Seattle (WA)
+DP  - 1993
+PT  - Review
+`;
+
+test('EndNote .enw: types, people, organisations, dates; round trip through RIS', () => {
+  assert.equal(detect(ENW), 'endnote');
+  const got = importText(ENW, 'refs.enw');
+  assert.equal(got.kind, 'endnote');
+  const [a, ch, th, odd] = got.records;
+  assert.equal(a.type, 'article-journal');
+  assert.deepEqual(a.author.map((p) => p.family), ['LeCun', 'Bengio']);
+  assert.equal(a.container, 'Nature'); assert.equal(a.issue, '7553'); assert.equal(a.pages, '436-444');
+  assert.deepEqual(a.issued, { year: 2015, month: 5, day: 28 });
+  assert.equal(a.doi, '10.1038/nature14539');
+  assert.equal(ch.type, 'chapter');
+  assert.deepEqual(ch.author, [{ literal: 'World Health Organization' }]);
+  assert.equal(ch.editor[0].family, 'Smith'); assert.equal(ch.container, 'The big book'); assert.equal(ch.place, 'Oxford'); assert.equal(ch.edition, '2nd');
+  assert.equal(th.type, 'thesis'); assert.equal(th.genre, 'Doctoral dissertation'); assert.equal(th.publisher, 'University of Tokyo');
+  assert.equal(odd.type, 'book'); assert.equal(got.notes.length, 1);
+  assert.deepEqual(fromRis(toRis(got.records)).records, got.records);
+  assert.match(plainText(reference(a, 'apa7')), /^LeCun, Y\., & Bengio, Y\. \(2015\)\. Deep learning\. Nature, 521\(7553\), 436–444\. https:\/\/doi\.org\/10\.1038\/nature14539$/);
+  assert.deepEqual(fromEndnote('%T\n%A\n').records, []);
+});
+
+test('PubMed .nbib: full names, wrapped lines, short page ranges, article numbers, seasons, books', () => {
+  assert.equal(detect(NBIB), 'nbib');
+  const got = importText(NBIB, 'pubmed.nbib');
+  assert.equal(got.kind, 'nbib');
+  const [a, b, c] = got.records;
+  assert.equal(a.title, 'Deep learning. A very long title that wraps onto the next line');
+  assert.deepEqual(a.author, [{ family: 'LeCun', given: 'Yann' }, { family: 'Bengio', given: 'Yoshua' }, { literal: 'The ABC Group' }]);
+  assert.equal(a.pages, '436-444'); assert.equal(a.doi, '10.1038/nature14539'); assert.equal(a.container, 'Nature');
+  assert.deepEqual(a.issued, { year: 2015, month: 5, day: 28 });
+  assert.equal(b.author[0].given, 'J. A.'); assert.equal(b.number, 'e0193972'); assert.equal(b.pages, undefined);
+  assert.deepEqual(b.issued, { year: 2018, season: 'Spring' });
+  assert.equal(c.type, 'chapter'); assert.equal(c.title, 'Cystic fibrosis'); assert.equal(c.container, 'GeneReviews'); assert.equal(c.publisher, 'University of Washington'); assert.equal(c.editor[0].family, 'Adam');
+  assert.deepEqual(fromRis(toRis(got.records)).records, got.records);
+  assert.equal(medlinePages('1201-9'), '1201-1209');
+  assert.equal(medlinePages('S12-5'), 'S12-S15');
+  assert.equal(medlinePages('e123'), 'e123');
+  assert.deepEqual(fromNbib('').records, []);
+});
+
+test('EndNote and PubMed readers stay fast on hostile input', () => {
+  const t0 = performance.now();
+  fromEndnote('%0 Journal Article\n' + '%A '.repeat(30000) + '\n' + 'x\n'.repeat(30000));
+  fromNbib('PMID- 1\n' + 'AU  - ' + 'A '.repeat(30000) + '\n' + '      wrap\n'.repeat(30000));
+  medlinePages('1'.repeat(10000) + '-' + '2'.repeat(10000));
+  assert.ok(performance.now() - t0 < 1500, 'took ' + Math.round(performance.now() - t0) + ' ms');
+});
+
+test('cleanDoi: library proxies, doi.org forms and encoded links', () => {
+  for (const [given, want] of [
+    ['https://doi-org.ezproxy.lib.example.edu/10.1037/rev0000126', '10.1037/rev0000126'],
+    ['https://doi.org.proxy.lib.example.ac.uk/10.1037/rev0000126', '10.1037/rev0000126'],
+    ['https://login.ezproxy.example.edu/login?url=https://doi.org/10.1037/rev0000126', '10.1037/rev0000126'],
+    ['https://ezproxy.example.edu/login?url=https%3A%2F%2Fdoi.org%2F10.1037%2Frev0000126', '10.1037/rev0000126'],
+    ['doi.org/10.1000/xyz', '10.1000/xyz'],
+    ['https://dx.doi.org/10.1000/xyz.', '10.1000/xyz'],
+    ['DOI 10.1000/abc(12)', '10.1000/abc(12)'],
+    ['(10.1000/abc)', ''],
+    ['https://example.com/article/10', ''],
+  ]) assert.equal(cleanDoi(given), want, given);
+});
+
+test('article numbers print in every style', () => {
+  const r = normalize({ type: 'article-journal', author: [{ family: 'Smith', given: 'Jane' }], title: 'Pools', container: 'PLOS ONE', volume: '13', issue: '3', number: 'e0193972', issued: { year: 2018 } });
+  assert.match(plainText(reference(r, 'apa7')), /PLOS ONE, 13\(3\), Article e0193972\./);
+  assert.match(plainText(reference(r, 'ieee')), /Art\. no\. e0193972/);
+  for (const s of ['mla9', 'chicago17-author-date', 'chicago17-notes', 'harvard']) if (STYLE_IDS.includes(s)) assert.match(plainText(reference(r, s)), /e0193972/, s);
 });

@@ -160,3 +160,52 @@ test('speed: 3,000 references parse in well under a second each batch', () => {
   for (const l of lines) parseReference(l);
   assert.ok(performance.now() - t < 1500, 'took ' + Math.round(performance.now() - t) + ' ms');
 });
+
+// ---------- Shapes from around the world ----------
+
+test('DIN 1505 with capitals and semicolons, German labels and editions', () => {
+  const a = rec('MÜLLER, Hans ; SCHMIDT, Eva ; WEBER, Karl: Flüsse im Wandel. Berlin : Springer, 2019');
+  assert.deepEqual(fams(a), ['MÜLLER', 'SCHMIDT', 'WEBER']);
+  assert.equal(a.title, 'Flüsse im Wandel'); assert.equal(a.place, 'Berlin'); assert.equal(a.publisher, 'Springer'); assert.equal(a.issued.year, 2019);
+  const j = rec('MÜLLER, Hans; SCHMIDT, Eva: Flüsse im Wandel. In: Zeitschrift für Hydrologie 12 (2019), Nr. 3, S. 45–67');
+  assert.equal(j.type, 'article-journal'); assert.equal(j.container, 'Zeitschrift für Hydrologie');
+  assert.equal(j.volume, '12'); assert.equal(j.issue, '3'); assert.equal(j.pages, '45-67');
+  const b = rec('Meier, K. 2005. Handbuch der Statistik. 3. Aufl. Berlin: Springer.');
+  assert.equal(b.edition, '3'); assert.equal(b.publisher, 'Springer'); assert.equal(b.title, 'Handbuch der Statistik');
+});
+
+test('GB/T 7714 with Chinese names and type marks', () => {
+  const r = rec('王晓明, 李华. 城市河流治理研究[J]. 水利学报, 2018, 49(3): 12-20.');
+  assert.deepEqual(r.author, [{ literal: '王晓明' }, { literal: '李华' }]);
+  assert.equal(r.type, 'article-journal'); assert.equal(r.title, '城市河流治理研究'); assert.equal(r.container, '水利学报');
+  assert.equal(r.volume, '49'); assert.equal(r.issue, '3'); assert.equal(r.pages, '12-20'); assert.equal(r.issued.year, 2018);
+});
+
+test('OSCOLA journal articles and books', () => {
+  const a = rec('Paul Craig, ‘Theory, “Pure Theory” and Values in Public Law’ [2005] PL 440');
+  assert.deepEqual(fams(a), ['Craig']); assert.equal(a.container, 'PL'); assert.equal(a.issued.year, 2005); assert.equal(a.pages, '440');
+  const b = rec('Timothy Endicott, Administrative Law (4th edn, OUP 2018)');
+  assert.equal(b.type, 'book'); assert.equal(b.edition, '4th'); assert.equal(b.publisher, 'OUP'); assert.equal(b.issued.year, 2018);
+});
+
+test('Vancouver books, Scholar’s lower-case publishers, one-word authors', () => {
+  const v = rec('Kahneman D. Thinking, fast and slow. New York: Farrar, Straus and Giroux; 2011.');
+  assert.deepEqual(fams(v), ['Kahneman']); assert.equal(v.title, 'Thinking, fast and slow'); assert.equal(v.place, 'New York'); assert.equal(v.publisher, 'Farrar, Straus and Giroux');
+  const s = rec('Smith, J. (2013). Learning in context: Evidence from the social sciences. routledge, 2013');
+  assert.equal(s.type, 'book'); assert.equal(s.publisher, 'routledge');
+  const one = rec('Aristotle. (2009). Nicomachean ethics (W. D. Ross, Trans.). Oxford University Press.');
+  assert.deepEqual(one.author, [{ literal: 'Aristotle' }]); assert.equal(one.title, 'Nicomachean ethics'); assert.equal(one.publisher, 'Oxford University Press');
+});
+
+test('a law bibliography splits at each case name', () => {
+  const items = splitReferences('Collins H, The Law of Contract (4th edn, OUP 2003)\nSmith v Jones [2005] UKHL 4\nR (Miller) v Secretary of State for Exiting the European Union [2017] UKSC 5\n');
+  assert.equal(items.length, 3);
+  assert.match(items[2].text, /^R \(Miller\)/);
+});
+
+test('the reader stays fast on hostile input', () => {
+  const t0 = performance.now();
+  for (const s of ['MÜLLER, '.repeat(3000) + ':', '王'.repeat(20000) + '[J].', '[2005] '.repeat(5000) + 'PL 440', '(' + '4th edn, '.repeat(4000), 'A v B '.repeat(5000) + '[2005]', 'Smith v '.repeat(5000), 'c2006 '.repeat(5000), '3. Aufl. '.repeat(5000)]) parseReference(s);
+  splitReferences(('Smith v Jones [2005] UKHL 4\n').repeat(3000));
+  assert.ok(performance.now() - t0 < 3000, 'took ' + Math.round(performance.now() - t0) + ' ms');
+});

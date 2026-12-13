@@ -1365,3 +1365,8 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
 @keyframes cc-flash { 0%, 30% { background:color-mix(in srgb, var(--ink) 30%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .cc-flash { animation:none; outline:3px solid var(--ink); } }
 @media (max-width:900px) { .cc-two { grid-template-columns:1fr; } }
+/* Citation generator: look up a DOI or an ISBN */
+.cite-lookup { display:grid; gap:4px; padding-bottom:10px; border-bottom:1px solid var(--border); }
+.cite-lookup-row { display:flex; gap:8px; align-items:center; }
+.cite-lookup-row input { flex:1; min-width:0; }
+.cite-lookup-note { margin:0; font-size:13px; }
