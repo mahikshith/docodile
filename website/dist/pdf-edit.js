@@ -7,6 +7,7 @@
 // own axes, so text, pictures and shapes are all drawn the same simple way.
 import * as libs from './libs.js';
 import { openPdf } from './conv-pdf.js';
+import { timed } from './log.js';
 
 export const LINE = 1.2;
 // The typefaces on offer. A changed paragraph gets the one closest to the
@@ -46,6 +47,81 @@ export function faceFor(font, { serif = false, mono = false } = {}) {
   for (const [pattern, face] of BY_NAME) if (pattern.test(plain)) return face;
   return mono ? 'mono' : serif ? 'serif' : 'sans';
 }
+// What the file's own font can write, from the font object pdf.js hands the
+// page (opened with `fontExtraProperties`): character -> [code, width in 1/1000
+// em], the lowest code for each character whose ToUnicode entry is exactly one
+// code point (white space only counts as a space) and whose glyph is in the
+// font (the space needs no glyph). Null for fonts that can't be
+// written again: not embedded, Type 3, vertical, no ToUnicode, or composite
+// with a CMap other than Identity-H (pdf.js gives that one an empty name and a
+// single 2-byte range over everything). `two` means 2-byte codes.
+export function ownTable(font) {
+  if (!font || font.missingFile || !font.data || font.isType3Font || font.vertical || !font.toUnicode || !font.toFontChar) return null;
+  let two = false;
+  if (font.composite) {
+    const cm = font.cMap, range = cm?.codespaceRanges;
+    const identity = !!cm && !cm.vertical && (cm.name === 'Identity-H' || (!cm.name && !cm.useCMap && cm.numCodespaceRanges === 1 && Array.isArray(range?.[1]) && range[1].length === 2 && range[1][0] === 0 && range[1][1] === 0xFFFF && !Object.keys(cm._map || {}).length));
+    if (!identity) return null;
+    two = true;
+  }
+  const map = font.toUnicode._map || font.toUnicode;
+  const plain = typeof map.firstChar === 'number' && typeof map.lastChar === 'number' && !font.toUnicode._map;
+  // Some producers map the space to several white-space characters (Word: tab, return, space); that is a space.
+  // Word also maps its hyphen to hyphen, soft hyphen and hyphen at once; that is a hyphen.
+  const unicodeOf = (code) => { const u = plain ? (code >= map.firstChar && code <= map.lastChar ? String.fromCharCode(code) : undefined) : map[code]; return typeof u === 'string' && u.length > 1 && !u.trim() ? ' ' : typeof u === 'string' && /^(?:[-\u2010\u2011]?\u00AD[\u2010\u2011-]|-[\u2010\u2011])$/.test(u) ? '-' : u; };
+  const codes = new Map();
+  const list = Object.keys(font.toFontChar).map(Number).filter((c) => Number.isInteger(c) && c >= 0 && c < (two ? 65536 : 256)).sort((a, b) => a - b);
+  // pdf.js keeps no glyph for an empty outline, so the space has no entry there; it needs none.
+  const spaces = [];
+  for (let code = 0; code < (two ? 65536 : 256) && !spaces.length; code++) if (font.toFontChar[code] === undefined && unicodeOf(code) === ' ') spaces.push(code);
+  for (const code of [...list, ...spaces]) {
+    if (font.toFontChar[code] === undefined && !spaces.includes(code)) continue;
+    const u = unicodeOf(code);
+    if (typeof u !== 'string' || Array.from(u).length !== 1 || u.codePointAt(0) < 32 || codes.has(u)) continue;
+    const width = font.widths?.[code] ?? font.defaultWidth;
+    if (!Number.isFinite(width)) continue;
+    codes.set(u, [code, width]);
+  }
+  // TeX fonts often file their hyphen under the soft hyphen (or U+2010): that glyph writes a typed hyphen too.
+  if (!codes.has('-')) for (const alt of ['\u00AD', '\u2010', '\u2011']) if (codes.has(alt)) { codes.set('-', codes.get(alt)); break; }
+  return codes.size ? { two, codes } : null;
+}
+// How the page itself spaced a font, from pdf.js's operator list: the
+// adjustment each pair of letters got inside TJ arrays (kerning, and the
+// rounding some producers put on every letter), in 1/1000 em added to the
+// first letter's advance, kept when it is the same nearly every time; and,
+// for fonts with no space character, the gap words were set apart by (TeX
+// draws no spaces). `fid` is pdf.js's name for the font.
+export function learnSpacing(list, OPS, fid) {
+  const pairs = new Map(), gaps = [];
+  let font = null;
+  for (let k = 0; k < (list?.fnArray?.length || 0); k++) {
+    const fn = list.fnArray[k], args = list.argsArray[k];
+    if (fn === OPS.setFont) { font = args?.[0]; continue; }
+    if (fn !== OPS.showText || font !== fid || !Array.isArray(args?.[0])) continue;
+    let prev = null, adj = 0;
+    for (const g of args[0]) {
+      if (typeof g === 'number') { adj += g; continue; }
+      const u = g && typeof g.unicode === 'string' ? (Array.from(g.unicode).length === 1 ? g.unicode : g.unicode && !g.unicode.trim() ? ' ' : null) : null;
+      if (prev && u) {
+        const shift = -adj;
+        if (prev !== ' ' && u !== ' ' && shift > 150 && shift < 700) gaps.push(shift);
+        else { const key = prev + u; if (!pairs.has(key)) pairs.set(key, []); pairs.get(key).push(shift); }
+      }
+      prev = u; adj = 0;
+    }
+  }
+  const median = (list) => { const s = [...list].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+  const kern = {};
+  for (const [key, values] of pairs) {
+    const m = median(values);
+    if (Math.abs(m) < 0.5 || Math.abs(m) > 150) continue;
+    if (values.filter((v) => Math.abs(v - m) <= Math.max(1.5, Math.abs(m) * 0.1)).length >= values.length * 0.6) kern[key] = m;
+  }
+  return { kern, gap: gaps.length >= 3 ? median(gaps) : 0 };
+}
+// A font's name as people know it: "ABCDEF+Calibri-Bold" is "Calibri-Bold".
+export const plainFontName = (name) => String(name || '').replace(/^[A-Z]{6}\+/, '');
 const variant = (item) => (item.bold ? 1 : 0) + (item.italic ? 2 : 0);
 
 // Characters the standard fonts can write (WinAnsi).
@@ -126,13 +202,38 @@ export function turnItem(item, turn, width, height) {
 // (`to`, another page's place, sends it there; `drop` takes it away). A `whiteout` covers what is
 // under it, and the words under it, and under the old place of a shift, are
 // taken out of the page's drawing (pdf-strip.js). options.report is filled
-// with what that did: { removed, unsure, forms, failed }.
-export async function applyEdits(sources, pages, items = [], options = {}) {
+// with what that did: { removed, unsure, forms, failed, links, own, ownMissed }
+// (links: notes, links and fields that moved with their part of the page, or
+// with their words in a changed paragraph; own: text items written with the
+// file's own font, ownMissed: items that asked for it and had to fall back).
+//
+// A text item may carry `own: { name, page, two, codes, kern, space }`: the
+// font of the paragraph it replaces (its BaseFont `name`, found on the page at
+// `page`; `two` for 2-byte Identity-H codes), `codes`, character -> [code,
+// width in 1/1000 em], for the characters it can write, and optionally how the
+// page spaced it (`learnSpacing`: pair adjustments, and the word gap for a font
+// with no space); `base` is then where the
+// baseline sits in a line, as the browser measured it for that font. A `link`
+// item ({ page, from: [x0, y0, x1, y1], x, y, w, h } or `drop`) moves the link
+// annotation whose Rect is `from` onto the box, or takes it away.
+// A text item's `pinned[k]` ({ dx, w, at, keep }) draws line k at x + dx with its
+// gaps fitted so it is w wide (or each word at x + dx + at[i]); lines without
+// one (the tail) start at x + `tailDx` when `pinned` is given. A line with
+// `keep` is not written at all: the caller left it uncovered in the file. A line
+// with `end` is flush right: it ends at x + end however wide its words are.
+export function applyEdits(sources, pages, items = [], options = {}) {
+  const report = options.report || (options.report = {}), kinds = {};
+  for (const item of items) kinds[item.type] = (kinds[item.type] || 0) + 1;
+  // Every save is written to the log: how much was changed and what the clean-up of old words did.
+  return timed('pdf-edit', 'Wrote the edited PDF', () => writeEdits(sources, pages, items, options), (bytes) => ({ pages: pages.length, things: Object.entries(kinds).map(([k, n]) => k + ':' + n).join(','), removed: report.removed || 0, unsure: report.unsure || 0, failed: report.failed || 0, links_moved: report.links || 0, own: report.own || 0, own_missed: report.ownMissed || 0, out_bytes: bytes?.length || 0 }));
+}
+async function writeEdits(sources, pages, items = [], options = {}) {
   const loaders = options.libs || libs;
   const lib = await loaders.pdfLib();
   const { PDFDocument, rgb, BlendMode, LineCapStyle, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject, PDFName } = lib;
+  const { beginText, endText, setFontAndSize, setCharacterSpacing, setWordSpacing, setCharacterSqueeze, setTextRise, setTextRenderingMode, TextRenderingMode, setFillingRgbColor, setTextMatrix, setGraphicsState, PDFOperator, PDFOperatorNames } = lib;
   if (!pages.length) throw new Error('There are no pages left. Add one before saving.');
-  const report = Object.assign(options.report || {}, { removed: 0, unsure: 0, forms: 0, failed: 0 });
+  const report = Object.assign(options.report || {}, { removed: 0, unsure: 0, forms: 0, failed: 0, links: 0, own: 0, ownMissed: 0 });
   const docs = [];
   for (const bytes of sources) docs.push(await openPdf(bytes));
   let out, made;
@@ -156,18 +257,88 @@ export async function applyEdits(sources, pages, items = [], options = {}) {
   // Fonts and pictures are put in once and shared between pages.
   const fonts = new Map(), images = new Map();
   let kit = false;
-  async function fontFor(item) {
+  // `scratch` measures with the same font in a document that is never saved:
+  // for text written in the file's own font whose only stand-in letters are spaces.
+  let scratchDoc = null;
+  async function fontFor(item, scratch = false) {
     const face = FACES[item.font] || FACES.sans, v = variant(item);
     const standard = !!face.std && fitsStandard(item.text);
-    const key = (standard ? 'std:' : 'ttf:') + (standard ? face.std[v] : face.files[v]);
+    const key = (scratch ? 'scratch:' : '') + (standard ? 'std:' : 'ttf:') + (standard ? face.std[v] : face.files[v]);
     if (!fonts.has(key)) {
-      if (standard) fonts.set(key, await out.embedFont(face.std[v]));
+      const into = scratch ? (scratchDoc ||= await PDFDocument.create({ updateMetadata: false })) : out;
+      if (standard) fonts.set(key, await into.embedFont(face.std[v]));
       else {
-        if (!kit) { out.registerFontkit(await loaders.fontkit()); kit = true; }
-        fonts.set(key, await out.embedFont(await loaders.fontBytes(face.files[v]), { subset: false, features: { liga: false, clig: false, dlig: false, calt: false } }));
+        if (scratch) into.registerFontkit(await loaders.fontkit());
+        else if (!kit) { out.registerFontkit(await loaders.fontkit()); kit = true; }
+        fonts.set(key, await into.embedFont(await loaders.fontBytes(face.files[v]), { subset: false, features: { liga: false, clig: false, dlig: false, calt: false } }));
       }
     }
     return { font: fonts.get(key), standard, face };
+  }
+
+  // The file's own font for a changed paragraph: the font dictionary on the
+  // page it came from whose name is the one the page read, and that can write
+  // the codes it was given (1-byte simple fonts, or Type 0 with Identity-H
+  // when `two`). Looked for in the page's resources and in those of the forms
+  // it draws. Each page that draws with it names it in its own resources.
+  const { PDFArray, PDFDict, PDFNumber, PDFRef, PDFHexString } = lib;
+  const numbers = (dict, key) => { const a = dict.lookupMaybe(PDFName.of(key), PDFArray); if (!a) return null; const out = []; for (let i = 0; i < a.size(); i++) { const v = a.lookupMaybe(i, PDFNumber); if (!v) return null; out.push(v.asNumber()); } return out; };
+  const nameIn = (dict, key) => { try { return dict.lookupMaybe(PDFName.of(key), PDFName)?.decodeText() || ''; } catch { return ''; } };
+  const dictIn = (dict, key) => { try { return dict.lookupMaybe(PDFName.of(key), PDFDict) || null; } catch { return null; } };
+  const ownFound = new Map(), ownNames = new Map();
+  function ownDict(own) {
+    const key = own.page + '\n' + own.name + '\n' + !!own.two;
+    if (ownFound.has(key)) return ownFound.get(key);
+    let found = null;
+    const host = Number.isInteger(own.page) ? made[own.page] : null;
+    const codes = own.codes && typeof own.codes === 'object' ? Object.values(own.codes) : [];
+    const sane = typeof own.name === 'string' && own.name && codes.length && codes.every((c) => Array.isArray(c) && Number.isInteger(c[0]) && c[0] >= 0 && c[0] < (own.two ? 65536 : 256) && Number.isFinite(c[1]));
+    if (host && sane) {
+      const fontsSeen = [], seen = new Set();
+      const walk = (resources, depth) => {
+        if (!resources || depth > 8 || seen.has(resources)) return;
+        seen.add(resources);
+        const list = dictIn(resources, 'Font');
+        if (list) for (const [, value] of list.entries()) { const dict = value instanceof PDFRef ? out.context.lookup(value) : value; if (dict instanceof PDFDict) fontsSeen.push({ ref: value instanceof PDFRef ? value : null, dict }); }
+        const forms = dictIn(resources, 'XObject');
+        if (forms) for (const [, value] of forms.entries()) {
+          const dict = out.context.lookup(value)?.dict;
+          if (!(dict instanceof PDFDict) || seen.has(dict)) continue;
+          seen.add(dict);
+          if (nameIn(dict, 'Subtype') === 'Form') walk(dictIn(dict, 'Resources'), depth + 1);
+        }
+      };
+      try { walk(host.node.Resources(), 0); } catch { /* resources that can't be read hold nothing usable */ }
+      for (const c of fontsSeen) {
+        try {
+          const d = c.dict, kind = nameIn(d, 'Subtype'), names = [nameIn(d, 'BaseFont')];
+          if (own.two) {
+            if (kind !== 'Type0' || nameIn(d, 'Encoding') !== 'Identity-H') continue;
+            const kid = d.lookupMaybe(PDFName.of('DescendantFonts'), PDFArray)?.lookupMaybe(0, PDFDict);
+            if (!kid) continue;
+            names.push(nameIn(kid, 'BaseFont'), nameIn(dictIn(kid, 'FontDescriptor') || kid, 'FontName'));
+          } else {
+            if (!['TrueType', 'Type1', 'MMType1'].includes(kind)) continue;
+            names.push(nameIn(dictIn(d, 'FontDescriptor') || d, 'FontName'));
+            const widths = numbers(d, 'Widths'), first = d.lookupMaybe(PDFName.of('FirstChar'), PDFNumber)?.asNumber() ?? 0;
+            const missing = dictIn(d, 'FontDescriptor')?.lookupMaybe(PDFName.of('MissingWidth'), PDFNumber)?.asNumber() ?? 0;
+            if (widths && !codes.every(([code, w]) => Math.abs((widths[code - first] ?? missing) - w) <= 2)) continue;
+          }
+          if (!names.includes(own.name)) continue;
+          found = { ref: c.ref || out.context.register(c.dict), two: !!own.two };
+          break;
+        } catch { /* a font dictionary that can't be read is not the one */ }
+      }
+    }
+    ownFound.set(key, found);
+    return found;
+  }
+  function ownFor(own, n) {
+    const found = ownDict(own);
+    if (!found) return null;
+    const key = n + '\n' + found.ref.toString();
+    if (!ownNames.has(key)) ownNames.set(key, made[n].node.newFontDictionary('DcdOwn', found.ref));
+    return { name: ownNames.get(key), two: found.two };
   }
   async function imageFor(item) {
     if (!images.has(item.bytes)) images.set(item.bytes, item.mime === 'image/jpeg' ? await out.embedJpg(item.bytes) : await out.embedPng(item.bytes));
@@ -205,14 +376,77 @@ export async function applyEdits(sources, pages, items = [], options = {}) {
       const shiftBy = mul(mul(invert(vs.matrix), move(item.dx || 0, vd.height - vs.height - (item.dy || 0))), vd.matrix);
       const back = invert(shiftBy);
       tally(strip.stripForm(out, copy.ref, covers[to].map((c) => boundsOf(back, c)), { keepOnly: [box] }));
-      moved.push({ copy, box, to, matrix: mul(move(box.left, box.bottom), shiftBy), fill: item.fill, from: n });
+      moved.push({ copy, box, to, matrix: mul(move(box.left, box.bottom), shiftBy), by: shiftBy, fill: item.fill, from: n });
       boxes.push(box);
     }
     if (!blank && (boxes.length || covers[n].length)) tally(strip.stripText(out, page, [...boxes, ...covers[n]]));
   }
 
+  // Links, form fields and comments go with the part of the page they sit on:
+  // moved by the same amount, handed to the other page when the part lands
+  // there, and a link on a part that is taken away goes with it.
+  const settled = new Set();
+  // Links on a changed paragraph go with their words, or go when the words do.
+  // Each is found by its Rect as the file had it.
+  for (const item of items) {
+    if (item.type !== 'link' || !made[item.page] || !Array.isArray(item.from) || item.from.length !== 4) continue;
+    const list = made[item.page].node.Annots();
+    if (!list) continue;
+    const want = [Math.min(item.from[0], item.from[2]), Math.min(item.from[1], item.from[3]), Math.max(item.from[0], item.from[2]), Math.max(item.from[1], item.from[3])];
+    for (let k = 0; k < list.size(); k++) {
+      try {
+        const note = list.lookupMaybe(k, PDFDict), rect = note && numbers(note, 'Rect');
+        if (!rect || rect.length !== 4 || settled.has(note) || note.lookupMaybe(PDFName.of('Subtype'), PDFName)?.decodeText() !== 'Link') continue;
+        const has = [Math.min(rect[0], rect[2]), Math.min(rect[1], rect[3]), Math.max(rect[0], rect[2]), Math.max(rect[1], rect[3])];
+        if (has.some((v, i) => Math.abs(v - want[i]) > 0.75)) continue;
+        settled.add(note);
+        report.links++;
+        if (item.drop) { list.remove(k); break; }
+        if (!(item.w > 0 && item.h > 0)) break;
+        const b = userBox(item.page, item.x, item.y, item.w, item.h);
+        note.set(PDFName.of('Rect'), out.context.obj([b.left, b.bottom, b.right, b.top]));
+        if (note.has(PDFName.of('QuadPoints'))) note.set(PDFName.of('QuadPoints'), out.context.obj([b.left, b.top, b.right, b.top, b.left, b.bottom, b.right, b.bottom]));
+        break;
+      } catch { /* a link that can't be read stays where it is */ }
+    }
+  }
+  const straight = (m) => Math.abs(m[0] - 1) < 1e-6 && Math.abs(m[3] - 1) < 1e-6 && Math.abs(m[1]) < 1e-6 && Math.abs(m[2]) < 1e-6;
   for (let n = 0; n < made.length; n++) {
-    const mine = onPage(n).filter((i) => i.type !== 'shift'), landing = moved.filter((m) => m.to === n), leaving = moved.filter((m) => m.from === n);
+    const parts = moved.filter((m) => m.from === n);
+    const list = parts.length ? made[n].node.Annots() : null;
+    if (!list) continue;
+    for (let k = list.size() - 1; k >= 0; k--) {
+      try {
+        const entry = list.get(k), note = list.lookupMaybe(k, PDFDict), rect = note && numbers(note, 'Rect');
+        if (!rect || rect.length !== 4 || settled.has(note)) continue;
+        const cx = (rect[0] + rect[2]) / 2, cy = (rect[1] + rect[3]) / 2;
+        const part = parts.find((m) => cx >= m.box.left - 0.5 && cx <= m.box.right + 0.5 && cy >= m.box.bottom - 0.5 && cy <= m.box.top + 0.5);
+        if (!part) continue;
+        settled.add(note);
+        const kind = note.lookupMaybe(PDFName.of('Subtype'), PDFName)?.decodeText();
+        if (part.to < 0) { if (kind === 'Link') { list.remove(k); report.links = (report.links || 0) + 1; } continue; }
+        // What is drawn inside a note (a field's look, a highlight) can only slide; a link is just a box and can turn with the page.
+        if (kind !== 'Link' && !straight(part.by)) continue;
+        const b = boundsOf(part.by, { left: Math.min(rect[0], rect[2]), right: Math.max(rect[0], rect[2]), bottom: Math.min(rect[1], rect[3]), top: Math.max(rect[1], rect[3]) });
+        note.set(PDFName.of('Rect'), out.context.obj([b.left, b.bottom, b.right, b.top]));
+        for (const key of ['QuadPoints', 'L', 'Vertices', 'CL']) {
+          const pts = numbers(note, key);
+          if (pts && pts.length % 2 === 0) note.set(PDFName.of(key), out.context.obj(pts.flatMap((v, i) => i % 2 ? [] : at(part.by, v, pts[i + 1]))));
+        }
+        const ink = note.lookupMaybe(PDFName.of('InkList'), PDFArray);
+        if (ink) for (let j = 0; j < ink.size(); j++) { const line = ink.lookupMaybe(j, PDFArray), pts = []; if (!line) continue; for (let i = 0; i + 1 < line.size(); i += 2) pts.push(...at(part.by, line.lookup(i, PDFNumber).asNumber(), line.lookup(i + 1, PDFNumber).asNumber())); ink.set(j, out.context.obj(pts)); }
+        report.links = (report.links || 0) + 1;
+        if (part.to !== n) {
+          list.remove(k);
+          made[part.to].node.addAnnot(entry);
+          if (note.has(PDFName.of('P'))) note.set(PDFName.of('P'), made[part.to].ref);
+        }
+      } catch { /* a note that can't be read stays where it is */ }
+    }
+  }
+
+  for (let n = 0; n < made.length; n++) {
+    const mine = onPage(n).filter((i) => i.type !== 'shift' && i.type !== 'link'), landing = moved.filter((m) => m.to === n), leaving = moved.filter((m) => m.from === n);
     if (!mine.length && !landing.length && !leaving.length) continue;
     const page = made[n], view = views[n];
     const Y = (y) => view.height - y;
@@ -235,27 +469,127 @@ export async function applyEdits(sources, pages, items = [], options = {}) {
       if (item.type === 'text') {
         const text = String(item.text || '');
         if (!text.trim()) { if (turned) page.pushOperators(popGraphicsState()); continue; }
-        const { font, standard } = await fontFor(item), face = FACES[item.font] || FACES.sans;
         const size = Math.max(2, Number(item.size) || 12), lead = size * (item.lead || LINE);
-        // Letters the font has no shape for are left out rather than written as boxes.
-        const known = standard ? null : new Set(font.getCharacterSet());
-        const clean = (line) => known ? Array.from(line).filter((ch) => ch === ' ' || known.has(ch.codePointAt(0))).join('') : line;
-        const lines = (item.lines || text.split('\n')).map((line) => clean(line.replace(/[\t\r]/g, ' ')));
+        const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+        // A soft hyphen shows only where the browser broke the line at it.
+        // A line marked `keep` is still in the file as it was (its place was not covered), so it is not written again.
+        // Styled runs: each letter of a line has a style (`item.runs[k]`, [[letters, style], \u2026] over the line; `item.styles[s]`,
+        // style 0 being the item itself). A line whose runs or styles don't make sense is written in style 0.
+        const sourceLines = item.lines || text.split('\n');
+        const styleOk = (st) => !!st && typeof st === 'object' && Number.isFinite(st.k ?? 1) && (st.k ?? 1) > 0.05 && (st.k ?? 1) < 20 && Number.isFinite(st.rise ?? 0) && Math.abs(st.rise ?? 0) < 5 && (st.color === undefined || /^#[0-9a-f]{6}$/i.test(String(st.color)));
+        const given = Array.isArray(item.styles) && Array.isArray(item.runs) ? item.styles : null;
+        const lineStyles = (line, k) => {
+          const runs = given ? item.runs[k] : null, out = new Array(line.length).fill(0);
+          if (!Array.isArray(runs)) return out;
+          let i = 0;
+          for (const r of runs) {
+            if (!Array.isArray(r) || !Number.isInteger(r[0]) || r[0] < 0 || !Number.isInteger(r[1]) || r[1] < 0 || r[1] >= given.length || (r[1] && !styleOk(given[r[1]])) || i + r[0] > line.length) return out.fill(0);
+            out.fill(r[1], i, i + r[0]); i += r[0];
+          }
+          return i === line.length ? out : out.fill(0);
+        };
+        // Each line as letters (whole code points) and the style of each.
+        const raw = sourceLines.map((line, k) => {
+          if (Array.isArray(item.pinned) && item.pinned[k]?.keep === true) return { t: [], s: [] };
+          line = String(line);
+          const marks = lineStyles(line, k), t = [], s = [];
+          for (let i = 0; i < line.length;) { const ch = String.fromCodePoint(line.codePointAt(i)); t.push(/[\t\r]/.test(ch) ? ' ' : ch); s.push(marks[i]); i += ch.length; }
+          let end = t.length;
+          while (end > 0 && t[end - 1] === '\u00AD') end--;
+          if (end < t.length) { t.splice(end, t.length - end, '-'); s.splice(end + 1); }
+          for (let i = t.length - 1; i >= 0; i--) if (t[i] === '\u00AD') { t.splice(i, 1); s.splice(i, 1); }
+          return { t, s };
+        });
+        const used = new Set([0, ...raw.flatMap((l) => l.s)]);
+        // Letters the file's own font has are written with it; the rest, letter by letter, with the stand-in face.
+        // Style 0 is the item; another style has its own font, stand-in face, colour, size (k, share of the item's) and rise (in em).
+        const S = [];
+        for (const s of [...used].sort((a, b) => a - b)) {
+          const st = s ? given[s] : item, ownSpec = st.own && typeof st.own === 'object' ? st.own : null;
+          const own = ownSpec ? ownFor(ownSpec, n) : null;
+          if (!s && item.own) { if (own) report.own++; else report.ownMissed++; }
+          const codes = own ? ownSpec.codes : null, kern = own && ownSpec.kern && typeof ownSpec.kern === 'object' ? ownSpec.kern : {};
+          // A font with no space: words are set apart by a gap the way the page did it (a TJ number), nothing is drawn.
+          const gap = own && !has(codes, ' ') && Number.isFinite(ownSpec.space) && ownSpec.space > 0 ? ownSpec.space : 0;
+          S[s] = { s, own, codes, kern, gap, look: s ? { ...item, font: st.font, bold: !!st.bold, italic: !!st.italic } : item, color: s ? st.color || item.color : item.color, size: s ? size * (st.k ?? 1) : size, rise: s ? size * (st.rise ?? 0) : 0 };
+        }
+        const isOwn = (st, ch) => !!st.codes && (has(st.codes, ch) || (ch === ' ' && st.gap > 0));
+        const advance = (st, ch) => has(st.codes, ch) ? st.codes[ch][1] : st.gap;
+        const kernOf = (st, a, b) => { const k = has(st.kern, a + b) ? Number(st.kern[a + b]) : 0; return Number.isFinite(k) ? k : 0; };
+        for (const st of S) {
+          if (!st) continue;
+          const letters = raw.flatMap((l) => l.t.filter((ch, i) => l.s[i] === st.s)), others = letters.filter((ch) => !isOwn(st, ch));
+          // Only spaces left over: they are measured with the stand-in face, which is then not put in the file.
+          const mine = st.s ? letters.join('') : raw.map((l) => l.t.join('')).join(' ');
+          Object.assign(st, !others.length ? { font: null, standard: true } : await fontFor({ ...st.look, text: mine }, !!st.own && !others.some((ch) => ch.trim())));
+          // Letters the stand-in has no shape for are left out rather than written as boxes.
+          st.known = st.font && !st.standard ? new Set(st.font.getCharacterSet()) : null;
+          st.rgb = rgb(...hex(st.color));
+        }
+        const S0 = S[0] || { own: null };
+        const face = FACES[item.font] || FACES.sans, base = S0.own && Number.isFinite(item.base) ? item.base : face.base;
+        // A line is { t: letters, s: their styles }.
+        const seg = (t, s) => ({ t, s });
+        const clean = (l) => { const t = [], s = []; l.t.forEach((ch, i) => { const st = S[l.s[i]]; if (isOwn(st, ch) || ch === ' ' || !st.known || st.known.has(ch.codePointAt(0))) { t.push(ch); s.push(l.s[i]); } }); return seg(t, s); };
+        const runsOf = (l) => { const out = []; l.t.forEach((ch, i) => { const st = S[l.s[i]], mine = isOwn(st, ch), last = out[out.length - 1]; if (last && last.own === mine && last.st === st) last.text += ch; else out.push({ own: mine, st, text: ch }); }); return out; };
+        const runWidth = (r) => r.own ? Array.from(r.text).reduce((sum, ch, i, all) => sum + advance(r.st, ch) + (i ? kernOf(r.st, all[i - 1], ch) : 0), 0) * r.st.size / 1000 : r.st.font.widthOfTextAtSize(r.text, r.st.size);
+        const widthOf = (l) => runsOf(l).reduce((sum, r) => sum + runWidth(r), 0);
+        const gs = S.some((st) => st?.own) && (item.opacity ?? 1) < 1 ? page.node.newExtGState('DcdGS', out.context.obj({ Type: 'ExtGState', ca: opacity, CA: opacity })) : null;
+        const put = (l, x, y) => {
+          for (const r of runsOf(l)) {
+            const st = r.st, ry = y + st.rise;
+            if (r.own) {
+              // One TJ array: runs of codes as hex strings, with the page's own pair adjustments and word gaps as numbers between them.
+              const parts = [];
+              let codesHex = '', pending = 0;
+              Array.from(r.text).forEach((ch, i, all) => {
+                if (i) pending -= kernOf(st, all[i - 1], ch);
+                if (!has(st.codes, ch)) { pending -= st.gap; return; }
+                if (pending) { if (codesHex) parts.push(PDFHexString.of(codesHex)); codesHex = ''; parts.push(PDFNumber.of(Math.round(pending * 1000) / 1000)); pending = 0; }
+                codesHex += st.codes[ch][0].toString(16).padStart(st.own.two ? 4 : 2, '0');
+              });
+              if (codesHex) parts.push(PDFHexString.of(codesHex));
+              if (parts.length) page.pushOperators(...(gs ? [pushGraphicsState(), setGraphicsState(gs)] : []), beginText(), setFontAndSize(st.own.name, st.size), setCharacterSpacing(0), setWordSpacing(0), setCharacterSqueeze(100), setTextRise(0), setTextRenderingMode(TextRenderingMode.Fill), setFillingRgbColor(...hex(st.color)), setTextMatrix(1, 0, 0, 1, x, ry), PDFOperator.of(PDFOperatorNames.ShowTextAdjusted, [out.context.obj(parts)]), endText(), ...(gs ? [popGraphicsState()] : []));
+            } else if (r.text.trim()) page.drawText(r.text, { x, y: ry, size: st.size, font: st.font, color: st.rgb, opacity });
+            x += runWidth(r);
+          }
+        };
+        // trim() and split(/ +/) of a line, keeping each letter's style.
+        const trimSeg = (l) => { const text = l.t.join(''), lead = text.length - text.trimStart().length, body = text.trim(); let a = 0, i = 0; while (i < lead) i += l.t[a++].length; let b = a; for (let j = 0; j < body.length;) j += l.t[b++].length; return seg(l.t.slice(a, b), l.s.slice(a, b)); };
+        const wordsOf = (l) => { const out = [[]]; l.t.forEach((ch, i) => { if (ch === ' ') { if (out[out.length - 1].length) out.push([]); } else out[out.length - 1].push(i); }); if (!out[out.length - 1].length && out.length > 1) out.pop(); return out.map((idx) => seg(idx.map((i) => l.t[i]), idx.map((i) => l.s[i]))); };
+        const joined = (words) => { const t = [], s = []; words.forEach((w, i) => { if (i) { t.push(' '); s.push(s[s.length - 1] ?? 0); } t.push(...w.t); s.push(...w.s); }); return seg(t, s); };
+        const space = seg([' '], [0]);
+        const lines = raw.map(clean);
         lines.forEach((line, k) => {
-          if (!line) return;
-          const w = font.widthOfTextAtSize(line, size);
-          const at = Y(item.y + k * lead + size * (face.base + ((item.lead || LINE) - LINE) / 2));
-          // A justified line is set word by word, the spare width shared between the gaps. A paragraph's last line is left as it is.
-          const words = line.trim().split(/ +/), spare = (item.w || 0) - font.widthOfTextAtSize(words.join(' '), size);
-          if (item.justify && item.w && k < lines.length - 1 && !item.ends?.[k] && words.length > 1 && spare > -size && spare < item.w * 0.4) {
-            const gap = font.widthOfTextAtSize(' ', size) + spare / (words.length - 1);
-            let x = item.x;
-            for (const word of words) { page.drawText(word, { x, y: at, size, font, color: rgb(...hex(item.color)), opacity }); x += font.widthOfTextAtSize(word, size) + gap; }
+          if (!line.t.length) return;
+          const w = widthOf(line);
+          // The baseline sits where the browser puts it: the font's own place in a line, plus half of any extra line height.
+          const at = Y(item.y + k * lead + size * (base + ((item.lead || LINE) - LINE) / 2));
+          const trimmed = trimSeg(line), words = wordsOf(trimmed);
+          // A pinned line (one the person did not re-wrap) stays where it was: at its own offset, its words where they were
+          // (`at`, while its text is as it was) or its gaps fitted so it is exactly `w` wide, whatever `justify` says.
+          const pin = Array.isArray(item.pinned) ? item.pinned[k] : null;
+          if (pin && Number.isFinite(pin.dx)) {
+            const x0 = item.x + pin.dx;
+            if (Array.isArray(pin.at) && pin.at.length === words.length && pin.at.every(Number.isFinite)) { words.forEach((word, i) => put(word, x0 + pin.at[i], at)); return; }
+            const gap = words.length > 1 && Number.isFinite(pin.w) && pin.w > 0 ? (pin.w - words.reduce((sum, word) => sum + widthOf(word), 0)) / (words.length - 1) : 0;
+            if (gap > 0) { let x = x0; for (const word of words) { put(word, x, at); x += widthOf(word) + gap; } return; }
+            // A flush-right line ends where it ended, by this file's own measure of the words.
+            put(trimmed, Number.isFinite(pin.end) ? item.x + pin.end - widthOf(trimmed) : x0, at);
             return;
           }
-          const x = item.align === 'center' ? item.x + ((item.w || w) - w) / 2 : item.align === 'right' ? item.x + (item.w || w) - w : item.x;
-          // The baseline sits where the browser puts it: the font's own place in a line, plus half of any extra line height.
-          page.drawText(line, { x, y: Y(item.y + k * lead + size * (face.base + ((item.lead || LINE) - LINE) / 2)), size, font, color: rgb(...hex(item.color)), opacity });
+          // Lines after the pinned ones (the tail) may start further in: a hanging indent.
+          const ox = Array.isArray(item.pinned) && Number.isFinite(item.tailDx) ? item.tailDx : 0, room = (item.w || 0) - ox;
+          // A justified line is set word by word, the spare width shared between the gaps. A paragraph's last line is left as it is.
+          const spare = room - widthOf(joined(words));
+          if (item.justify && item.w && k < lines.length - 1 && !item.ends?.[k] && words.length > 1 && spare > -size && spare < room * 0.4) {
+            const gap = widthOf(space) + spare / (words.length - 1);
+            let x = item.x + ox;
+            for (const word of words) { put(word, x, at); x += widthOf(word) + gap; }
+            return;
+          }
+          const x = ox + (item.align === 'center' ? item.x + ((item.w ? room : w) - w) / 2 : item.align === 'right' ? item.x + (item.w ? room : w) - w : item.x);
+          put(line, x, at);
         });
         if (turned) page.pushOperators(popGraphicsState());
       } else if (item.type === 'table') {

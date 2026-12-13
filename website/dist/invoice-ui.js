@@ -8,6 +8,8 @@ import { KINDS, TEMPLATES, CURRENCIES, NUMBER_STYLES, DATE_STYLES, TERMS, LABELS
 import { invoicePdf } from './invoice-pdf.js';
 import { loadStore, saveStore } from './invoice-store.js';
 import { EVERY, makeRepeat, dueList, fillRepeat, reminderIcs } from './invoice-plan.js';
+import { einvoicePanel, takesEinvoice } from './einvoice-ui.js';
+import { readEinvoice, makerFromEinvoice } from './einvoice.js';
 
 // Starting points only: tax rates change, so every rate stays editable.
 const TAX_PRESETS = [
@@ -35,6 +37,10 @@ export async function rowsOfSheet(file) {
 
 // kind: 'receipt' or 'quote' opens the same maker with that type chosen (the Receipt maker and Quote maker cards).
 // Each of those keeps its own draft, so moving between the three never overwrites another one.
+// The open page's "save what is waiting" (one page at a time), called when the tab is hidden or closed.
+let leaving = null;
+if (typeof addEventListener === 'function') for (const name of ['pagehide', 'visibilitychange']) addEventListener(name, () => { if (name === 'pagehide' || document.visibilityState === 'hidden') leaving?.(); });
+
 export function invoicePage({ el, button, note, pickFile, onDrop, kind = 'invoice' }) {
   const now = () => new Date(), storage = browserStore(), slot = KINDS.some((k) => k.id === kind) && kind !== 'invoice' ? kind : '';
   let store = loadStore(storage), warned = false;
@@ -51,15 +57,16 @@ export function invoicePage({ el, button, note, pickFile, onDrop, kind = 'invoic
   let saveTimer = 0, drawTimer = 0, run = 0, urls = [];
   const status = el('p', { class: 'dev-note inv-status', role: 'status' }, '');
   const say = (text, bad = false) => { status.textContent = text; status.classList.toggle('dev-bad', bad); };
-  const keep = () => {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      if (slot) store.drafts = { ...store.drafts, [slot]: inv }; else store.draft = inv;
-      // A full or locked storage never stops the page: the open draft is kept first, and you are told once.
-      const done = storage ? saveStore(storage, store) : 'failed';
-      if (done !== 'saved' && !warned) { warned = true; say(done === 'trimmed' ? 'This browser’s storage is full: your draft is kept, but older customers and items may not be. Save to reopen later to be safe.' : 'This browser won’t keep your draft. Use “Save to reopen later” before you leave.', true); }
-    }, 500);
+  const keepNow = () => {
+    saveTimer = 0;
+    if (slot) store.drafts = { ...store.drafts, [slot]: inv }; else store.draft = inv;
+    // A full or locked storage never stops the page: the open draft is kept first, and you are told once.
+    const done = storage ? saveStore(storage, store) : 'failed';
+    if (done !== 'saved' && !warned) { warned = true; say(done === 'trimmed' ? 'This browser’s storage is full: your draft is kept, but older customers and items may not be. Save to reopen later to be safe.' : 'This browser won’t keep your draft. Use “Save to reopen later” before you leave.', true); }
   };
+  const keep = () => { clearTimeout(saveTimer); saveTimer = setTimeout(keepNow, 500); };
+  // Closing or reloading the tab within that half second must not lose the last thing typed.
+  leaving = () => { if (saveTimer) { clearTimeout(saveTimer); keepNow(); } };
   const snapshot = () => normalize(JSON.parse(JSON.stringify(inv)), now());
   const fileName = (i) => (kindOf(i).name + ' ' + (i.number || '')).trim().replace(/[^\p{L}\p{N}.\- ]+/gu, '-');
 
@@ -87,7 +94,7 @@ export function invoicePage({ el, button, note, pickFile, onDrop, kind = 'invoic
   function changed(rebuild = false) {
     if (inv.terms !== 'custom') inv.due = dueFor(inv);
     keep();
-    if (rebuild) render(); else paintSums();
+    if (rebuild) render(); else { paintSums(); einv.refresh(); }
     clearTimeout(drawTimer); drawTimer = setTimeout(draw, 350);
   }
 
@@ -100,6 +107,7 @@ export function invoicePage({ el, button, note, pickFile, onDrop, kind = 'invoic
   const group = (title, open, ...children) => { const d = el('details', { class: 'inv-group' }, el('summary', {}, title), el('div', { class: 'inv-group-body' }, children)); d.open = open; d.addEventListener('toggle', () => { opened[title] = d.open; }); return d; };
   const opened = { 'From (you)': true, 'Bill to': true, 'Lines': true };
   const isOpen = (title) => !!opened[title];
+  const einv = einvoicePanel({ el, button, field, text, pick, group, isOpen, opened, get: () => inv, changed: (rebuild) => changed(rebuild), render: () => render(), say, saveBlob, snapshot, remember: (done) => remember(done), hybridPdf: (done, hybrid) => invoicePdf(done, libs, { hybrid }) });
 
   async function setLogo(file) {
     try {
@@ -146,7 +154,7 @@ export function invoicePage({ el, button, note, pickFile, onDrop, kind = 'invoic
     const s = inv.settings, logoInput = pickFile('image/png,image/jpeg,image/webp', setLogo);
     const look = group('Type and look', isOpen('Type and look'),
       el('div', { class: 'inv-grid' },
-        field('Type', pick(KINDS.map((k) => [k.id, k.name]), inv.kind, (v) => { inv.kind = v; })),
+        field('Type', pick(KINDS.map((k) => [k.id, k.name]), inv.kind, (v) => { inv.kind = v; }, true)),
         field('Look', pick(TEMPLATES.map((t) => [t.id, t.name]), s.template, (v) => { s.template = v; s.accent = ''; }, true)),
         field('Colour', (() => { const c = el('input', { type: 'color', class: 'dev-swatch' }); c.value = '#' + (s.accent || templateOf(inv).accent); c.addEventListener('input', () => { s.accent = c.value.slice(1).toUpperCase(); changed(); }); return c; })()),
         field('Letters', pick([['', 'As the look has it'], ['sans', 'Plain'], ['serif', 'Classic serif'], ['mono', 'Typewriter']], s.font || '', (v) => { s.font = v; })),
@@ -249,7 +257,8 @@ export function invoicePage({ el, button, note, pickFile, onDrop, kind = 'invoic
       note('Change any word printed on the page: call Tax “GST”, or Bill to “Customer”.'),
       el('div', { class: 'inv-grid inv-labels' }, Object.keys(LABELS).filter((k) => !['inclusive', 'reverse', 'page'].includes(k)).map((k) => field(LABELS[k], text(s.labels[k] || '', (v) => { if (v.trim()) s.labels[k] = v; else delete s.labels[k]; }, { placeholder: LABELS[k] })))));
 
-    form.replaceChildren(look, from, to, details, lines, money, words, wording);
+    form.replaceChildren(look, from, to, details, lines, money, words, ...[einv.section()].filter(Boolean), wording);
+    einvButton.hidden = !takesEinvoice(inv);
     paintSums();
   }
 
@@ -300,7 +309,14 @@ export function invoicePage({ el, button, note, pickFile, onDrop, kind = 'invoic
         changed(true); say('Opened ' + file.name + '.');
         return;
       }
-      if (!['xlsx', 'xlsm', 'ods', 'csv', 'tsv', 'txt'].includes(ext)) throw new Error('Open an invoice saved here (.json), or a sheet of lines (Excel or CSV). To read a PDF or a photo of an invoice, use Invoices to Excel.');
+      if (ext === 'xml') {
+        const got = readEinvoice(new Uint8Array(await file.arrayBuffer()));
+        if (!got) throw new Error('That XML file isn’t an e-invoice this page can read (UBL or CII).');
+        inv = normalize(makerFromEinvoice(got, now()), now());
+        changed(true); say('Opened the e-invoice. Check it, then download.');
+        return;
+      }
+      if (!['xlsx', 'xlsm', 'ods', 'csv', 'tsv', 'txt'].includes(ext)) throw new Error('Open an invoice saved here (.json), an e-invoice (.xml), or a sheet of lines (Excel or CSV). To read a PDF or a photo of an invoice, use Invoices to Excel.');
       const rows = await rowsOfSheet(file), batch = invoicesFromRows(rows, snapshot(), now());
       if (batch.invoices.length > 1) { await many(batch.invoices); return; }
       if (batch.invoices.length === 1) { inv = batch.invoices[0]; changed(true); say('Opened one invoice from ' + file.name + '.'); return; }
@@ -359,12 +375,13 @@ export function invoicePage({ el, button, note, pickFile, onDrop, kind = 'invoic
     say('The PDF is in your downloads and your mail app has a message ready. Attach the PDF: a web page isn’t allowed to attach it for you.');
   }
 
-  const opener = pickFile('.json,.xlsx,.xlsm,.ods,.csv,.tsv', open);
+  const opener = pickFile('.json,.xml,.xlsx,.xlsm,.ods,.csv,.tsv', open);
   const bar = el('div', { class: 'dev-row inv-bar' }, opener,
     button('Download PDF', savePdf, { primary: true }), button('Excel', saveExcel, { tip: 'The invoice and its lines as a spreadsheet' }), button('Email it', email, { tip: 'Downloads the PDF and opens your mail app with the message written' }),
     button('Next ' + (kind === 'invoice' ? 'invoice' : kind), next, { tip: 'A copy with the next number and today’s date' }), button('New', () => { inv = fresh(); changed(true); say('A new ' + (kind === 'invoice' ? 'invoice' : kind) + ' with your details.'); }),
-    button('Open', () => opener.click(), { tip: 'An invoice saved here, or an Excel or CSV sheet of lines or of many invoices' }));
-  const more = el('div', { class: 'dev-row' }, button('Save to reopen later', saveFile, { tip: 'A small file you can open here again' }),
+    button('Open', () => opener.click(), { tip: 'An invoice saved here, an e-invoice (.xml), or an Excel or CSV sheet of lines or of many invoices' }));
+  const einvButton = button('E-invoice', () => einv.start(), { tip: 'XRechnung, Peppol, ZUGFeRD data: the file a public office or a business in Europe may ask for' });
+  const more = el('div', { class: 'dev-row' }, button('Save to reopen later', saveFile, { tip: 'A small file you can open here again' }), einvButton,
     button('Remind me', remind, { tip: 'A calendar file for the due date' }),
     (() => { const node = el('select', { 'aria-label': 'How often' }, EVERY.map(([id, name]) => el('option', { value: id }, name))); node.value = every; node.addEventListener('change', () => { every = node.value; }); return node; })(),
     button('Repeat this ' + (kind === 'invoice' ? 'invoice' : kind), repeatThis, { tip: 'Keep it as a template; it shows under Due to send when the next one is due' }),

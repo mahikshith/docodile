@@ -8,6 +8,15 @@ const DATA = ['csv', 'tsv', 'json', 'xlsx', 'ods'];
 const IMAGES = ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic', 'svg', 'tiff', 'ico'];
 const LOSSLESS_AUDIO = ['wav', 'flac'];
 const name = (id) => FORMATS[id]?.name || (id || '').toUpperCase();
+// "A PDF", "An Excel workbook", "An XML": by how the first word is said.
+// A format's name says what it is ("Word document") or is only its name ("Markdown", "Rich text"): those get "file".
+const a = (words) => {
+  let w = /(document|workbook|spreadsheet|page|deck|book|image|archive|icon|file|audio|video)$/i.test(words) ? words : words + ' file';
+  w = w.replace(/\b(Web page|Rich text|Plain text|Slide deck|E-book|Comma-separated|Tab-separated)/, (m) => m[0].toLowerCase() + m.slice(1));
+  return (/^(?:[AEIOaeio]|[FHLMNRSX](?![a-z]))/.test(w) ? 'An ' : 'A ') + w;
+};
+const STRUCT = ['json', 'yaml', 'toml', 'xml', 'jsonl'];
+const SHEETS = ['xlsx', 'ods', 'csv', 'tsv'];
 
 // Returns { title, rows: [[label, text]], foot } for a conversion.
 export function routeNote(from, to) {
@@ -22,11 +31,11 @@ export function routeNote(from, to) {
     else if (!LOSSLESS_AUDIO.includes(from) && LOSSLESS_AUDIO.includes(to)) rows.push(['Note', 'Lossless output won’t bring back quality the ' + FORMATS[from].label + ' already lost']);
     else if (LOSSLESS_AUDIO.includes(from) && !LOSSLESS_AUDIO.includes(to)) rows.push(['Note', 'Lossy, so it’s much smaller but not bit-identical']);
   } else if (family === 'archive') {
-    rows.push(['You get', 'The same files inside a ' + name(to)]);
+    rows.push(['You get', 'The same files inside ' + a(name(to)).replace(/^A/, 'a')]);
     rows.push(['Keeps', 'Every file and folder path']);
     rows.push(['Drops', 'File dates (set to 1980) and permissions']);
   } else if (IMAGES.includes(from)) {
-    rows.push(['You get', to === 'pdf' ? (from === 'tiff' ? 'A PDF with one page for each picture in the TIFF' : 'A one-page PDF the size of the image') : to === 'ico' ? 'A Windows icon with six sizes, 16 to 256 px' : 'A ' + name(to) + ' at the same size in pixels']);
+    rows.push(['You get', to === 'pdf' ? (from === 'tiff' ? 'A PDF with one page for each picture in the TIFF' : 'A one-page PDF the size of the image') : to === 'ico' ? 'A Windows icon with six sizes, 16 to 256 px' : a(name(to)) + ' at the same size in pixels']);
     rows.push(['Keeps', 'The picture as you see it']);
     rows.push(['Drops', from === 'heic' ? 'Live Photo video, depth data and camera details like location' : (to === 'jpg' || to === 'bmp') && ['png', 'webp', 'gif', 'svg', 'avif'].includes(from) ? 'Transparency (filled with white), animation and camera details' : 'Animation and camera details like location']);
   } else if (from === 'pdf' && ['jpg', 'png', 'webp'].includes(to)) {
@@ -45,12 +54,24 @@ export function routeNote(from, to) {
     rows.push(['You get', 'One slide per page, the same size as the page']);
     rows.push(['Keeps', 'How the page looks, as a background picture, with the text on top as real text boxes you can edit']);
     rows.push(['Drops', 'Drawings and tables stay part of the background picture, so only the text can be edited. Fonts fall back to ones on your computer']);
+  } else if (to === 'sql') {
+    rows.push(['You get', 'INSERT lines, one for each row']);
+    rows.push(['Keeps', 'Every row and its columns. Numbers stay numbers']);
+  } else if (STRUCT.includes(from) && STRUCT.includes(to)) {
+    // Developer data into developer data: the shape is kept, not flattened into a sheet.
+    rows.push(['You get', 'The same data as ' + FORMATS[to].label]);
+    rows.push(['Keeps', 'Nesting, lists, numbers, true, false and empty values' + (from === 'xml' ? '. Attributes become keys that start with @' : '')]);
+    rows.push(['Drops', from === 'yaml' || from === 'toml' ? 'Comments, and the order of keys where ' + FORMATS[to].label + ' has its own' : from === 'xml' ? 'Comments, processing instructions and namespaces' : 'Nothing, when ' + FORMATS[to].label + ' can hold it' + (to === 'toml' ? ' (TOML has no empty value, and its top level must be a table)' : '')]);
+  } else if ((from === 'pdf' || from === 'docx') && SHEETS.includes(to)) {
+    rows.push(['You get', to === 'xlsx' || to === 'ods' ? 'Every table in the file, each on its own sheet' : 'Every table in the file, each as its own ' + FORMATS[to].label]);
+    rows.push(['Keeps', 'What each cell says. Numbers stay numbers']);
+    rows.push(['Drops', 'Everything outside the tables, merged cells and formatting' + (from === 'pdf' ? '. A table that is a picture needs Read text from scans first' : '')]);
   } else if (from === 'pdf') {
-    rows.push(['You get', 'An editable ' + name(to) + ' rebuilt from the PDF']);
+    rows.push(['You get', a('editable ' + name(to)) + ' rebuilt from the PDF']);
     rows.push(['Keeps', to === 'docx' ? 'Headings, paragraphs, bold and italic, lists, simple tables and pictures. Page size, margins, two columns, margin notes and justified text. Formulas and drawn diagrams, as sharp pictures in their place' : 'Headings, paragraphs, bold and italic, lists, simple tables, pictures, formulas and drawn diagrams (as pictures) and two-column reading order']);
     rows.push(['Drops', 'Formulas can’t be edited: they are pictures. Fonts are swapped for the nearest Word has. Complex tables can come out as plain lines. Scanned pages are read with OCR in the language picked on the Read text page, which is slower and can misread words']);
   } else if (DATA.includes(from) || (['html', 'md'].includes(from) && DATA.includes(to))) {
-    rows.push(['You get', to === 'csv' || to === 'tsv' ? 'One ' + FORMATS[to].label + ' per sheet' : to === 'json' ? 'A list of rows keyed by the header row. Numbers stay numbers' : to === 'pdf' || to === 'docx' ? 'Each sheet as a table' : 'A ' + name(to) + ' with every sheet']);
+    rows.push(['You get', to === 'csv' || to === 'tsv' ? 'One ' + FORMATS[to].label + ' per sheet' : to === 'json' ? 'A list of rows keyed by the header row. Numbers stay numbers' : to === 'pdf' || to === 'docx' ? 'Each sheet as a table' : a(name(to)) + ' with every sheet']);
     rows.push(['Keeps', 'Cell values as shown']);
     rows.push(['Drops', 'Formulas (their results stay), formatting, charts and merged cells']);
   } else if (['srt', 'vtt'].includes(from)) {
@@ -59,7 +80,7 @@ export function routeNote(from, to) {
     if (to !== 'txt') rows.push(['Drops', 'Styling and position tags']);
   } else if (DOCS.includes(from)) {
     const flat = to === 'txt';
-    rows.push(['You get', to === 'pdf' ? 'A clean PDF with real, selectable text and working links' : to === 'epub' ? 'An e-book with a chapter for each main heading' : to === 'pptx' ? 'A deck with a slide for each heading' : to === 'md' ? 'Markdown, with any pictures saved beside it in a ZIP' : to === 'tex' ? 'A plain LaTeX article you can compile or keep editing, with any pictures saved beside it in a ZIP' : 'A ' + name(to)]);
+    rows.push(['You get', to === 'pdf' ? 'A clean PDF with real, selectable text and working links' : to === 'epub' ? 'An e-book with a chapter for each main heading' : to === 'pptx' ? 'A deck with a slide for each heading' : to === 'md' ? 'Markdown, with any pictures saved beside it in a ZIP' : to === 'tex' ? 'A plain LaTeX article you can compile or keep editing, with any pictures saved beside it in a ZIP' : a(name(to))]);
     rows.push(['Keeps', flat ? 'The words, in order, with list markers' : from === 'pptx' ? 'Slide titles as headings, bullets with their levels, tables, pictures and speaker notes' : (from === 'tex' ? 'Sections, formulas, figures and tables with the numbers LaTeX gives them, references filled in, lists, tables, links, footnotes, code, and the commands the file defines for itself' : 'Headings, real lists with their levels and numbers, tables, links, bold, italic, underline, strikethrough, code blocks, quotes and pictures') + (to === 'docx' ? '. Formulas become real Word equations you can edit' : to === 'md' || to === 'tex' ? '. Formulas are written as LaTeX' : ['pdf', 'html', 'epub'].includes(to) ? '. Formulas are drawn properly' : '')]);
     rows.push(['Drops', flat ? 'All formatting and pictures' : from === 'pptx' ? 'Slide design and positions. For a copy that looks like the slides, pick PDF' : (from === 'docx' ? (to === 'pdf' ? 'Headers, footers, text boxes’ positions and columns. The page size, margins and font are kept (Calibri, Cambria, Times and Arial are set in look-alike free fonts)' : 'Fonts, headers, footers, text boxes’ positions and page margins') : from === 'md' ? 'Pictures that are web links or separate files (their caption stays)' : from === 'tex' ? 'Pictures, bibliography files and other files the document pulls in, TikZ drawings, page layout and fonts. Packages are not run, so their special commands leave only their words' : 'Fonts, colours from style sheets and page layout') + (to === 'pdf' && from !== 'docx' ? '. Text is set in Noto Sans' : '')]);
   }

@@ -102,6 +102,10 @@ export function sampleInvoice(today = new Date()) {
   return inv;
 }
 
+// The e-invoice details (einvoice.js): addresses split into parts, IDs and the format. Every value a short string.
+export const EINVOICE_KEYS = ['format', 'sellerStreet', 'sellerCity', 'sellerPostcode', 'sellerCountry', 'sellerVatId', 'sellerRegistration', 'sellerContact', 'sellerPhone', 'sellerEmail', 'sellerEndpoint',
+  'buyerStreet', 'buyerCity', 'buyerPostcode', 'buyerCountry', 'buyerVatId', 'buyerReference', 'buyerEndpoint', 'deliveryDate', 'zeroCategory', 'exemptReason', 'payMeans'];
+
 // Makes any saved or imported object safe to draw: every field present and of the right kind.
 export function normalize(raw, today = new Date()) {
   const base = emptyInvoice(today), src = raw && typeof raw === 'object' ? raw : {};
@@ -132,6 +136,7 @@ export function normalize(raw, today = new Date()) {
   }));
   out.pay = { ...base.pay }; for (const key of Object.keys(base.pay)) if (src.pay && key in src.pay) out.pay[key] = str(src.pay[key]).slice(0, 140);
   if (!['none', 'epc', 'upi'].includes(out.pay.type)) out.pay.type = 'none';
+  if (src.einvoice && typeof src.einvoice === 'object') out.einvoice = Object.fromEntries(EINVOICE_KEYS.filter((k) => k in src.einvoice).map((k) => [k, str(src.einvoice[k]).slice(0, k === 'exemptReason' ? 300 : 200)]));
   out.settings = { ...base.settings, ...(src.settings && typeof src.settings === 'object' ? src.settings : {}) };
   if (!TEMPLATES.some((t) => t.id === out.settings.template)) out.settings.template = 'classic';
   if (!NUMBER_STYLES.some((s) => s.id === out.settings.numbers)) out.settings.numbers = 'en';

@@ -2,6 +2,7 @@
 // read back by invoice software), a few looks, and as many pages as the lines
 // need. Sums come from totals() in invoice-model.js, never from here.
 import { fitsStandard } from './pdf-edit.js';
+import { fontTracker } from './font-trim.js';
 import { LABELS, totals, formatMoney, formatDate, formatQuantity, formatNumber, labelOf, kindOf, templateOf, dueFor, currencyOf, payString, TERMS } from './invoice-model.js';
 
 const SIZES = { A4: [595.28, 841.89], Letter: [612, 792] };
@@ -9,16 +10,19 @@ const FILES = { sans: ['LiberationSans-Regular.ttf', 'LiberationSans-Bold.ttf', 
 const hex = (h) => { const n = parseInt(h, 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
 const tint = (h, k) => hex(h).map((v) => 1 - (1 - v) * k);
 
-export async function invoicePdf(invoice, libs) {
-  const inv = invoice, { PDFDocument, rgb } = await libs.pdfLib();
+// options.hybrid { xml, date }: make it a ZUGFeRD / Factur-X file (einvoice-pdf.js), which needs every font inside the file.
+export async function invoicePdf(invoice, libs, options = {}) {
+  const inv = invoice, lib = await libs.pdfLib(), { PDFDocument, rgb } = lib;
   const tpl = templateOf(inv), accentHex = inv.settings.accent || tpl.accent, face = FILES[inv.settings.font] ? inv.settings.font : tpl.font;
   const pdf = await PDFDocument.create({ updateMetadata: false });
   // Plain Latin text uses the fonts every PDF reader has, which keeps the file to a few kilobytes. Anything else (Greek, Cyrillic, a rupee sign) brings its own font.
   const words = [];
   JSON.stringify(inv, (key, value) => { if (key === 'logo') return undefined; if (typeof value === 'string') words.push(value); return value; });
-  const standard = fitsStandard((words.join(' ') + Object.values(LABELS).join(' ')).replace(/[\t\r]/g, ' ')) && fitsStandard(currencyOf(inv.currency).sign);
+  const standard = !options.hybrid && fitsStandard((words.join(' ') + Object.values(LABELS).join(' ')).replace(/[\t\r]/g, ' ')) && fitsStandard(currencyOf(inv.currency).sign);
   const STD = { sans: ['Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique'], serif: ['Times-Roman', 'Times-Bold', 'Times-Italic'], mono: ['Courier', 'Courier-Bold', 'Courier-Oblique'] };
   let kit = false;
+  // A font that travels inside the file is cut down to the letters the invoice uses (font-trim.js), so the file stays small.
+  const tracker = fontTracker();
   const embed = async (file) => { if (!kit) { pdf.registerFontkit(await libs.fontkit()); kit = true; } return pdf.embedFont(await libs.fontBytes(file), { subset: false, features: { liga: false, clig: false, dlig: false, calt: false } }); };
   const F = {};
   for (const [k, n] of [['r', 0], ['b', 1], ['i', 2]]) F[k] = standard ? await pdf.embedFont(STD[face][n]) : await embed(FILES[face][n]);
@@ -40,6 +44,7 @@ export async function invoicePdf(invoice, libs) {
     text = clean(text);
     if (!text) return;
     const tw = width(text, size, font), at = align === 'right' ? x + w - tw : align === 'center' ? x + (w - tw) / 2 : x;
+    if (!standard) tracker.use(font, text);
     page.drawText(text, { x: at, y: top - size * 0.8, size, font, color });
   };
   function wrap(text, size, max, font = F.r) {
@@ -200,6 +205,9 @@ export async function invoicePdf(invoice, libs) {
     rule(sx, W - M, lineY, grey, 0.75); draw('Signature', sx, lineY - 4, { size: base - 1.5, color: grey });
   }
   if (pages.length > 1) pages.forEach((p, i) => { page = p; draw(inv.number + '  ·  ' + L('page') + ' ' + (i + 1) + ' / ' + pages.length, M, M - 6, { size: base - 1.5, color: grey, align: 'right', w: W - 2 * M }); });
-  pdf.setTitle(clean(kindOf(inv).name + ' ' + inv.number));
+  if (!standard) { for (const font of new Set(Object.values(F))) tracker.use(font, ' '); tracker.trim(); }
+  const docTitle = clean(kindOf(inv).name + ' ' + inv.number);
+  pdf.setTitle(docTitle);
+  if (options.hybrid) { const { attachEinvoice } = await import('./einvoice-pdf.js'); attachEinvoice(pdf, lib, { ...options.hybrid, title: docTitle }); }
   return { bytes: await pdf.save(), pages: pages.length };
 }

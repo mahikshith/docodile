@@ -1,3 +1,4 @@
+import { note } from './log.js';
 // The status pill that drops in at the top of the screen while a file is worked on.
 const $ = (id) => document.getElementById(id);
 let timer, saved = null;
@@ -90,6 +91,7 @@ export const lastSaved = () => saved;
 export function saveBlob(blob, name) {
   if (lastClicked?.classList.contains('is-working')) mark('done');
   saved = { blob, name, at: Date.now() };
+  note('save', 'Saved a file', { kind: (/\.([A-Za-z0-9]{1,8})$/.exec(String(name || '')) || [])[1] || blob?.type || '', bytes: blob?.size || 0, tool: location.hash.split('?')[0] });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a'); link.href = url; link.download = name;
   document.body.append(link); link.click(); link.remove();

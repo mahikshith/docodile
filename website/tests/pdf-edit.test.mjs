@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyEdits, viewOf, untouchedOrder, fitsStandard, plainToTex } from '../dist/pdf-edit.js';
-import { PDFDocument, PDFName, degrees } from '../dist/vendor/pdf-lib.esm.min.js';
+import { PDFDocument, PDFName, PDFString, PDFDict, degrees } from '../dist/vendor/pdf-lib.esm.min.js';
 
 async function sample(pages = 3) {
   const doc = await PDFDocument.create({ updateMetadata: false });
@@ -379,3 +379,65 @@ test('a footnote under a page painted white stays where it is when the text abov
     } finally { rmSync(dir, { recursive: true, force: true }); }
   }
 });
+
+// ---------- Links, fields and comments move with their part of the page ----------
+
+async function linked() {
+  const doc = await PDFDocument.create({ updateMetadata: false });
+  const page = doc.addPage([200, 300]), other = doc.addPage([200, 300]);
+  page.drawText('A link here', { x: 20, y: 243, size: 10 });
+  page.drawText('Stays', { x: 20, y: 280, size: 10 });
+  other.drawText('Second page', { x: 20, y: 280, size: 10 });
+  const add = (dict) => page.node.addAnnot(doc.context.register(doc.context.obj(dict)));
+  add({ Type: 'Annot', Subtype: 'Link', Rect: [20, 240, 120, 255], Border: [0, 0, 0], P: page.ref, A: { Type: 'Action', S: 'URI', URI: PDFString.of('https://example.org/') } });
+  add({ Type: 'Annot', Subtype: 'Highlight', Rect: [20, 240, 80, 255], QuadPoints: [20, 255, 80, 255, 20, 240, 80, 240] });
+  add({ Type: 'Annot', Subtype: 'Link', Rect: [20, 275, 60, 290], Border: [0, 0, 0], A: { Type: 'Action', S: 'URI', URI: PDFString.of('https://example.org/stays') } });
+  const field = doc.getForm().createTextField('name');
+  field.addToPage(page, { x: 130, y: 240, width: 50, height: 15 });
+  return doc.save();
+}
+const notesOn = (doc, n) => { const list = doc.getPage(n).node.Annots(); const out = []; for (let i = 0; list && i < list.size(); i++) { const d = list.lookup(i, PDFDict); out.push({ kind: d.lookup(PDFName.of('Subtype'), PDFName).decodeText(), rect: d.lookup(PDFName.of('Rect'), PDFArray).asArray().map((v) => Math.round(v.asNumber() * 100) / 100), quad: d.lookupMaybe(PDFName.of('QuadPoints'), PDFArray)?.asArray().map((v) => v.asNumber()), dict: d }); } return out; };
+
+test('a link, a highlight and a form field slide down with the lines they sit on; a link above stays', async () => {
+  const report = {};
+  // The band from 40 to 62 points below the top (the linked line) moves 50 points down.
+  const edited = await PDFDocument.load(await applyEdits([await linked()], [{ index: 0 }, { index: 1 }], [{ page: 0, type: 'shift', x: 10, y: 40, w: 180, h: 22, dy: 50 }], { report }), { updateMetadata: false });
+  const notes = notesOn(edited, 0);
+  assert.deepEqual(notes.map((n) => n.kind), ['Link', 'Highlight', 'Link', 'Widget']);
+  assert.deepEqual(notes[0].rect, [20, 190, 120, 205]);
+  assert.deepEqual(notes[1].rect, [20, 190, 80, 205]);
+  assert.deepEqual(notes[1].quad, [20, 205, 80, 205, 20, 190, 80, 190]);
+  assert.deepEqual(notes[2].rect, [20, 275, 60, 290]);
+  // pdf-lib draws a field's box half a point wider than asked, for its border.
+  assert.deepEqual(notes[3].rect, [129.5, 189.5, 180.5, 205.5]);
+  assert.equal(report.links, 3);
+  assert.equal(edited.getForm().getTextField('name').getName(), 'name');
+});
+
+test('a link whose lines go to another page goes with them, and one on a part that is taken away is removed', async () => {
+  const pages = [{ index: 0 }, { index: 1 }];
+  const sent = await PDFDocument.load(await applyEdits([await linked()], pages, [{ page: 0, type: 'shift', x: 10, y: 40, w: 100, h: 22, dy: -20, to: 1 }]), { updateMetadata: false });
+  // The field at x 130 is outside the part and stays; the link and the highlight go to page two, 20 points higher.
+  assert.deepEqual(notesOn(sent, 0).map((n) => n.kind), ['Link', 'Widget']);
+  const there = notesOn(sent, 1);
+  assert.deepEqual(there.map((n) => n.kind).sort(), ['Highlight', 'Link']);
+  const link = there.find((n) => n.kind === 'Link');
+  assert.deepEqual(link.rect, [20, 260, 120, 275]);
+  assert.equal(link.dict.get(PDFName.of('P')), sent.getPage(1).ref);
+  const gone = await PDFDocument.load(await applyEdits([await linked()], pages, [{ page: 0, type: 'shift', x: 10, y: 40, w: 180, h: 22, drop: true }]), { updateMetadata: false });
+  // Only the link goes: a field or a comment is the reader's own and is left for them.
+  assert.deepEqual(notesOn(gone, 0).map((n) => n.kind), ['Highlight', 'Link', 'Widget']);
+  assert.deepEqual(notesOn(gone, 0)[1].rect, [20, 275, 60, 290]);
+});
+
+test('on a page the file shows turned, a link still lands on its lines', async () => {
+  const doc = await PDFDocument.load(await linked(), { updateMetadata: false });
+  doc.getPage(0).setRotation(degrees(90));
+  // Turned a quarter: the view is 300 wide and 200 tall, and the linked line runs down the right-hand side.
+  const edited = await PDFDocument.load(await applyEdits([await doc.save()], [{ index: 0 }, { index: 1 }], [{ page: 0, type: 'shift', x: 230, y: 0, w: 30, h: 200, dx: -40 }]), { updateMetadata: false });
+  const notes = notesOn(edited, 0);
+  // 40 points left in the view is 40 points down the file's own page.
+  assert.deepEqual(notes[0].rect, [20, 200, 120, 215]);
+  assert.deepEqual(notes[2].rect, [20, 275, 60, 290]);
+});
+

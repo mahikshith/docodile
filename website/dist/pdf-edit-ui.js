@@ -3,7 +3,7 @@
 // items into the file when it is saved. Nothing in the file changes before then.
 import * as libs from './libs.js';
 import { loadForReading } from './conv-pdf.js';
-import { applyEdits, plainToTex, FORMULA_PIECES, FACES, LINE, faceFor, turnItem } from './pdf-edit.js';
+import { applyEdits, plainToTex, FORMULA_PIECES, FACES, LINE, faceFor, turnItem, ownTable, plainFontName, learnSpacing } from './pdf-edit.js';
 import { saveBlob } from './island.js';
 import { handToWrite } from './write-ui.js';
 import { ocrLanguage, ocrLanguagePicker } from './ocr-note.js';
@@ -30,7 +30,7 @@ const TOOLS = [
 ];
 const DRAGGED = ['highlight', 'whiteout', 'rect', 'ellipse', 'line', 'arrow'];
 const MAX_PAGES = 300, MAX_BYTES = 150_000_000;
-let nextId = 1;
+let nextId = 1, ownCount = 0;
 const faces = new Map();
 
 // The same font files the saved PDF uses, so text sits where it will be saved.
@@ -46,11 +46,108 @@ function loadFace(name) {
   return done;
 }
 
+// The pieces of a line's text (as lineText writes it) and where each was drawn:
+// [{ from, to, x, width }], `from` and `to` indices into the trimmed text.
+// A line with a wide empty stretch in it is several things to change, not one: a name on the left and a date on the
+// right, a label and its value, the cells of a table row. Each piece keeps its own type size. Which pieces end
+// flush right is worked out afterwards from the other lines on the page. Lines read from a scan are left whole.
+// A stretch counts as wide from 2.5 em; from 1 em when no other gap in the line comes near it (a tab, not a line
+// stretched to its margins, whose gaps are all wide together).
+const WIDE_GAP = 2.5, TAB_GAP = 1, NEAR_TAB = 0.5;
+// Word files give the hyphen three characters at once (hyphen, soft hyphen, hyphen): that is one hyphen.
+const HYPHENS = /[-\u2010\u2011]?\u00AD[\u2010\u2011-]|-[\u2010\u2011]/g;
+const tidy = (raw) => raw.spans?.some((s) => s.text.includes('\u00AD') || /-[\u2010\u2011]/.test(s.text)) ? { ...raw, spans: raw.spans.map((s) => ({ ...s, text: s.text.replace(HYPHENS, '-') })) } : raw;
+function splitWide(raw) {
+  if (raw.ink || !raw.spans || raw.spans.length < 2) return [raw];
+  const spans = raw.spans.filter((s) => s.text.trim()).sort((a, b) => a.x - b.x);
+  if (spans.length < 2) return [raw];
+  const gaps = [];
+  let end = spans[0].x + spans[0].width;
+  for (const s of spans.slice(1)) { gaps.push((s.x - end) / Math.max(s.size, raw.size)); end = Math.max(end, s.x + s.width); }
+  const stretched = gaps.some((g) => g > NEAR_TAB && g <= TAB_GAP), wide = stretched ? WIDE_GAP : TAB_GAP;
+  const parts = [[spans[0]]];
+  spans.slice(1).forEach((s, k) => { if (gaps[k] > wide) parts.push([s]); else parts[parts.length - 1].push(s); });
+  if (parts.length < 2) return [raw];
+  // The blanks between words go with the piece they are in.
+  const blanks = raw.spans.filter((s) => !s.text.trim());
+  return parts.map((part, k) => {
+    const x = part[0].x, right = Math.max(...part.map((s) => s.x + s.width)), weight = new Map();
+    for (const s of part) weight.set(s.size, (weight.get(s.size) || 0) + s.text.length);
+    const size = [...weight].sort((a, b) => b[1] - a[1])[0][0], main = part.find((s) => s.size === size);
+    const all = [...part, ...blanks.filter((b) => b.x > x && b.x + b.width < right)].sort((a, b) => a.x - b.x);
+    return { ...raw, x, width: right - x, size, y: Number.isFinite(main.y) ? main.y : raw.y, spans: all, piece: true, ...(k < parts.length - 1 ? { limit: parts[k + 1][0].x - size } : { ends: true }), ...(k ? { floor: Math.max(...parts[k - 1].map((s) => s.x + s.width)) + size } : {}) };
+  });
+}
+function letterSpans(raw) {
+  const out = [];
+  let text = '';
+  raw.spans.forEach((s, n) => {
+    const prev = raw.spans[n - 1];
+    if (prev && !/\s$/.test(text) && s.x - (prev.x + prev.width) > s.size * 0.15) text += ' ';
+    out.push({ from: text.length, to: text.length + s.text.length, x: s.x, width: s.width });
+    text += s.text;
+  });
+  const lead = text.length - text.trimStart().length;
+  return out.map((p) => ({ ...p, from: p.from - lead, to: p.to - lead }));
+}
+
+// The spans of a line's text with letters in them, where each is in the text lineText writes (trimmed), and its look:
+// pdf.js's font object, bold, italic, colour, its size as a share of the line's (1 within 5%) and how far it is
+// raised or lowered (in em of the line's size; 0 unless it is a superscript, a subscript or clearly off the line).
+function spanLooks(raw, size, y) {
+  const out = [];
+  let text = '';
+  raw.spans.forEach((s, n) => {
+    const prev = raw.spans[n - 1];
+    if (prev && !/\s$/.test(text) && s.x - (prev.x + prev.width) > s.size * 0.15) text += ' ';
+    if (s.text.trim()) {
+      const k = s.size / size, dy = Number.isFinite(s.y) && Number.isFinite(y) ? (y - s.y) / size : 0;
+      out.push({ from: text.length + s.text.length - s.text.trimStart().length, to: text.length + s.text.trimEnd().length, look: { fid: s.fid || '', b: !!s.b, i: !!s.i, color: /^[0-9a-f]{6}$/i.test(s.color || '') ? s.color.toLowerCase() : '000000', k: Number.isFinite(k) && Math.abs(k - 1) > 0.05 ? Math.round(k * 1000) / 1000 : 1, rise: s.sup || s.sub || Math.abs(dy) > 0.12 ? Math.round(dy * 1000) / 1000 : 0, font: s.font || '', serif: !!s.serif, mono: !!s.mono } });
+    }
+    text += s.text;
+  });
+  const lead = text.length - text.trimStart().length;
+  return out.map((p) => ({ ...p, from: p.from - lead, to: p.to - lead }));
+}
+const lookKey = (l) => [l.fid, l.b, l.i, l.color, l.k, l.rise].join('|');
+// Runs of letters in one style, [[letters, style], …], from a style per letter.
+function packRuns(marks) {
+  const out = [];
+  for (const s of marks) { const last = out[out.length - 1]; if (last && last[1] === s) last[0]++; else out.push([1, s]); }
+  return out;
+}
+// The styles of a paragraph's lines joined the way joinLines joins their text.
+function joinRuns(texts, runs) {
+  const marks = [];
+  let text = '';
+  texts.forEach((t, k) => {
+    const own = runs[k] ? runs[k].flatMap(([n, s]) => new Array(n).fill(s)) : new Array(t.length).fill(0);
+    if (!k) { text = t; marks.push(...own); return; }
+    if (/[a-z]-$/.test(text) && /^[a-z]/.test(t)) { text = text.slice(0, -1); marks.pop(); } else { text += ' '; marks.push(marks[marks.length - 1] ?? 0); }
+    text += t; marks.push(...own);
+  });
+  return packRuns(marks);
+}
+
+// A paragraph's lines as one text: a word broken with a hyphen at a line's end is joined again.
+function joinLines(parts) {
+  let text = '';
+  parts.forEach((t, k) => { if (!k) text = t; else if (/[a-z]-$/.test(text) && /^[a-z]/.test(t)) text = text.slice(0, -1) + t; else text += ' ' + t; });
+  return text;
+}
+// Pinned lines: how far a line's gaps may change before it is not pinned (shares of the space).
+// A line in the file's own font whose words' places were read may start tighter or looser (TeX shrinks
+// and stretches lines, and stretches more after a sentence); the file's own places are written for it anyway.
+const PIN_NARROW = 0.25, PIN_WIDE = 0.6, PIN_TIGHT = 0.4, PIN_LOOSE = 1;
+
 export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
-  const S = { sources: [], readers: [], names: [], pages: [], items: [], blobs: new Map(), tool: 'select', selected: null, zoom: 1.25, undo: [], redo: [], lines: new Map(), scans: new Set(), reading: null, dirty: false };
+  // `own` holds the file's own fonts a changed paragraph can be written with (by id; items keep only the id, so undo keeps them), `ownFonts` the search for each, by PDF and pdf.js font.
+  const S = { sources: [], readers: [], names: [], pages: [], items: [], blobs: new Map(), tool: 'select', selected: null, zoom: 1.25, undo: [], redo: [], lines: new Map(), scans: new Set(), reading: null, dirty: false, own: new Map(), ownFonts: new Map(), glyphs: new Map() };
   const status = note(''), entryStatus = note('');
   status.classList.add('pe-status');
   const say = (text, bad = false) => { for (const n of [status, entryStatus]) { n.textContent = text; n.classList.toggle('dev-bad', bad); } };
+  // A status line that names letters the person typed: each is marked as typed input, which also keeps the line out of the log.
+  const sayTyped = (before, letters, after) => { for (const n of [status, entryStatus]) { n.replaceChildren(before, ...letters.flatMap((ch, i) => [...(i ? [i === letters.length - 1 ? ' or ' : ', '] : []), el('kbd', {}, ch)]), after); n.classList.remove('dev-bad'); } };
 
   // ---------- History ----------
   const snapshot = () => JSON.stringify({ pages: S.pages.map(({ key, src, index, turn, blank, vw, vh, base, flowTo, flowFrom }) => ({ key, src, index, turn, blank, vw, vh, base, flowTo, flowFrom })), items: S.items });
@@ -71,9 +168,9 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     say('Opening ' + file.name + '…');
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const reader = await loadForReading(bytes);
+      const reader = await loadForReading(bytes, { fontExtraProperties: true });
       if (S.pages.length + reader.numPages > MAX_PAGES) { await reader.destroy(); say('This editor takes up to ' + MAX_PAGES + ' pages. Split the PDF first.', true); return; }
-      if (first) { for (const r of S.readers) r.destroy(); Object.assign(S, { sources: [], readers: [], names: [], pages: [], items: [], selected: null, undo: [], redo: [], dirty: false }); S.lines.clear(); S.scans.clear(); S.blobs.clear(); scanLanguage.hidden = true; }
+      if (first) { for (const r of S.readers) r.destroy(); Object.assign(S, { sources: [], readers: [], names: [], pages: [], items: [], selected: null, undo: [], redo: [], dirty: false }); S.lines.clear(); S.scans.clear(); S.blobs.clear(); S.own.clear(); S.ownFonts.clear(); S.glyphs.clear(); scanLanguage.hidden = true; }
       else remember();
       const src = S.sources.length;
       S.sources.push(bytes); S.readers.push(reader); S.names.push(file.name);
@@ -217,18 +314,27 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     const by = item.band ? { dx: 0, dy: dyOf(item) } : carryOf(item);
     node.style.left = px(x - pad + by.dx); node.style.top = px(y - pad + by.dy);
     if (item.type === 'text') {
-      const face = FACES[item.font] || FACES.sans;
+      const face = FACES[item.font] || FACES.sans, own = ownOf(item);
       node.style.fontSize = px(item.size); node.style.lineHeight = String(item.lead || LINE);
-      node.style.fontFamily = '"' + face.css + '", ' + face.generic;
+      // The file's own font first: its unicode-range lists only the letters it can write, so the browser takes every other one from the stand-in.
+      node.style.fontFamily = (own ? '"' + own.family + '", ' : '') + '"' + face.css + '", ' + face.generic;
+      node.classList.toggle('pe-own', !!own);
+      node.style.wordSpacing = own?.gap ? own.gap + 'em' : '';
+      node.style.letterSpacing = own && item.track ? item.track + 'em' : '';
       node.style.fontWeight = item.bold ? '700' : '400'; node.style.fontStyle = item.italic ? 'italic' : 'normal';
       node.style.color = item.color || '#000000';
       node.style.width = item.wrap ? px(item.w) : 'auto';
       node.classList.toggle('pe-wrap', !!item.wrap); node.classList.toggle('pe-justify', !!item.justify);
+      layPins(node, item);
     } else {
       if (item.type === 'table') { node.style.fontSize = px(item.size); node.style.color = item.color || '#000000'; node.style.borderColor = item.stroke || '#000000'; }
       node.style.width = px(Math.max(1, Math.abs(item.w)) + pad * 2); node.style.height = px(Math.max(1, Math.abs(item.h) + shrinkOf(item)) + pad * 2);
       node.style.opacity = String(item.opacity ?? 1);
-      if (item.type === 'whiteout') node.style.backgroundColor = item.fill || '#ffffff';
+      if (item.type === 'whiteout') {
+        const fill = item.fill || '#ffffff', rows = item.group ? coverRows(item) : null, H = Math.max(1, item.h + shrinkOf(item)), at = (v) => Math.max(0, Math.min(100, (v - item.y) / H * 100)).toFixed(3) + '%';
+        node.style.backgroundColor = rows ? 'transparent' : fill;
+        node.style.backgroundImage = rows && rows.length ? 'linear-gradient(to bottom, ' + rows.map(([a, b]) => 'transparent ' + at(a) + ', ' + fill + ' ' + at(a) + ', ' + fill + ' ' + at(b) + ', transparent ' + at(b)).join(', ') + ')' : '';
+      }
       if (item.type === 'highlight') node.style.backgroundColor = item.fill || '#ffe14d';
     }
   }
@@ -239,9 +345,14 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     let node;
     if (item.type === 'text') {
       node = el('div', { class: 'pe-item pe-text', 'data-id': item.id, spellcheck: 'false', role: 'textbox', 'aria-label': 'Text on the page' });
-      node.textContent = item.text;
-      node.addEventListener('input', () => { item.text = node.innerText.replace(/\n$/, ''); S.dirty = true; if (item.band && Math.abs(heightOf(node, item.page) - (item.hNow ?? item.h0)) > 0.5) reflow(item.page); });
-      node.addEventListener('blur', () => { node.removeAttribute('contenteditable'); if (!item.text.replace(/^(\u2022|\d+[.)])\s*$/, '').trim()) removeItem(item.id, false); });
+      fillText(node, item);
+      // While a word is being composed (an input method), the box is left alone; it is looked at when the word is done.
+      let composing = false;
+      const changed = () => { if (item.pins) syncPins(item, node); else { item.text = node.innerText.replace(/\n$/, ''); readTail(item, node); } S.dirty = true; if (item.band && Math.abs(heightOf(node, item.page) - (item.hNow ?? item.h0)) > 0.5) reflow(item.page); sayLacking(item); };
+      node.addEventListener('input', (event) => { if (composing || event.isComposing) return; changed(); });
+      node.addEventListener('compositionstart', () => { composing = true; });
+      node.addEventListener('compositionend', () => { composing = false; changed(); });
+      node.addEventListener('blur', () => { if (unsettled?.node === node) settleLine(); node.removeAttribute('contenteditable'); if (!item.text.replace(/^(\u2022|\d+[.)])\s*$/, '').trim()) { removeItem(item.id, false); return; } if (item.links) measureLinks(item, node); });
       // In a list, Enter starts the next point: a bullet, or the next number.
       node.addEventListener('keydown', (event) => {
         if (event.key !== 'Enter' || event.shiftKey || !getSelection().rangeCount) return;
@@ -251,7 +362,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
         event.preventDefault();
         document.execCommand('insertText', false, '\n' + (mark[2] ? Number(mark[2]) + 1 + mark[3] + ' ' : '\u2022 '));
       });
-      node.addEventListener('paste', (event) => { event.preventDefault(); const text = (event.clipboardData.getData('text/plain') || '').replace(/\r/g, ''); const sel = getSelection(); if (!sel.rangeCount) return; sel.deleteFromDocument(); sel.getRangeAt(0).insertNode(document.createTextNode(text)); sel.collapseToEnd(); item.text = node.innerText.replace(/\n$/, ''); });
+      node.addEventListener('paste', (event) => { event.preventDefault(); const text = (event.clipboardData.getData('text/plain') || '').replace(/\r/g, ''); const sel = getSelection(); if (!sel.rangeCount) return; sel.deleteFromDocument(); sel.getRangeAt(0).insertNode(document.createTextNode(text)); sel.collapseToEnd(); changed(); });
     } else if (item.type === 'image') {
       node = el('div', { class: 'pe-item pe-image', 'data-id': item.id });
       const blob = S.blobs.get(item.blob);
@@ -277,7 +388,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   }
   const nodeOf = (id) => pagesBox.querySelector('[data-id="' + id + '"]');
   // A paragraph opened for a change and left exactly as it was goes back to the page's own words.
-  const stateOf = (item) => JSON.stringify([item.text, item.size, item.font, !!item.bold, !!item.italic, item.color, item.x, item.y, item.w, !!item.justify, item.lead]);
+  const stateOf = (item) => JSON.stringify([item.text, item.size, item.font, !!item.bold, !!item.italic, item.color, item.x, item.y, item.w, !!item.justify, item.lead, !!item.useOwn]);
   function putBack(id, next = null) {
     const item = find(id), other = next && find(next);
     if (!item || !item.from || item.type !== 'text' || item.asWas !== stateOf(item) || (other && other.group === item.group)) return;
@@ -331,12 +442,31 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     const read = await helpers.extractPage(page, pdfjs, { images: false });
     if (!read.lines.length) { S.scans.add(p.key); scanLanguage.hidden = false; return []; }
     const usable = read.lines.filter((l) => !l.angle && l.spans?.length && helpers.lineText(l).trim());
-    const blocks = blocksFrom(p, usable, helpers);
+    // Where the glyphs were really drawn, to correct line widths that pdf.js leaves short.
+    let placed = [];
+    try { placed = await glyphsOf(p); } catch { /* the widths as read, then */ }
+    const blocks = blocksFrom(p, usable, helpers, placed);
     S.lines.set(p.key, blocks);
     return blocks;
   }
-  function blocksFrom(p, usable, { lineText, regions, looksSerif }) {
-    const blocks = [];
+  // How wide a line really is, from the drawn glyphs. pdf.js gives some letters no width (a hyphen filed as a soft
+  // hyphen), which leaves the line short: its last letters would then stay uncovered and a flush-right line would
+  // not be pinned. Only ever longer than what was read, by less than two letters' height, and never across a wide gap.
+  function trueWidth(line, placed) {
+    const size = line.size, end0 = line.x + line.width;
+    let end = null;
+    for (const g of placed) {
+      if (g.space || Math.abs(g.from[1] - line.y) > size * 0.35 || Math.abs(g.to[1] - g.from[1]) > size * 0.02 || g.from[0] < line.x - size * 0.3 || g.from[0] > end0 + size * 2) continue;
+      if (g.from[0] <= end0 + size * 0.05) end = Math.max(end ?? -Infinity, g.to[0]);
+    }
+    if (end === null) return line.width;
+    // Glyphs that start after the end as read join only while they follow on closely.
+    const after = placed.filter((g) => !g.space && Math.abs(g.from[1] - line.y) <= size * 0.35 && Math.abs(g.to[1] - g.from[1]) <= size * 0.02 && g.from[0] > end0 + size * 0.05 && g.from[0] < end0 + size * 2).sort((a, b) => a.from[0] - b.from[0]);
+    for (const g of after) { if (g.from[0] - end > size * 0.3) break; end = Math.max(end, g.to[0]); }
+    return end > end0 + 0.3 && end < end0 + size * 2 ? end - line.x : line.width;
+  }
+  function blocksFrom(p, usable, { lineText, regions, looksSerif }, placed = []) {
+    const blocks = [], columnEdge = new Map();
     // Columns are read one at a time, so a paragraph never runs across the gutter.
     const [pw] = baseSize(p);
     const columns = regions(usable).filter((c) => c.length).map((c) => ({ lines: c, x0: Math.min(...c.map((l) => l.x)), x1: Math.max(...c.map((l) => l.x + l.width)), y0: Math.min(...c.map((l) => l.y)), y1: Math.max(...c.map((l) => l.y)) }));
@@ -347,23 +477,35 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
       const band = [lefts.length ? Math.max(...lefts) : 0, rights.length ? Math.min(...rights) : pw];
       const column = col.lines, edge = col.x1;
       let last = null;
-      for (const raw of [...column].sort((a, b) => a.y - b.y || a.x - b.x)) {
+      for (const raw of column.map(tidy).flatMap(splitWide).sort((a, b) => a.y - b.y || a.x - b.x)) {
         const spans = raw.spans.filter((s) => s.text.trim());
         if (!spans.length) continue;
-        const fonts = new Map();
-        for (const s of spans) fonts.set(s.font || '', (fonts.get(s.font || '') || 0) + s.text.length);
-        const font = [...fonts].sort((a, b) => b[1] - a[1])[0][0];
-        const line = { x: raw.x, y: raw.y, width: raw.width, size: raw.size, ink: raw.ink, text: lineText(raw), font, b: spans.every((s) => s.b), i: spans.every((s) => s.i), mono: spans.every((s) => s.mono), serif: spans.filter((s) => s.serif || looksSerif(s.font)).length * 2 > spans.length, color: spans[0].color || '', paper: raw.paper };
+        const fonts = new Map(), ids = new Map();
+        for (const s of spans) { fonts.set(s.font || '', (fonts.get(s.font || '') || 0) + s.text.length); ids.set(s.fid || '', (ids.get(s.fid || '') || 0) + s.text.length); }
+        const font = [...fonts].sort((a, b) => b[1] - a[1])[0][0], fid = [...ids].sort((a, b) => b[1] - a[1])[0][0];
+        // `fid` is pdf.js's own name for the line's main font (to write with it again), `xs` the pieces of `text` and where each was drawn.
+        const line = { x: raw.x, y: raw.y, width: placed.length && !raw.ink ? trueWidth(raw, placed) : raw.width, size: raw.size, ink: raw.ink, text: lineText(raw), xs: letterSpans(raw), looks: raw.ink ? [] : spanLooks(raw, raw.size, raw.y), font, fid, b: spans.every((s) => s.b), i: spans.every((s) => s.i), mono: spans.every((s) => s.mono), serif: spans.filter((s) => s.serif || looksSerif(s.font)).length * 2 > spans.length, color: spans[0].color || '', paper: raw.paper };
         const prev = last?.lines[last.lines.length - 1], step = prev ? line.y - prev.y : 0;
         // The same type, the same pitch, a full line above and no new indent or bullet: the paragraph goes on.
-        const follows = prev && Math.abs(prev.size - line.size) < Math.max(0.6, line.size * 0.12) && prev.b === line.b && prev.mono === line.mono
+        const follows = prev && !last.piece && !raw.piece && Math.abs(prev.size - line.size) < Math.max(0.6, line.size * 0.12) && prev.b === line.b && prev.mono === line.mono
           && step > line.size * 0.6 && step < line.size * 1.75 && (last.lines.length < 2 || Math.abs(step - last.pitch) < line.size * 0.18)
           && prev.x + prev.width + (line.text.trim().split(' ')[0].length + 1) * line.width / Math.max(1, line.text.length) > edge - line.size * 0.5
           && line.x < last.left + line.size * 0.6 && line.x > last.left - line.size * (last.lines.length < 2 ? 3 : 0.6)
           && !/^\s*([•◦▪●○■–-]|\(?\d{1,3}[.)])\s/.test(line.text);
         if (follows) { last.lines.push(line); last.pitch = step; last.left = last.lines.length === 2 ? line.x : Math.min(last.left, line.x); last.x = Math.min(last.x, line.x); last.width = Math.max(...last.lines.map((l) => l.x + l.width)) - last.x; }
-        else blocks.push(last = { x: line.x, left: line.x, width: line.width, pitch: 0, band, edge, lines: [line] });
+        // A piece of a split line: nothing joins it, it may grow as far as the next piece, and the last piece ends flush right.
+        else { blocks.push(last = { x: line.x, left: line.x, width: line.width, pitch: 0, band, edge: Math.min(edge, raw.limit ?? Infinity), lines: [line], ...(raw.piece ? { piece: true, floor: raw.floor ?? band[0], ...(raw.ends ? { ends: true } : {}) } : {}) }); columnEdge.set(last, edge); }
       }
+    }
+    // A piece ends flush right when its right end lines up with other lines' right ends more than its left end does
+    // with their left ends (dates down the right margin, labels set against a column); the line's last piece also
+    // when nothing lines up either way and it reaches the column's edge.
+    const everyLine = blocks.flatMap((b) => b.lines.map((l) => ({ b, x: l.x, right: l.x + l.width })));
+    for (const block of blocks) {
+      if (!block.piece) continue;
+      const l = block.lines[0], right = l.x + l.width, others = everyLine.filter((o) => o.b !== block);
+      const lefts = others.filter((o) => Math.abs(o.x - l.x) < 1).length, rights = others.filter((o) => Math.abs(o.right - right) < 1).length;
+      if (rights > lefts || (rights === lefts && block.ends && Math.abs(right - columnEdge.get(block)) < 2)) block.flush = true;
     }
     for (const block of blocks) {
       const first = block.lines[0], end = block.lines[block.lines.length - 1], full = block.lines.slice(0, -1);
@@ -371,6 +513,33 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
       // Read from a scan: the ink's own box is surer than the type's.
       if (block.lines.every((l) => l.ink)) { block.top = Math.min(block.top, ...block.lines.map((l) => l.ink[1])); block.cut = Math.max(block.cut, ...block.lines.map((l) => l.ink[3])); }
       block.justify = full.length >= 2 && full.every((l) => Math.abs(l.x + l.width - (block.x + block.width)) < 1.5);
+      // Each line's runs of letters in one look, as indices into the block's styles; style 0 is the block's main look
+      // (the font most of its letters are in, the first line's weight, slant and colour), which the changed paragraph takes.
+      const fids = new Map();
+      for (const l of block.lines) if (l.fid) fids.set(l.fid, (fids.get(l.fid) || 0) + l.text.length);
+      const main = { fid: [...fids].sort((a, b) => b[1] - a[1])[0]?.[0] || '', b: !!first.b, i: !!first.i, color: /^[0-9a-f]{6}$/i.test(first.color || '') ? first.color.toLowerCase() : '000000', k: 1, rise: 0 };
+      const styles = [main], keys = new Map([[lookKey(main), 0]]);
+      for (const l of block.lines) {
+        const marks = new Array(l.text.length).fill(-1);
+        for (const p of l.looks || []) {
+          const key = lookKey(p.look);
+          if (!keys.has(key)) { keys.set(key, styles.length); styles.push({ ...p.look, serif: p.look.serif || looksSerif(p.look.font) }); }
+          marks.fill(keys.get(key), Math.max(0, p.from), Math.min(marks.length, p.to));
+        }
+        // Spaces between spans go with the letters around them; between two looks, with the main one when either is it
+        // (the space after a footnote mark or a bold lead-in is an ordinary space), otherwise with the letters before.
+        for (let i = 0; i < marks.length; i++) {
+          if (marks[i] >= 0) continue;
+          let j = i;
+          while (j < marks.length && marks[j] < 0) j++;
+          const before = i ? marks[i - 1] : -1, after = j < marks.length ? marks[j] : -1;
+          marks.fill(before === after || after < 0 ? Math.max(0, before) : before < 0 ? after : before === 0 || after === 0 ? 0 : before, i, j);
+          i = j - 1;
+        }
+        l.runs = packRuns(marks.map((m) => Math.max(0, m)));
+        delete l.looks;
+      }
+      block.styles = styles;
     }
     return blocks;
   }
@@ -509,52 +678,642 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   }
   async function replaceBlock(p, block, n) {
     remember();
+    const placing = block.scan ? null : glyphsOf(p);
     const first = block.lines[0], last = block.lines[block.lines.length - 1];
     const font = faceFor(first.font, { serif: first.serif, mono: first.mono });
     await loadFace(font);
     const many = block.lines.length > 1;
     const lead = many ? Math.max(1, Math.min(2.2, (last.y - first.y) / (block.lines.length - 1) / first.size)) : LINE;
-    const top = first.y - first.size * (FACES[font].base + (lead - LINE) / 2), group = 'g' + nextId++;
-    const text = block.lines.map((l) => l.text.trim()).reduce((all, t) => !all ? t : /[a-z]-$/.test(all) && /^[a-z]/.test(t) ? all.slice(0, -1) + t : all + ' ' + t, '');
+    // The paragraph's words as one text; `starts` is where each line begins in it.
+    let text = '';
+    const starts = [];
+    for (const l of block.lines) {
+      const t = l.text.trim();
+      if (!text) { starts.push(0); text = t; } else if (/[a-z]-$/.test(text) && /^[a-z]/.test(t)) { starts.push(text.length - 1); text = text.slice(0, -1) + t; } else { starts.push(text.length + 1); text += ' ' + t; }
+    }
+    // The file's own font, when it has most of the paragraph's letters: then the baseline is where the browser puts it for that font.
+    const fids = new Map();
+    for (const l of block.lines) if (l.fid) fids.set(l.fid, (fids.get(l.fid) || 0) + l.text.length);
+    const ownId = block.scan ? null : await ownFontFor(p, [...fids].sort((a, b) => b[1] - a[1])[0]?.[0], text, font);
+    const own = ownId ? S.own.get(ownId) : null;
+    // Words in another look than the paragraph's main one (a bold lead-in, italics, a second weight, a link's colour, a
+    // raised footnote number) keep it: each look is a style, written with the file's own font for it when that font
+    // passes the same checks (60% of that style's own letters), otherwise with its stand-in face.
+    const styles = block.scan || !(block.styles?.length > 1) ? null : [{}];
+    if (styles) for (const [s, st] of block.styles.entries()) {
+      if (!s) continue;
+      const letters = block.lines.map((l) => { let i = 0, t = ''; for (const [m, r] of l.runs || []) { if (r === s) t += l.text.slice(i, i + m); i += m; } return t; }).join(' ');
+      const face = faceFor(st.font, { serif: st.serif, mono: st.mono });
+      await loadFace(face);
+      const id = await ownFontFor(p, st.fid, letters, face);
+      styles.push({ ...(id ? { ownFont: id } : {}), font: face, bold: !!st.b, italic: !!st.i, color: '#' + st.color, k: st.k, rise: st.rise });
+    }
+    // The browser can't kern the way the page did, so the paragraph's adjustments are shared out as letter-spacing: its lines come out as long as the page's.
+    const track = own ? Array.from(text).reduce((sum, ch, i, all) => sum + (i ? own.kern[all[i - 1] + ch] || 0 : 0), 0) / 1000 / Math.max(1, text.length) : 0;
+    const top = first.y - first.size * ((own ? own.base : FACES[font].base) + (lead - LINE) / 2), group = 'g' + nextId++;
+    const links = await linksOn(p, block, text, starts, own ? '"' + own.family + '", "' + FACES[font].css + '"' : '"' + FACES[font].css + '"');
     const tie = { band: block.band, top0: block.top };
     const fill = block.scan && first.paper ? first.paper : paperAt(p, ...toShown(p, block.x - 3, first.y - first.size * 0.4));
     // On a scan the cover is the box of the ink the reader found; in a PDF's own text, the lines' type.
     const ink = block.scan && block.lines.every((l) => l.ink) ? [Math.min(...block.lines.map((l) => l.ink[0])), Math.min(...block.lines.map((l) => l.ink[1])), Math.max(...block.lines.map((l) => l.ink[2])), Math.max(...block.lines.map((l) => l.ink[3]))] : null;
     const area = ink ? { x: Math.min(ink[0], block.x - 1.5), y: Math.min(ink[1], first.y - first.size * 0.98), w: Math.max(ink[2], block.x + block.width + 1.5) - Math.min(ink[0], block.x - 1.5), h: Math.max(ink[3], last.y + first.size * 0.32) - Math.min(ink[1], first.y - first.size * 0.98) } : { x: block.x - 1.5, y: first.y - first.size * 0.98, w: block.width + 3, h: last.y - first.y + first.size * 1.3 };
     addItem({ page: p.key, type: 'whiteout', group, ...tie, from: p.key + ':' + n, ...area, fill });
-    addItem({ page: p.key, type: 'text', group, ...tie, cut: block.cut, h0: block.lines.length * lead * first.size, size0: first.size, ...(block.justify ? { justify: true } : {}), from: p.key + ':' + n, text, x: block.x, y: top, size: first.size, font, bold: first.b, italic: first.i, color: /^[0-9a-f]{6}$/i.test(first.color) ? '#' + first.color : '#000000', lead, wrap: true, w: (many ? block.width : Math.max(block.width, block.edge - block.x)) + 1 }, { edit: true });
+    addItem({ page: p.key, type: 'text', group, ...tie, cut: block.cut, h0: block.lines.length * lead * first.size, size0: first.size, ...(block.justify ? { justify: true } : {}), ...(own ? { ownFont: ownId, useOwn: true, font0: font, bold0: !!first.b, italic0: !!first.i, ...(Math.abs(track) > 0.0002 ? { track } : {}) } : {}), ...(links.length ? { links } : {}), ...(styles ? { styles, tailRuns: joinRuns(block.lines.map((l) => l.text.trim()), block.lines.map((l) => l.runs)) } : {}), from: p.key + ':' + n, text, x: block.x, y: top, size: first.size, font, bold: first.b, italic: first.i, color: /^[0-9a-f]{6}$/i.test(first.color) ? '#' + first.color : '#000000', lead, wrap: true, w: block.justify ? block.width + 0.5 : own && many ? fitWidth(block, own, font, track) : (many ? block.width : Math.max(block.width, block.edge - block.x)) + 1 }, { edit: true });
     const made = S.items[S.items.length - 1];
+    if (placing) await pinLines(block, made, await placing);
     made.asWas = stateOf(made);
     reflow(p.key);
-    say((many ? 'Type to change this paragraph. It re-wraps, and what is under it moves to make room.' : 'Type to change this line.') + ' Set in ' + FACES[font].label + '.');
+    say((many ? 'Type to change this paragraph. It re-wraps, and what is under it moves to make room.' : 'Type to change this line.') + ' ' + fontLine(made));
+  }
+
+  // ---------- The file's own fonts ----------
+  // A changed paragraph is written with the font object it was set in when
+  // that font can write the letters (ownTable), and only the letters the
+  // browser proves it can: the glyph is really in the font (the same width
+  // whichever generic family follows it), it leaves ink, and its advance is
+  // the PDF's width within 1.5%. The face the edit box uses lists exactly
+  // those in its unicode-range, so every other letter comes from the stand-in
+  // and what is on screen is what can be written.
+  const ownOf = (item) => item?.type === 'text' && item.ownFont && item.useOwn && !!item.bold === !!item.bold0 && !!item.italic === !!item.italic0 ? S.own.get(item.ownFont) || null : null;
+  async function ownFontFor(p, fid, text, font) {
+    if (!fid || p.blank) return null;
+    const key = p.src + ':' + fid;
+    if (!S.ownFonts.has(key)) S.ownFonts.set(key, buildOwn(p, fid, font, text).catch(() => null));
+    const id = await S.ownFonts.get(key), own = id && S.own.get(id);
+    if (!own) return null;
+    // A font with too few of the paragraph's letters (a symbol font, a broken map) is not used at all.
+    const letters = [...new Set(Array.from(text).filter((ch) => ch.trim()))];
+    return letters.length && letters.filter((ch) => own.kept.has(ch)).length >= letters.length * 0.6 ? id : null;
+  }
+  async function buildOwn(p, fid, font, text) {
+    const page = await S.readers[p.src].getPage(p.index + 1);
+    let info = null;
+    try { info = page.commonObjs.get(fid); } catch { return null; }
+    const table = ownTable(info);
+    if (!table) return null;
+    const n = ++ownCount, test = 'DocoOwnTest' + n, family = 'DocoOwn' + n;
+    let data = info.data instanceof Uint8Array ? info.data : new Uint8Array(info.data);
+    // pdf.js files each glyph under a private code and gives the real letter to whichever glyph asked first (an "f"
+    // can end up drawing the "ft" ligature). The edit box's copy of the font gets a character map where every letter
+    // the page can write draws the glyph its code draws; when the browser won't take that copy, the font is used as it came.
+    try {
+      const { withLetters } = await import('./font-cmap.js');
+      const fixed = withLetters(data, [...table.codes].filter(([ch, [code]]) => ch !== ' ' && Number.isInteger(info.toFontChar[code])).map(([ch, [code]]) => [ch.codePointAt(0), info.toFontChar[code]]));
+      if (fixed) { await new FontFace(test + 'Check', fixed).load(); data = fixed; }
+    } catch { /* the font as pdf.js made it */ }
+    const probe = new FontFace(test, data);
+    await probe.load();
+    document.fonts.add(probe);
+    const kept = new Map(), PX = 100;
+    const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    const ink = document.createElement('canvas');
+    ink.width = 96; ink.height = 96;
+    const pen = ink.getContext('2d', { willReadFrequently: true });
+    const inked = (ch) => { pen.clearRect(0, 0, 96, 96); pen.font = '48px "' + test + '", monospace'; pen.fillText(ch, 24, 64); const d = pen.getImageData(0, 0, 96, 96).data; for (let i = 3; i < d.length; i += 4) if (d[i]) return true; return false; };
+    // A whole font can hold tens of thousands of letters: the paragraph's own come first, and 3000 are checked at most.
+    const wanted = new Set(Array.from(text || ''));
+    const order = [...table.codes].sort((a, b) => (wanted.has(b[0]) ? 1 : 0) - (wanted.has(a[0]) ? 1 : 0)).slice(0, 3000);
+    for (const [ch, [code, width]] of order) {
+      if (ch === ' ') continue;
+      context.font = PX + 'px "' + test + '", monospace';
+      const a = context.measureText(ch).width;
+      context.font = PX + 'px "' + test + '", serif';
+      if (Math.abs(a - context.measureText(ch).width) > 0.01) continue;
+      const want = width / 1000 * PX;
+      if (Math.abs(a - want) > Math.max(want * 0.015, 0.05)) continue;
+      if (ch.trim() && !inked(ch)) continue;
+      kept.set(ch, [code, width]);
+    }
+    document.fonts.delete(probe);
+    if (!kept.size) return null;
+    // The file's space is written with its own code. On screen it comes from whichever font the browser finds it in, so the gap is evened out with word-spacing.
+    const space = table.codes.get(' ');
+    if (space && space[1] > 0) kept.set(' ', space);
+    // The space is always in the range, so this font is the line's first font and sets the baseline, even when spaces come from the stand-in.
+    const range = [...new Set([' ', ...kept.keys()])].map((ch) => 'U+' + ch.codePointAt(0).toString(16).toUpperCase()).join(', ');
+    const face = new FontFace(family, data, { unicodeRange: range });
+    await face.load();
+    document.fonts.add(face);
+    const id = 'f' + n;
+    // How the page spaced this font: pair adjustments, and the word gap when it has no space.
+    let spacing = { kern: {}, gap: 0 };
+    try { spacing = learnSpacing(await page.getOperatorList(), (await libs.pdfjs()).OPS, fid); } catch { /* nominal widths, then */ }
+    const kern = Object.fromEntries(Object.entries(spacing.kern).filter(([pair]) => Array.from(pair).every((ch) => kept.has(ch))));
+    const spaceWidth = kept.has(' ') ? kept.get(' ')[1] : spacing.gap;
+    const stack = '"' + family + '", "' + FACES[font].css + '", ' + FACES[font].generic;
+    context.font = PX + 'px ' + stack;
+    const gap = spaceWidth ? (spaceWidth / 1000 * PX - context.measureText(' ').width) / PX : 0;
+    S.own.set(id, { name: info.name, label: plainFontName(info.name), family, two: table.two, kept, kern, space: kept.has(' ') ? 0 : spacing.gap, gap: Math.abs(gap) > 0.0005 ? gap : 0, base: baselineOf(stack, [...kept.keys()].filter((ch) => ch.trim()).slice(0, 12).join('')) });
+    return id;
+  }
+  // The width of the edit box for a paragraph in the file's own font: wide
+  // enough for every line as the browser measures it, and too narrow for any
+  // line plus the next line's first word, so the browser breaks where the page
+  // did. When no width does both, the paragraph's own width is kept.
+  function fitWidth(block, own, font, track) {
+    const first = block.lines[0], plain = block.width + 1, face = FACES[font];
+    const probe = el('span', { 'aria-hidden': 'true' });
+    Object.assign(probe.style, { position: 'absolute', left: '-9999px', top: '0', visibility: 'hidden', whiteSpace: 'pre', fontSize: '100px', fontFamily: '"' + own.family + '", "' + face.css + '", ' + face.generic, fontWeight: first.b ? '700' : '400', fontStyle: first.i ? 'italic' : 'normal', letterSpacing: track ? track + 'em' : '', wordSpacing: own.gap ? own.gap + 'em' : '' });
+    probe.className = 'pe-own';
+    document.body.append(probe);
+    const width = (t) => { probe.textContent = t; return probe.getBoundingClientRect().width / 100 * first.size; };
+    const lines = block.lines.map((l) => l.text.trim());
+    let need = 0, limit = Infinity;
+    lines.forEach((t, k) => {
+      need = Math.max(need, width(t));
+      const next = lines[k + 1]?.split(' ')[0];
+      if (next && !/-$/.test(t)) limit = Math.min(limit, width(t + ' ' + next));
+    });
+    probe.remove();
+    if (need >= limit - 0.2) return plain;
+    return Math.min(Math.max(plain, need + 0.3), limit - 0.1);
+  }
+  // Where the baseline sits in a line of height LINE for a font list, as a share of the size, measured in the browser.
+  function baselineOf(family, sample) {
+    const box = el('div', { 'aria-hidden': 'true' }), mark = el('span', {});
+    Object.assign(box.style, { position: 'absolute', left: '-9999px', top: '0', visibility: 'hidden', fontSize: '100px', lineHeight: String(LINE), fontFamily: family, whiteSpace: 'pre' });
+    Object.assign(mark.style, { display: 'inline-block', width: '0', height: '0' });
+    box.append(document.createTextNode(sample || 'H'), mark);
+    document.body.append(box);
+    const base = (mark.getBoundingClientRect().bottom - box.getBoundingClientRect().top) / 100;
+    box.remove();
+    return Number.isFinite(base) && base > 0.3 && base < 1.2 ? base : 0.95;
+  }
+  // The status line's word on the font a changed paragraph is set in.
+  function fontLine(item) {
+    const own = ownOf(item), face = FACES[item.font] || FACES.sans;
+    if (own) return 'Set in the file’s own font, ' + own.label + '.';
+    const was = item.ownFont && S.own.get(item.ownFont);
+    if (was && item.useOwn) return 'The file’s font has no ' + (item.bold !== item.bold0 ? (item.bold ? 'bold' : 'regular') : (item.italic ? 'italic' : 'upright')) + ' style here, so this paragraph is set in ' + face.label + '.';
+    return 'Set in ' + face.label + '.';
+  }
+  // The letters of a paragraph in its main style (all of them, when it has one style).
+  function mainLetters(item) {
+    if (!item.styles) return item.text;
+    const pick = (t, runs) => { if (!runsFit(item, t, runs)) return t; let i = 0, out = ''; for (const [n, s] of runs) { if (!s) out += t.slice(i, i + n); i += n; } return out; };
+    return [...(item.pins || []).map((pin) => pick(pin.t, pin.runs)), pick(item.pins?.length ? item.tail || '' : item.text, item.tailRuns)].join(' ');
+  }
+  // Letters typed that the file's font lacks, and where they go.
+  function sayLacking(item) {
+    const own = ownOf(item);
+    if (!own) return;
+    // Letters in another style are written with that style's font.
+    const lacking = [...new Set(Array.from(mainLetters(item)).filter((ch) => ch.trim() && !own.kept.has(ch)))];
+    const key = lacking.join('');
+    if (key === (item.lacking || '')) return;
+    item.lacking = key;
+    if (lacking.length) sayTyped('The file’s font has no ', lacking.slice(0, 8), (lacking.length > 8 ? ' and more' : '') + '. Those are set in ' + (FACES[item.font] || FACES.sans).label + '.');
+    else say(fontLine(item));
+  }
+
+
+  // ---------- Pinned lines ----------
+  // An opened paragraph keeps each of its lines as it was ("pinned"): its own
+  // block in the edit box, at its own offset (an indent stays), not wrapped,
+  // its word gaps fitted so it is as wide as it was. Only from the first line
+  // that cannot hold (or that the person pushes out of shape) do the words
+  // flow again, as one wrapping block, the tail. `item.pins` holds the lines
+  // ({ t, t0, dx, w, room, ws, at, last }), `item.tail` the tail's text,
+  // `item.tailDx` where the tail starts; `item.text` is always the whole text.
+  const boxes = new WeakMap();
+  // ---------- Styled runs ----------
+  // A paragraph whose words are not all in one look keeps `item.styles` (style 0 is the item itself; the others
+  // { ownFont, font, bold, italic, color, k, rise }), each pinned line its `runs` ([[letters, style], …] over pin.t)
+  // and the tail `item.tailRuns` (over item.tail, or over item.text when no line is pinned). In the edit box a run
+  // in another style than 0 is a <span class="pe-run" data-s>, styled through the CSSOM; style 0 is bare text.
+  const runsFit = (item, text, runs) => Array.isArray(runs) && runs.every((r) => Array.isArray(r) && Number.isInteger(r[0]) && r[0] >= 0 && Number.isInteger(r[1]) && r[1] >= 0 && r[1] < item.styles.length) && runs.reduce((sum, r) => sum + r[0], 0) === text.length;
+  function runNodes(item, text, runs) {
+    if (!item.styles || !runsFit(item, text, runs) || runs.every((r) => !r[1])) return [text];
+    const out = [];
+    let i = 0;
+    for (const [n, s] of runs) {
+      const part = text.slice(i, i + n);
+      i += n;
+      if (!n) continue;
+      if (!s) { out.push(part); continue; }
+      const span = el('span', { class: 'pe-run', 'data-s': String(s) }, part);
+      styleRun(span, item, s);
+      out.push(span);
+    }
+    return out.length ? out : [text];
+  }
+  function styleRun(span, item, s) {
+    const st = item.styles[s] || {}, face = FACES[st.font] || FACES.sans, own = st.ownFont ? S.own.get(st.ownFont) : null, k = Number.isFinite(st.k) && st.k > 0 ? st.k : 1;
+    span.classList.toggle('pe-own', !!own);
+    // The file's own font first, then the stand-in, as for the box itself.
+    span.style.fontFamily = (own ? '"' + own.family + '", ' : '') + '"' + face.css + '", ' + face.generic;
+    span.style.fontWeight = st.bold ? '700' : '400'; span.style.fontStyle = st.italic ? 'italic' : 'normal';
+    span.style.color = /^#[0-9a-f]{6}$/i.test(st.color || '') ? st.color : '';
+    span.style.fontSize = k !== 1 ? k + 'em' : '';
+    // The paragraph's tracking was learnt for its main font.
+    span.style.letterSpacing = item.track ? '0' : '';
+    // Raised or lowered without changing the line's height.
+    if (Number.isFinite(st.rise) && st.rise) { span.style.position = 'relative'; span.style.top = (-st.rise / k) + 'em'; }
+  }
+  // The text of a block and the style of each of its letters, read back from the box after the browser changed it:
+  // a letter's style is that of the nearest .pe-run around it, whatever else the browser put in between.
+  function readRuns(item, b) {
+    let text = '';
+    const marks = [];
+    const walk = (n, s) => {
+      for (const c of n.childNodes) {
+        if (c.nodeType === 3) { text += c.nodeValue; for (let i = 0; i < c.nodeValue.length; i++) marks.push(s); }
+        else if (c.nodeName === 'BR') { text += '\n'; marks.push(s); }
+        else if (c.nodeType === 1) { const d = c.classList.contains('pe-run') ? Number(c.dataset.s) : NaN; walk(c, Number.isInteger(d) && d > 0 && d < item.styles.length ? d : s); }
+      }
+    };
+    walk(b, 0);
+    return { text, runs: packRuns(marks) };
+  }
+  // The style of a text node in the box.
+  const styleAt = (item, t) => { const r = t.parentElement?.closest('.pe-run'), d = r ? Number(r.dataset.s) : 0; return item?.styles && Number.isInteger(d) && d > 0 && d < item.styles.length ? d : 0; };
+  // The first n letters' runs.
+  const cutRuns = (runs, n) => { const out = []; for (const [m, s] of runs) { if (n <= 0) break; out.push([Math.min(m, n), s]); n -= m; } return out; };
+  // The runs of a box with no pinned lines, read back after a change; dropped when they can't be matched to its text.
+  function readTail(item, node) {
+    if (!item.styles) return;
+    const r = readRuns(item, node);
+    if (r.text === item.text || r.text.replace(/\n$/, '') === item.text) item.tailRuns = cutRuns(r.runs, item.text.length); else delete item.tailRuns;
+  }
+  // Everything in one look again: the person chose a font, size or style for the whole paragraph.
+  const dropRuns = (item) => { delete item.styles; delete item.tailRuns; for (const pin of item.pins || []) { delete pin.runs; delete pin.r0; } };
+  // Where every glyph of a page was drawn, in its base frame (once per page).
+  function glyphsOf(p) {
+    const key = p.src + ':' + p.index;
+    if (!S.glyphs.has(key)) S.glyphs.set(key, (async () => {
+      const pdfjs = await libs.pdfjs(), { walkOps } = await import('./pdf-extract.js');
+      const page = await S.readers[p.src].getPage(p.index + 1), placed = [];
+      const fontOf = (id) => { try { return page.commonObjs.has(id) ? page.commonObjs.get(id) : null; } catch { return null; } };
+      walkOps(await page.getOperatorList(), pdfjs.OPS, page.getViewport({ scale: 1 }).transform, fontOf, placed);
+      return placed;
+    })().catch(() => []));
+    return S.glyphs.get(key);
+  }
+  // Where each word of a line starts, from the drawn glyphs, as offsets from the line's x; null when they don't match its words.
+  function wordStarts(line, placed) {
+    const size = line.size, t = line.text.trim();
+    const mine = placed.filter((g) => Math.abs(g.from[1] - line.y) < size * 0.35 && Math.abs(g.to[1] - g.from[1]) < size * 0.02 && g.from[0] > line.x - size * 0.3 && g.from[0] < line.x + line.width + size * 0.1).sort((a, b) => a.from[0] - b.from[0]);
+    const starts = [];
+    let end = null, cut = true;
+    for (const g of mine) {
+      if (g.space) { cut = true; continue; }
+      if (cut || end === null || g.from[0] - end > size * 0.15) starts.push(g.from[0]);
+      cut = false; end = end === null ? g.to[0] : Math.max(end, g.to[0]);
+    }
+    if (starts.length !== t.split(' ').length || Math.abs(starts[0] - line.x) > size * 0.3) return null;
+    return starts.map((x) => Math.round((x - line.x) * 1000) / 1000);
+  }
+  // Widths of text as the edit box sets it (in points), and of its space.
+  function measurer(item) {
+    const face = FACES[item.font] || FACES.sans, own = ownOf(item);
+    const probe = el('span', { 'aria-hidden': 'true', class: own ? 'pe-own' : '' });
+    Object.assign(probe.style, { position: 'absolute', left: '-9999px', top: '0', visibility: 'hidden', whiteSpace: 'pre', fontSize: '100px', fontFamily: (own ? '"' + own.family + '", ' : '') + '"' + face.css + '", ' + face.generic, fontWeight: item.bold ? '700' : '400', fontStyle: item.italic ? 'italic' : 'normal', letterSpacing: own && item.track ? item.track + 'em' : '', wordSpacing: own?.gap ? own.gap + 'em' : '' });
+    document.body.append(probe);
+    // A line with styled runs is measured as it is shown: each run in its own font and size.
+    const width = (t, runs) => { if (runs && item.styles) probe.replaceChildren(...runNodes(item, t, runs)); else probe.textContent = t; return probe.getBoundingClientRect().width / 100 * item.size; };
+    return { width, space: width('a a') - width('aa'), done: () => probe.remove() };
+  }
+  // Pins the lines of a paragraph just opened, from the first, while each can be fitted to its own width.
+  async function pinLines(block, item, placed) {
+    const node = nodeOf(item.id), lines = block.lines.map((l) => l.text.trim());
+    if (!node || item.text !== joinLines(lines) || item.pins) return;
+    const M = measurer(item), right = block.x + block.width, many = lines.length > 1, pins = [];
+    // The strip of the page each line owns: from half-way between it and the line above to half-way to the line below.
+    const all = block.lines, edge = (a, b) => ((all[a].y + all[a].size * 0.3) + (all[b].y - all[b].size * 0.9)) / 2;
+    const stripOf = (k) => [k ? edge(k - 1, k) : all[0].y - all[0].size * 0.98, k < all.length - 1 ? edge(k, k + 1) : all[k].y + all[0].size * 0.32];
+    for (const [k, l] of block.lines.entries()) {
+      const t = lines[k], runs = item.styles ? l.runs : null, n = (t.match(/ /g) || []).length, nat = M.width(t, runs), share = n ? (l.width - nat) / n / M.space : 0;
+      // A look-alike font that runs wide, or a table row read as a paragraph: this line and the rest flow. A line in the
+      // file's own font whose words' places were read may be stretched further (TeX stretches loose lines, and more after a sentence).
+      const at = wordStarts(l, placed), sure = at && ownOf(item);
+      if (!t || (n && !(M.space > 0)) || share < -(sure ? PIN_TIGHT : PIN_NARROW) || share > (sure ? PIN_LOOSE : PIN_WIDE) || (!n && Math.abs(l.width - nat) > Math.max(M.space * PIN_NARROW, l.width * 0.04))) break;
+      // A line that held tighter or looser than the usual limits may stay that way when it is changed.
+      // The last piece of a split line ends where the line ends: it grows and shrinks to the left, as far as the piece before it.
+      const flush = !many && block.flush && Number.isFinite(block.floor);
+      pins.push({ t, t0: t, dx: l.x - block.x, w: l.width, room: flush ? right - block.floor : (many ? right : Math.max(right, block.edge)) - l.x + 0.5, ...(flush ? { flush: true } : {}), ws: n ? (l.width - nat) / n / item.size : 0, ...(share < -PIN_NARROW ? { narrow: -share } : {}), ...(share > PIN_WIDE ? { loose: share } : {}), ...(at ? { at } : {}), ...(k === lines.length - 1 ? { last: true } : {}), strip: stripOf(k), ...(runs ? { runs, r0: JSON.stringify(runs) } : {}) });
+    }
+    M.done();
+    if (!pins.length) return;
+    const rest = lines.slice(pins.length);
+    Object.assign(item, { pins, tail: rest.length ? joinLines(rest) : '' }, rest.length ? { tailDx: block.lines[pins.length].x - block.x } : {});
+    if (item.styles) { if (rest.length) item.tailRuns = joinRuns(rest, block.lines.slice(pins.length).map((l) => l.runs)); else delete item.tailRuns; }
+    item.keep0 = keepKey(item);
+    const typing = document.activeElement === node;
+    fillText(node, item);
+    if (typing) caretAt(node, item, item.pins.length + (item.tail ? 1 : 0) - 1, Infinity);
+  }
+  // The edit box's contents: one block per pinned line, then the tail; or plain text when nothing is pinned.
+  function fillText(node, item) {
+    if (!item.pins?.length) { boxes.delete(node); if (item.styles && runsFit(item, item.text, item.tailRuns)) node.replaceChildren(...runNodes(item, item.text, item.tailRuns)); else node.textContent = item.text; return; }
+    const els = item.pins.map((pin) => el('div', { class: 'pe-pin' }, ...runNodes(item, pin.t, pin.runs)));
+    const tail = item.tail ? el('div', { class: 'pe-tail' }, ...runNodes(item, item.tail, item.tailRuns)) : null;
+    node.replaceChildren(...els, ...(tail ? [tail] : []));
+    boxes.set(node, { els, tail });
+    layPins(node, item);
+  }
+  function layPins(node, item) {
+    const box = boxes.get(node);
+    if (box && item.pins) {
+      const gap = ownOf(item)?.gap || 0, kept = keptPins(item);
+      box.els.forEach((d, k) => { const pin = item.pins[k]; if (!pin) return; d.style.marginLeft = px(pin.dx); d.style.wordSpacing = (gap + (pin.ws || 0)) + 'em'; d.classList.toggle('pe-kept', !!kept[k]); });
+      if (box.tail) box.tail.style.marginLeft = px(item.tailDx || 0);
+    }
+    // The cover under the paragraph leaves the kept lines open.
+    const cover = item.group && S.items.find((i) => i.type === 'whiteout' && i.group === item.group), under = cover && nodeOf(cover.id);
+    if (under) place(under, cover);
+  }
+  // A pinned line nobody changed is left in the file as it is: not covered, not taken out and not written again, so
+  // whatever it holds (italics, a formula, a link, its exact spacing) stays. It shows through the edit box, whose own
+  // letters for that line are not painted. That holds while the paragraph is where it was and looks as it did.
+  const keepKey = (item) => JSON.stringify([item.x, item.y, item.size, item.font, !!item.bold, !!item.italic, item.color, item.lead, !!item.useOwn]);
+  const keptPins = (item) => item?.pins?.length && item.keep0 && item.keep0 === keepKey(item) ? item.pins.map((pin) => Array.isArray(pin.strip) && pin.t.replace(/\s+$/, '') === pin.t0 && (!pin.r0 || JSON.stringify(pin.runs) === pin.r0)) : [];
+  // The parts of a changed paragraph's cover that are painted, top and bottom in the base frame: all of it but the kept lines' strips. null: the whole cover.
+  function coverRows(cover) {
+    const t = cover.group && S.items.find((i) => i.type === 'text' && i.group === cover.group), kept = keptPins(t);
+    if (!kept.some(Boolean)) return null;
+    const top = cover.y, bottom = cover.y + Math.max(1, cover.h + shrinkOf(cover)), rows = [];
+    let from = top;
+    t.pins.forEach((pin, k) => {
+      if (!kept[k]) return;
+      const a = Math.max(top, Math.min(bottom, pin.strip[0])), b = Math.max(top, Math.min(bottom, pin.strip[1]));
+      if (a - from > 0.05) rows.push([from, a]);
+      from = Math.max(from, b);
+    });
+    if (bottom - from > 0.05) rows.push([from, bottom]);
+    return rows;
+  }
+  // Everything back to one wrapping text: for changes to the box as a whole.
+  function dropPins(item) {
+    if (!item?.pins && !item?.styles) return;
+    dropRuns(item);
+    delete item.pins; delete item.tail; delete item.tailDx;
+    const node = nodeOf(item.id);
+    if (node) { fillText(node, item); layPins(node, item); }
+  }
+  const blockText = (b) => { let t = ''; const walk = (n) => { for (const c of n.childNodes) { if (c.nodeType === 3) t += c.nodeValue; else if (c.nodeName === 'BR') t += '\n'; else walk(c); } }; walk(b); return t; };
+  const wholeText = (item) => joinLines([...item.pins.map((pin) => pin.t), ...(item.tail ? [item.tail] : [])]);
+  // Puts the caret in block k (a pinned line, or the tail after them) at offset `at`.
+  function caretAt(node, item, k, at) {
+    const box = boxes.get(node), b = box ? (box.els[k] || box.tail || box.els[box.els.length - 1]) : node;
+    if (!b) return;
+    caretIn(b, at);
+  }
+  // The caret `at` letters into a block, whatever spans its text is in.
+  function caretIn(b, at) {
+    const range = document.createRange(), walker = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+    let t = walker.nextNode(), left = Math.max(0, at), last = null;
+    for (; t; t = walker.nextNode()) { last = t; if (left <= t.nodeValue.length) break; left -= t.nodeValue.length; }
+    if (t) range.setStart(t, left); else if (last) range.setStart(last, last.nodeValue.length); else { range.selectNodeContents(b); range.collapse(at <= 0); }
+    range.collapse(true);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+  }
+  // How many letters into block b the caret is.
+  const caretOffset = (b, sel) => { try { const r = document.createRange(); r.selectNodeContents(b); r.setEnd(sel.focusNode, sel.focusOffset); return r.toString().length; } catch { return sel.focusOffset; } };
+  // After each change in a box with pinned lines: the line typed in is looked at, and it, or a line the browser
+  // merged or split, and everything after it re-wraps as the tail when it no longer holds.
+  function syncPins(item, node) {
+    const box = boxes.get(node);
+    if (!box || !item.pins?.length) { delete item.pins; delete item.tail; delete item.tailDx; boxes.delete(node); item.text = node.innerText.replace(/\n$/, ''); readTail(item, node); return; }
+    const m = item.pins.length, expected = [...box.els, ...(box.tail ? [box.tail] : [])];
+    const kids = [...node.childNodes].filter((c) => !(c.nodeType === 3 && !c.nodeValue));
+    // A line holds only text, and runs that hold only text.
+    const plain = (d) => [...d.childNodes].every((c) => c.nodeType === 3 || (c.nodeType === 1 && c.classList.contains('pe-run') && [...c.childNodes].every((g) => g.nodeType === 3))) && !d.textContent.includes('\n');
+    let cut = -1;
+    for (let k = 0; k < Math.max(kids.length, expected.length); k++) if (kids[k] !== expected[k] || (k < m && !plain(kids[k]))) { cut = Math.min(k, m); break; }
+    if (cut >= 0) { if (cut > 0 && box.els[cut - 1].textContent !== item.pins[cut - 1].t) cut--; }
+    else {
+      if (box.tail) item.tail = blockText(box.tail);
+      // Each line's runs as the browser left them.
+      if (item.styles) { item.pins.forEach((pin, i) => { pin.runs = readRuns(item, box.els[i]).runs; }); if (box.tail) item.tailRuns = readRuns(item, box.tail).runs; }
+      const k = item.pins.findIndex((pin, i) => box.els[i].textContent !== pin.t);
+      if (k >= 0) { item.pins[k].t = box.els[k].textContent; if (!holds(item, k)) cut = k; else { layPins(node, item); if (unsettled && unsettled.pin !== item.pins[k]) settleLine(); unsettled = item.pins?.[k] ? { item, node, pin: item.pins[k] } : null; } }
+    }
+    if (cut >= 0) rewrap(item, node, cut, kids);
+    item.text = item.pins ? wholeText(item) : node.innerText.replace(/\n$/, '');
+  }
+  // Whether pinned line k still holds after a change, refitting its gaps when it does. While the caret is in the
+  // line only a line that has grown too long gives way; once the caret leaves it (`settleLine`), a line that is now
+  // so short that the next word fits behind it, or whose justified gaps would be too wide, gives way too.
+  // (A word typed over letter by letter is shorter for a moment: the paragraph must not re-wrap on its first letter.)
+  function holds(item, k, settle = false) {
+    const pin = item.pins[k], t = pin.t;
+    if (!t.trim()) return false;
+    const M = measurer(item), n = (t.match(/ /g) || []).length, nat = M.width(t, pin.runs), sp = M.space, size = item.size, full = item.justify && !pin.last;
+    let ok = nat - (pin.narrow || PIN_NARROW) * n * sp <= pin.room;
+    if (ok && settle) {
+      const next = (item.pins[k + 1] ? item.pins[k + 1].t : item.tail || '').trimStart().split(/[ \n]/)[0];
+      const gap = full ? sp : sp + (pin.ws || 0) * size, line = full ? nat : nat + n * (pin.ws || 0) * size;
+      if (next && !/-$/.test(t) && line + gap + M.width(next) <= pin.room) ok = false;
+      if (full && n && (pin.w - nat) / n / sp > (pin.loose || PIN_WIDE)) ok = false;
+    }
+    if (ok && n) {
+      if (full) pin.ws = (pin.w - nat) / n / size;
+      else if (nat + n * pin.ws * size > pin.room) pin.ws = (pin.room - nat) / n / size;
+    }
+    if (ok) pin.width = n ? nat + n * pin.ws * size : nat;
+    if (ok && pin.flush) pin.dx = pin.w - pin.width;
+    M.done();
+    return ok;
+  }
+  // The line last typed in is looked at again once the caret has left it.
+  let unsettled = null;
+  function settleLine() {
+    const u = unsettled;
+    unsettled = null;
+    if (!u || !u.node.isConnected || !u.item.pins || find(u.item.id) !== u.item) return;
+    const { item, node } = u, box = boxes.get(node), k = item.pins.findIndex((pin) => pin === u.pin);
+    if (!box || k < 0 || holds(item, k, true)) { layPins(node, item); return; }
+    rewrap(item, node, k, [...node.childNodes].filter((c) => !(c.nodeType === 3 && !c.nodeValue)));
+    item.text = item.pins ? wholeText(item) : node.innerText.replace(/\n$/, '');
+    if (item.band) reflow(item.page);
+  }
+  const onSelection = () => {
+    if (!work.isConnected) { document.removeEventListener('selectionchange', onSelection); return; }
+    if (!unsettled) return;
+    const sel = getSelection(), el0 = boxes.get(unsettled.node)?.els[unsettled.item.pins?.indexOf(unsettled.pin)];
+    if (!el0 || !sel.rangeCount || !el0.contains(sel.focusNode)) settleLine();
+  };
+  document.addEventListener('selectionchange', onSelection);
+  // Pinned lines from `cut` on, and the tail, become one wrapping tail; the caret stays where it was.
+  function rewrap(item, node, cut, kids) {
+    const box = boxes.get(node), sel = getSelection(), focus = sel.rangeCount ? [sel.focusNode, sel.focusOffset] : [null, 0];
+    // The text of everything from the cut on, in pieces: our blocks join like lines, blocks the browser made (Enter) as new lines.
+    const pieces = [];
+    let caret = null;
+    const start = kids.findIndex((c) => c === box.els[cut]);
+    const from = start >= 0 ? start : cut;
+    for (const [i, kid] of kids.entries()) {
+      if (i < from) { if (focus[0] && (kid === focus[0] || kid.contains(focus[0]))) caret = { pin: i }; continue; }
+      if (kid.nodeType === 1 || !pieces.length) pieces.push({ text: '', marks: [], join: !pieces.length ? '' : box.els.includes(kid) || kid === box.tail ? 'line' : 'nl' });
+      const piece = pieces[pieces.length - 1];
+      if (focus[0] === node && focus[1] === i) caret = { piece: pieces.length - 1, at: piece.text.length };
+      // Each letter keeps the style of the run it is in.
+      const walk = (n) => {
+        if (n.nodeType === 3) { if (n === focus[0]) caret = { piece: pieces.length - 1, at: piece.text.length + focus[1] }; piece.text += n.nodeValue; const st = styleAt(item, n); for (let j = 0; j < n.nodeValue.length; j++) piece.marks.push(st); return; }
+        if (n.nodeName === 'BR') { piece.text += '\n'; piece.marks.push(piece.marks[piece.marks.length - 1] ?? 0); return; }
+        n.childNodes.forEach((c, j) => { if (n === focus[0] && focus[1] === j) caret = { piece: pieces.length - 1, at: piece.text.length }; walk(c); });
+        if (n === focus[0] && focus[1] >= n.childNodes.length) caret = { piece: pieces.length - 1, at: piece.text.length };
+      };
+      walk(kid);
+    }
+    let tail = '', at = null;
+    const marks = [];
+    pieces.forEach((q, i) => {
+      if (i && q.join === 'line' && /[a-z]-$/.test(tail) && /^[a-z]/.test(q.text)) { tail = tail.slice(0, -1); marks.pop(); }
+      else if (i) { tail += q.join === 'line' ? ' ' : '\n'; marks.push(marks[marks.length - 1] ?? 0); }
+      if (caret?.piece === i) at = Math.min(tail.length + caret.at, tail.length + q.text.length);
+      tail += q.text; marks.push(...q.marks);
+    });
+    const caretPin = caret && caret.pin !== undefined ? caret.pin : -1, offset = caretPin >= 0 ? caretOffset(kids[caretPin], sel) : 0;
+    const was = item.pins, styled = !!item.styles;
+    if (cut === 0) { delete item.pins; delete item.tail; delete item.tailDx; item.text = tail; }
+    else { item.pins = was.slice(0, cut).map((pin, k) => ({ ...pin, t: box.els[k].textContent, ...(styled ? { runs: readRuns(item, box.els[k]).runs } : {}) })); item.tail = tail; item.tailDx = was[cut]?.dx ?? item.tailDx ?? 0; }
+    // The re-wrapped text keeps its runs.
+    if (styled) item.tailRuns = packRuns(marks);
+    fillText(node, item);
+    if (document.activeElement !== node) return;
+    if (!item.pins) { if (at !== null) caretIn(node, at); return; }
+    if (caretPin >= 0 && caretPin < cut) caretAt(node, item, caretPin, offset);
+    else caretAt(node, item, item.pins.length, at ?? 0);
+  }
+  // The box's text as `item.text` has it, and where each of its letters is in the box (for links).
+  function textMap(node, item) {
+    const box = item?.pins?.length ? boxes.get(node) : null, segs = [];
+    let all = '';
+    (box ? [...box.els, ...(box.tail ? [box.tail] : [])] : [node]).forEach((b, k) => {
+      const texts = [], walker = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+      for (let t = walker.nextNode(); t; t = walker.nextNode()) texts.push(t);
+      const value = texts.map((t) => t.nodeValue).join('');
+      if (k) { if (/[a-z]-$/.test(all) && /^[a-z]/.test(value)) all = all.slice(0, -1); else all += ' '; }
+      for (const t of texts) { segs.push({ node: t, at: all.length }); all += t.nodeValue; }
+    });
+    const spot = (i) => { const t = segs.findLast((x) => x.at <= i) || segs[0]; return [t.node, Math.max(0, Math.min(t.node.nodeValue.length, i - t.at))]; };
+    return { all, spot, empty: !segs.length };
+  }
+
+  // ---------- Links on a changed paragraph ----------
+  // Each link on the paragraph remembers its Rect in the file and the words
+  // under it (which occurrence of them in the paragraph). When the lines are
+  // read again its box is the box of those words in the edit box, in the
+  // item's own frame, so it follows the paragraph when edits above move it.
+  async function linksOn(p, block, text, starts, family) {
+    if (block.scan) return [];
+    let notes, viewport;
+    try { const page = await S.readers[p.src].getPage(p.index + 1); viewport = page.getViewport({ scale: 1 }); notes = (await page.getAnnotations()).filter((a) => a.subtype === 'Link' && Array.isArray(a.rect) && a.rect.length === 4); } catch { return []; }
+    const first = block.lines[0], last = block.lines[block.lines.length - 1];
+    const area = { x0: block.x - 1.5, x1: block.x + block.width + 1.5, y0: first.y - first.size * 0.98, y1: last.y + first.size * 0.32 };
+    const out = [];
+    for (const a of notes) {
+      const v = viewport.convertToViewportRectangle(a.rect), x0 = Math.min(v[0], v[2]), x1 = Math.max(v[0], v[2]), y0 = Math.min(v[1], v[3]), y1 = Math.max(v[1], v[3]);
+      if ((x0 + x1) / 2 < area.x0 || (x0 + x1) / 2 > area.x1 || (y0 + y1) / 2 < area.y0 || (y0 + y1) / 2 > area.y1) continue;
+      // The words whose middle is under the link, line by line.
+      const parts = [];
+      block.lines.forEach((l, k) => {
+        const mid = l.y - l.size * 0.3;
+        if (mid < y0 - 0.5 || mid > y1 + 0.5 || !l.xs) return;
+        const t = l.text.trim(), xs = lettersAt(l, family);
+        let from = -1, to = -1;
+        for (const m of t.matchAll(/\S+/g)) {
+          const a0 = xs[m.index], a1 = xs[m.index + m[0].length - 1];
+          if (!a0 || !a1) continue;
+          const c = (a0[0] + a1[1]) / 2;
+          if (c >= x0 - 0.5 && c <= x1 + 0.5) { if (from < 0) from = m.index; to = m.index + m[0].length; }
+        }
+        if (from >= 0) parts.push({ at: starts[k] + from, words: t.slice(from, to) });
+      });
+      if (!parts.length) continue;
+      const words = parts.map((q) => q.words).join(' '), joined = parts.map((q) => q.words).reduce((all, w) => /[a-z]-$/.test(all) && /^[a-z]/.test(w) ? all.slice(0, -1) + w : all + ' ' + w);
+      const found = [words, joined].map((w) => { const at = []; for (let i = text.indexOf(w); i >= 0; i = text.indexOf(w, i + 1)) at.push(i); return { w, at }; }).find((f) => f.at.length);
+      if (!found) continue;
+      const nth = found.at.reduce((best, i, k) => Math.abs(i - parts[0].at) < Math.abs(found.at[best] - parts[0].at) ? k : best, 0);
+      out.push({ from: [Math.min(a.rect[0], a.rect[2]), Math.min(a.rect[1], a.rect[3]), Math.max(a.rect[0], a.rect[2]), Math.max(a.rect[1], a.rect[3])], words: found.w, nth });
+    }
+    return out;
+  }
+  // Where each letter of a line sits: [left, right], each piece of the line
+  // shared out by the letters' widths in `family` (null for a space put between pieces).
+  function lettersAt(line, family) {
+    const t = line.text.trim(), out = new Array(t.length).fill(null);
+    const context = (lettersAt.canvas ||= document.createElement('canvas')).getContext('2d');
+    context.font = (line.b ? 'bold ' : '') + (line.i ? 'italic ' : '') + '100px ' + family;
+    for (const piece of line.xs) {
+      const from = Math.max(0, piece.from), to = Math.min(t.length, piece.to);
+      const widths = [];
+      for (let i = from; i < to; i++) widths.push(Math.max(0.01, context.measureText(t[i]).width));
+      const total = widths.reduce((a, b) => a + b, 0) || 1;
+      let x = piece.x;
+      for (let i = from; i < to; i++) { const w = widths[i - from] / total * piece.width; out[i] = [x, x + w]; x += w; }
+    }
+    return out;
+  }
+  // Each link's box now, from the edit box's layout: `at` in the item's own
+  // frame (base frame, from its top-left corner), or null when the words are gone.
+  function measureLinks(item, node) {
+    const p = pageOf(item.page);
+    if (!p || !node.isConnected) return;
+    const { all, spot, empty } = textMap(node, item);
+    const box = node.getBoundingClientRect(), z = S.zoom, turn = (p.turn || 0) % 360;
+    // A point on screen in the item's own frame, whichever way its page is turned.
+    const local = (X, Y) => turn === 90 ? [(Y - box.top) / z, (box.right - X) / z] : turn === 180 ? [(box.right - X) / z, (box.bottom - Y) / z] : turn === 270 ? [(box.bottom - Y) / z, (X - box.left) / z] : [(X - box.left) / z, (Y - box.top) / z];
+    for (const l of item.links) {
+      const at = []; for (let i = all.indexOf(l.words); i >= 0 && !empty; i = all.indexOf(l.words, i + 1)) at.push(i);
+      if (!at.length) { l.at = null; continue; }
+      const start = at[Math.min(l.nth, at.length - 1)], range = document.createRange();
+      range.setStart(...spot(start)); range.setEnd(...spot(start + l.words.length));
+      const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+      if (!rects.length) { l.at = null; continue; }
+      // Words that wrap keep the first line's part.
+      const pts = rects.map((r) => [local(r.left, r.top), local(r.right, r.bottom)].flat()).map(([a, b, c, d]) => [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)]);
+      const line = pts.filter((q) => Math.abs(q[1] - pts[0][1]) < (pts[0][3] - pts[0][1]) * 0.5);
+      const x0 = Math.min(...line.map((q) => q[0])), y0 = Math.min(...line.map((q) => q[1])), x1 = Math.max(...line.map((q) => q[2])), y1 = Math.max(...line.map((q) => q[3]));
+      l.at = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    }
   }
   // The height of a text box in the base frame, whichever way its page is turned.
   const heightOf = (node, key) => { const r = node.getBoundingClientRect(), p = pageOf(key); return (p && p.turn % 180 ? r.width : r.height) / S.zoom; };
   // The lines a wrapped text box shows, read from the browser's own layout so the saved file breaks in the same places.
-  function shownLines(node, p) {
-    const out = [], ends = [];
+  // With styled runs, `runs[k]` ([[letters, style], …]) says which style each letter of line k is in.
+  function shownLines(node, p, item = null, styled = item?.styles ? item : null) {
+    // Pinned lines one each, with their offset and width (and their words' places while a line is as it was), then the tail's lines.
+    const box = item?.pins?.length ? boxes.get(node) : null;
+    if (box) {
+      const lines = [], ends = [], pinned = [], kept = keptPins(item), runs = [];
+      item.pins.forEach((pin, k) => {
+        const t = (box.els[k]?.textContent ?? pin.t).replace(/\s+$/, ''), same = t === pin.t0;
+        lines.push(t); ends.push(false);
+        if (styled) runs.push(cutRuns(box.els[k] ? readRuns(item, box.els[k]).runs : pin.runs || [[t.length, 0]], t.length));
+        pinned.push({ dx: pin.dx, w: same ? pin.w : pin.width ?? pin.w, ...(same && pin.at ? { at: pin.at } : {}), ...(same && kept[k] ? { keep: true } : {}), ...(pin.flush ? { end: pin.w } : {}) });
+      });
+      if (box.tail) { const rest = shownLines(box.tail, p, null, styled); lines.push(...rest.lines); ends.push(...rest.ends); if (styled) runs.push(...rest.runs); }
+      else ends[ends.length - 1] = true;
+      return { lines, ends, pinned, tailDx: item.tailDx || 0, ...(styled ? { runs } : {}) };
+    }
+    const out = [], ends = [], marks = [];
     const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
     const t = (p?.turn || 0) % 360;
     // Where a letter is along the text's own downward direction, and how tall it is there.
     const down = (r) => t === 90 ? -r.right : t === 180 ? -r.bottom : t === 270 ? r.left : r.top;
     const tall = (r) => t % 180 ? r.width : r.height, wide = (r) => t % 180 ? r.height : r.width;
-    let lineTop = null, current = '';
+    let lineTop = null, current = '', mine = [];
     for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-      const value = text.nodeValue;
+      const value = text.nodeValue, st = styled ? styleAt(styled, text) : 0;
+      // A raised or lowered run is drawn off its line: where it would sit on it.
+      const rise = st && Number.isFinite(styled.styles[st].rise) ? styled.styles[st].rise * styled.size * S.zoom : 0;
       for (let i = 0; i < value.length; i++) {
-        if (value[i] === '\n') { out.push(current); ends.push(true); current = ''; lineTop = null; continue; }
+        if (value[i] === '\n') { out.push(current); marks.push(mine); ends.push(true); current = ''; mine = []; lineTop = null; continue; }
         range.setStart(text, i); range.setEnd(text, i + 1);
         const rect = range.getClientRects()[0];
         if (rect && wide(rect) > 0) {
-          if (lineTop !== null && down(rect) > lineTop + tall(rect) * 0.5) { out.push(current); ends.push(false); current = ''; }
-          lineTop = down(rect);
+          if (lineTop !== null && down(rect) + rise > lineTop + tall(rect) * 0.5) { out.push(current); marks.push(mine); ends.push(false); current = ''; mine = []; }
+          lineTop = down(rect) + rise;
         }
-        current += value[i];
+        current += value[i]; mine.push(st);
       }
     }
-    out.push(current); ends.push(true);
-    return { lines: out.map((l) => l.replace(/\s+$/, '')), ends };
+    out.push(current); marks.push(mine); ends.push(true);
+    const lines = out.map((l) => l.replace(/\s+$/, ''));
+    return { lines, ends, ...(styled ? { runs: lines.map((l, k) => packRuns(marks[k].slice(0, l.length))) } : {}) };
   }
 
   // ---------- Making room ----------
@@ -725,7 +1484,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   function shrinkToFit(p) {
     remember();
     const grown = editsOn(p.key).filter((e) => deltaOf(e) > 0);
-    for (const e of grown) e.size0 ??= e.size;
+    for (const e of grown) { e.size0 ??= e.size; dropPins(e); }
     for (let guard = 0; guard < 400 && overflowOf(p); guard++) {
       const can = grown.filter((e) => e.size > e.size0 * 0.7 + 0.01);
       if (!can.length) break;
@@ -899,7 +1658,9 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
 
   // ---------- What the next thing looks like, and the selected thing ----------
   const props = { font: 'sans', size: 12, bold: false, italic: false, color: '#000000', stroke: '#d92d20', fill: '', thick: 1.5 };
-  const faceSel = el('select', { 'aria-label': 'Typeface', onchange: () => change('font', faceSel.value) }, ...Object.entries(FACES).map(([id, f]) => new Option(f.like ? f.label + ' (like ' + f.like + ')' : f.label, id)));
+  // The first choice, shown for a changed paragraph that can be written with the file's own font.
+  const ownChoice = new Option('From the file', 'own');
+  const faceSel = el('select', { 'aria-label': 'Typeface', onchange: () => change('font', faceSel.value) }, ownChoice, ...Object.entries(FACES).map(([id, f]) => new Option(f.like ? f.label + ' (like ' + f.like + ')' : f.label, id)));
   const sizeBox = el('input', { type: 'number', min: '4', max: '200', step: '0.5', value: '12', class: 'text-input pe-num', 'aria-label': 'Text size', onchange: () => change('size', Math.max(4, Math.min(200, Number(sizeBox.value) || 12))) });
   const boldBtn = button('Bold', () => change('bold', !current('bold')), { tip: 'Bold' }), italicBtn = button('Italic', () => change('italic', !current('italic')), { tip: 'Italic' });
   const colorBox = el('input', { type: 'color', value: '#000000', 'aria-label': 'Text colour', oninput: () => change('color', colorBox.value) });
@@ -923,11 +1684,20 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   const duplicateBtn = button('Duplicate', () => duplicate(), { tip: 'Make a copy (Ctrl D)' }), deleteBtn = button('Delete', () => S.selected && removeItem(S.selected), { tip: 'Remove the selected thing (Delete)' });
   const current = (key) => { const it = find(S.selected); return it && key in it ? it[key] : props[key]; };
   async function change(key, value) {
+    const chosen = find(S.selected);
+    // "From the file" puts the paragraph back in the file's own font, in its own style and with the stand-in it was measured with.
+    if (key === 'font' && value === 'own') {
+      if (chosen?.ownFont && S.own.has(chosen.ownFont)) { remember(); dropPins(chosen); Object.assign(chosen, { useOwn: true, font: chosen.font0 || chosen.font, bold: chosen.bold0, italic: chosen.italic0 }); mount(chosen); if (chosen.band) reflow(chosen.page); say(fontLine(chosen)); }
+      syncProps();
+      return;
+    }
+    if (key === 'font' && chosen?.ownFont) chosen.useOwn = false;
     props[key] = value;
     if (key === 'font') await loadFace(value);
     const it = find(S.selected);
     const applies = it && (it.type === 'text' ? ['font', 'size', 'bold', 'italic', 'color'].includes(key) : it.type === 'table' ? ['stroke'].includes(key) : ['stroke', 'fill', 'thick'].includes(key) && !['image', 'whiteout', 'highlight'].includes(it.type));
-    if (applies) { remember(); if (key === 'fill' && !value) delete it.fill; else it[key] = value; mount(it); if (it.band) reflow(it.page); }
+    if (applies) { remember(); if (['font', 'size', 'bold', 'italic'].includes(key)) dropPins(it); if (key === 'fill' && !value) delete it.fill; else it[key] = value; mount(it); if (it.band) reflow(it.page); }
+    if (applies && it.ownFont && ['font', 'bold', 'italic'].includes(key)) { delete it.lacking; say(fontLine(it)); sayLacking(it); }
     syncProps();
   }
   function syncProps() {
@@ -936,7 +1706,10 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     const shapey = it ? ['rect', 'ellipse', 'line', 'arrow', 'draw', 'check', 'cross', 'table'].includes(it.type) : ['rect', 'ellipse', 'line', 'arrow', 'draw', 'check', 'cross'].includes(S.tool);
     textProps.hidden = !texty; shapeProps.hidden = !shapey; tableProps.hidden = it?.type !== 'table';
     fillSel.hidden = fillBox.hidden = !(it ? ['rect', 'ellipse'].includes(it.type) : ['rect', 'ellipse'].includes(S.tool));
-    faceSel.value = current('font') || 'sans'; sizeBox.value = String(Math.round((current('size') || 12) * 10) / 10);
+    const own = it?.ownFont && S.own.get(it.ownFont);
+    ownChoice.hidden = ownChoice.disabled = !own;
+    if (own) ownChoice.textContent = 'From the file: ' + own.label;
+    faceSel.value = ownOf(it) ? 'own' : current('font') || 'sans'; sizeBox.value = String(Math.round((current('size') || 12) * 10) / 10);
     boldBtn.setAttribute('aria-pressed', String(!!current('bold'))); italicBtn.setAttribute('aria-pressed', String(!!current('italic')));
     colorBox.value = current('color') || '#000000'; strokeBox.value = current('stroke') || props.stroke;
     fillSel.value = current('fill') ? 'fill' : 'none'; thickSel.value = String(current('thick') || 1.5);
@@ -1088,12 +1861,23 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     saveBtn.disabled = true; say('Writing the PDF…');
     try {
       const order = new Map(S.pages.map((p, i) => [p.key, i]));
-      const items = S.items.filter((i) => order.has(i.page)).map((i) => {
+      const items = S.items.filter((i) => order.has(i.page)).flatMap((i) => {
         const p = pageOf(i.page), out = { ...i, page: order.get(i.page) };
         if (i.type === 'image') { const b = S.blobs.get(i.blob); out.bytes = b.bytes; out.mime = b.mime; }
-        if (i.type === 'text' && i.wrap) { const n = nodeOf(i.id); if (n) Object.assign(out, shownLines(n, i.band ? p : null)); }
+        if (i.type === 'text' && i.wrap) { const n = nodeOf(i.id); if (n) Object.assign(out, shownLines(n, i.band ? p : null, i)); }
+        // The file's own font is found on the page the paragraph came from; the engine gets the letters it may write with it.
+        const own = ownOf(i), ownSpec = (o) => ({ name: o.name, page: order.get(i.page), two: o.two, codes: Object.fromEntries(o.kept), kern: o.kern, ...(o.space ? { space: o.space } : {}) });
+        if (own) Object.assign(out, { own: ownSpec(own), base: own.base });
+        // Styled runs: each style with its own font (found the same way), its stand-in face, colour, size and rise.
+        if (i.styles && Array.isArray(out.runs)) out.styles = i.styles.map((st, s) => { if (!s) return {}; const o = st.ownFont ? S.own.get(st.ownFont) : null; return { ...(o ? { own: ownSpec(o), base: o.base } : {}), font: st.font, bold: !!st.bold, italic: !!st.italic, color: st.color, k: st.k, rise: st.rise }; });
+        else { delete out.styles; delete out.runs; }
+        delete out.ownFont; delete out.links; delete out.lacking; delete out.pins; delete out.tail; delete out.keep0; delete out.tailRuns;
+        if (!out.pinned) delete out.tailDx;
         if (i.band) {
           // Kept in the page's base frame: moved by the edits above, then turned with the page.
+          const rows = i.type === 'whiteout' ? coverRows(i) : null;
+          // A cover with kept lines is written as the strips between them.
+          if (rows) return rows.map(([a, b]) => turnItem({ ...out, y: a + dyOf(i), h: b - a }, p.turn, ...baseSize(p)));
           out.y = i.y + dyOf(i); if (i.type === 'whiteout') out.h = Math.max(1, i.h + shrinkOf(i));
           return turnItem(out, p.turn, ...baseSize(p));
         }
@@ -1102,6 +1886,17 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
         if (c.page && order.has(c.page)) out.page = order.get(c.page);
         return out;
       });
+      // Links on changed paragraphs: moved onto their words, or taken away with them. Placed like the paragraph itself.
+      for (const i of S.items) {
+        if (i.type !== 'text' || !i.links?.length || !order.has(i.page)) continue;
+        const p = pageOf(i.page), n = nodeOf(i.id);
+        if (n) measureLinks(i, n);
+        for (const l of i.links) {
+          if (l.at === undefined) continue;
+          if (!l.at) { items.push({ type: 'link', page: order.get(i.page), from: l.from, drop: true }); continue; }
+          items.push({ ...turnItem({ type: 'link', x: i.x + l.at.x, y: i.y + dyOf(i) + l.at.y, w: l.at.w, h: l.at.h }, p.turn, ...baseSize(p)), page: order.get(i.page), from: l.from });
+        }
+      }
       // What moved goes first, so everything added is drawn over it.
       S.pages.forEach((p, n) => {
         if (p.blank) return;
@@ -1113,7 +1908,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
       saveBlob(new Blob([bytes], { type: 'application/pdf' }), name);
       S.dirty = false;
       const left = report.unsure + report.forms + report.failed;
-      say('Saved as ' + name + '. Your original file is untouched.' + (report.removed ? ' Covered and replaced words are taken out of the file.' : '') + (left ? ' Some covered words couldn’t be taken out and are only hidden.' : ''), !!left);
+      say('Saved as ' + name + '. Your original file is untouched.' + (report.removed ? ' Covered and replaced words are taken out of the file.' : '') + (left ? ' Some covered words couldn’t be taken out and are only hidden.' : '') + (report.ownMissed ? ' The file’s own font couldn’t be used again for ' + (report.ownMissed === 1 ? 'one paragraph' : report.ownMissed + ' paragraphs') + ', so ' + (report.ownMissed === 1 ? 'it is' : 'they are') + ' set in the closest free font.' : ''), !!left);
     } catch (error) { say(error.message || 'That couldn’t be saved.', true); }
     saveBtn.disabled = false;
   }
@@ -1158,5 +1953,5 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   onDrop?.((file) => { if (/^image\//.test(file.type) && S.pages.length) placePicture(file); else addPdf(file, { first: !S.pages.length }); });
   syncButtons();
   return [entry, entryStatus, work, pictureInput, pdfInput,
-    note('Changes are written when you download. Words under a cover, and words you replace, are taken out of the file. Pictures under a cover are only covered: to hide private text in a picture for good, use Black out private info. Text you change is set in the closest free font.')];
+    note('Changes are written when you download. Words under a cover, and words you replace, are taken out of the file. Pictures under a cover are only covered: to hide private text in a picture for good, use Black out private info. Text you change is set in the file’s own font when it has the letters, otherwise in the closest free font.')];
 }

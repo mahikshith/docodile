@@ -1165,6 +1165,15 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
 .pe-pad { width:min(560px,100%); height:auto; border:1px dashed var(--faint); border-radius:10px; background:#fff; touch-action:none; cursor:crosshair; }
 @media (max-width:820px) { .pe-top { top:56px; } .pe-tools, .pe-bar { flex-wrap:nowrap; overflow-x:auto; padding-bottom:2px; } .pe-tools button, .pe-bar > * { flex:none; } }
 .pe-text.pe-justify { text-align:justify; }
+.pe-text.pe-own { font-kerning:none; font-variant-ligatures:none; }
+/* The file's own font is the weight and slant it is: the browser must not thicken or slant it again. */
+.pe-text.pe-own, .pe-run.pe-own { font-synthesis:none; }
+.pe-run.pe-own { font-kerning:none; font-variant-ligatures:none; }
+/* A run in another size or raised (position:relative) never makes its line taller. */
+.pe-text .pe-run { line-height:0; }
+.pe-text .pe-pin { white-space:pre; }
+.pe-text .pe-pin.pe-kept { -webkit-text-fill-color:transparent; }
+.pe-status kbd { font:inherit; font-weight:700; }
 .pe-shifts { position:absolute; inset:0; pointer-events:none; }
 .pe-shifts > * { position:absolute; display:block; }
 .pe-table { display:grid; box-sizing:border-box; border:1px solid #000; background:transparent; font-family:"DocoSans",sans-serif; line-height:1.2; }
@@ -1227,6 +1236,11 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
 .inv-sum { display:flex; justify-content:space-between; gap:12px; color:var(--muted); }
 .inv-sum-strong { color:inherit; font-weight:700; font-size:16px; border-top:1px solid var(--border); padding-top:6px; margin-top:2px; }
 .inv-status { min-height:1.4em; }
+.einv-head { margin:4px 0 0; font-size:13.5px; font-weight:650; }
+.einv-hint { margin:0; font-size:13px; color:var(--muted); }
+.einv-needed-box { border:1px solid color-mix(in srgb, #d98a00 50%, var(--border)); border-radius:10px; padding:8px 12px; display:grid; gap:4px; font-size:13.5px; }
+.einv-needed-box[hidden] { display:none; }
+.einv-needed { margin:0; padding-left:18px; display:grid; gap:2px; }
 .invr-list { display:grid; gap:12px; }
 .invr-card { border:1px solid var(--border); border-radius:14px; background:var(--surface); padding:12px 14px; display:grid; gap:10px; }
 .invr-head { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
@@ -1247,6 +1261,13 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
 @media (max-width:900px) { .inv-two { grid-template-columns:1fr; } .inv-form { max-height:none; overflow:visible; padding-right:0; } .inv-pages { max-height:520px; } .inv-labels { grid-template-columns:repeat(2, minmax(0,1fr)); } .invr-body { grid-template-columns:1fr; } .invr-pic { max-width:220px; } }
 @media (max-width:520px) { .inv-grid { grid-template-columns:1fr; } }
 .invr-side { display:grid; gap:4px; }
+.invr-books { align-items:end; border-top:1px solid var(--border); padding-top:12px; }
+.invr-books[hidden] { display:none; }
+.invr-books-title { font-weight:650; font-size:13.5px; align-self:center; }
+.invr-books-field { display:grid; gap:3px; font-size:12.5px; color:var(--muted); }
+.invr-books-field input, .invr-books select { min-height:36px; padding:7px 10px; border:1px solid var(--border); border-radius:10px; background:var(--page); color:var(--ink); font:inherit; font-size:14px; box-sizing:border-box; }
+.invr-books-field input { width:170px; max-width:100%; }
+.invr-xml { display:grid; place-items:center; aspect-ratio:3 / 4; border:1px dashed var(--border); border-radius:8px; color:var(--muted); font-weight:650; font-size:14px; }
 .invr-pic { position:relative; display:block; }
 .invr-spot { position:absolute; box-sizing:border-box; border:2px solid #d98a00; border-radius:3px; background:color-mix(in srgb, #d98a00 18%, transparent); pointer-events:none; min-width:6px; min-height:6px; }
 .invr-spot[hidden] { display:none; }
@@ -1387,3 +1408,11 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
 .cite-flag { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; }
 .cite-flag .dev-note { margin:0; }
 .cite-entry sup, .cite-line sup { font-size:.72em; line-height:0; }
+
+/* The Log window (log-ui.js). */
+#log-dialog { max-width:760px; }
+.log-about { margin:14px 0 12px; font-size:14.5px; line-height:1.6; color:var(--muted); }
+#log-text { margin:0; max-height:46vh; overflow:auto; padding:12px 14px; border:1px solid var(--border); border-radius:14px; background:var(--page); color:var(--ink); font:12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+.log-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:14px; }
+.log-said { min-height:1.4em; margin:10px 0 0; font-size:13.5px; color:var(--muted); }
+

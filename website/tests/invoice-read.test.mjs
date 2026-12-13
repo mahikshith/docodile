@@ -511,3 +511,20 @@ test('what was read opens in the maker and adds up the same', () => {
   assert.equal(inv.currency, 'USD');
   assert.equal(totals(inv).total, 582482);
 });
+
+test('a German table with Pos, Produkt and Beschreibung keeps the words, not the position number', () => {
+  // The shape of a real hosting invoice: the product and its description sit under two headings set so close they read as one, with a second line below.
+  const items = [];
+  const row = (y, cells) => { for (const [x, str] of cells) items.push({ str, x, y: 842 - y, size: 9, width: str.length * 4.4 }); };
+  row(100, [[57, 'Muster Hosting GmbH']]);
+  row(130, [[57, 'Rechnungsnummer: R0001234']]); row(142, [[57, 'Rechnungsdatum: 19.01.2026']]);
+  row(200, [[66, 'Pos'], [172, 'Produkt Beschreibung'], [426, 'Menge'], [476, 'Preis'], [540, 'Netto']]);
+  row(214, [[75, '1'], [183, 'EQ4 #57811, 30 TB'], [448, '1'], [463, '41,1765 €'], [538, '41,18 €']]);
+  row(224, [[206, '(17.01.2026 - 16.02.2026)']]);
+  row(238, [[75, '2'], [155, 'zusätzliche IP, Server #57811'], [448, '1'], [467, '0,8403 €'], [542, '0,84 €']]);
+  row(248, [[206, '(17.01.2026 - 16.02.2026)']]);
+  row(270, [[476, 'Netto'], [532, '42,02 €']]); row(284, [[450, 'USt. (19 %)'], [538, '7,98 €']]); row(298, [[474, 'Brutto'], [532, '50,00 €']]);
+  const r = readInvoice([rowsFromItems(items)]);
+  assert.deepEqual(r.lines.map((l) => [l.code, l.description, l.amount]), [['1', 'EQ4 #57811, 30 TB (17.01.2026 - 16.02.2026)', 41.18], ['2', 'zusätzliche IP, Server #57811 (17.01.2026 - 16.02.2026)', 0.84]]);
+  assert.equal(r.fields.total, 50);
+});

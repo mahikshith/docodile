@@ -35,7 +35,9 @@ export function imageBox(ctm) {
 // Follows the graphics and text state through an operator list. Returns where
 // every "show text" starts and ends on the page (with its colour and render
 // mode) and where every picture is painted. `base` is the viewport transform.
-export function walkOps({ fnArray, argsArray }, OPS, base, fontOf = () => null) {
+// With `placed` (an array), every glyph's advance on the page is added to it:
+// { from: [x, y], to: [x, y], size, space }.
+export function walkOps({ fnArray, argsArray }, OPS, base, fontOf = () => null, placed = null) {
   const shows = [], images = [], paths = [], glyphs = [];
   const I = [1, 0, 0, 1, 0, 0];
   let pending = [];
@@ -84,7 +86,11 @@ export function walkOps({ fnArray, argsArray }, OPS, base, fontOf = () => null) 
         for (const glyph of a[0] || []) {
           if (glyph && typeof glyph.unicode === 'string') glyphs.push(glyph.unicode);
           if (typeof glyph === 'number') advance += (vertical ? 1 : -1) * glyph * s.size / 1000;
-          else if (glyph && !vertical) advance += (glyph.width || 0) * unit + ((glyph.isSpace ? s.ws : 0) + s.cs) * s.dir;
+          else if (glyph && !vertical) {
+            const w = (glyph.width || 0) * unit;
+            if (placed) placed.push({ from: at(m, s.x + advance * s.hs, s.y + s.rise), to: at(m, s.x + (advance + w) * s.hs, s.y + s.rise), size: s.size * Math.hypot(m[2], m[3]), space: !!glyph.isSpace || (typeof glyph.unicode === 'string' && !!glyph.unicode && !glyph.unicode.trim()) });
+            advance += w + ((glyph.isSpace ? s.ws : 0) + s.cs) * s.dir;
+          }
         }
         const [x0, y0] = at(m, s.x, s.y + s.rise), [x1, y1] = vertical ? [x0, y0] : at(m, s.x + advance * s.hs, s.y + s.rise);
         shows.push({ k: k++, x0, y0, x1, y1, mode: s.mode, color: (s.mode & 3) === 1 ? s.stroke : s.fill, spacing: s.cs * s.hs * Math.hypot(m[0], m[1]) });
@@ -206,6 +212,7 @@ export function groupLines(items) {
         if (last && word && gap < item.size * 0.6 && !/\s$/.test(last.text)) last.text += ' ';
         const span = { text: item.str.replace(/^\s+/, ''), x: item.x, y: item.y, width: item.width, size: item.size, font: item.font || '', b: !!item.b, i: !!item.i, mono: !!item.mono, ops: [...item.ops || []] };
         if (item.serif) span.serif = true;
+        if (item.fid) span.fid = item.fid;
         if (item.color) span.color = item.color;
         if (item.hidden) span.hidden = true;
         if (item.spacing) span.spacing = item.spacing;
@@ -714,7 +721,7 @@ export async function extractPage(page, pdfjs, { images = true, formulas = image
     const size = Math.hypot(t[2], t[3]) || it.height || 0;
     if (!size) continue;
     const name = font?.name || '';
-    items.push({ str: it.str, x: round(t[4]), y: round(t[5]), width: round(it.width), size: round(size), angle: Math.round(Math.atan2(t[1], t[0]) * 1800 / Math.PI) / 10, font: name || family || '', ...fontStyle(name, { ...font, fontFamily: family }), ...(font?.fallbackName === 'serif' || /serif/i.test(family || '') && !/sans/i.test(family || '') ? { serif: true } : {}) });
+    items.push({ str: it.str, x: round(t[4]), y: round(t[5]), width: round(it.width), size: round(size), angle: Math.round(Math.atan2(t[1], t[0]) * 1800 / Math.PI) / 10, font: name || family || '', fid: it.fontName, ...fontStyle(name, { ...font, fontFamily: family }), ...(font?.fallbackName === 'serif' || /serif/i.test(family || '') && !/sans/i.test(family || '') ? { serif: true } : {}) });
   }
   matchShows(items, walked.shows);
   const size = { width: round(view.width), height: round(view.height) };
