@@ -364,7 +364,7 @@ function dialog(title, paragraphs) {
 }
 const privacy = () => dialog('Privacy', [
   'Everything happens in this browser tab. Your text and files are never uploaded, there’s no account, and there are no analytics.',
-  'Check it yourself: open your browser’s developer tools (F12), go to the Network tab, then humanize or convert a file. You’ll only see this site’s own scripts loading, never your file going out. The page’s security policy also blocks it from talking to any other server, with one exception: pressing Look up in the Citation generator sends the DOI or ISBN you typed, and nothing else, to Crossref, DataCite or Open Library.',
+  'Check it yourself: open your browser’s developer tools (F12), go to the Network tab, then humanize or convert a file. You’ll only see this site’s own scripts loading, never your file going out. The page’s security policy also blocks it from talking to any other server, with one exception: pressing Look up in the Citation generator sends the DOI, ISBN or title you typed, and nothing else, to Crossref, DataCite or Open Library.',
   'Or load the page, turn on airplane mode, and humanize some pasted text: it still works. Tools you have used once keep working offline too, and “Use offline” downloads the rest in one go.',
   'This browser keeps your theme, your resume drafts and a copy of the site’s own files so it works offline. None of it leaves your device. Reloading the page clears a text draft. The site host still sees ordinary page requests, like any website.',
 ]);

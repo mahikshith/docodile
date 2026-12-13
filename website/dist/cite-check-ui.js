@@ -177,7 +177,10 @@ export function citeCheckPage({ el, button, note, pickFile, onDrop }) {
       el('div', { class: 'dev-row' }, el('label', { class: 'cc-style' }, 'Style', styleSel), run, button('Open a file', () => opener.click(), { tip: 'Word, PDF, OpenDocument, RTF, text, Markdown or LaTeX' }), el('span', { class: 'dev-note' }, 'Or drop a file anywhere on this page.')), opener),
     status, results,
     note('Your paper stays on this device. Nothing is uploaded and nothing is looked up online.'));
-  dropZone(root, (files) => openFile(files[0]));
-  onDrop?.((file) => openFile(file));
+  // The page and the tool view both hear a drop: each file is read once.
+  const taken = new WeakSet();
+  const once = (file) => { if (!file || taken.has(file)) return; taken.add(file); openFile(file); };
+  dropZone(root, (files) => once(files[0]));
+  onDrop?.((file) => once(file));
   return [root];
 }

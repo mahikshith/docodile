@@ -5,15 +5,26 @@
 // missing and each style decides what to print for it.
 
 export const TYPES = [
-  { id: 'book', name: 'Book' }, { id: 'chapter', name: 'Chapter in a book' }, { id: 'article-journal', name: 'Journal article' },
-  { id: 'article-newspaper', name: 'Newspaper article' }, { id: 'article-magazine', name: 'Magazine article' }, { id: 'webpage', name: 'Web page' },
-  { id: 'report', name: 'Report' }, { id: 'thesis', name: 'Thesis or dissertation' }, { id: 'paper-conference', name: 'Conference paper' }, { id: 'video', name: 'Video' },
+  { id: 'book', name: 'Book', group: 'Written' }, { id: 'chapter', name: 'Chapter in a book', group: 'Written' }, { id: 'article-journal', name: 'Journal article', group: 'Written' },
+  { id: 'article-newspaper', name: 'Newspaper article', group: 'Written' }, { id: 'article-magazine', name: 'Magazine article', group: 'Written' }, { id: 'webpage', name: 'Web page', group: 'Online' },
+  { id: 'report', name: 'Report', group: 'Written' }, { id: 'thesis', name: 'Thesis or dissertation', group: 'Written' }, { id: 'paper-conference', name: 'Conference paper', group: 'Written' }, { id: 'video', name: 'Video', group: 'Audio and video' },
+  { id: 'entry-encyclopedia', name: 'Encyclopedia or dictionary entry', group: 'Written' }, { id: 'preprint', name: 'Preprint', group: 'Written' },
+  { id: 'blog-post', name: 'Blog post', group: 'Online' }, { id: 'post', name: 'Social media post', group: 'Online' },
+  { id: 'podcast', name: 'Podcast episode', group: 'Audio and video' }, { id: 'film', name: 'Film', group: 'Audio and video' }, { id: 'tv-episode', name: 'TV episode', group: 'Audio and video' },
+  { id: 'legal-case', name: 'Court case', group: 'Law' }, { id: 'legislation', name: 'Act or statute', group: 'Law' },
+  { id: 'software', name: 'Software, app or AI chat', group: 'Other' }, { id: 'dataset', name: 'Data set', group: 'Other' }, { id: 'presentation', name: 'Presentation or lecture', group: 'Other' },
+  { id: 'artwork', name: 'Artwork or image', group: 'Other' }, { id: 'interview', name: 'Interview', group: 'Other' },
 ];
+export const TYPE_GROUPS = ['Written', 'Online', 'Audio and video', 'Law', 'Other'];
 export const TYPE_IDS = TYPES.map((t) => t.id);
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter', 'Fall'];
 const NAME_ROLES = ['author', 'editor', 'translator'];
-const TEXT_FIELDS = ['title', 'shortTitle', 'container', 'publisher', 'place', 'volume', 'issue', 'pages', 'edition', 'doi', 'url', 'number', 'genre', 'medium', 'note'];
+// People in other roles, kept only when there are some: who directed a film or an episode, hosted a podcast, produced a series, asked the questions.
+export const MORE_ROLES = ['director', 'host', 'producer', 'interviewer'];
+const TEXT_FIELDS = ['title', 'shortTitle', 'container', 'containerShort', 'publisher', 'place', 'volume', 'issue', 'pages', 'edition', 'doi', 'url', 'number', 'genre', 'medium', 'note', 'prompt', 'handle', 'section', 'court'];
+const FLAGS = ['keepCase', 'aiChat', 'personal', 'squareYear', 'etal'];
+export const MAX_ANNOTATION = 5000;
 const MAX_TEXT = 4000, MAX_NAMES = 500;
 export const CHECK_FIELDS = ['author', 'title', 'container', 'publisher', 'year', 'type', 'editor', 'pages', 'volume', 'issue'];
 
@@ -59,6 +70,8 @@ export function parseName(text, { organisation = false } = {}) {
   if (s.includes(',')) {
     const parts = s.split(',').map((p) => p.trim()).filter(Boolean);
     if (!parts.length) return null;
+    // "John Smith, Jr.": a whole name and its suffix.
+    if (parts.length === 2 && SUFFIX.test(parts[1]) && parts[0].includes(' ')) { const back = parseName(parts[0]); return back && !back.literal ? { ...back, suffix: fixSuffix(parts[1]) } : back; }
     let [fam, a = '', b = ''] = parts, suffix = '', given = a;
     if (parts.length >= 3) { if (SUFFIX.test(a)) { suffix = a; given = parts.slice(2).join(' '); } else if (SUFFIX.test(b)) { suffix = b; } else given = parts.slice(1).join(' '); }
     else if (SUFFIX.test(a)) { suffix = a; given = ''; }
@@ -104,8 +117,11 @@ export function splitNames(text) {
       return [p];
     });
   }
-  return parts.map((p) => parseName(p.replace(/^(?:and|&)\s+/i, ''))).filter(Boolean);
+  // "and others", "et al.": more authors than are listed, never an author called "others".
+  return parts.map((p) => p.replace(/^(?:and|&)\s+/i, '')).filter((p) => !/^(?:others|et\.?\s*al\.?|and others)$/i.test(p.trim())).map((p) => parseName(p)).filter(Boolean);
 }
+// Says whether a box of names ends with "and others" or "et al.".
+export const hasEtal = (text) => /(?:^|[\s,;])(?:and\s+others|et\.?\s*al\.?)\s*$/i.test(String(text ?? '').trim());
 
 const firstLetter = (w) => { const m = /\p{L}/u.exec(w); return m ? m[0].toLocaleUpperCase() : ''; };
 // "Jean-Paul" → "J.-P.", "J. K." and "JK" stay "J. K.", "Мария" → "М.". `spaced: false` gives "J.K." (Harvard).
@@ -347,20 +363,30 @@ export const inPress = (d) => !!d?.literal && /^(in press|forthcoming|in print)$
 
 export function emptyRecord(type = 'book') { return { type: TYPE_IDS.includes(type) ? type : 'book', author: [], editor: [], translator: [], title: '' }; }
 
+// An annotation keeps its paragraphs: lines are joined, a blank line starts a new paragraph.
+export function paragraphs(v) {
+  if (typeof v !== 'string') return '';
+  return v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').split(/\n[ \t]*\n\s*/).map((p) => p.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n\n').slice(0, MAX_ANNOTATION).trim();
+}
+
 // Anything saved, imported or typed becomes a record every formatter can take. Never throws.
 export function normalize(r) {
   const o = obj(r) || {};
   const out = emptyRecord(TYPE_IDS.includes(o.type) ? o.type : 'book');
   if (typeof o.id === 'string' && o.id) out.id = o.id.slice(0, 80);
-  for (const role of NAME_ROLES) out[role] = (Array.isArray(o[role]) ? o[role] : []).slice(0, MAX_NAMES).map((p) => typeof p === 'string' ? parseName(p) : person(p)).filter(Boolean);
+  const names = (role) => (Array.isArray(o[role]) ? o[role] : []).slice(0, MAX_NAMES).map((p) => typeof p === 'string' ? parseName(p) : person(p)).filter(Boolean);
+  for (const role of NAME_ROLES) out[role] = names(role);
+  for (const role of MORE_ROLES) { const list = names(role); if (list.length) out[role] = list; }
   for (const f of TEXT_FIELDS) { const v = str(o[f], f === 'title' ? MAX_TEXT : 2000); if (v) out[f] = v; }
+  const note = paragraphs(o.annotation);
+  if (note) out.annotation = note;
   // A page range is kept with a plain hyphen; each style draws its own dash.
   // "pp. 12--15" and "pages 12 – 15" are the same range as "12-15": the style adds its own "pp." and dash.
   if (out.pages) { out.pages = out.pages.replace(/^(?:pp?\.?|pages?)\s*(?=[\divxlc])/i, '').replace(/([\p{L}\d])\s*[-–—]{1,3}\s*([\p{L}\d])/gu, '$1-$2'); if (!out.pages) delete out.pages; }
   const issued = date(o.issued), accessed = date(o.accessed);
   if (issued) out.issued = issued;
   if (accessed) out.accessed = accessed;
-  if (o.keepCase === true) out.keepCase = true;
+  for (const f of FLAGS) if (o[f] === true) out[f] = true;
   // Fields the plain-text reader guessed at, shown as "Check the title" until the entry is opened and saved.
   if (Array.isArray(o.check)) { const check = [...new Set(o.check.filter((f) => CHECK_FIELDS.includes(f)))].slice(0, CHECK_FIELDS.length); if (check.length) out.check = check; }
   return out;
@@ -378,10 +404,15 @@ const plainTitle = (t) => unbrace(String(t || '').replace(/(^|[^\\])\*/g, '$1'))
 export const titleSortKey = (t) => sortKey(plainTitle(t).replace(/^(a|an|the)\s+/i, ''));
 const nameKey = (p) => sortKey(familyOf(p)) + ' ' + sortKey(p.given || '');
 // Who an entry is filed under: its authors, else its editors, else nothing (filed by title).
-export const creatorsOf = (r) => r.author?.length ? r.author : r.editor?.length && !['chapter'].includes(r.type) ? r.editor : [];
+export const creatorsOf = (r) => r.author?.length ? r.author : (r.type === 'film' || r.type === 'tv-episode') && r.director?.length ? r.director : r.type === 'podcast' && r.host?.length ? r.host
+  : r.editor?.length && !['chapter', 'entry-encyclopedia', 'legal-case', 'legislation'].includes(r.type) ? r.editor : [];
 export const yearKey = (r) => r.issued?.year ? String(r.issued.year).padStart(5, '0') : inPress(r.issued) ? '99999' : '00000';
 
 const AUTHOR_DATE = ['apa7', 'harvard', 'chicago17-author-date'];
+// Numbered in the order the entries were added.
+export const NUMBERED = ['ieee', 'ama11', 'vancouver'];
+// OSCOLA's list has three parts: cases, then legislation, then everything else.
+export const oscolaPart = (r) => r.type === 'legal-case' ? 0 : r.type === 'legislation' ? 1 : 2;
 const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 
 // Puts a list in the style's order and works out what each entry needs to
@@ -394,9 +425,11 @@ export function arrange(records, style) {
     const people = creatorsOf(record);
     return { record, index, names: people.map(nameKey), authorKey: people.map(nameKey).join('|'), title: titleSortKey(record.title), year: yearKey(record) };
   });
-  if (style === 'ieee') return list.map((e, i) => ({ record: e.record, index: e.index, number: i + 1, suffix: '', repeat: false, shared: false }));
+  if (NUMBERED.includes(style)) return list.map((e, i) => ({ record: e.record, index: e.index, number: i + 1, suffix: '', repeat: false, shared: false }));
   const dated = AUTHOR_DATE.includes(style);
+  const oscola = style === 'oscola4';
   list.sort((a, b) => {
+    if (oscola) { const pa = oscolaPart(a.record), pb = oscolaPart(b.record); if (pa !== pb) return pa - pb; if (pa < 2) return cmp(a.title, b.title) || a.index - b.index; }
     const an = a.names.length ? a.names : [a.title], bn = b.names.length ? b.names : [b.title];
     for (let k = 0; k < Math.min(an.length, bn.length); k++) { const c = cmp(an[k], bn[k]); if (c) return c; }
     return an.length - bn.length || (dated ? cmp(a.year, b.year) : 0) || cmp(a.title, b.title) || a.index - b.index;
@@ -433,4 +466,45 @@ export function findDuplicates(records) {
   const seen = new Map(), out = [];
   (records || []).forEach((r, i) => { const k = duplicateKey(r); if (!k) return; if (seen.has(k)) out.push({ index: i, of: seen.get(k) }); else seen.set(k, i); });
   return out;
+}
+
+// ---------- Journals' short names ----------
+
+// NLM abbreviations for journals that medical and science students cite most, only ones known for certain.
+// Used to fill the short name when the full name is typed exactly (with or without a leading "The").
+const JOURNALS = `New England Journal of Medicine|N Engl J Med;Lancet|Lancet;JAMA|JAMA;Journal of the American Medical Association|JAMA;BMJ|BMJ;Annals of Internal Medicine|Ann Intern Med
+Nature Medicine|Nat Med;PLoS One|PLoS One;PLOS ONE|PLoS One;Cochrane Database of Systematic Reviews|Cochrane Database Syst Rev;Nature|Nature;Science|Science;Cell|Cell
+Proceedings of the National Academy of Sciences of the United States of America|Proc Natl Acad Sci U S A;JAMA Internal Medicine|JAMA Intern Med;JAMA Pediatrics|JAMA Pediatr
+JAMA Psychiatry|JAMA Psychiatry;JAMA Oncology|JAMA Oncol;JAMA Network Open|JAMA Netw Open;JAMA Neurology|JAMA Neurol;JAMA Surgery|JAMA Surg;JAMA Cardiology|JAMA Cardiol
+JAMA Dermatology|JAMA Dermatol;JAMA Ophthalmology|JAMA Ophthalmol;Lancet Oncology|Lancet Oncol;Lancet Infectious Diseases|Lancet Infect Dis;Lancet Neurology|Lancet Neurol
+Lancet Psychiatry|Lancet Psychiatry;Lancet Public Health|Lancet Public Health;Lancet Global Health|Lancet Glob Health;Lancet Diabetes & Endocrinology|Lancet Diabetes Endocrinol
+Lancet Respiratory Medicine|Lancet Respir Med;Lancet Gastroenterology & Hepatology|Lancet Gastroenterol Hepatol;Lancet HIV|Lancet HIV;Lancet Haematology|Lancet Haematol
+Lancet Digital Health|Lancet Digit Health;Nature Genetics|Nat Genet;Nature Biotechnology|Nat Biotechnol;Nature Neuroscience|Nat Neurosci;Nature Communications|Nat Commun
+Nature Reviews Drug Discovery|Nat Rev Drug Discov;Nature Reviews Cancer|Nat Rev Cancer;Nature Reviews Immunology|Nat Rev Immunol;Nature Immunology|Nat Immunol;Nature Methods|Nat Methods
+Nature Cell Biology|Nat Cell Biol;Nature Reviews Neuroscience|Nat Rev Neurosci;Nature Microbiology|Nat Microbiol;Nature Human Behaviour|Nat Hum Behav;Scientific Reports|Sci Rep
+Science Advances|Sci Adv;Science Translational Medicine|Sci Transl Med;Circulation|Circulation;Journal of the American College of Cardiology|J Am Coll Cardiol
+European Heart Journal|Eur Heart J;Journal of Clinical Oncology|J Clin Oncol;Blood|Blood;Gastroenterology|Gastroenterology;Gut|Gut;Hepatology|Hepatology;Journal of Hepatology|J Hepatol
+Diabetes Care|Diabetes Care;Diabetologia|Diabetologia;Pediatrics|Pediatrics;American Journal of Psychiatry|Am J Psychiatry;Journal of Clinical Investigation|J Clin Invest
+Clinical Infectious Diseases|Clin Infect Dis;Journal of Infectious Diseases|J Infect Dis;American Journal of Epidemiology|Am J Epidemiol;International Journal of Epidemiology|Int J Epidemiol
+American Journal of Public Health|Am J Public Health;Journal of Medical Internet Research|J Med Internet Res;BMJ Open|BMJ Open;BMC Medicine|BMC Med;BMC Public Health|BMC Public Health
+Annals of Oncology|Ann Oncol;Cancer|Cancer;Cancer Research|Cancer Res;Neurology|Neurology;Brain|Brain;Annals of Neurology|Ann Neurol;Stroke|Stroke;Thorax|Thorax;Chest|Chest
+American Journal of Respiratory and Critical Care Medicine|Am J Respir Crit Care Med;Critical Care Medicine|Crit Care Med;Intensive Care Medicine|Intensive Care Med;Anesthesiology|Anesthesiology
+British Journal of Anaesthesia|Br J Anaesth;Annals of Surgery|Ann Surg;British Journal of Surgery|Br J Surg;Journal of the American Geriatrics Society|J Am Geriatr Soc
+Obstetrics and Gynecology|Obstet Gynecol;American Journal of Obstetrics and Gynecology|Am J Obstet Gynecol;Fertility and Sterility|Fertil Steril;Human Reproduction|Hum Reprod
+Journal of Allergy and Clinical Immunology|J Allergy Clin Immunol;Annals of the Rheumatic Diseases|Ann Rheum Dis;Kidney International|Kidney Int
+Journal of the American Society of Nephrology|J Am Soc Nephrol;Journal of Urology|J Urol;European Urology|Eur Urol;Ophthalmology|Ophthalmology
+Journal of the American Academy of Dermatology|J Am Acad Dermatol;British Journal of Dermatology|Br J Dermatol;Journal of the Medical Library Association|J Med Libr Assoc
+American Journal of Nursing|Am J Nurs;Journal of Advanced Nursing|J Adv Nurs;International Journal of Nursing Studies|Int J Nurs Stud;Journal of Clinical Nursing|J Clin Nurs
+Nursing Research|Nurs Res;Psychological Medicine|Psychol Med;British Journal of Psychiatry|Br J Psychiatry;Journal of Neuroscience|J Neurosci;Neuron|Neuron;NeuroImage|Neuroimage
+Molecular Psychiatry|Mol Psychiatry;Biological Psychiatry|Biol Psychiatry;Journal of Biological Chemistry|J Biol Chem;Nucleic Acids Research|Nucleic Acids Res;Bioinformatics|Bioinformatics
+eLife|Elife;Journal of Experimental Medicine|J Exp Med;Immunity|Immunity;Cell Reports|Cell Rep;Molecular Cell|Mol Cell;Cancer Cell|Cancer Cell;Cell Metabolism|Cell Metab
+Journal of the National Cancer Institute|J Natl Cancer Inst;CA: A Cancer Journal for Clinicians|CA Cancer J Clin;Mayo Clinic Proceedings|Mayo Clin Proc;Canadian Medical Association Journal|CMAJ
+Medical Journal of Australia|Med J Aust;Journal of General Internal Medicine|J Gen Intern Med;Archives of Disease in Childhood|Arch Dis Child;Journal of Pediatrics|J Pediatr
+Psychological Bulletin|Psychol Bull;Psychological Science|Psychol Sci;Journal of Personality and Social Psychology|J Pers Soc Psychol;American Psychologist|Am Psychol
+Psychological Review|Psychol Rev;Physical Review Letters|Phys Rev Lett;Journal of the American Chemical Society|J Am Chem Soc`;
+const JOURNAL_SHORT = new Map(JOURNALS.split(/[;\n]/).map((pair) => pair.split('|')).map(([full, short]) => [full.toLowerCase(), short]));
+export const journalCount = () => JOURNAL_SHORT.size;
+export function shortJournalName(name) {
+  const key = str(name).replace(/^the\s+/i, '').replace(/\s+/g, ' ').toLowerCase();
+  return key ? JOURNAL_SHORT.get(key) || '' : '';
 }

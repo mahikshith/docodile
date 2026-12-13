@@ -4,18 +4,38 @@
 // the page. Lists are kept in this browser (cite-store.js) and nowhere else.
 import { saveBlob } from './island.js';
 import { dropZone } from './files.js';
-import { TYPES, MONTHS, SEASONS, emptyRecord, normalize, splitNames, parseName, isEmpty, arrange, findDuplicates, duplicateKey, loweredWords, protectWord } from './cite-model.js';
-import { STYLES, reference, inText, chicagoNotes, listTitle, fieldsFor, missing, formatList, listDocument, listText, listHtml, runsHtml, plainText, sentenceCased } from './cite-styles.js';
+import { TYPES, TYPE_GROUPS, MONTHS, SEASONS, emptyRecord, normalize, splitNames, hasEtal, parseName, isEmpty, arrange, findDuplicates, duplicateKey, loweredWords, protectWord, shortJournalName, MAX_ANNOTATION } from './cite-model.js';
+import { STYLES, reference, inText, listTitle, fieldsFor, missing, formatList, listDocument, listText, listHtml, runsHtml, plainText, sentenceCased, label as numberLabel, isNoteStyle, canDouble, OSCOLA_PARTS, styleName } from './cite-styles.js';
 import { importText, toBibtex, toRis } from './cite-import.js';
 import { loadStore, saveStore, newId, MAX_LISTS, MAX_ENTRIES } from './cite-store.js';
-import { whatIsIt, lookupDoi, lookupIsbn, lookupMessage, findDoi } from './cite-lookup.js';
+import { whatIsIt, lookupDoi, lookupIsbn, lookupMessage, findDoi, searchTitle, resultLine } from './cite-lookup.js';
 
 const browserStore = () => { try { return window.localStorage; } catch { return null; } };
-const CONTAINER = { chapter: 'Book title', 'article-journal': 'Journal', 'article-newspaper': 'Newspaper', 'article-magazine': 'Magazine', webpage: 'Website', 'paper-conference': 'Proceedings title', video: 'Where it is posted (YouTube, Vimeo…)', thesis: 'Database or archive', book: 'Book title', report: 'Series' };
-const PUBLISHER = { thesis: 'University', report: 'Organisation or publisher', webpage: 'Site owner, if different from the website' };
-const LABELS = { title: 'Title', edition: 'Edition', volume: 'Volume', issue: 'Issue', pages: 'Pages', publisher: 'Publisher', place: 'City', doi: 'DOI', url: 'Web address', number: 'Report number', genre: 'Kind of thesis', medium: 'Format', shortTitle: 'Short title (for the text)' };
+const CONTAINER = { chapter: 'Book title', 'article-journal': 'Journal', 'article-newspaper': 'Newspaper', 'article-magazine': 'Magazine', webpage: 'Website', 'paper-conference': 'Proceedings title', video: 'Where it is posted (YouTube, Vimeo…)', thesis: 'Database or archive', book: 'Book title', report: 'Series',
+  'entry-encyclopedia': 'Encyclopedia or dictionary (Wikipedia, Britannica…)', 'blog-post': 'Blog name', post: 'Site (X, Instagram, Reddit…)', podcast: 'Podcast name', 'tv-episode': 'Series', 'legal-case': 'Law report (AC, WLR, U.S., F.3d…)', presentation: 'Event or conference', interview: 'Where it appeared' };
+const PUBLISHER = { thesis: 'University', report: 'Organisation or publisher', webpage: 'Site owner, if different from the website', preprint: 'Where it is posted (arXiv, SSRN, bioRxiv…)', podcast: 'Network or producer', film: 'Studio', 'tv-episode': 'Network or studio', software: 'Company or publisher', dataset: 'Repository or publisher (Zenodo…)', artwork: 'Museum or collection', interview: 'Publisher or broadcaster' };
+const LABELS = { title: 'Title', edition: 'Edition', volume: 'Volume', issue: 'Issue', pages: 'Pages', publisher: 'Publisher', place: 'City', doi: 'DOI', url: 'Web address', number: 'Report number', genre: 'Kind of thesis', medium: 'Format', shortTitle: 'Short title (for the text)',
+  containerShort: 'Journal’s short name', prompt: 'What you asked (optional)', handle: 'Account name (@handle)', section: 'Section (s 3, § 12101)', court: 'Court' };
+// The same field means a different thing for some types.
+const BY_TYPE = {
+  title: { 'legal-case': 'Names of the parties (Donoghue v Stevenson)', legislation: 'Title of the act (Human Rights Act 1998)', software: 'Name (ChatGPT, R, Excel…)', post: 'The words of the post (the first 20)', interview: 'Title, if it has one' },
+  number: { podcast: 'Episode number', 'tv-episode': 'Episode number', preprint: 'Paper number (arXiv:1706.03762)', 'legal-case': 'Neutral citation ([2008] UKHL 13)', legislation: 'Chapter or law number (c. 42, Pub. L. 101-336)' },
+  volume: { 'tv-episode': 'Season', 'legal-case': 'Report volume' },
+  pages: { 'legal-case': 'First page' },
+  edition: { software: 'Version', dataset: 'Version' },
+  medium: { software: 'Kind (large language model, app…)', dataset: 'Kind (data set)', post: 'Kind (image, video…)', podcast: 'Kind (audio podcast)', film: 'Kind (film)', presentation: 'Kind (conference talk, lecture…)', artwork: 'Medium (oil on canvas, photograph…)' },
+};
 const HINTS = { edition: '2nd, or Revised', pages: '207-217', doi: '10.1037/ppm0000185', url: 'https://', genre: 'Doctoral dissertation', medium: 'Video', volume: '8', issue: '3' };
-const ROLE = { author: ['Authors', 'author'], editor: ['Editors', 'editor'], translator: ['Translators', 'translator'] };
+const ROLE = { author: ['Authors', 'author'], editor: ['Editors', 'editor'], translator: ['Translators', 'translator'], director: ['Directors', 'director'], host: ['Hosts', 'host'], producer: ['Executive producers', 'producer'], interviewer: ['Interviewers', 'interviewer'] };
+const AUTHORS = { film: 'Writers', 'tv-episode': 'Writers', software: 'Authors or company (OpenAI…)', interview: 'Person interviewed', artwork: 'Artists', video: 'Authors or channel', post: 'Authors or account', podcast: 'Authors or guests' };
+const roleName = (role, type) => role === 'author' && AUTHORS[type] ? AUTHORS[type] : ROLE[role][0];
+// The word on the Add button: "Add a director", "Add an editor", "Add another writer".
+const ONE = { film: 'writer', 'tv-episode': 'writer', podcast: 'author or guest', post: 'author or account', software: 'author or company', dataset: 'author or organisation', interview: 'person', artwork: 'artist' };
+const roleOne = (role, type) => role === 'author' && ONE[type] ? ONE[type] : ROLE[role][1];
+const addWord = (role, type, any) => { const one = roleOne(role, type); return 'Add ' + (any ? 'another ' : /^[aeiou]/i.test(one) ? 'an ' : 'a ') + one; };
+const FLAG_LABEL = { aiChat: 'AI chat, such as ChatGPT', personal: 'Personal interview (not published)', squareYear: 'The year is in square brackets in the report ([1996] AC)' };
+// APA, AMA and Vancouver cite a personal interview in the text only.
+const PERSONAL_OUT = ['apa7', 'ama11', 'vancouver'];
 const SUFFIX_AT_END = /,?\s+(Jr\.?|Sr\.?|II|III|IV)$/;
 // "Check the title and journal": the fields the reader of pasted references wasn't sure of.
 function checkNote(r) {
@@ -46,20 +66,42 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
 
   // ---------- Look up a DOI or an ISBN ----------
   // The only thing on the site that goes online, and only when pressed: the number typed here, nothing else.
-  const lookBox = el('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: '10.1037/rev0000126 or 978-0-14-044913-6', 'aria-label': 'DOI or ISBN', class: 'cite-lookup-box' });
-  const lookButton = button('Look up', () => lookUp(), { tip: 'Fill the form from the DOI or ISBN' });
+  const lookBox = el('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: '10.1037/rev0000126, 978-0-14-044913-6 or a few words of the title', 'aria-label': 'DOI, ISBN or title', class: 'cite-lookup-box' });
+  const lookButton = button('Look up', () => lookUp(), { tip: 'Fill the form from the DOI or ISBN, or search by title' });
   lookBox.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); lookUp(); } });
   const lookRow = el('div', { class: 'cite-lookup' },
-    el('label', { class: 'inv-field' }, el('span', {}, 'DOI or ISBN'), el('div', { class: 'cite-lookup-row' }, lookBox, lookButton)),
-    el('p', { class: 'dev-note cite-lookup-note' }, 'Look up sends only this number to Crossref or Open Library. Everything else stays on your device.'));
+    el('label', { class: 'inv-field' }, el('span', {}, 'DOI, ISBN or title'), el('div', { class: 'cite-lookup-row' }, lookBox, lookButton)),
+    el('p', { class: 'dev-note cite-lookup-note' }, 'Look up sends only what you type in this box to Crossref or Open Library. Everything else stays on your device.'));
+  // Title search: up to five articles and five books, each a button that fills the form with what already came back.
+  const results = el('div', { class: 'cite-results', 'aria-live': 'polite' });
+  results.hidden = true;
+  lookRow.append(results);
+  function showResults(got) {
+    const row = (record) => {
+      const line = resultLine(record);
+      return el('button', { type: 'button', class: 'cite-result', onclick: () => { results.hidden = true; results.replaceChildren(); fill(record, 'Filled from ' + (record.type === 'book' && !record.doi ? 'Open Library' : 'Crossref') + '. Check it, then add it.'); } },
+        el('span', { class: 'cite-result-title' }, line.title), el('span', { class: 'cite-result-meta' }, [line.who, line.year, line.where].filter(Boolean).join(' · ')));
+    };
+    const group = (head, list) => list.length ? el('div', { class: 'cite-result-group' }, el('strong', {}, head), ...list.map(row)) : null;
+    results.replaceChildren(group('Articles', got.articles), group('Books', got.books));
+    results.hidden = !got.articles.length && !got.books.length;
+  }
   let looking = false;
   async function lookUp(value = lookBox.value) {
     if (looking) return;
     const kind = whatIsIt(value);
-    if (!kind) { say(value.trim() ? 'That doesn’t look like a DOI or an ISBN.' : 'Type or paste a DOI or an ISBN first.', true); lookBox.focus(); return; }
+    if (!kind) { say(value.trim() ? 'That doesn’t look like a DOI or an ISBN. To search by title, type at least three words.' : 'Type a DOI, an ISBN or a few words of the title first.', true); lookBox.focus(); return; }
     looking = true; lookButton.disabled = true; lookButton.textContent = 'Looking…';
-    say(kind === 'doi' ? 'Looking up the DOI…' : 'Looking up the ISBN…');
+    results.hidden = true; results.replaceChildren();
+    say(kind === 'doi' ? 'Looking up the DOI…' : kind === 'isbn' ? 'Looking up the ISBN…' : 'Searching by title…');
     try {
+      if (kind === 'title') {
+        const got = await searchTitle(value);
+        if (!got.ok) say(lookupMessage(got, 'title'), true);
+        else if (!got.articles.length && !got.books.length) say('Nothing found for that title. Check the words, or type the details.', true);
+        else { showResults(got); say('Pick the one you mean.' + (got.partly ? ' ' + got.partly + ' didn’t answer.' : '')); }
+        return;
+      }
       const got = kind === 'doi' ? await lookupDoi(value) : await lookupIsbn(value);
       if (got.ok) fill(got.record, lookupMessage(got, kind));
       else say(lookupMessage(got, kind), true);
@@ -69,14 +111,16 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
   function fill(record, message, action = null) {
     rec = normalize(record);
     if (rec.type === 'article-journal') delete rec.publisher;
-    keep(); renderForm(); refresh();
+    if (rec.type === 'article-journal' && rec.container && !rec.containerShort) { const short = shortJournalName(rec.container); if (short) rec.containerShort = short; }
+    // The preview is drawn at once, so it never shows the entry from before.
+    keep(); renderForm(); refresh(true);
     say(message + (rec.check?.length ? ' ' + checkNote(rec) + '.' : ''), false, action);
   }
 
   // ---------- Form ----------
   const form = el('div', { class: 'cite-form' });
   const styleSel = el('select', { 'aria-label': 'Style' }, STYLES.map((s) => el('option', { value: s.id }, s.name)));
-  const typeSel = el('select', { 'aria-label': 'Source type' }, TYPES.map((t) => el('option', { value: t.id }, t.name)));
+  const typeSel = el('select', { 'aria-label': 'Source type' }, TYPE_GROUPS.map((g) => el('optgroup', { label: g }, TYPES.filter((t) => t.group === g).map((t) => el('option', { value: t.id }, t.name)))));
   const field = (label, control, cls = '') => el('label', { class: 'inv-field ' + cls }, el('span', {}, label), control);
   const text = (key, props = {}) => {
     const node = el(props.rows ? 'textarea' : 'input', { ...(props.rows ? {} : { type: 'text' }), autocomplete: 'off', spellcheck: key === 'title' ? 'true' : 'false', ...props });
@@ -87,6 +131,7 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
 
   function personRows(role) {
     const box = el('div', { class: 'cite-people' });
+    if (!Array.isArray(rec[role])) rec[role] = [];
     const people = rec[role];
     const paint = () => {
       box.replaceChildren(...people.map((p, i) => {
@@ -98,7 +143,8 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
           const got = event.clipboardData?.getData('text/plain') || '';
           if (org || !got.trim()) return;
           const many = splitNames(got);
-          if (many.length > 1 || (many.length === 1 && got.includes(','))) { event.preventDefault(); people.splice(i, 1, ...many); changed(); paint(); say(many.length > 1 ? 'Split into ' + many.length + ' names. Check each one.' : 'Split into family and given names.'); }
+          if (hasEtal(got) && role === 'author') rec.etal = true;
+          if (many.length > 1 || (many.length === 1 && got.includes(','))) { event.preventDefault(); people.splice(i, 1, ...many); changed(); paint(); say((many.length > 1 ? 'Split into ' + many.length + ' names. Check each one.' : 'Split into family and given names.') + (hasEtal(got) && role === 'author' ? ' The “et al.” is kept.' : '')); }
         });
         const given = org ? null : mk(p.given + (p.suffix ? ', ' + p.suffix : ''), 'Given names', (v) => { const m = SUFFIX_AT_END.exec(v); if (m) { p.given = v.slice(0, m.index); p.suffix = m[1]; } else { p.given = v; delete p.suffix; } }, '');
         const tick = el('input', { type: 'checkbox', 'aria-label': 'Organisation ' + (i + 1) });
@@ -110,10 +156,10 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
             mini('↑', 'Move ' + ROLE[role][1] + ' ' + (i + 1) + ' up', () => { [people[i - 1], people[i]] = [people[i], people[i - 1]]; changed(); paint(); box.querySelectorAll('.cite-person')[i - 1]?.querySelector('button')?.focus(); }, i === 0),
             mini('↓', 'Move ' + ROLE[role][1] + ' ' + (i + 1) + ' down', () => { [people[i + 1], people[i]] = [people[i], people[i + 1]]; changed(); paint(); }, i === people.length - 1),
             mini('✕', 'Remove ' + ROLE[role][1] + ' ' + (i + 1), () => { people.splice(i, 1); changed(); paint(); })));
-      }), button('Add ' + (people.length ? 'another ' : 'an ') + ROLE[role][1], () => { people.push({ family: '', given: '' }); paint(); box.querySelectorAll('.cite-person input')[Math.max(0, box.querySelectorAll('.cite-person').length - 1) * 2]?.focus(); }, { tip: 'Add a row' }));
+      }), button(addWord(role, rec.type, people.length), () => { people.push({ family: '', given: '' }); paint(); box.querySelectorAll('.cite-person input')[Math.max(0, box.querySelectorAll('.cite-person').length - 1) * 2]?.focus(); }, { tip: 'Add a row' }));
     };
     paint();
-    return el('div', { class: 'inv-field inv-wide cite-role' }, el('span', {}, ROLE[role][0]), box);
+    return el('div', { class: 'inv-field inv-wide cite-role' }, el('span', {}, roleName(role, rec.type)), box);
   }
   const familyText = (p) => (p.particle ? p.particle + ' ' : '') + (p.family || '');
 
@@ -152,6 +198,7 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
     typeSel.value = rec.type;
     const fields = fieldsFor(rec.type, store.style);
     const parts = [];
+    shortBox = null;
     for (const f of fields) {
       if (ROLE[f]) parts.push(personRows(f));
       else if (f === 'title') {
@@ -159,15 +206,29 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
         keepCase.checked = !!rec.keepCase;
         keepCase.addEventListener('change', () => { if (keepCase.checked) rec.keepCase = true; else delete rec.keepCase; changed(); });
         titleBox = text('title', { rows: 2, class: 'cite-title' });
-        parts.push(el('div', { class: 'inv-field inv-wide' }, el('label', { class: 'inv-field' }, el('span', {}, 'Title'), titleBox),
+        parts.push(el('div', { class: 'inv-field inv-wide' }, el('label', { class: 'inv-field' }, el('span', {}, BY_TYPE.title[rec.type] || 'Title'), titleBox),
           el('div', { class: 'cite-title-help' }, el('label', { class: 'inv-tick' }, keepCase, 'Keep my capitals'), el('span', { class: 'dev-note' }, 'Put a name in {braces} to keep its capitals. *Stars* make italics.')), capsBox));
         if (['mla9', 'chicago17-notes', 'chicago17-author-date'].includes(store.style)) parts.push(field(LABELS.shortTitle, text('shortTitle', { placeholder: 'Optional' }), 'inv-wide'));
       }
       else if (f === 'issued') parts.push(dateBox('issued', 'Date published'));
       else if (f === 'accessed') parts.push(accessedBox());
-      else if (f === 'container') parts.push(field(CONTAINER[rec.type] || 'Published in', text('container'), 'inv-wide'));
+      else if (f === 'container') {
+        const box = text('container');
+        // A journal's short name is filled in from the built-in list when the box for it is empty.
+        if (fields.includes('containerShort')) box.addEventListener('change', () => { if (!rec.containerShort && shortBox) { const short = shortJournalName(rec.container); if (short) { rec.containerShort = short; shortBox.value = short; changed(); } } });
+        parts.push(field(CONTAINER[rec.type] || 'Published in', box, 'inv-wide'));
+      }
+      else if (f === 'containerShort') { shortBox = text('containerShort', { placeholder: 'J Med Libr Assoc' }); parts.push(field(LABELS.containerShort, shortBox)); }
       else if (f === 'publisher') parts.push(field(PUBLISHER[rec.type] || 'Publisher', text('publisher')));
-      else parts.push(field(LABELS[f] || f, text(f, HINTS[f] ? { placeholder: HINTS[f] } : {}), f === 'url' || f === 'doi' ? 'inv-wide' : ''));
+      else if (FLAG_LABEL[f]) {
+        const tick = el('input', { type: 'checkbox' });
+        tick.checked = !!rec[f];
+        const after = f === 'personal' && PERSONAL_OUT.includes(store.style) ? el('span', { class: 'dev-note' }, styleName(store.style) + ' cites it in the text only.') : null;
+        tick.addEventListener('change', () => { if (tick.checked) rec[f] = true; else delete rec[f]; changed(); });
+        parts.push(el('div', { class: 'inv-field inv-wide cite-flag' }, el('label', { class: 'inv-tick' }, tick, FLAG_LABEL[f]), after));
+      }
+      else if (f === 'annotation') parts.push(field('Annotation (for an annotated bibliography)', text('annotation', { rows: 4, maxlength: String(MAX_ANNOTATION), spellcheck: 'true', class: 'cite-annotation' }), 'inv-wide'));
+      else parts.push(field(BY_TYPE[f]?.[rec.type] || LABELS[f] || f, text(f, HINTS[f] && !BY_TYPE[f]?.[rec.type] ? { placeholder: HINTS[f] } : {}), f === 'url' || f === 'doi' || f === 'prompt' || f === 'title' ? 'inv-wide' : ''));
     }
     form.replaceChildren(lookRow, el('div', { class: 'inv-grid' }, field('Style', styleSel), field('Source type', typeSel)), el('div', { class: 'inv-grid' }, parts));
   }
@@ -176,7 +237,7 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
 
   // The style prints this title in sentence case, so a title typed with a capital on every word loses them.
   // The words that lost one are offered as buttons: pressing a name puts it in {braces}, which keeps its capital.
-  let titleBox = null;
+  let titleBox = null, shortBox = null;
   const capsBox = el('div', { class: 'cite-caps' });
   function paintCaps() {
     const words = sentenceCased(rec, store.style) ? loweredWords(rec.title || '').slice(0, 14) : [];
@@ -198,7 +259,7 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
   const primary = button('Add to list', add, { primary: true });
   const cancel = button('Cancel', () => { editing = -1; rec = emptyRecord(rec.type); keep(); renderForm(); refresh(); say('Edit cancelled. The list is as it was.'); }, { tip: 'Stop editing this entry' });
   const clear = button('Clear', () => { rec = emptyRecord(rec.type); keep(); renderForm(); refresh(); }, { tip: 'Empty the form' });
-  const runsNode = (runs, cls = 'cite-entry') => el('p', { class: cls }, runs.map((r) => r.italic ? el('i', {}, r.text) : r.text));
+  const runsNode = (runs, cls = 'cite-entry') => el('p', { class: cls }, runs.map((r) => r.sup ? el('sup', {}, r.text) : r.italic ? el('i', {}, r.text) : r.text));
   // The entry as it would sit in the list: its a/b letter and its number come from the others.
   function draftContext(record) {
     const records = listNow().records.slice();
@@ -208,24 +269,27 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
   }
   // With thousands of entries, placing the draft among them takes a moment: the preview then waits for a pause in the typing.
   let viewCost = 0;
-  function refresh() {
+  function refresh(now = false) {
     clearTimeout(viewTimer);
-    viewTimer = setTimeout(() => {
+    const draw = () => {
       const began = performance.now();
       const record = normalize(rec);
       paintCaps();
       const context = draftContext(record);
       const entry = reference(record, store.style, context);
-      const label = store.style === 'ieee' ? '[' + (context.number || 1) + '] ' : '';
+      const label = numberLabel(store.style, context);
       const rows = [el('strong', {}, 'How it looks')];
-      rows.push(entry.length ? runsNode(label ? [{ text: label }, ...entry] : entry) : note('Start typing: the entry appears here.'));
-      if (entry.length) {
-        if (store.style === 'chicago17-notes') {
-          const notes = chicagoNotes(record, { page });
-          rows.push(el('div', { class: 'cite-intext' }, el('span', { class: 'cite-label' }, 'First footnote'), runsNode(notes.full, 'cite-line')), el('div', { class: 'cite-intext' }, el('span', { class: 'cite-label' }, 'Later footnotes'), runsNode(notes.short, 'cite-line')));
+      // A personal interview in APA, AMA or Vancouver has no entry in the list, only a citation in the text.
+      const textOnly = !entry.length && record.type === 'interview' && record.personal && PERSONAL_OUT.includes(store.style) && !isEmpty(record);
+      rows.push(entry.length ? runsNode(label ? [{ text: label + ' ' }, ...entry] : entry) : textOnly ? note('Not in the list: ' + styleName(store.style) + ' cites a personal interview in the text only.') : note('Start typing: the entry appears here.'));
+      if (record.annotation && entry.length) rows.push(...record.annotation.split('\n\n').map((p) => el('p', { class: 'cite-annotation-text' }, p)));
+      if (entry.length || textOnly) {
+        if (isNoteStyle(store.style) && !textOnly) {
+          rows.push(el('div', { class: 'cite-intext' }, el('span', { class: 'cite-label' }, 'First footnote'), runsNode(inText(record, store.style, { page, context: { ...context, note: 1 } }), 'cite-line')),
+            el('div', { class: 'cite-intext' }, el('span', { class: 'cite-label' }, 'Later footnotes'), runsNode(inText(record, store.style, { page, short: true, context: { ...context, note: 1 } }), 'cite-line')));
         } else {
           rows.push(el('div', { class: 'cite-intext' }, el('span', { class: 'cite-label' }, 'In the text'), runsNode(inText(record, store.style, { page, context }), 'cite-line')));
-          if (store.style !== 'ieee') rows.push(el('div', { class: 'cite-intext' }, el('span', { class: 'cite-label' }, 'In a sentence'), runsNode(inText(record, store.style, { page, context, narrative: true }), 'cite-line')));
+          if (!['ieee', 'ama11', 'vancouver'].includes(store.style) || textOnly) rows.push(el('div', { class: 'cite-intext' }, el('span', { class: 'cite-label' }, 'In a sentence'), runsNode(inText(record, store.style, { page, context, narrative: true }), 'cite-line')));
         }
         rows.push(el('label', { class: 'cite-page-row' }, el('span', {}, 'Page for the citation'), pageBox));
       }
@@ -236,7 +300,8 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
       primary.textContent = editing >= 0 ? 'Save changes' : 'Add to list';
       cancel.hidden = editing < 0;
       viewCost = performance.now() - began;
-    }, Math.max(60, Math.min(700, viewCost * 2.5)));
+    };
+    if (now) draw(); else viewTimer = setTimeout(draw, Math.max(60, Math.min(700, viewCost * 2.5)));
   }
   function changed() { keep(); refresh(); }
 
@@ -249,6 +314,11 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
   double.checked = !!store.double;
   double.addEventListener('change', () => { store.double = double.checked; keep(); });
   const doubleRow = el('label', { class: 'inv-tick' }, double, 'Double spacing in Word and PDF');
+  const withNotes = el('input', { type: 'checkbox' });
+  withNotes.checked = store.annotations !== false;
+  withNotes.addEventListener('change', () => { store.annotations = withNotes.checked; keep(); renderList(); });
+  const notesRow = el('label', { class: 'inv-tick' }, withNotes, 'With annotations');
+  const annotationsOn = () => store.annotations !== false;
 
   function add() {
     const record = normalize(rec);
@@ -277,23 +347,26 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
   const drawn = new WeakMap();   // record → { sig, node }
   function itemNode(e, twin) {
     const where = () => listNow().records.indexOf(e.record);
-    const intext = () => store.style === 'chicago17-notes' ? chicagoNotes(e.record, {}).full : inText(e.record, store.style, { context: e.context });
+    const intext = () => inText(e.record, store.style, { context: e.context });
+    const notes = annotationsOn() && e.record.annotation ? e.record.annotation.split('\n\n').map((p) => el('p', { class: 'cite-annotation-text' }, p)) : [];
     return el('li', { class: 'cite-item' },
-      el('div', { class: 'cite-item-text' }, runsNode(e.label ? [{ text: e.label + ' ' }, ...e.runs] : e.runs), twin ? el('p', { class: 'dev-note dev-bad' }, 'Looks like the same work as entry ' + twin + '.') : null,
+      el('div', { class: 'cite-item-text' }, runsNode(e.label ? [{ text: e.label + ' ' }, ...e.runs] : e.runs), ...notes, twin ? el('p', { class: 'dev-note dev-bad' }, 'Looks like the same work as entry ' + twin + '.') : null,
         e.record.check?.length ? el('p', { class: 'dev-note cite-check-note' }, checkNote(e.record)) : null),
       el('div', { class: 'cite-item-buttons' },
         button('Edit', () => { const i = where(); if (i < 0) return; editing = i; rec = normalize(JSON.parse(JSON.stringify(e.record))); keep(); renderForm(); refresh(); form.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); form.querySelector('input[type=text],textarea')?.focus({ preventScroll: true }); say('Editing. Save changes when you are done.'); }, { tip: 'Change this entry' }),
         button('Copy', () => copyRich(runsHtml(e.runs), (e.label ? e.label + ' ' : '') + plainText(e.runs), 'the entry'), { tip: 'Copy this entry with its italics' }),
-        button(store.style === 'chicago17-notes' ? 'Copy footnote' : 'Copy in-text', () => { const r = intext(); copyRich(runsHtml(r), plainText(r), store.style === 'chicago17-notes' ? 'the footnote' : 'the in-text citation'); }, { tip: 'Copy the citation for your sentence' }),
+        button(isNoteStyle(store.style) ? 'Copy footnote' : 'Copy in-text', () => { const r = intext(); copyRich(runsHtml(r), plainText(r), isNoteStyle(store.style) ? 'the footnote' : 'the in-text citation'); }, { tip: 'Copy the citation for your sentence' }),
         button('Delete', () => { const i = where(); if (i >= 0) remove(i); }, { tip: 'Take it off the list' })));
   }
   function renderList() {
     const list = listNow();
     listSel.replaceChildren(...store.lists.map((l) => el('option', { value: l.id }, l.name + ' (' + l.records.length + ')')));
     listSel.value = list.id;
-    listHead.textContent = listTitle(store.style);
-    doubleRow.hidden = store.style === 'ieee' || store.style === 'harvard';
     const entries = formatList(list.records, store.style);
+    const anyNotes = entries.some((e) => e.record.annotation);
+    listHead.textContent = store.style === 'oscola4' ? listTitle(store.style) : listTitle(store.style, { annotated: anyNotes && annotationsOn() });
+    doubleRow.hidden = !canDouble(store.style);
+    notesRow.hidden = !anyNotes;
     const twins = new Map(findDuplicates(list.records).map((d) => [d.index, d.of]));
     for (const [i, of] of [...twins]) if (!twins.has(of)) twins.set(of, i);
     const position = new Map(entries.map((e, n) => [e.index, n + 1]));
@@ -302,13 +375,16 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
     const token = ++drawing;
     const rows = entries.map((e, n) => {
       const twin = twins.has(e.index) ? position.get(twins.get(e.index)) : 0;
-      const sig = [store.style, e.label, e.context.suffix, e.context.shared ? 1 : 0, twin, plainText(e.runs), (e.record.check || []).join()].join('\u0001');
+      const sig = [store.style, e.label, e.context.suffix, e.context.shared ? 1 : 0, twin, plainText(e.runs), (e.record.check || []).join(), annotationsOn() ? e.record.annotation || '' : ''].join('\u0001');
       const old = drawn.get(e.record);
       return { e, twin, sig, node: old && (old.sig === sig || n >= FIRST_ROWS) ? old.node : null, fresh: !!old && old.sig === sig };
     });
     const build = (row) => { row.node = itemNode(row.e, row.twin); row.fresh = true; drawn.set(row.e.record, { sig: row.sig, node: row.node }); };
     for (const row of rows.slice(0, FIRST_ROWS)) if (!row.fresh) build(row);
-    listBox.replaceChildren(...rows.filter((r) => r.node).map((r) => r.node));
+    // OSCOLA's list is in tables: cases, legislation, then everything else, each under its heading when not empty.
+    const heads = new Map();
+    if (store.style === 'oscola4') entries.forEach((e, n) => { if (!n || entries[n - 1].part !== e.part) heads.set(n, el('li', { class: 'cite-part' }, el('h4', { class: 'cite-part-head' }, OSCOLA_PARTS[e.part]))); });
+    listBox.replaceChildren(...rows.flatMap((r, n) => [heads.get(n), r.node]).filter(Boolean));
     // What is next to each row that is already in the page, so a late row lands in its place.
     const after = new Array(rows.length); let next = null;
     for (let n = rows.length - 1; n >= 0; n--) { after[n] = next; if (rows[n].node) next = rows[n].node; }
@@ -508,7 +584,7 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
     if (!list.records.length) { say('The list is empty.', true); return; }
     say(kind === 'pdf' ? 'Making the PDF…' : 'Making the Word file…');
     try {
-      const doc = listDocument(list.records, store.style, { double: store.double });
+      const doc = listDocument(list.records, store.style, { double: store.double, annotations: annotationsOn() });
       if (kind === 'pdf') {
         const [{ toPdf }, libs] = await Promise.all([import('./pdf-write.js'), import('./libs.js')]);
         saveBlob(new Blob([await toPdf(doc, libs)], { type: 'application/pdf' }), fileBase() + '.pdf');
@@ -521,12 +597,12 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
   }
   const saveText = (body, ext, type, what) => { if (!listNow().records.length) { say('The list is empty.', true); return; } saveBlob(new Blob([body()], { type }), fileBase() + '.' + ext); say('Saved ' + fileBase() + '.' + ext + (what ? ': ' + what : '.')); };
   const saves = el('div', { class: 'dev-row cite-saves' },
-    button('Copy all', () => { const list = listNow(); copyRich(listHtml(list.records, store.style, { double: store.double }), listText(list.records, store.style), 'the whole list'); }, { tip: 'The list with its italics, ready to paste' }),
+    button('Copy all', () => { const list = listNow(); copyRich(listHtml(list.records, store.style, { double: store.double, annotations: annotationsOn() }), listText(list.records, store.style, { annotations: annotationsOn() }), 'the whole list'); }, { tip: 'The list with its italics, ready to paste' }),
     button('Word', () => saveDoc('docx'), { tip: 'A Word file with a hanging indent' }), button('PDF', () => saveDoc('pdf'), { tip: 'A PDF with a hanging indent' }),
-    button('Plain text', () => saveText(() => listText(listNow().records, store.style), 'txt', 'text/plain', 'no italics in plain text.'), { tip: 'A .txt file (no italics)' }),
+    button('Plain text', () => saveText(() => listText(listNow().records, store.style, { annotations: annotationsOn() }), 'txt', 'text/plain', 'no italics in plain text.'), { tip: 'A .txt file (no italics)' }),
     button('BibTeX', () => saveText(() => toBibtex(listNow().records), 'bib', 'application/x-bibtex', 'opens in Zotero, Mendeley, JabRef and LaTeX.'), { tip: 'For LaTeX, Zotero, Mendeley, JabRef' }),
     button('RIS', () => saveText(() => toRis(listNow().records), 'ris', 'application/x-research-info-systems', 'opens in EndNote, Zotero and Mendeley.'), { tip: 'For EndNote, Zotero, Mendeley' }),
-    doubleRow);
+    doubleRow, notesRow);
   const empty = note('No entries yet. Fill in the form and press Add to list, or import a file.');
 
   const listControls = el('div', { class: 'dev-row cite-lists' }, el('label', {}, 'List', listSel),

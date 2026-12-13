@@ -11,7 +11,7 @@ const obj = (v) => v && typeof v === 'object' && !Array.isArray(v) ? v : null;
 const name = (v, fallback) => typeof v === 'string' && v.trim() ? v.replace(/\s+/g, ' ').trim().slice(0, 80) : fallback;
 export const newId = () => 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-export function emptyStore() { const id = newId(); return { style: 'apa7', current: id, lists: [{ id, name: 'My references', records: [] }], draft: null, double: false }; }
+export function emptyStore() { const id = newId(); return { style: 'apa7', current: id, lists: [{ id, name: 'My references', records: [] }], draft: null, double: false, annotations: true }; }
 
 export function parseStore(text) {
   let got;
@@ -31,6 +31,7 @@ export function parseStore(text) {
     lists,
     draft: obj(got.draft) ? { record: normalize(got.draft.record || emptyRecord()), editing: Number.isInteger(got.draft.editing) ? got.draft.editing : -1 } : null,
     double: got.double === true,
+    annotations: got.annotations !== false,
   };
 }
 

@@ -1370,3 +1370,20 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
 .cite-lookup-row { display:flex; gap:8px; align-items:center; }
 .cite-lookup-row input { flex:1; min-width:0; }
 .cite-lookup-note { margin:0; font-size:13px; }
+/* Citation generator: title search results (each a button), annotations, OSCOLA's tables, ticks */
+.cite-results { display:grid; gap:10px; margin-top:6px; }
+.cite-results[hidden] { display:none; }
+.cite-result-group { display:grid; gap:6px; }
+.cite-result-group strong { font-size:13px; }
+.cite-result { display:grid; gap:2px; width:100%; text-align:left; padding:8px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--ink); font:inherit; line-height:1.4; cursor:pointer; min-width:0; overflow-wrap:anywhere; }
+.cite-result:hover, .cite-result:focus-visible { border-color:var(--ink); }
+.cite-result-title { font-weight:600; font-size:14px; }
+.cite-result-meta { font-size:12.5px; color:var(--muted); }
+.cite-annotation { resize:vertical; }
+.cite-annotation-text { margin:0; padding-left:2em; line-height:1.55; font-family:Georgia, "Times New Roman", serif; font-size:14.5px; overflow-wrap:anywhere; }
+.cite-part { list-style:none; padding:14px 0 2px; }
+.cite-part-head { margin:0; font-size:15px; }
+.cite-part + .cite-item { border-top:0; }
+.cite-flag { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; }
+.cite-flag .dev-note { margin:0; }
+.cite-entry sup, .cite-line sup { font-size:.72em; line-height:0; }

@@ -2,7 +2,7 @@
 // functions. A broken entry is skipped with the reason and the text near it,
 // and everything else still comes in. Every reader runs in one pass, so a file
 // of 10,000 entries reads in well under a second.
-import { normalize, parseName, parseDate, date, cleanDoi, sortKey, monthNumber } from './cite-model.js';
+import { normalize, parseName, parseDate, date, cleanDoi, sortKey, monthNumber, TYPE_IDS, MORE_ROLES } from './cite-model.js';
 import { looksLikeReferences, parseReferences } from './cite-parse.js';
 
 export const MAX_IMPORT = 20000;
@@ -79,7 +79,11 @@ export function delatex(text, { keepBraces = false } = {}) {
 
 // ---------- BibTeX ----------
 
-const BIB_TYPES = { article: 'article-journal', book: 'book', booklet: 'book', inbook: 'chapter', incollection: 'chapter', inreference: 'chapter', inproceedings: 'paper-conference', conference: 'paper-conference', proceedings: 'book', phdthesis: 'thesis', mastersthesis: 'thesis', thesis: 'thesis', techreport: 'report', report: 'report', manual: 'report', online: 'webpage', electronic: 'webpage', www: 'webpage', misc: 'webpage', unpublished: 'report', video: 'video', movie: 'video' };
+const BIB_TYPES = { article: 'article-journal', book: 'book', booklet: 'book', inbook: 'chapter', incollection: 'chapter', inreference: 'chapter', inproceedings: 'paper-conference', conference: 'paper-conference', proceedings: 'book', phdthesis: 'thesis', mastersthesis: 'thesis', thesis: 'thesis', techreport: 'report', report: 'report', manual: 'report', online: 'webpage', electronic: 'webpage', www: 'webpage', misc: 'webpage', unpublished: 'report', video: 'video', movie: 'film',
+  software: 'software', dataset: 'dataset', jurisdiction: 'legal-case', legislation: 'legislation', legal: 'legislation', audio: 'podcast', artwork: 'artwork', image: 'artwork' };
+// A Zotero "Extra" field (key: value lines) is not an annotation.
+const extraLines = (t) => String(t || '').split(/\n+/).every((l) => !l.trim() || /^\s*[A-Za-z][\w .-]{0,30}:\s/.test(l));
+const annotationOf = (t) => { const s = demarkup(String(t || '').replace(/<\/p>\s*<p[^>]*>|<br\s*\/?>/gi, '\n\n')); return s && !extraLines(t) ? s : ''; };
 
 // Splits "A and B and {C and D}" at top-level " and ".
 function splitAnd(s) {
@@ -237,12 +241,16 @@ function bibRecord(kind, key, f, notes) {
   if (type === 'article-journal' && /newspaper/.test(sub)) type = 'article-newspaper';
   if (type === 'article-journal' && /magazine/.test(sub)) type = 'article-magazine';
   if (type === 'webpage' && /video/.test(sub)) type = 'video';
+  // Our own types ride in entrysubtype when BibTeX has none of its own: blog-post, post, preprint, tv-episode…
   if (kind === 'misc' && !plainUrl(f.url || '') && !/\\(?:url|href)\s*\{|^\s*(?:https?:\/\/|www\.)/i.test(f.howpublished || '')) type = 'book';
+  if (TYPE_IDS.includes(sub) && !['article-newspaper', 'article-magazine'].includes(sub)) type = sub;
   const names = (v) => v ? splitAnd(v).map(bibName).filter(Boolean) : [];
   const t = (v) => v ? delatex(v) : '';
   const r = { type, id: key, author: names(f.author), editor: names(f.editor), translator: names(f.translator), title: f.title ? demarkup(delatex(f.title, { keepBraces: true })).replace(/\s+([,.])(?=\s|$)/g, '$1') : '' };
-  if (!r.author.length && f.organization && type !== 'paper-conference') r.author = [{ literal: t(f.organization) }];
-  const container = f.journal || f.journaltitle || f.booktitle || (type === 'webpage' || type === 'video' ? f.organization || '' : '') || (type === 'thesis' || type === 'report' ? f.series || '' : '');
+  // Where our own files keep the site, the blog, the podcast or the series.
+  const orgHolds = ['webpage', 'video', 'blog-post', 'post', 'podcast', 'tv-episode', 'presentation', 'interview'].includes(type);
+  if (!r.author.length && f.organization && type !== 'paper-conference' && (!orgHolds || type === 'webpage' || type === 'video')) r.author = [{ literal: t(f.organization) }];
+  const container = f.journal || f.journaltitle || f.booktitle || (orgHolds ? f.organization || '' : '') || (type === 'thesis' || type === 'report' ? f.series || '' : '');
   if (container) r.container = demarkup(delatex(container, { keepBraces: type === 'chapter' }));
   if (type === 'chapter' && !container && f.chapter && f.title) { r.container = delatex(f.title, { keepBraces: true }); r.title = delatex(f.chapter, { keepBraces: true }); }
   r.publisher = t(f.publisher || f.school || f.institution || (type === 'paper-conference' ? f.organization : '') || '');
@@ -250,7 +258,7 @@ function bibRecord(kind, key, f, notes) {
   if (f.volume) r.volume = t(f.volume);
   if (f.number || f.issue) { if (type === 'report') r.number = t(f.number || f.issue); else r.issue = t(f.issue || f.number); }
   if (f.pages) r.pages = t(f.pages);
-  else if (f.eid && type !== 'report') r.number = t(f.eid);   // an article number
+  if (f.eid && type !== 'report' && (!f.pages || type === 'legal-case')) r.number = t(f.eid);   // an article number
   if (f.edition) r.edition = t(f.edition);
   if (f.doi) r.doi = t(f.doi);
   // howpublished is where plain BibTeX keeps a web address: \\url{…}, \\href{…}{…} or the bare address.
@@ -265,6 +273,15 @@ function bibRecord(kind, key, f, notes) {
   else if (kind === 'mastersthesis') r.genre = 'Master’s thesis';
   if (f.shorttitle) r.shortTitle = delatex(f.shorttitle, { keepBraces: true });
   if (f.note) r.note = t(f.note);
+  const annote = f.annote || f.annotation;
+  if (annote) r.annotation = delatex(annote.replace(/\n[ \t]*\n/g, '\u0003')).replace(/\u0003/g, '\n\n');
+  if (f.shortjournal || f.journalabbr) r.containerShort = t(f.shortjournal || f.journalabbr);
+  for (const role of MORE_ROLES) if (f[role]) r[role] = names(f[role]);
+  for (const k of ['prompt', 'handle', 'section', 'court']) if (f[k]) r[k] = t(f[k]);
+  if (f.institution && type === 'legal-case' && !r.court) r.court = t(f.institution);
+  for (const k of ['aichat', 'personal', 'squareyear']) if (f[k] && /^(true|yes|1)$/i.test(f[k].trim())) r[{ aichat: 'aiChat', personal: 'personal', squareyear: 'squareYear' }[k]] = true;
+  if (f.version && !r.edition) r.edition = t(f.version);
+  if (/(?:^|\s)and\s+others\s*$/i.test(f.author || '')) r.etal = true;
   if (f.keepcase && /^(true|yes|1)$/i.test(f.keepcase.trim())) r.keepCase = true;
   // biblatex dates can be a range or open ("2004-01-01/..", "../2004"): the first real date is the one printed.
   const oneDate = (v) => { const parts = t(v).split('/').map((x) => x.trim()).filter((x) => x && x !== '..'); return parts.length && /^-?\d{1,4}(-\d{1,2}){0,2}$/.test(parts[0]) ? parts[0] : t(v); };
@@ -278,7 +295,10 @@ const bibEsc = (s) => String(s).replace(/\\/g, '\\textbackslash{}').replace(/([&
 const bibTitle = (s) => { let out = '', open = false; const t = String(s); for (let i = 0; i < t.length; i++) { const c = t[i]; if (c === '\\' && /[{}*]/.test(t[i + 1] || '')) { out += t[i + 1] === '*' ? '*' : '\\' + t[i + 1]; i++; continue; } if (c === '*' && (open || t.indexOf('*', i + 1) > 0)) { out += open ? '}' : '\\emph{'; open = !open; continue; } if (c === '{' || c === '}') { out += c; continue; } out += bibEsc(c); } return out + (open ? '}' : ''); };
 const bibPerson = (p) => p.literal ? '{' + bibEsc(p.literal) + '}' : [[p.particle, p.family].filter(Boolean).join(' '), p.suffix || '', p.given || ''].filter((x, i) => x || i === 2 && p.suffix).map(bibEsc).join(', ').replace(/, $/, '');
 const ascii = (s) => sortKey(s).replace(/[^a-z0-9]/g, '');
-const BIB_OUT = { 'article-journal': 'article', 'article-newspaper': 'article', 'article-magazine': 'article', book: 'book', chapter: 'incollection', 'paper-conference': 'inproceedings', report: 'techreport', webpage: 'online', video: 'online' };
+const BIB_OUT = { 'article-journal': 'article', 'article-newspaper': 'article', 'article-magazine': 'article', book: 'book', chapter: 'incollection', 'paper-conference': 'inproceedings', report: 'techreport', webpage: 'online', video: 'online',
+  software: 'software', dataset: 'dataset', 'legal-case': 'jurisdiction', legislation: 'legislation', film: 'movie', podcast: 'audio', artwork: 'artwork', 'entry-encyclopedia': 'inreference', 'blog-post': 'online', post: 'online', preprint: 'online', 'tv-episode': 'video', presentation: 'unpublished', interview: 'misc' };
+// Types BibTeX has no entry type of its own for: named in entrysubtype, and read back from it.
+const BIB_SUB = ['entry-encyclopedia', 'blog-post', 'post', 'preprint', 'tv-episode', 'presentation', 'interview', 'video'];
 // Keys like smith2020swing; the same key twice becomes smith2020swinga, smith2020swingb.
 export function bibKeys(records) {
   const base = records.map((r) => {
@@ -297,14 +317,15 @@ export function toBibtex(records) {
     const type = r.type === 'thesis' ? (/doctor|ph\.?\s?d/i.test(r.genre || '') ? 'phdthesis' : /master/i.test(r.genre || '') ? 'mastersthesis' : 'thesis') : BIB_OUT[r.type] || 'misc';
     const f = [];
     const put = (name, value, raw = false) => { if (value) f.push('  ' + name + ' = {' + (raw ? value : bibEsc(value)) + '}'); };
-    for (const role of ['author', 'editor', 'translator']) if (r[role].length) put(role, r[role].map(bibPerson).join(' and '), true);
+    for (const role of ['author', 'editor', 'translator', ...MORE_ROLES]) if (r[role]?.length) put(role, r[role].map(bibPerson).join(' and ') + (role === 'author' && r.etal ? ' and others' : ''), true);
     put('title', bibTitle(r.title || ''), true);
     if (r.shortTitle) put('shorttitle', bibTitle(r.shortTitle), true);
-    const containerField = r.type === 'chapter' || r.type === 'paper-conference' ? 'booktitle' : r.type.startsWith('article') ? 'journal' : r.type === 'webpage' || r.type === 'video' ? 'organization' : 'series';
+    const containerField = ['chapter', 'paper-conference', 'entry-encyclopedia'].includes(r.type) ? 'booktitle' : r.type.startsWith('article') ? 'journal' : ['webpage', 'video', 'blog-post', 'post', 'podcast', 'tv-episode', 'presentation', 'interview'].includes(r.type) ? 'organization' : r.type === 'legal-case' ? 'journal' : 'series';
     if (r.container) put(containerField, r.type === 'chapter' ? bibTitle(r.container) : bibEsc(r.container), true);
+    if (r.containerShort) put('shortjournal', r.containerShort);
     if (r.type === 'article-newspaper') put('entrysubtype', 'newspaper');
     if (r.type === 'article-magazine') put('entrysubtype', 'magazine');
-    if (r.type === 'video') put('entrysubtype', 'video');
+    if (BIB_SUB.includes(r.type)) put('entrysubtype', r.type);
     put(r.type === 'thesis' ? 'school' : r.type === 'report' ? 'institution' : 'publisher', r.publisher);
     put('address', r.place);
     put('edition', r.edition); put('volume', r.volume);
@@ -318,14 +339,18 @@ export function toBibtex(records) {
     put('doi', cleanDoi(r.doi) || r.doi);
     if (r.url) f.push('  url = {' + r.url.replace(/[{}]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase()) + '}');
     put('type', r.genre); put('howpublished', r.medium); put('note', r.note);
+    for (const k of ['prompt', 'handle', 'section', 'court']) put(k, r[k]);
+    if (r.annotation) f.push('  annote = {' + r.annotation.split('\n\n').map(bibEsc).join('\n\n') + '}');
     if (r.keepCase) put('keepcase', 'true');
+    if (r.aiChat) put('aichat', 'true'); if (r.personal) put('personal', 'true'); if (r.squareYear) put('squareyear', 'true');
     return '@' + type + '{' + keys[k] + ',\n' + f.join(',\n') + '\n}';
   }).join('\n\n') + (list.length ? '\n' : '');
 }
 
 // ---------- RIS ----------
 
-const RIS_TYPES = { JOUR: 'article-journal', JFULL: 'article-journal', EJOUR: 'article-journal', ABST: 'article-journal', BOOK: 'book', EBOOK: 'book', EDBOOK: 'book', CHAP: 'chapter', ECHAP: 'chapter', NEWS: 'article-newspaper', MGZN: 'article-magazine', ELEC: 'webpage', WEB: 'webpage', BLOG: 'webpage', RPRT: 'report', GOVDOC: 'report', THES: 'thesis', CONF: 'paper-conference', CPAPER: 'paper-conference', VIDEO: 'video', MPCT: 'video' };
+const RIS_TYPES = { JOUR: 'article-journal', JFULL: 'article-journal', EJOUR: 'article-journal', ABST: 'article-journal', BOOK: 'book', EBOOK: 'book', EDBOOK: 'book', CHAP: 'chapter', ECHAP: 'chapter', NEWS: 'article-newspaper', MGZN: 'article-magazine', ELEC: 'webpage', WEB: 'webpage', BLOG: 'blog-post', RPRT: 'report', GOVDOC: 'report', THES: 'thesis', CONF: 'paper-conference', CPAPER: 'paper-conference', VIDEO: 'video', MPCT: 'film',
+  COMP: 'software', DATA: 'dataset', CASE: 'legal-case', STAT: 'legislation', BILL: 'legislation', ART: 'artwork', ENCYC: 'entry-encyclopedia', DICT: 'entry-encyclopedia', SOUND: 'podcast', SLIDE: 'presentation', PCOMM: 'interview', ADVS: 'tv-episode' };
 // "2019/05/24/", "2016///Spring", "2019".
 const risDate = (v) => {
   const s = String(v || '').trim();
@@ -369,8 +394,17 @@ function risRecord(f, notes) {
   if (!type) { type = f.UR ? 'webpage' : 'book'; notes.push('RIS type ' + (ty || '(none)') + ' was read as a ' + (type === 'webpage' ? 'web page' : 'book') + '.'); }
   const g = (...tags) => { for (const t of tags) if (f[t]?.[0]) return f[t][0]; return ''; };
   const names = (...tags) => tags.flatMap((t) => f[t] || []).map(risName).filter(Boolean);
-  const r = { type, author: names('AU', 'A1'), editor: names('A2', 'ED', 'A3'), translator: names('A4'), title: demarkup(g('TI', 'T1', 'CT')) };
+  // Our own type, when RIS's is only near it: "U1 - type:post".
+  const own = (f.U1 || []).map((v) => /^type:(.+)$/.exec(v.trim())?.[1]).find((v) => TYPE_IDS.includes(v));
+  if (own) type = own;
+  // A3 is who directed a film or an episode, hosted a podcast or asked the questions; elsewhere it is an editor.
+  const a3 = { film: 'director', 'tv-episode': 'director', podcast: 'host', interview: 'interviewer' }[type];
+  const r = { type, author: names('AU', 'A1'), editor: names('A2', 'ED', ...(a3 ? [] : ['A3'])), translator: names('A4'), title: demarkup(g('TI', 'T1', 'CT')) };
+  if (a3) r[a3] = names('A3');
+  if (ty === 'PCOMM') r.personal = true;
   r.container = demarkup(g('T2', 'JF', 'JO', 'BT', 'JA', 'J2'));
+  const j2 = g('J2', 'JA');
+  if (j2 && j2 !== r.container) r.containerShort = j2;
   if (type === 'book' && r.container === r.title) delete r.container;
   r.publisher = g('PB'); r.place = g('CY', 'PP'); r.volume = g('VL'); r.issue = g('IS', 'CP'); r.edition = g('ET');
   const sp = g('SP'), ep = g('EP');
@@ -381,7 +415,11 @@ function risRecord(f, notes) {
   // M3 is the kind of thesis, or the format of a video. Elsewhere exports put "Article" or even a DOI there.
   if (type === 'thesis') r.genre = g('M3'); else if (type === 'video' && g('M3') && !/^(?:doi:|10\.|https?:)/i.test(g('M3'))) r.medium = g('M3');
   if (!r.doi && /^(?:doi:\s*)?10\.\d{3,9}\//i.test(g('M3'))) r.doi = g('M3');
-  r.shortTitle = g('ST'); r.note = g('N1');
+  r.shortTitle = g('ST'); r.note = g('RN');
+  if (f.N1) r.annotation = f.N1.map(annotationOf).filter(Boolean).join('\n\n');
+  const custom = { C1: 'prompt', C2: 'handle', C3: 'section', C4: 'court' };
+  for (const [tag, k] of Object.entries(custom)) if (g(tag)) r[k] = g(tag);
+  for (const v of f.U1 || []) { const m = /^(aichat|personal|squareyear|etal)$/i.exec(v.trim()); if (m) r[{ aichat: 'aiChat', personal: 'personal', squareyear: 'squareYear', etal: 'etal' }[m[1].toLowerCase()]] = true; }
   if (g('ID')) r.id = g('ID');
   if ((f.U1 || []).some((v) => /^keepcase$/i.test(v))) r.keepCase = true;
   const da = g('DA'), py = g('PY', 'Y1');
@@ -393,7 +431,8 @@ function risRecord(f, notes) {
   if (g('Y2')) r.accessed = risDate(g('Y2'));
   return normalize(r);
 }
-const RIS_OUT = { 'article-journal': 'JOUR', 'article-newspaper': 'NEWS', 'article-magazine': 'MGZN', book: 'BOOK', chapter: 'CHAP', 'paper-conference': 'CPAPER', report: 'RPRT', thesis: 'THES', webpage: 'ELEC', video: 'VIDEO' };
+const RIS_OUT = { 'article-journal': 'JOUR', 'article-newspaper': 'NEWS', 'article-magazine': 'MGZN', book: 'BOOK', chapter: 'CHAP', 'paper-conference': 'CPAPER', report: 'RPRT', thesis: 'THES', webpage: 'ELEC', video: 'VIDEO',
+  software: 'COMP', dataset: 'DATA', 'legal-case': 'CASE', legislation: 'STAT', artwork: 'ART', 'entry-encyclopedia': 'ENCYC', 'blog-post': 'BLOG', podcast: 'SOUND', film: 'MPCT', 'tv-episode': 'ADVS', presentation: 'SLIDE', post: 'ELEC', preprint: 'UNPB', interview: 'GEN' };
 const risPerson = (p) => p.literal ? p.literal : [[p.particle, p.family].filter(Boolean).join(' '), p.given || '', p.suffix || ''].filter((x, i) => x || i === 1).join(', ').replace(/,\s*$/, '') + (p.given || p.suffix ? '' : ',');
 const ymd = (d) => [d.year || '', d.month ? String(d.month).padStart(2, '0') : '', d.day ? String(d.day).padStart(2, '0') : '', d.season || ''].join('/');
 export function toRis(records) {
@@ -404,7 +443,9 @@ export function toRis(records) {
     for (const p of r.author) put('AU', risPerson(p));
     for (const p of r.editor) put('A2', risPerson(p));
     for (const p of r.translator) put('A4', risPerson(p));
-    put('TI', r.title); put('T2', r.container); put('ST', r.shortTitle);
+    const a3 = { film: 'director', 'tv-episode': 'director', podcast: 'host', interview: 'interviewer' }[r.type];
+    if (a3) for (const p of r[a3] || []) put('A3', risPerson(p));
+    put('TI', r.title); put('T2', r.container); put('J2', r.containerShort); put('ST', r.shortTitle);
     const d = r.issued;
     if (d?.year) { put('PY', d.year); if (d.month || d.season) put('DA', ymd(d)); }
     else if (d?.literal) put('PY', d.literal);
@@ -414,8 +455,11 @@ export function toRis(records) {
     put('M1', r.number); put('M3', r.type === 'thesis' ? r.genre : r.medium);
     if (r.type !== 'thesis' && r.genre) put('M3', r.genre);
     if (r.accessed?.year) put('Y2', ymd(r.accessed));
-    put('N1', r.note);
+    put('N1', r.annotation ? r.annotation.replace(/\n\n/g, '<br><br>') : ''); put('RN', r.note);
+    put('C1', r.prompt); put('C2', r.handle); put('C3', r.section); put('C4', r.court);
+    if (RIS_TYPES[RIS_OUT[r.type]] !== r.type || r.type === 'interview' && r.personal) put('U1', 'type:' + r.type);
     if (r.keepCase) put('U1', 'keepcase');
+    for (const k of ['aiChat', 'personal', 'squareYear', 'etal']) if (r[k]) put('U1', k.toLowerCase());
     out.push('ER  - ');
     return out.join('\r\n');
   }).join('\r\n\r\n') + '\r\n';
@@ -423,7 +467,9 @@ export function toRis(records) {
 
 // ---------- CSL-JSON ----------
 
-const CSL_TYPES = { 'article-journal': 'article-journal', article: 'article-journal', 'article-newspaper': 'article-newspaper', 'article-magazine': 'article-magazine', book: 'book', chapter: 'chapter', 'entry-encyclopedia': 'chapter', 'entry-dictionary': 'chapter', entry: 'chapter', webpage: 'webpage', 'post-weblog': 'webpage', post: 'webpage', report: 'report', thesis: 'thesis', 'paper-conference': 'paper-conference', motion_picture: 'video', broadcast: 'video', video: 'video', manuscript: 'report', pamphlet: 'book' };
+const CSL_TYPES = { 'article-journal': 'article-journal', article: 'article-journal', 'article-newspaper': 'article-newspaper', 'article-magazine': 'article-magazine', book: 'book', chapter: 'chapter', 'entry-encyclopedia': 'entry-encyclopedia', 'entry-dictionary': 'entry-encyclopedia', entry: 'chapter', webpage: 'webpage', 'post-weblog': 'blog-post', post: 'post', report: 'report', thesis: 'thesis', 'paper-conference': 'paper-conference', motion_picture: 'film', broadcast: 'tv-episode', video: 'video', manuscript: 'report', pamphlet: 'book',
+  software: 'software', dataset: 'dataset', legal_case: 'legal-case', legislation: 'legislation', bill: 'legislation', regulation: 'legislation', speech: 'presentation', graphic: 'artwork', interview: 'interview', personal_communication: 'interview', podcast: 'podcast' };
+const CSL_OUT = { 'legal-case': 'legal_case', film: 'motion_picture', 'tv-episode': 'broadcast', presentation: 'speech', artwork: 'graphic', 'blog-post': 'post-weblog', preprint: 'article', podcast: 'broadcast' };
 // CSL-JSON's own markup: <i> is italic, <span class="nocase"> keeps capitals.
 // Crossref gives titles as a list of one; the first is the title.
 const fromCslText = (s) => demarkup(Array.isArray(s) ? s.find((x) => typeof x === 'string' && x.trim()) : s);
@@ -445,7 +491,7 @@ export function fromCslJson(input) {
   const items = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : Array.isArray(data?.references) ? data.references : data && typeof data === 'object' ? [data] : [];
   items.slice(0, MAX_IMPORT).forEach((item, n) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) { skipped.push({ reason: 'Not a reference', near: 'item ' + (n + 1) }); return; }
-    let type = CSL_TYPES[item.type];
+    let type = TYPE_IDS.includes(item.custom?.type) ? item.custom.type : CSL_TYPES[item.type];
     if (!type) { type = item.URL ? 'webpage' : 'book'; notes.push('Type “' + String(item.type || 'none').slice(0, 30) + '” (item ' + (n + 1) + ') was read as a ' + (type === 'webpage' ? 'web page' : 'book') + '.'); }
     const names = (v) => Array.isArray(v) ? v.map((p) => p && typeof p === 'object' ? (p.literal || (p.name && !p.family) ? { literal: fromCslText(p.literal || p.name) } : { ...p }) : typeof p === 'string' ? parseName(p) : null).filter(Boolean) : [];
     const r = normalize({
@@ -453,8 +499,12 @@ export function fromCslJson(input) {
       author: names(item.author), editor: names(item.editor), translator: names(item.translator),
       title: fromCslText(item.title), shortTitle: fromCslText(item['title-short'] || item.shortTitle), container: fromCslText(item['container-title']),
       publisher: fromCslText(item.publisher), place: fromCslText(item['publisher-place'] || item['event-place']), volume: item.volume, issue: item.issue,
-      pages: item.page, edition: item.edition, doi: item.DOI, url: typeof item.URL === 'string' ? item.URL : '', number: item.number || item['article-number'], genre: item.genre, medium: item.medium, note: item.note,
+      pages: item.page, edition: item.edition || item.version, doi: item.DOI, url: typeof item.URL === 'string' ? item.URL : '', number: item.number || item['article-number'], genre: item.genre, medium: item.medium, note: item.custom?.note,
       issued: cslDate(item.issued) || cslDate(item.published) || cslDate(item['published-print']) || cslDate(item['published-online']), accessed: cslDate(item.accessed), keepCase: item.custom?.keepCase === true,
+      containerShort: fromCslText(item['container-title-short'] || item.journalAbbreviation), annotation: annotationOf(item.annote) || annotationOf(item.note),
+      director: names(item.director), host: names(item.host), producer: names(item['executive-producer'] || item.producer), interviewer: names(item.interviewer),
+      section: item.section, court: item.authority, prompt: item.custom?.prompt, handle: item.custom?.handle,
+      aiChat: item.custom?.aiChat === true, personal: item.custom?.personal === true || item.type === 'personal_communication', squareYear: item.custom?.squareYear === true, etal: item.custom?.etal === true,
     });
     if (!r.title && !r.author.length && !r.editor.length) { skipped.push({ reason: 'No title and no author', near: 'item ' + (n + 1) }); return; }
     records.push(r);
@@ -467,21 +517,30 @@ const cslDateOut = (d) => !d ? undefined : d.year ? { 'date-parts': [[d.year, ..
 export function toCslJson(records) {
   const list = (records || []).map(normalize), keys = bibKeys(list);
   return JSON.stringify(list.map((r, k) => {
-    const o = { id: r.id || keys[k], type: r.type };
-    for (const role of ['author', 'editor', 'translator']) if (r[role].length) o[role] = r[role].map(cslName);
+    const o = { id: r.id || keys[k], type: CSL_OUT[r.type] || r.type };
+    const roles = { author: 'author', editor: 'editor', translator: 'translator', director: 'director', host: 'host', producer: 'executive-producer', interviewer: 'interviewer' };
+    for (const [role, csl] of Object.entries(roles)) if (r[role]?.length) o[csl] = r[role].map(cslName);
     const put = (name, v) => { if (v) o[name] = v; };
     put('title', toCslText(r.title)); put('title-short', toCslText(r.shortTitle)); put('container-title', toCslText(r.container));
     put('publisher', r.publisher); put('publisher-place', r.place); put('volume', r.volume); put('issue', r.issue); put('page', r.pages); put('edition', r.edition);
-    put('DOI', cleanDoi(r.doi) || r.doi); put('URL', r.url); put('number', r.number); put('genre', r.genre); put('medium', r.medium); put('note', r.note);
+    put('DOI', cleanDoi(r.doi) || r.doi); put('URL', r.url); put('number', r.number); put('genre', r.genre); put('medium', r.medium); put('note', r.annotation);
+    put('container-title-short', r.containerShort); put('section', r.section); put('authority', r.court);
     put('issued', cslDateOut(r.issued)); put('accessed', cslDateOut(r.accessed));
-    if (r.keepCase) o.custom = { keepCase: true };
+    // What CSL has no variable for travels in "custom", and so does our type when CSL's is only near it.
+    const custom = {};
+    if (r.keepCase) custom.keepCase = true;
+    if (CSL_OUT[r.type]) custom.type = r.type;
+    for (const k of ['note', 'prompt', 'handle']) if (r[k]) custom[k] = r[k];
+    for (const k of ['aiChat', 'personal', 'squareYear', 'etal']) if (r[k]) custom[k] = true;
+    if (Object.keys(custom).length) o.custom = custom;
     return o;
   }), null, 2);
 }
 
 // ---------- EndNote tagged (.enw) ----------
 
-const ENW_TYPES = { 'journal article': 'article-journal', 'electronic article': 'article-journal', book: 'book', 'edited book': 'book', 'electronic book': 'book', 'book section': 'chapter', 'electronic book section': 'chapter', 'encyclopedia article': 'chapter', 'dictionary entry': 'chapter', 'conference paper': 'paper-conference', 'conference proceedings': 'paper-conference', thesis: 'thesis', report: 'report', 'government document': 'report', manuscript: 'report', 'web page': 'webpage', blog: 'webpage', 'online database': 'webpage', 'newspaper article': 'article-newspaper', 'magazine article': 'article-magazine', 'film or broadcast': 'video', 'audiovisual material': 'video' };
+const ENW_TYPES = { 'journal article': 'article-journal', 'electronic article': 'article-journal', book: 'book', 'edited book': 'book', 'electronic book': 'book', 'book section': 'chapter', 'electronic book section': 'chapter', 'encyclopedia article': 'entry-encyclopedia', 'dictionary entry': 'entry-encyclopedia', 'conference paper': 'paper-conference', 'conference proceedings': 'paper-conference', thesis: 'thesis', report: 'report', 'government document': 'report', manuscript: 'report', 'web page': 'webpage', blog: 'blog-post', 'online database': 'webpage', 'newspaper article': 'article-newspaper', 'magazine article': 'article-magazine', 'film or broadcast': 'film', 'audiovisual material': 'video',
+  'computer program': 'software', dataset: 'dataset', case: 'legal-case', statute: 'legislation', bill: 'legislation', artwork: 'artwork', interview: 'interview', podcast: 'podcast', 'personal communication': 'interview' };
 // EndNote writes an organisation with a comma at the end ("World Health Organization,").
 const enwName = (v) => { const s = String(v).trim(); if (!s) return null; return /,$/.test(s) ? { literal: s.replace(/,+$/, '').trim() } : parseName(s); };
 // Lines of "%T Title" (EndNote) or "TI  - Title" (MEDLINE): { tag: [values] } per record. `start` names the tag that opens one.
@@ -530,6 +589,7 @@ export function fromEndnote(input) {
     if (type === 'report') r.number = g('N', 'M');
     if (type === 'report') delete r.issue;
     r.shortTitle = g('!'); r.note = g('Z');
+    if (kind === 'personal communication') r.personal = true;
     if (g('F')) r.id = g('F');
     const year = /\d{4}/.exec(g('D'))?.[0], day = g('8');
     const whole = day && year && !/\d{4}/.test(day) ? parseDate(day + ' ' + year) : day && /\d{4}/.test(day) ? parseDate(day) : null;

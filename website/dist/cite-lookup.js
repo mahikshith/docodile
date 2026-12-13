@@ -4,13 +4,16 @@
 // goes out: no cookies, no referrer, no extra headers, nothing else about the
 // person or their list. One request (two when Crossref has no record and
 // DataCite is asked), never a retry loop. Never throws.
-import { cleanDoi, parseName, parseDate, date, normalize, titleCase } from './cite-model.js';
+import { cleanDoi, parseName, parseDate, date, normalize, titleCase, shortJournalName } from './cite-model.js';
 import { fromCslJson, demarkup } from './cite-import.js';
 
 const TIMEOUT = 12000;
 const CROSSREF = 'https://api.crossref.org/works/';
 const DATACITE = 'https://api.datacite.org/dois/';
 const OPENLIBRARY = 'https://openlibrary.org/api/books?bibkeys=ISBN:';
+const CROSSREF_SEARCH = 'https://api.crossref.org/works?query.bibliographic=';
+const OPENLIBRARY_SEARCH = 'https://openlibrary.org/search.json?q=';
+const SEARCH_FIELDS = 'title,subtitle,author_name,first_publish_year,publisher,isbn,key';
 
 // ---------- What was typed ----------
 
@@ -39,10 +42,11 @@ export function findDoi(text) {
   const m = /10\.\d{4,9}\/[^\s"<>]+/.exec(s);
   return m ? cleanDoi(m[0]) : '';
 }
-// 'doi', 'isbn' or null.
+// 'doi', 'isbn', 'title' (three words or more, searched by title) or null.
 export function whatIsIt(text) {
   if (findDoi(text)) return 'doi';
   if (cleanIsbn(text)) return 'isbn';
+  if (String(text ?? '').trim().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length >= 3) return 'title';
   return null;
 }
 
@@ -73,7 +77,7 @@ async function get(url, { fetch: f = globalThis.fetch, timeout = TIMEOUT } = {})
 const CROSSREF_TYPES = {
   'journal-article': 'article-journal', 'proceedings-article': 'paper-conference', 'book-chapter': 'chapter', 'book-section': 'chapter', 'book-part': 'chapter',
   'reference-entry': 'chapter', book: 'book', monograph: 'book', 'edited-book': 'book', 'reference-book': 'book', 'book-set': 'book', 'book-series': 'book',
-  'posted-content': 'report', report: 'report', 'report-series': 'report', dissertation: 'thesis', dataset: 'webpage', standard: 'report', 'peer-review': 'article-journal', other: 'book',
+  'posted-content': 'preprint', report: 'report', 'report-series': 'report', dissertation: 'thesis', dataset: 'dataset', standard: 'report', 'peer-review': 'article-journal', other: 'book',
 };
 const first = (v) => Array.isArray(v) ? v.find((x) => typeof x === 'string' && x.trim()) || '' : typeof v === 'string' ? v : '';
 const shouting = (s) => { const letters = String(s).replace(/[^\p{L}]/gu, ''); return letters.length > 3 && !/\p{Ll}/u.test(letters); };
@@ -95,7 +99,7 @@ export function fromCrossref(message) {
   const item = {
     type: 'x', title, author: m.author, editor: m.editor, translator: m.translator,
     // A journal's name is kept as Crossref has it: "PLOS ONE" is how that journal writes itself.
-    'container-title': type === 'book' || type === 'report' && m.type !== 'posted-content' ? '' : demarkup(first(m['container-title'])),
+    'container-title': type === 'book' || type === 'report' ? '' : demarkup(first(m['container-title'])),
     publisher: m.publisher, 'publisher-place': m['publisher-location'] || '', volume: m.volume, issue: m.issue, page: m.page,
     'article-number': m['article-number'], edition: m['edition-number'], DOI: m.DOI, URL: isDoiLink(m.URL) ? '' : m.URL,
     issued: m.issued, published: m.published, 'published-print': m['published-print'], 'published-online': m['published-online'],
@@ -109,10 +113,11 @@ export function fromCrossref(message) {
     const where = first(m.institution?.map?.((x) => x?.name)) || first(m['group-title']) || r.container || '';
     if (where) r.publisher = where; else if (!r.publisher) r.publisher = m.publisher || '';
     delete r.container;
-    r.genre = 'Preprint';
   }
+  // The journal's short name (N Engl J Med), for AMA, Vancouver, IEEE and OSCOLA.
+  if (type === 'article-journal') { const short = demarkup(first(m['short-container-title'])) || shortJournalName(r.container); if (short) r.containerShort = short; }
   if (type === 'thesis') { const uni = first(m.institution?.map?.((x) => x?.name)); if (uni) r.publisher = uni; delete r.container; }
-  if (m.type === 'dataset') r.medium = 'Data set';
+
   if (type === 'paper-conference' && !r.container && m.event?.name) r.container = String(m.event.name);
   if (check.size) r.check = [...check];
   return normalize(r);
@@ -120,7 +125,7 @@ export function fromCrossref(message) {
 
 // ---------- DataCite ----------
 
-const DATACITE_TYPES = { JournalArticle: 'article-journal', Preprint: 'report', Report: 'report', Dissertation: 'thesis', Book: 'book', BookChapter: 'chapter', ConferencePaper: 'paper-conference', ConferenceProceeding: 'paper-conference', Dataset: 'webpage', Software: 'webpage', Audiovisual: 'video', Text: 'report', Collection: 'webpage', Image: 'webpage', Other: 'webpage' };
+const DATACITE_TYPES = { JournalArticle: 'article-journal', Preprint: 'preprint', Report: 'report', Dissertation: 'thesis', Book: 'book', BookChapter: 'chapter', ConferencePaper: 'paper-conference', ConferenceProceeding: 'paper-conference', Dataset: 'dataset', Software: 'software', Audiovisual: 'video', Text: 'report', Collection: 'webpage', Image: 'artwork', Other: 'webpage' };
 export function fromDataCite(attributes) {
   const a = attributes && typeof attributes === 'object' ? attributes : {};
   const check = new Set();
@@ -128,7 +133,7 @@ export function fromDataCite(attributes) {
   const general = String(types.resourceTypeGeneral || '');
   let type = DATACITE_TYPES[general] || (types.citeproc === 'article-journal' ? 'article-journal' : 'report');
   const kind = String(types.resourceType || '');
-  if (/preprint/i.test(kind) || /^article$/i.test(String(types.citeproc || '')) && /arxiv/i.test(String(publisherName(a.publisher)))) type = 'report';
+  if (/preprint/i.test(kind) || /^article$/i.test(String(types.citeproc || '')) && /arxiv/i.test(String(publisherName(a.publisher)))) type = 'preprint';
   const title = tidyTitle((Array.isArray(a.titles) ? a.titles.find((t) => t && !t.titleType) || a.titles[0] : null)?.title, check);
   const author = (Array.isArray(a.creators) ? a.creators : []).slice(0, 500).map((c) => {
     if (!c || typeof c !== 'object') return null;
@@ -141,16 +146,14 @@ export function fromDataCite(attributes) {
   const c = a.container && typeof a.container === 'object' ? a.container : {};
   const r = {
     type, title, author, publisher: publisherName(a.publisher), issued: issued && !issued.literal ? issued : null, doi: a.doi,
-    container: c.title && type !== 'report' && type !== 'webpage' ? String(c.title) : '', volume: c.volume, issue: c.issue,
+    container: c.title && !['report', 'webpage', 'preprint', 'dataset', 'software'].includes(type) ? String(c.title) : '', volume: c.volume, issue: c.issue,
     pages: c.firstPage ? String(c.firstPage) + (c.lastPage ? '-' + c.lastPage : '') : '',
     url: a.url && !isDoiLink(a.url) && !a.doi ? a.url : '',
   };
   if (a.version) r.edition = /^v(?:ersion)?\s*\d/i.test(String(a.version)) ? String(a.version) : 'Version ' + a.version;
-  if (general === 'Dataset') r.medium = 'Data set';
-  if (general === 'Software') r.medium = 'Computer software';
   // arXiv: the paper's own number is what readers search for.
   const arxiv = /^10\.48550\/arxiv\.(.+)$/i.exec(String(a.doi || ''));
-  if (arxiv) { r.number = 'arXiv:' + arxiv[1]; r.publisher = r.publisher || 'arXiv'; r.genre = 'Preprint'; }
+  if (arxiv) { r.type = 'preprint'; r.number = 'arXiv:' + arxiv[1]; r.publisher = r.publisher || 'arXiv'; }
   if (check.size) r.check = [...check];
   return normalize(r);
 }
@@ -220,10 +223,49 @@ export async function lookupIsbn(isbnIn, opts = {}) {
   } catch { return { ok: false, why: 'bad-answer' }; }
 }
 
+// ---------- Search by title ----------
+
+// One book from Open Library's search: the first edition's year and a publisher of one of its editions, both marked to check.
+export function fromOpenLibrarySearch(doc) {
+  const d = doc && typeof doc === 'object' ? doc : {};
+  const check = new Set(['year', 'publisher']);
+  let title = tidyTitle(first(d.title) || d.title, check);
+  const sub = tidyTitle(first(d.subtitle) || d.subtitle, check);
+  if (sub && title && !title.toLowerCase().includes(sub.toLowerCase())) title += ': ' + sub;
+  const author = (Array.isArray(d.author_name) ? d.author_name : []).slice(0, 50).map((n) => typeof n === 'string' ? parseName(n) : null).filter(Boolean);
+  if (!author.length) check.add('author');
+  const y = Number(d.first_publish_year);
+  const r = { type: 'book', title, author, publisher: first(d.publisher), issued: Number.isInteger(y) && y > 0 && y < 3000 ? { year: y } : null, check: [...check] };
+  return normalize(r);
+}
+// What a result row shows: the title, the first author, the year, and the journal or the publisher.
+export function resultLine(record) {
+  const r = record || {};
+  const p = (r.author || [])[0] || (r.editor || [])[0];
+  const who = p ? (p.literal || [p.given, (p.particle ? p.particle + ' ' : '') + (p.family || '')].filter(Boolean).join(' ')) + ((r.author || []).length > 1 ? ' and others' : '') : '';
+  return { title: String(r.title || 'Untitled').replace(/[{}*]/g, ''), who, year: r.issued?.year ? String(r.issued.year) : '', where: r.container || r.publisher || '' };
+}
+// Searches Crossref (articles) and Open Library (books) by what was typed: one request to each, at the same time.
+// { ok, articles: [record], books: [record], why? }. ok when either answered.
+export async function searchTitle(textIn, opts = {}) {
+  try {
+    const q = String(textIn ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
+    if (whatIsIt(q) !== 'title') return { ok: false, why: 'too-short', articles: [], books: [] };
+    const enc = encodeURIComponent(q);
+    const [cr, ol] = await Promise.all([get(CROSSREF_SEARCH + enc + '&rows=5', opts), get(OPENLIBRARY_SEARCH + enc + '&limit=5&fields=' + SEARCH_FIELDS, opts)]);
+    const items = cr.data && cr.data.status === 'ok' && Array.isArray(cr.data.message?.items) ? cr.data.message.items : [];
+    const docs = ol.data && Array.isArray(ol.data.docs) ? ol.data.docs : [];
+    const articles = items.slice(0, 5).map((m) => { try { const r = fromCrossref(m); return r.title ? r : null; } catch { return null; } }).filter(Boolean);
+    const books = docs.slice(0, 5).map((d) => { try { const r = fromOpenLibrarySearch(d); return r.title ? r : null; } catch { return null; } }).filter(Boolean);
+    if (!cr.data && !ol.data) return { ok: false, why: cr.why || ol.why, articles, books };
+    return { ok: true, articles, books, ...(!cr.data || !ol.data ? { partly: !cr.data ? 'Crossref' : 'Open Library' } : {}) };
+  } catch { return { ok: false, why: 'bad-answer', articles: [], books: [] }; }
+}
+
 // One plain sentence for each way a lookup can end.
 export function lookupMessage(result, kind = 'doi') {
   if (result?.ok) return 'Found on ' + result.source + '. Check it, then add it.';
-  const what = kind === 'isbn' ? 'ISBN' : 'DOI';
+  const what = kind === 'isbn' ? 'ISBN' : kind === 'title' ? 'title' : 'DOI';
   return {
     'not-found': 'No record for that ' + what + '.',
     offline: 'You’re offline. Type the details instead.',
@@ -231,6 +273,7 @@ export function lookupMessage(result, kind = 'doi') {
     blocked: 'The lookup was blocked (a firewall or a browser extension can do this). Type the details instead.',
     'bad-answer': 'The answer that came back couldn’t be read. Type the details instead.',
     'not-a-doi': 'That doesn’t look like a DOI or an ISBN.',
+    'too-short': 'Type at least three words of the title.',
     'not-an-isbn': 'That ISBN’s last digit doesn’t check out. Look at it again.',
   }[result?.why] || 'The lookup didn’t work. Type the details instead.';
 }

@@ -146,7 +146,7 @@ test('IEEE: book and journal, numbering in the order entered, six and seven auth
 });
 
 test('list titles for every style', () => {
-  assert.deepEqual(STYLE_IDS.map(listTitle), ['References', 'Works Cited', 'Bibliography', 'Reference List', 'Reference list', 'References']);
+  assert.deepEqual(STYLE_IDS.map((s) => listTitle(s)), ['References', 'Works Cited', 'Bibliography', 'Reference List', 'Reference list', 'References', 'References', 'References', 'Bibliography']);
 });
 
 // ---------- Names ----------
@@ -541,7 +541,7 @@ test('CSL-JSON: in and out, unknown types read as a default and reported, markup
   assert.deepEqual(records[0].author[2], { family: 'Gogh', given: 'Vincent', particle: 'van' });
   assert.equal(records[1].type, 'book');
   assert.ok(notes.some((n) => /song/.test(n)));
-  assert.equal(records[2].type, 'webpage'); assert.deepEqual(records[2].issued, { year: 2020, month: 2, day: 3 });
+  assert.equal(records[2].type, 'blog-post'); assert.deepEqual(records[2].issued, { year: 2020, month: 2, day: 3 });
   assert.equal(skipped.length, 2);
   assert.equal(fromCslJson('{broken').skipped.length, 1);
   assert.equal(fromCslJson('{broken').records.length, 0);

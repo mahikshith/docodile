@@ -68,3 +68,19 @@ export const OPENLIBRARY = {
     title: 'A history of the world', authors: [{ name: 'J. M. Roberts' }], publishers: [{ name: 'Oxford University Press' }], publish_date: 'c1993.',
   } },
 };
+
+// Title search answers: Crossref's work list (six items, one more than asked) and Open Library's search docs.
+const item = (doi, title, extra = {}) => ({ DOI: doi, type: 'journal-article', title: [title], author: [{ given: 'A.', family: 'Author' }], issued: { 'date-parts': [[2019]] }, 'container-title': ['Journal of Things'], ...extra });
+export const CROSSREF_SEARCH = { status: 'ok', 'message-type': 'work-list', message: { 'total-results': 9000, items: [
+  CROSSREF['10.1038/nature14539'].message,
+  item('10.1101/2020.01.01.000001', 'Deep learning for biology', { type: 'posted-content', 'container-title': [], institution: [{ name: 'bioRxiv' }], publisher: 'Cold Spring Harbor Laboratory' }),
+  item('10.1000/a3', 'Deep learning in medicine'),
+  item('10.1000/a4', 'Deep learning: a review'),
+  item('10.1000/a5', 'Learning deep architectures'),
+  item('10.1000/a6', 'A sixth one that is not shown'),
+] } };
+export const OPENLIBRARY_SEARCH = { numFound: 3, start: 0, docs: [
+  { key: '/works/OL1W', title: 'Deep learning', subtitle: 'Adaptive computation and machine learning', author_name: ['Ian Goodfellow', 'Yoshua Bengio', 'Aaron Courville'], first_publish_year: 2016, publisher: ['MIT Press', 'The MIT Press'], isbn: ['9780262035613'] },
+  { key: '/works/OL2W', title: 'Deep Learning with Python', author_name: ['François Chollet'], first_publish_year: 2017, publisher: ['Manning'] },
+  { key: '/works/OL3W', author_name: ['Nobody'] },
+] };

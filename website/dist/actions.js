@@ -100,7 +100,7 @@ export function fileActions(files) {
 function rawActions(files) {
   if (!files.length) return { actions: [], reason: 'No file found.' };
   // A reference file from Zotero, Mendeley, EndNote or a journal's "Export citation" button has one job.
-  if (files.length === 1 && REFERENCES.test(files[0].name || '')) return { actions: [tool('cite', 'Reference list', 'APA, MLA, Chicago, Harvard, IEEE', 'cite')], kind: 'references' };
+  if (files.length === 1 && REFERENCES.test(files[0].name || '')) return { actions: [tool('cite', 'Reference list', 'APA, MLA, Chicago, Harvard, IEEE, AMA, OSCOLA', 'cite')], kind: 'references' };
   const formats = files.map(detectFormat);
   if (formats.includes(null)) return { actions: [], reason: files.length > 1 ? 'Some of these files aren’t supported.' : 'This site can’t open this file type yet.' };
   const same = new Set(formats).size === 1 ? formats[0] : null;

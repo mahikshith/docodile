@@ -20,7 +20,7 @@ export function cleanLine(text) {
   return flat(s).replace(/[\u0000-\u001f\u007f  - \u2028\u2029  　]/g, ' ').replace(/``/g, '“').replace(/''/g, '”').replace(/ {2,}/g, ' ').trim();
 }
 // "[12]", "12.", "(12)", "12)", "•": the list marker in front of an entry.
-const MARKER = /^(?:\[\s*(\d{1,4})\s*\]|\(\s*(\d{1,4})\s*\)|(\d{1,3})[.)](?=\s)|[•·▪◦‣∙*–-](?=\s))\s*/;
+const MARKER = /^(?:\[\s*(\d{1,4})\s*\]|\(\s*(\d{1,4})\s*\)|(\d{1,4})[.)](?=\s)|[•·▪◦‣∙*–-](?=\s))\s*/;
 
 // ---------- Names ----------
 
@@ -41,13 +41,13 @@ const R = {
   suffix: re(',?\\s*(' + SUFFIX + ')'),
   direct: re('((?:(?:' + FW + '(?:-\\p{Lu}\\.)?|' + INIT + ')\\s*){1,3}?)\\s*(' + PARTICLE + ')(' + CAPPART + FAM + ')(?:,?\\s+(' + SUFFIX + '))?(?=\\s*(?:[,.;:]|(?:and|&)\\s|et\\.?\\s*al|$))'),
   initFirst: re('(' + INIT + ')\\s*(' + PARTICLE + ')(' + CAPPART + FAM + ')(?:,?\\s+(' + SUFFIX + '))?(?=\\s*(?:[,.;:]|(?:and|&)\\s|et\\.?\\s*al|$))'),
-  vanc: re('(' + PARTICLE + ')(' + FW + '(?:[\\s-]' + FW + ')?)\\s+(' + BARE_DOT + ')'),
+  vanc: re('((?:(?:De|Del|Della|Di|Da|Du|Van|Von|Ter|Ten|Le|La)\\s+(?=\\p{Ll}))?' + PARTICLE + ')(' + FW + '(?:[\\s-]' + FW + ')?)\\s+(\\p{Lu}{1,2}-\\p{Lu}{1,2}(?![\\p{L}\\p{M}\'’-])|' + BARE_DOT + ')(?:\\s+(Jr|Sr|II|III|IV)\\b\\.?)?'),
   sep: /\s*(?:,\s*(?:\.\s?\.\s?\.|…)\s*,?\s*(?:&|and)?\s*|,?\s*(?:\.\s?\.\s?\.|…)\s*(?:&|and)?\s*|,\s*(?:&|and)\s+|;\s*(?:&|and)?\s*|\s+(?:&|and)\s+|,\s*)/y,
   etal: /,?\s*(?:et\.?\s*al(?:ii|ia)?\b\.?|and others\b\.?|&\s*al\.|u\.\s?a\.|y otros\b|e outros\b|et autres\b|и др\.)/uy,
   edParen: /\s*\(\s*(?:eds?|Eds?|editors?|Hrsg|dir|coord|éds?|coords?|orgs?|a cura di)\.?\s*\)/y,
   edComma: /\s*,\s*(?:eds?|Eds?|editors?)\b\.?/y,
 };
-const STOP = new Set(['The', 'A', 'An', 'In', 'On', 'Of', 'And', 'For', 'To', 'From', 'With', 'Is', 'Are', 'Why', 'How', 'What', 'When', 'Where', 'Who', 'This', 'That', 'Retrieved', 'Available', 'Accessed', 'Proceedings', 'Proc', 'Journal', 'Vol', 'Volume', 'No', 'Edited', 'Translated', 'Et', 'Al', 'Ed', 'Eds', 'Editor', 'Editors', 'Trans', 'Press', 'University', 'January', 'February', 'March', 'April', 'June', 'July', 'August', 'September', 'October', 'November', 'December', 'Report', 'Chapter', 'Part', 'Introduction', 'Review', 'Study', 'New', 'Using', 'Toward', 'Towards', 'Between', 'About', 'Beyond', 'Do', 'Does', 'Can', 'Should']);
+const STOP = new Set(['These', 'Those', 'Our', 'Their', 'Your', 'My', 'Some', 'Every', 'All', 'The', 'A', 'An', 'In', 'On', 'Of', 'And', 'For', 'To', 'From', 'With', 'Is', 'Are', 'Why', 'How', 'What', 'When', 'Where', 'Who', 'This', 'That', 'Retrieved', 'Available', 'Accessed', 'Proceedings', 'Proc', 'Journal', 'Vol', 'Volume', 'No', 'Edited', 'Translated', 'Et', 'Al', 'Ed', 'Eds', 'Editor', 'Editors', 'Trans', 'Press', 'University', 'January', 'February', 'March', 'April', 'June', 'July', 'August', 'September', 'October', 'November', 'December', 'Report', 'Chapter', 'Part', 'Introduction', 'Review', 'Study', 'New', 'Using', 'Toward', 'Towards', 'Between', 'About', 'Beyond', 'Do', 'Does', 'Can', 'Should']);
 const ORG = /\b(?:Organi[sz]ation|Association|Institute|Institution|Department|Dept|Agency|Council|Society|University|Bureau|Office|Commission|Foundation|Ministry|Committee|Group|Cent(?:er|re)|Services?|Board|Federation|Union|Bank|Fund|Network|Consortium|Corporation|Company|Inc|Ltd|LLC|Authority|Administration|Academy|Alliance|Coalition|Trust|Party|Parliament|Congress|Senate|Government|Nations|Statistics|Survey|Project|Team|Collaboration|Collaborative|Initiative|Program(?:me)?|Hospital|Clinic|School|College|Library|Museum|Press|Times|News|Wikipedia|Panel|Partnership|Forum|Laboratory|Lab|Research|Unit|Working)\b/;
 
 const take = (rx, s, i) => { rx.lastIndex = i; const m = rx.exec(s); return m && m.index === i ? m : null; };
@@ -106,9 +106,9 @@ function readOne(s, i, mode, loose = false) {
     const m = take(R.vanc, s, i);
     if (!m || /^(?:et|al|The|In|On|Of|And|For|To|A|An)$/.test(m[2].split(/[\s-]/)[0])) return null;
     const end = m.index + m[0].length;
-    const next = s.slice(end, end + 3);
+    const next = s.slice(end, end + 6);
     if (!/^(?:[,.;:(]|\s*\(|\s*$|\s(?:and|&)\s)/.test(next) && !/^\s*(?:et al|\(|$)/.test(s.slice(end, end + 8))) return null;
-    return { person: person(m[2], m[3].split('').join(' '), m[1]), end };
+    return { person: person(m[2], m[3].includes('-') ? m[3] : m[3].split('').join(' '), m[1], m[4]), end };
   }
   return null;
 }
@@ -117,9 +117,13 @@ const GROUP_AT = /(?:[Tt]he\s+)?(\p{Lu}[\p{L}\p{M}\d&'’.-]*(?:\s+(?:of|for|and
 function readGroup(s, i) {
   const m = take(GROUP_AT, s, i);
   if (!m || !ORG.test(m[1])) return null;
-  const end = m.index + m[0].replace(/[.,]$/, '').length;
+  // "Alf-One Study Group. Sexual dysfunction…": the group's name ends at its full stop.
+  let text = m[0];
+  const stop = /\p{Ll}{2}\.\s/u.exec(text);
+  if (stop && ORG.test(text.slice(0, stop.index + 2))) text = text.slice(0, stop.index + 2);
+  const end = m.index + text.replace(/[.,]$/, '').length;
   if (!take(AFTER_NAME, s, end)) return null;
-  return { person: { literal: m[0].replace(/[.,]$/, '') }, end };
+  return { person: { literal: text.replace(/[.,]$/, '') }, end };
 }
 // The list of names at the start of s, read in one shape.
 function readNames(s, mode) {
@@ -132,7 +136,7 @@ function readNames(s, mode) {
     if (!got && n > 0 && andBefore && mode === 'inv-init') got = readOne(s, i, 'init-first') || readOne(s, i, 'direct');
     if (!got && n > 0 && mode === 'inv-full') got = readOne(s, i, 'init-first');
     // "Gigerenzer, G., Todd, P. M., & the ABC Research Group": a group as the last author.
-    if (!got && n > 0 && andBefore) got = readGroup(s, i);
+    if (!got && n > 0 && (andBefore || semi)) got = readGroup(s, i);
     if (!got) break;
     // "B. Klaus and P. Horn, Robot Vision": after names with initials, two plain words are the title.
     if (mode === 'direct' && n > 0 && /^(?:\p{Lu}\.\s?)+$/u.test(names[0].given) && !/\p{Lu}\./u.test(got.person.given)) break;
@@ -169,7 +173,7 @@ function fitAfter(s, end) {
 }
 
 // Who wrote it. Tries each shape of name list and keeps the one that reads most names and ends where a date or a title begins.
-function readAuthors(s) {
+function readAuthors(s, { numbered = false } = {}) {
   let best = null;
   for (const mode of ['inv-init', 'inv-full', 'vanc', 'init-first', 'direct']) {
     const got = readNames(s, mode);
@@ -181,12 +185,16 @@ function readAuthors(s) {
     // in "Kagan, J. Galen’s Prophesy: Temperament" the words after the initial are the title.
     if (/^\s*:\s+\p{Lu}/u.test(s.slice(got.end, got.end + 4)) && got.names.some((p) => /\./.test(p.given || '') && /(?:^|\s)\p{Lu}[\p{Ll}\p{M}'’]{2,}/u.test(p.given || ''))) score -= 7;
     if (mode === 'inv-full' && got.names.length === 1 && got.names[0].given.split(/\s+/).length > 2) score -= 1;
+    // "4. Jill Lepore, These Truths: A History…": a numbered note names people in their usual order, so the colon is the title's.
+    if (numbered && mode === 'inv-full' && got.names.length === 1 && /^\s*:\s/.test(s.slice(got.end, got.end + 3))) score -= 6;
     got.score = score;
     // "Gonzalez Castro, Luis Nicolas, Alkis M. Hadjiosif": when the first name reads either way, it is inverted (MLA, Chicago).
     // But "Ashish Vaswani, Noam Shazeer, and Niki Parmar" (ACM) reads as three names in the same order: when the inverted
     // reading needs a two-word family and a two-word given name, and the plain reading finds three or more people, keep the plain one.
-    const twoByTwo = (p) => p && !p.particle && /^\p{Lu}[\p{Ll}\p{M}]+\s\p{Lu}[\p{Ll}\p{M}]+$/u.test(p.family) && /^\p{Lu}[\p{Ll}\p{M}]+\s\p{Lu}[\p{Ll}\p{M}]+$/u.test(p.given);
-    if (best && mode === 'direct' && best.mode === 'inv-full' && got.end === best.end && fitAfter(s, got.end) >= 4 && !(got.names.length >= 3 && twoByTwo(best.names[0]) && got.names.every((p) => !/\p{Lu}\./u.test(p.given)))) continue;
+    // A numbered note (Chicago footnotes) always gives the names in their usual order.
+    const word2 = /^\p{Lu}[\p{Ll}\p{M}]+(?:-\p{Lu}?[\p{Ll}\p{M}]+)?\s\p{Lu}[\p{Ll}\p{M}]+(?:-\p{Lu}?[\p{Ll}\p{M}]+)?$/u;
+    const twoByTwo = (p) => p && !p.particle && word2.test(p.family) && word2.test(p.given);
+    if (best && mode === 'direct' && best.mode === 'inv-full' && got.end === best.end && fitAfter(s, got.end) >= 4 && !(got.names.length >= 3 && twoByTwo(best.names[0]) && (numbered || got.names.every((p) => !/\p{Lu}\./u.test(p.given))))) continue;
     if (!best || score > best.score) best = got;
   }
   // "Kahneman D. Thinking, fast and slow": a one-name plain reading whose given names are a Vancouver name ("Kahneman D.") took the title's first word.
@@ -277,6 +285,8 @@ const ABBR = new Set(['u.s', 'v', 'vs', 'dr', 'mr', 'mrs', 'ms', 'st', 'no', 'no
 // The full stop, ? or ! that ends the sentence starting at i, or -1.
 function sentenceEnd(s, i, lim = s.length, { comma = false, look = true } = {}) {
   let depth = 0, quote = 0;
+  // Typed all in lower case, a full stop before a lower-case word still ends the sentence.
+  const allLower = !/\p{Lu}/u.test(s.slice(i, lim));
   for (let k = i; k < lim; k++) {
     const c = s[k];
     if (c === '(' || c === '[') depth++;
@@ -285,6 +295,7 @@ function sentenceEnd(s, i, lim = s.length, { comma = false, look = true } = {}) 
     else if (c === '”' && quote > 0) quote--;
     if (depth) continue;
     if (comma && c === ',' && s[k + 1] === ' ' && !quote) return k;
+    if (quote && (c === '?' || c === '!')) continue;
     if (c !== '.' && c !== '?' && c !== '!') continue;
     let n = k + 1;
     while (n < lim && /["”’'»)\]]/.test(s[n])) n++;
@@ -298,18 +309,20 @@ function sentenceEnd(s, i, lim = s.length, { comma = false, look = true } = {}) 
       if (/^\p{Lu}{2,}$/u.test(w)) return k;                    // an acronym never takes a full stop: LTD.
       if (ABBR.has(w.toLowerCase()) && !/^\d/.test(next)) continue;
       if (/^(?:\p{L}\.)+\p{L}$/u.test(w)) continue;             // U.S., Ph.D.
-      if (/^\p{Ll}/u.test(next) && !/^(?:arxiv|biorxiv|medrxiv|in\s|in:|nature|science|elife|iscience|eneuro|mbio|npj|pnas|bmj|plos)/i.test(s.slice(n + 1, n + 10))) continue;
+      if (/^\p{Ll}/u.test(next) && !allLower && !/^(?:arxiv|biorxiv|medrxiv|in\s|in:|nature|science|elife|iscience|eneuro|mbio|npj|pnas|bmj|plos)/i.test(s.slice(n + 1, n + 10))) continue;
       return k;
     }
     // A ? or ! ends the title when the rest is one more sentence (the journal or the publisher); otherwise it is inside the title.
-    if (/^\p{Ll}/u.test(next)) continue;
+    if (/^\p{Ll}/u.test(next) && !allLower) continue;
     if (!look || /^(?:In\s|In:)/.test(s.slice(n + 1, n + 4))) return k;
     const rest = sentenceEnd(s, n + 1, lim, { look: false });
-    if (rest >= 0 && rest < lim - 1 && s.slice(rest + 1, lim).trim().length > 1) continue;
+    // "Title? J Med Libr Assoc. 2003;91(1):42-46.": what follows the second sentence is only numbers and a date.
+    if (rest >= 0 && rest < lim - 1 && s.slice(rest + 1, lim).trim().length > 1 && /\p{L}{2,}/u.test(s.slice(rest + 1, lim).replace(MONTH_ANY, ' ').replace(/\b(?:pp?|vol|no|suppl|doi)\b\.?/gi, ' '))) continue;
     return k;
   }
   return -1;
 }
+const MONTH_ANY = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?/gi;
 const OPEN_Q = { '"': '"”', '“': '”"', '‘': '’\'', "'": "'’", '«': '»', '„': '“”', '‹': '›' };
 // A title in quotation marks at i: { title, end } or null.
 function quotedAt(s, i) {
@@ -329,8 +342,14 @@ function quotedAt(s, i) {
     if (after === undefined || /[,.;:!?)\]]/.test(after) || (/\s/.test(after) && /^\s(?:in|In)\b/.test(s.slice(k + 1, k + 5)))) { best = k; break; }
     if (!single) { best = k; break; }
   }
-  const k = best >= 0 ? best : first;
+  let k = best >= 0 ? best : first;
   if (k < 0) return null;
+  // Google Scholar breaks quotes inside a quoted title: "The" what" and" why" of goal pursuits." The title ends at the
+  // mark after a full stop (or ? or !) that a space or the end follows, when the first one had none.
+  if (open === '"' && !/[.,?!]/.test(s[k - 1]) && /\s/.test(s[k + 1] || '')) {
+    const late = /[.?!,]"(?=\s|$)/.exec(s.slice(k + 1, Math.min(s.length, i + 600)));
+    if (late && (s.slice(k + 1, k + 1 + late.index).match(/"/g) || []).length >= 2) k = k + 1 + late.index + 1;
+  }
   let end = k + 1;
   while (end < s.length && /[,.:;]/.test(s[end])) end++;
   return { title: s.slice(i + 1, k).replace(/[,.:;]\s*$/, '').trim(), end };
@@ -511,7 +530,9 @@ function bookHead(head, rec, notes) {
   if (parts.length > 1 && !PUBLISHER.test(items[0])) { rec.publisher = parts[parts.length - 1].replace(/[.,;]+$/, ''); notes.push(parts.slice(0, -1).join('. ')); return; }
   rec.publisher = items[0].replace(/[.;]+$/, '');
   const rest = items.slice(1).filter((x) => !/^\d/.test(x));
-  if (rest.length && rest.every((x) => x.split(/\s+/).length <= 4 && /^\p{Lu}/u.test(x))) rec.place = rest.join(', ');
+  // "Farrar, Straus and Giroux": names joined by "and" are one publisher, never a place.
+  if (rest.length && rest.some((x) => /\s(?:and|&)\s/.test(x))) rec.publisher = h.replace(/[.,;]+$/, '');
+  else if (rest.length && rest.every((x) => x.split(/\s+/).length <= 4 && /^\p{Lu}/u.test(x))) rec.place = rest.join(', ');
   else if (rest.length) rec.publisher = h.replace(/[.,;]+$/, '');
 }
 function splitSentences(s) {
@@ -564,12 +585,31 @@ function stripAnchors(s, rec, notes) {
     s = s.slice(0, start).replace(/,\s*$/, '') + ' ' + s.slice(end);
   }
   // "Accessed 6 July 2015", "(Accessed: 14 October 2018)", "Accessed: Jul. 6, 2015", "[cited 2020 May 1]", "Viewed 3 May 2019".
+  const vc = /\s*\[cited\s+(\d{4}\s+\p{L}{3,9}\.?(?:\s+\d{1,2})?)\]/u.exec(s);
+  if (vc) { const ad = readDate(vc[1]); if (ad) rec.accessed = ad; s = s.slice(0, vc.index) + s.slice(vc.index + vc[0].length); }
   const a = /[([]?\s*\b(?:Accessed|accessed|Viewed|viewed|Cited|cited|Consulted|Last accessed|Retrieved|retrieved)(?:\s+on)?\s*:?\s*([\p{L}\d][\p{L}\d .,]{2,30}?\d{4}(?:\s+\p{L}{3,9}\.?(?:\s+\d{1,2})?(?=\s*\]))?)\s*[)\]]?\s*[.,;]?/u.exec(s);
   if (a) { const ad = readDate(a[1]); if (ad) { rec.accessed = ad; s = s.slice(0, a.index) + ' ' + s.slice(a.index + a[0].length); } }
+  // Vancouver: "102(6):[about 1 p.]", "[updated 2020 May 1]": how long the page is and when it changed.
+  s = s.replace(/:?\s*\[about\s+\d+\s+(?:p|pp|pages?|screens?)\.?\]/gi, '').replace(/\s*\[(?:updated|modified|revised)\s[^\]]{1,40}\]/gi, '');
   s = s.replace(/\s*\[Online\]\.?/gi, ' ').replace(/\s*\[(?:Internet|Online Video|Video file|online)\](\.?)/gi, (m, dot) => { if (/video/i.test(m)) notes.video = true; return dot ? '. ' : ' '; });
   return s.replace(/\s{2,}/g, ' ').replace(/\s+([.,;:])/g, '$1').trim();
 }
 
+// APA's description in square brackets says what the work is: "[Conference presentation]", "[Large language model]".
+const KINDS = [
+  [/presentation|keynote|lecture|talk|address|poster|paper presented|symposium|webinar|conference session/i, 'presentation'],
+  [/language model|software|computer program|\bapp\b|application|video game|code|repository|package/i, 'software'],
+  [/data ?set|database|data file/i, 'dataset'],
+  [/podcast/i, 'podcast'],
+  [/tv series|television|episode/i, 'tv-episode'],
+  [/^(?:film|motion picture|movie|documentary)/i, 'film'],
+  [/tweet|post|status update|story|reel|thread/i, 'post'],
+  [/blog/i, 'blog-post'],
+  [/photograph|painting|artwork|sculpture|illustration|drawing|image|infographic|map/i, 'artwork'],
+  [/interview/i, 'interview'],
+  [/preprint/i, 'preprint'],
+];
+const kindOf = (inner) => { for (const [rx, kind] of KINDS) if (rx.test(inner)) return kind; return ''; };
 // "(Vol. 962)", "(7th ed.)", "(NIH Publication No. 18-2059)", "[Unpublished doctoral dissertation]", "[Video]" after a title.
 function titleExtras(title, rec, notes) {
   let t = title;
@@ -582,14 +622,20 @@ function titleExtras(title, rec, notes) {
     const inner = (m[2] || m[3] || '').trim();
     if (m[2]) {
       if (THESIS.test(inner)) { notes.thesis = true; const bits = inner.split(/\s*,\s*/); rec.genre = bits[0]; if (bits.length > 1) rec.publisher = bits.slice(1).join(', '); }
-      else if (/video|film|podcast|audio|motion picture|television|tv series|episode/i.test(inner)) { notes.video = true; rec.medium = inner; }
+      else if (/podcast|motion picture|^film|television|tv series|episode/i.test(inner)) { notes.kind = kindOf(inner); rec.medium = inner; }
+      else if (/video|audio/i.test(inner) && !/post|tweet/i.test(inner)) { notes.video = true; rec.medium = inner; }
       else if (/,/.test(inner) && !/^[^,]{1,40}\s[[(]/.test(inner) || /\b(?:paper|application|manuscript|unpublished|award|grant|working|draft|preprint|lecture|speech|talk|interview|photograph|painting|press release)\b/i.test(inner)) rec.medium = inner;
       else if (/^(?:data set|dataset|computer software|software|blog post|tweet|infographic|map|slides?|poster|abstract|editorial|letter|brochure|fact sheet|press release|report|white paper|lecture notes|conference session|presentation)/i.test(inner)) rec.medium = inner;
+      else if (/^\p{Lu}[\p{Ll}\s-]{0,40}\b(?:presentation|session|keynote|address|talk|workshop|symposium|poster|webinar)$/u.test(inner) && inner.split(/\s+/).length <= 5) rec.medium = inner;
       // APA's description of what the work is: "[Large language model]", "[Mobile app]", "[Video game]".
       else if (/^\p{Lu}[\p{Ll}\s-]{0,40}\b(?:model|software|program|app|application|game|data|database|post|video|episode|series|podcast|recording|album|song|photograph|image|figure|chart|map|infographic|webinar|lecture|speech|interview|review|comment|preprint|code|repository|package|tool|book|manuscript|thesis|translation)$/u.test(inner) && inner.split(/\s+/).length <= 5) rec.medium = inner;
       else break;
+      if (rec.medium === inner && !notes.kind) notes.kind = kindOf(inner);
     } else {
       let used = /(?:^|\s|,)(?:Eds?|Trans|Ed\. & Trans|Trad|Hrsg)\.$/.test(inner);
+      // "Is social media bad for teens? (2019, May 2)": with no author, APA puts the date after the title.
+      const dy = new RegExp('^(' + YEAR + ')(?:,\\s*\\p{L}{3,}\\.?(?:\\s+\\d{1,2}(?:[-–]\\d{1,2})?)?)?$', 'u').test(inner);
+      if (dy && !rec.issued) { rec.issued = readDate(inner); used = true; }
       if (!used) for (const bit of inner.split(/\s*[,;]\s*/)) {
         const e = /^((?:\d+(?:st|nd|rd|th)|[Rr]ev(?:ised)?\.?|[A-Z][a-z]+)(?:\s+\p{L}+){0,2}?)\s+(?:ed|edn|edition)\.?$/u.exec(bit);
         const v = /^(?:Vol|Vols|Volume)\.?\s*(\S+)$/.exec(bit);
@@ -612,10 +658,100 @@ function titleExtras(title, rec, notes) {
   return t.trim();
 }
 
+// Typed without spaces after commas and full stops: "Garcia, M.,Lopez, J.,& Chen, W.(2018).Urban heat islands and health.Environmental Research,165,210-218."
+function unsquash(s) {
+  const t = s.replace(/([^\s])(doi:\s?10\.|https?:\/\/)/gi, '$1 $2');
+  const hits = (t.match(/,(?=[\p{L}&])|\p{Ll}{2}\.(?=\p{Lu}\p{Ll})|\)\.(?=\p{Lu})|\p{Lu}\.\((?=\d{4})/gu) || []).length;
+  if (hits < 2) return s;
+  return t.split(/(\s+)/).map((w) => /^(?:https?:|www\.|doi:|10\.\d)/i.test(w) ? w : w
+    .replace(/,(?=[\p{L}&(])/gu, ', ')
+    .replace(/(\p{L}),(?=\d)/gu, '$1, ')
+    .replace(/(\d),(?=\d+\s*[-–]\s*\d)/g, '$1, ')
+    .replace(/(\p{Ll}{2}|\))\.(?=[\p{Lu}(])/gu, '$1. ')
+    .replace(/\.(?=\(\d{4})/g, '. ')).join('');
+}
+// Typed all in lower case: "smith, john and jones, mary (2015) the effects…": the names get their capitals back.
+function lowerNames(s) {
+  if (!/^\p{Ll}/u.test(s)) return s;
+  const y = new RegExp('\\(\\s*' + YEAR + '[a-z]?\\s*\\)').exec(s.slice(0, 300));
+  if (!y) return s;
+  const head = s.slice(0, y.index);
+  if (!/,/.test(head) || !/^[\p{Ll}\p{M}\s,.&'’-]+$/u.test(head)) return s;
+  const keep = /^(?:and|et|al|van|von|de|der|den|du|da|di|del|della|la|le|dos|das|ter|ten)$/;
+  return head.replace(/[\p{Ll}][\p{Ll}\p{M}'’-]*/gu, (w) => keep.test(w) ? w : w[0].toUpperCase() + w.slice(1)) + s.slice(y.index);
+}
+function acsBook(t) {
+  const m = new RegExp('^(.{3,}?);\\s*([^;:]{2,80}):\\s*([^;:]{2,60}?),\\s*(' + YEAR + ')(?:;\\s*(?:pp?\\.?\\s*)?([\\dA-Za-z]{1,8}(?:\\s*[-–—−]\\s*[\\dA-Za-z]{1,8})?))?\\.?$', 'u').exec(t);
+  if (!m || /\d/.test(m[2])) return null;
+  return { title: m[1].trim(), publisher: m[2].trim(), place: m[3].trim(), year: +m[4], pages: m[5] ? m[5].replace(/\s*[-–—−]\s*/, '-') : '' };
+}
+function moreTitle(tail) {
+  const t = tail.replace(/^\s+/, '');
+  const lead = tail.length - t.length;
+  if (!t || /\d/.test(t) || t.length > 200) return null;
+  const pieces = t.replace(/\.\s*$/, '').split(/\.\s+/);
+  if (pieces.length < 2 || pieces.length > 5) return null;
+  const head = pieces.slice(0, -1), last = pieces[pieces.length - 1];
+  if (last.split(/\s+/).length > 6 || /[:]/.test(last)) return null;
+  if (!head.every((p) => /^\p{Lu}/u.test(p) && p.split(/\s+/).length >= 2 && p.split(/\s+/).length <= 4 && !/[,:;()[\]]/.test(p) && !/^(?:Edited|Translated|Trans|Eds?|In|Retrieved|Available|Accessed|Vol|No|Unpublished)\b/.test(p) && !PUBLISHER.test(p) && !ORG.test(p) && !CONF.test(p) && !THESIS.test(p) && !REPORT.test(p))) return null;
+  const add = head.join('. ');
+  return { add, used: lead + add.length + 1 };
+}
+
+// ---------- A second opinion ----------
+// Independent of the rules that read the reference: is every word that was pasted somewhere in the reading, and does
+// each field look like what it is? { doubts: fields to check, vouched: fields that look right however they were found }.
+const FILLER = new Set(['and', 'et', 'al', 'in', 'eds', 'ed', 'edn', 'edition', 'editor', 'editors', 'edited', 'by', 'vol', 'vols', 'volume', 'no', 'nos', 'number', 'pp', 'p', 'pages', 'page', 'retrieved', 'from', 'available', 'at', 'online', 'accessed', 'cited', 'viewed', 'doi', 'https', 'http', 'www', 'org', 'com', 'internet', 'trans', 'translated', 'the', 'of', 'a', 'an', 'on', 'to', 'for', 'with', 'iss', 'issue', 'art', 'article', 'print', 'web', 'n', 'd', 'nd', 'date', 'press', 'proc', 'proceedings', 'jr', 'sr', 'ii', 'iii', 'iv', 'pmid', 'pmcid', 'isbn', 'issn', 'url', 'updated', 'version', 'about', 'screens', 'chap', 'chapter', 'part', 'pt', 'suppl', 'supp', 'original', 'work', 'published', 'first', 'unpublished', 'aufl', 'hrsg', 'nr', 's', 'bd', 'jg', 'v', 'vs', 'c', 'u']);
+const wordsOf = (t) => (String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[\p{L}\p{N}]+/gu) || []);
+function confidence(typed, r, rest) {
+  const doubts = new Set(), vouched = new Set();
+  try {
+    const people = [...(r.author || []), ...(r.editor || []), ...(r.translator || [])];
+    const kept = String(rest || '').replace(/\(\s*(?:Original(?:ly)? (?:work )?published|First published)[^()]*\)/gi, ' ');
+    const fields = [r.title, r.container, r.publisher, r.place, r.volume, r.issue, r.pages, r.number, r.edition, r.genre, r.medium, r.doi, r.url, kept.replace(/[^\d\s]+/g, ' '), /\b(?:Original|First published)/i.test(rest || '') ? 'original work first published' : '',
+      r.issued && [r.issued.year, r.issued.literal, r.issued.season, r.issued.month && MONTHS_EN[r.issued.month - 1], r.issued.day].join(' '),
+      r.accessed && [r.accessed.year, r.accessed.month && MONTHS_EN[r.accessed.month - 1], r.accessed.day].join(' '),
+      ...people.map((p) => [p.literal, p.family, p.given, p.particle, p.suffix].join(' '))].join(' ');
+    const have = new Set(wordsOf(fields));
+    // Initials and month names are matched by their first letters.
+    const initialsHave = new Set([...have].map((w) => w[0]));
+    const left = wordsOf(typed.replace(/(?:https?:\/\/|www\.)\S+|10\.\d{4,9}\/\S+/g, ' ')).filter((w) => !have.has(w) && !FILLER.has(w) && !(w.length <= 2 && initialsHave.has(w[0])) && !(w.length >= 3 && MONTHS_EN.some((m) => m.startsWith(w))) && !/^\d{1,2}$/.test(w) && !/^(?:1[5-9]|20)\d\d[a-z]?$/.test(w));
+    const lost = left.length;
+    const title = String(r.title || ''), cont = String(r.container || ''), pub = String(r.publisher || '');
+    const yearIn = (t) => new RegExp('(?<![\\d/.-])' + YEAR + '(?![\\d/-])').test(t);
+    // Swallowed: a year, a volume(issue), page numbers, an open quotation or more than one sentence inside the title.
+    if (yearIn(title) && !r.issued?.year && /\(\s*\d{4}\s*\)|[.,]\s*\d{4}\s*[.,]/.test(title)) doubts.add('title');
+    if (/\b\d+\s*\(\d+\)|\bpp?\.\s*\d|\b\d+\s*[-–]\s*\d+\s*$/.test(title)) doubts.add('title');
+    if ((title.match(/[“”"]/g) || []).length % 2 === 1 && !/^[“"]/.test(title)) doubts.add('title');
+    if ((title.match(/[^.]\.\s+\p{Lu}/gu) || []).length >= 3) doubts.add('title');
+    if (/\b\d+\s*\(\d+\)|\bpp?\.\s*\d/.test(cont) || (cont.match(/\p{Ll}{2}\.\s+\p{Lu}/gu) || []).length >= 1 && cont.split(/\s+/).length > 6) doubts.add('container');
+    if (/[“”"]/.test(cont)) doubts.add('container');
+    if (/\d/.test(pub.replace(new RegExp(YEAR, 'g'), '')) || (pub.match(/\p{Ll}{2}\.\s+\p{Lu}/gu) || []).length >= 1) doubts.add('publisher');
+    // A short title before a long container: the title's end was probably taken too early.
+    if (title && cont && title.split(/\s+/).length <= 2 && cont.split(/\s+/).length >= 9) { doubts.add('title'); doubts.add('container'); }
+    // A book with numbers left over: likely an article or a chapter.
+    if (r.type === 'book' && /\b\d+\s*\(\d+\)|\b\d+\s*[-–]\s*\d+\b/.test(String(rest || ''))) doubts.add('type');
+    // The authors ended in the middle of the list: the title starts like a name.
+    if (/^(?:\p{Lu}\.\s?){1,3}\s?\p{Lu}[\p{Ll}]+[,.]|^\p{Lu}[\p{Ll}'’-]+,?\s\p{Lu}{1,3}[,;.]|^(?:and|&)\s/u.test(title)) doubts.add('author');
+    if (lost >= 2) doubts.add(r.container ? 'container' : r.publisher ? 'publisher' : 'title');
+    else if (lost === 1 && !r.container && !r.publisher) doubts.add('title');
+    // Vouching: nothing lost and each field looks like itself.
+    if (!lost) {
+      const first = people[0];
+      if (first && (first.literal ? ORG.test(first.literal) || /^\p{Lu}[\p{L}.&'’-]*(?:\s\p{Lu}[\p{L}.&'’-]*){0,2}$/u.test(first.literal) && r.issued?.year : first.given)) vouched.add('author');
+      if (title && title.split(/\s+/).length >= 3 && (cont || pub || r.url || r.doi) && !doubts.has('title')) vouched.add('title');
+      if (pub && pub.split(/\s+/).length <= 6 && !doubts.has('publisher')) vouched.add('publisher');
+    }
+  } catch { /* a second opinion that fails says nothing */ }
+  return { doubts: [...doubts], vouched: [...vouched] };
+}
+const MONTHS_EN = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+
 const trimPunct = (s) => String(s || '').replace(/^[\s.,;:]+|[\s,;:]+$/g, '').replace(/(?<!\b\p{Lu}|\b(?:Inc|Ltd|Co|Soc|Univ|Corp|St|Jr|Sr|[A-Z][a-z]{0,4}))\.$/u, '').trim();
 
 function parseOne(raw, html) {
   let s = cleanLine(raw);
+  const typed = s;
   if (!s) return null;
   let rest = '';
   if (s.length > MAX_ONE) { rest = s.slice(MAX_ONE); s = s.slice(0, MAX_ONE); }
@@ -623,10 +759,17 @@ function parseOne(raw, html) {
   const rec = { type: 'book', author: [], editor: [], translator: [], title: '' };
   const notes = [];
   // A list marker: "[3]", "12.", "(4)".
-  const mk = MARKER.exec(s);
+  let mk = MARKER.exec(s);
+  // "2010. Title": a year, not the thousandth entry of a list.
+  if (mk?.[3] && mk[3].length === 4 && +mk[3] >= 1500 && +mk[3] < 2100 && !new RegExp('(?<!\\d)' + YEAR + '(?!\\d)').test(s.slice(mk[0].length))) mk = null;
   const numbered = !!mk && !!(mk[1] || mk[2] || mk[3]);
   const bracketed = !!mk?.[1];
   if (mk) s = s.slice(mk[0].length);
+  s = unsquash(s);
+  const lowered = lowerNames(s);
+  // Flags the second opinion may not clear: the reader changed what was typed.
+  const firm = new Set();
+  if (lowered !== s) { s = lowered; unsure.add('author'); firm.add('author'); }
   s = stripAnchors(s, rec, notes);
   // GB/T 7714: "Title[J]. Journal, 2020, 12(3): 45-67.": the letter in square brackets says what the work is.
   let gbt = '';
@@ -634,7 +777,7 @@ function parseOne(raw, html) {
   if (gm) { gbt = gm[1]; s = s.slice(0, gm.index) + s.slice(gm.index + gm[0].length).replace(/^\s*\/\/\s*/, '. In '); }
 
   // ---- Authors ----
-  const who = readAuthors(s);
+  const who = readAuthors(s, { numbered });
   let i = 0, fam = 'other', delim = '.';
   if (who) {
     if (who.editors) rec.editor = who.names; else rec.author = who.names;
@@ -656,7 +799,9 @@ function parseOne(raw, html) {
   // ---- Title ----
   let title = '', quoted = false, titleEnd = i;
   while (s[i] === ' ') i++;
-  const q = quotedAt(s, i);
+  let q = quotedAt(s, i);
+  // "“Why not both?”: Mixed methods in practice.": the quotation opens the title, it is not all of it.
+  if (q && q.title && /^[”"’']?:\s+\S/.test(s.slice(q.end - 1, q.end + 3)) && !/[.,]$/.test(q.title)) q = null;
   if (q && q.title) { title = q.title; quoted = true; titleEnd = q.end; }
   else {
     // A Chicago note keeps the publication facts in brackets after the title: "Swing Time (New York: Penguin Press, 2016)".
@@ -667,6 +812,7 @@ function parseOne(raw, html) {
       titleEnd = i + noteFacts.index;
       fam = 'chicago';
     } else if (k < 0) { title = s.slice(i); titleEnd = s.length; if (title) unsure.add('title'); }
+    else if (acsBook(s.slice(i, k + 1))) { title = s.slice(i, k + 1); titleEnd = k + 1; }
     else {
       const stop = s[k];
       title = s.slice(i, k + (stop === '?' || stop === '!' ? 1 : 0));
@@ -674,7 +820,13 @@ function parseOne(raw, html) {
       while (titleEnd < s.length && /["”’'»)\]]/.test(s[titleEnd])) { if (s[titleEnd] === '”' || s[titleEnd] === '"') title += s[titleEnd]; titleEnd++; }
       if (stop === '?' || stop === '!' || delim === ',') unsure.add('title');
     }
+    // ACS: "Title; Publisher: City, ST, 2008; pp 45−67.": the facts after semicolons.
+    const acs = acsBook(title);
+    if (acs) { title = acs.title; rec.publisher = acs.publisher; rec.place = acs.place; if (!rec.issued) rec.issued = { year: acs.year }; if (acs.pages) rec.pages = acs.pages; unsure.delete('title'); }
     title = titleExtras(title.trim(), rec, notes);
+    // "Dare to lead: Brave work. Tough conversations. Whole hearts. Random House.": short sentences before the publisher belong to the title.
+    const more = !acs && !rec.url && !rec.doi && dated?.date ? moreTitle(s.slice(titleEnd)) : null;
+    if (more) { title = title.replace(/\.$/, '') + '. ' + more.add; titleEnd += more.used; }
     const lp = !s.slice(titleEnd).trim() && lowerPublisher(title);
     if (lp) { title = lp.title; s = s.slice(0, titleEnd) + ' ' + lp.rest; titleEnd = s.length - lp.rest.length; }
   }
@@ -716,6 +868,7 @@ function parseOne(raw, html) {
   // ---- What kind of work ----
   const where = (title + ' ' + s.slice(titleEnd)).slice(0, 600);
   if (notes.thesis || THESIS.test(s.slice(titleEnd))) { rec.type = 'thesis'; if (!rec.genre) { const g = /(?:Unpublished\s+)?(?:doctoral dissertation|master['’]?s thesis|Ph\.?\s?D\.?\s+(?:diss(?:ertation)?|thesis)\.?|PhD diss\.?|MA thesis|MSc thesis|thesis|dissertation)/i.exec(where); if (g) rec.genre = g[0].replace(/\.$/, ''); } if (rec.container && !rec.publisher) { rec.publisher = rec.container; delete rec.container; } }
+  else if (notes.kind && !rec.volume && !rec.issue) rec.type = notes.kind;
   else if (notes.chapter) rec.type = CONF.test(rec.container || '') ? 'paper-conference' : 'chapter';
   else if (notes.journal) {
     rec.type = 'article-journal';
@@ -731,6 +884,8 @@ function parseOne(raw, html) {
     else { rec.type = 'article-journal'; unsure.add('type'); }
   }
   else if (rec.url && !rec.publisher && !rec.doi) rec.type = 'webpage';
+  // APA: "(n.d.). Title. Owner. Retrieved January 9, 2020, from URL": a page on a site, the owner named after the title.
+  else if (rec.url && rec.accessed && !rec.doi && rec.publisher && !rec.place && !/\b(?:Press|Books?|Publish\w*|Verlag|Wiley|Springer|Elsevier|Routledge)\b/.test(rec.publisher)) rec.type = 'webpage';
   else { rec.type = 'book'; if (!rec.publisher && !rec.url && !rec.doi) unsure.add('type'); }
   if (rec.type === 'book' && notes.report) rec.type = 'report';
   if (gbt) {
@@ -748,6 +903,10 @@ function parseOne(raw, html) {
   const record = normalize(rec);
   if (rec.number && !record.number) record.number = rec.number;
   for (const f of [...unsure]) if (f !== 'author' && f !== 'type' && f !== 'year' && !record[f]) unsure.delete(f);
+  // The second opinion: the reading is checked against the words that were pasted, whatever rule produced it.
+  const check = confidence(typed, record, rest);
+  for (const f of check.doubts) unsure.add(f);
+  for (const f of check.vouched) if (!check.doubts.includes(f) && !firm.has(f)) unsure.delete(f);
   return { record, unsure: [...unsure], family: fam, rest: rest.slice(0, 2000) };
 }
 
@@ -820,8 +979,14 @@ function tailParse(tail, rec, ctx) {
   const sq = new RegExp('^\\[(' + YEAR + ')\\]\\s+(\\p{Lu}[\\p{L}\\s&.]{0,40}?)\\s+(\\d{1,6})(?:\\s*[-–]\\s*\\d+)?\\s*[.,;]?$', 'u').exec(t);
   if (sq) { if (!rec.issued) rec.issued = { year: +sq[1] }; rec.container = sq[2].trim(); rec.pages = sq[3]; notes.journal = true; return ''; }
   // OSCOLA with a volume: "(2010) 120 LQR 152".
-  const rv = new RegExp('^(?:\\((' + YEAR + ')\\)\\s+)?(\\d{1,4})\\s+(\\p{Lu}[\\p{L}\\s&.]{0,40}?)\\s+(\\d{1,6})(?:\\s*[-–]\\s*\\d+)?\\s*[.,;]?$', 'u').exec(t);
-  if (rv && (rv[1] || rec.issued)) { if (!rec.issued) rec.issued = { year: +rv[1] }; rec.volume = rv[2]; rec.container = rv[3].trim(); rec.pages = rv[4]; notes.journal = true; return ''; }
+  const rv = new RegExp('^(?:\\((' + YEAR + ')\\)\\s+)?(\\d{1,4})(?:\\((\\d{1,4})\\))?\\s+(\\p{Lu}[\\p{L}\\s&.:()-]{0,80}?)\\s+(\\d{1,6})(?:\\s*[-–]\\s*\\d+)?\\s*[.,;]?$', 'u').exec(t);
+  if (rv && (rv[1] || rec.issued)) { if (!rec.issued) rec.issued = { year: +rv[1] }; rec.volume = rv[2]; if (rv[3]) rec.issue = rv[3]; rec.container = rv[4].trim(); rec.pages = rv[5]; notes.journal = true; return ''; }
+  // The same with a long name (commas, full stops), a volume range, or no first page: "(2007) 365(1851) Phil Trans R Soc A: Maths, Physics 373".
+  const rl = new RegExp('^(?:\\((' + YEAR + ')\\)\\s+)?(\\d{1,5}(?:\\s*[-–]\\s*\\d{1,5})?)(?:\\s?\\((\\d{1,5}(?:[-–/]\\d{1,5})?)\\))?\\s+(\\p{L}[^\\d]{1,200}?)(?:\\s+([A-Za-z]{0,2}\\d{1,6}[A-Za-z]?))?(?:\\s*[-–]\\s*\\d+)?\\s*[.,;]?$', 'u').exec(t);
+  if (rl && (rl[1] || rec.issued) && ctx.quoted) { if (!rec.issued) rec.issued = { year: +rl[1] }; rec.volume = rl[2].replace(/\s*[-–]\s*/, '-'); if (rl[3]) rec.issue = rl[3]; rec.container = trimPunct(rl[4]); if (rl[5]) rec.pages = rl[5]; notes.journal = true; return ''; }
+  // ACM: "Comput. Netw. ISDN Syst. 30, 1–7 (April 1998), 107–117": volume, issue, the date in brackets, then the pages.
+  const acm = new RegExp('^(.+?)\\s(\\d{1,5}),\\s*(\\d{1,4}(?:\\s*[-–]\\s*\\d{1,4})?)\\s*\\(([^()]{0,30}' + YEAR + ')\\),\\s*([A-Za-z]?\\d+(?:\\s*[-–—]\\s*[A-Za-z]?\\d+)?)\\.?$', 'u').exec(t);
+  if (acm) { rec.container = trimPunct(acm[1]); rec.volume = acm[2]; rec.issue = acm[3].replace(/\s*[-–]\s*/, '-'); if (!rec.issued) rec.issued = readDate(acm[4]); rec.pages = acm[5].replace(/\s*[-–—]\s*/, '-'); notes.journal = true; return ''; }
   const sq2 = new RegExp('^\\[(' + YEAR + ')\\]\\s+', 'u').exec(t);
   if (sq2) { if (!rec.issued) rec.issued = { year: +sq2[1] }; t = t.slice(sq2[0].length); }
   // A journal: its name, then its numbers. A trailing database name ("Project MUSE.") is left over.

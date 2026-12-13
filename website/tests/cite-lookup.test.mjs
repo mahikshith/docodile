@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { cleanIsbn, findDoi, whatIsIt, lookupDoi, lookupIsbn, lookupMessage, fromCrossref } from '../dist/cite-lookup.js';
-import { CROSSREF, DATACITE, OPENLIBRARY } from './fixtures/lookup.mjs';
+import { cleanIsbn, findDoi, whatIsIt, lookupDoi, lookupIsbn, lookupMessage, fromCrossref, searchTitle, resultLine, fromOpenLibrarySearch } from '../dist/cite-lookup.js';
+import { CROSSREF, DATACITE, OPENLIBRARY, CROSSREF_SEARCH, OPENLIBRARY_SEARCH } from './fixtures/lookup.mjs';
 
 // Answers like the three services: 200 with JSON, 404 when there is no record (Open Library answers {}).
 function stub() {
@@ -63,7 +63,8 @@ test('lookup: Crossref answers become records; only the DOI goes out', async () 
   const conf = (await lookupDoi('10.1109/cvpr.2016.90', { fetch })).record;
   assert.equal(conf.type, 'paper-conference'); assert.match(conf.container, /CVPR/);
   const pre = (await lookupDoi('10.1101/2020.03.22.002386', { fetch })).record;
-  assert.equal(pre.type, 'report'); assert.equal(pre.genre, 'Preprint'); assert.equal(pre.publisher, 'bioRxiv');
+  assert.equal(pre.type, 'preprint'); assert.equal(pre.publisher, 'bioRxiv');
+  assert.equal(r.containerShort, 'Nature', 'the short name comes from short-container-title');
   const caps = (await lookupDoi('10.1002/anie.201000001', { fetch })).record;
   assert.equal(caps.title, 'The Role of *in Vitro* Models in Chemistry'); assert.deepEqual(caps.check, ['title']);
 });
@@ -74,10 +75,10 @@ test('lookup: DataCite after a Crossref 404 (arXiv, Zenodo); nothing anywhere', 
   assert.equal(ax.ok, false, 'a DOI inside a sentence is not looked up');
   const a = await lookupDoi('10.48550/arXiv.1706.03762', { fetch });
   assert.equal(a.source, 'DataCite');
-  assert.equal(a.record.number, 'arXiv:1706.03762'); assert.equal(a.record.genre, 'Preprint'); assert.equal(a.record.edition, 'Version 7'); assert.equal(a.record.issued.year, 2017);
+  assert.equal(a.record.number, 'arXiv:1706.03762'); assert.equal(a.record.type, 'preprint'); assert.equal(a.record.edition, 'Version 7'); assert.equal(a.record.issued.year, 2017);
   assert.deepEqual(calls.map((c) => new URL(c.url).host), ['api.crossref.org', 'api.datacite.org']);
   const z = (await lookupDoi('10.5281/zenodo.1234567', { fetch })).record;
-  assert.equal(z.medium, 'Data set'); assert.equal(z.author[0].literal, 'Hydrology Data Group'); assert.equal(z.edition, 'Version 1.2');
+  assert.equal(z.type, 'dataset'); assert.equal(z.author[0].literal, 'Hydrology Data Group'); assert.equal(z.edition, 'Version 1.2');
   const none = await lookupDoi('10.9999/nothing', { fetch });
   assert.deepEqual(none, { ok: false, why: 'not-found' });
   assert.equal(lookupMessage(none, 'doi'), 'No record for that DOI.');
@@ -124,4 +125,49 @@ test('lookup: the page allows exactly these three hosts and never unsafe-eval', 
   const csp = /Content-Security-Policy"\s+content="([^"]+)"/.exec(html)?.[1] || '';
   assert.match(csp, /connect-src 'self' https:\/\/api\.crossref\.org https:\/\/api\.datacite\.org https:\/\/openlibrary\.org;/);
   assert.ok(!/'unsafe-eval'/.test(csp));
+});
+
+test('lookup: search by title sends one request to each host and gives up to five of each', async () => {
+  const calls = [];
+  const fetch = async (url, init) => {
+    calls.push({ url, init });
+    const u = new URL(url);
+    if (u.host === 'api.crossref.org') return new Response(JSON.stringify(CROSSREF_SEARCH), { status: 200 });
+    return new Response(JSON.stringify(OPENLIBRARY_SEARCH), { status: 200 });
+  };
+  assert.equal(whatIsIt('deep learning nature'), 'title');
+  assert.equal(whatIsIt('deep learning'), null);
+  const r = await searchTitle('  deep   learning nature ', { fetch });
+  assert.equal(r.ok, true);
+  assert.deepEqual(calls.map((c) => c.url).sort(), [
+    'https://api.crossref.org/works?query.bibliographic=deep%20learning%20nature&rows=5',
+    'https://openlibrary.org/search.json?q=deep%20learning%20nature&limit=5&fields=title,subtitle,author_name,first_publish_year,publisher,isbn,key',
+  ]);
+  for (const c of calls) { assert.equal(c.init.credentials, 'omit'); assert.equal(c.init.referrerPolicy, 'no-referrer'); assert.equal(c.init.headers, undefined); }
+  assert.equal(r.articles.length, 5, 'the sixth item is not shown');
+  assert.equal(r.books.length, 2, 'a doc with no title is skipped');
+  assert.equal(r.articles[0].title, 'Deep learning'); assert.equal(r.articles[0].containerShort, 'Nature');
+  assert.equal(r.articles[1].type, 'preprint');
+  const b = r.books[0];
+  assert.equal(b.type, 'book'); assert.equal(b.title, 'Deep learning: Adaptive computation and machine learning');
+  assert.equal(b.author[0].family, 'Goodfellow'); assert.equal(b.publisher, 'MIT Press'); assert.deepEqual(b.issued, { year: 2016 });
+  assert.deepEqual(b.check.sort(), ['publisher', 'year']);
+  assert.deepEqual(resultLine(b), { title: 'Deep learning: Adaptive computation and machine learning', who: 'Ian Goodfellow and others', year: '2016', where: 'MIT Press' });
+  assert.deepEqual(resultLine(r.articles[0]), { title: 'Deep learning', who: 'Yann LeCun and others', year: '2015', where: 'Nature' });
+  assert.equal(fromOpenLibrarySearch(null).type, 'book');
+});
+
+test('lookup: search when one host fails, both fail, or the text is too short', async () => {
+  let n = 0;
+  const half = async (url) => { n++; return new URL(url).host === 'openlibrary.org' ? new Response(JSON.stringify(OPENLIBRARY_SEARCH)) : new Response('busy', { status: 503 }); };
+  const a = await searchTitle('the selfish gene', { fetch: half });
+  assert.equal(a.ok, true); assert.equal(a.partly, 'Crossref'); assert.equal(a.articles.length, 0); assert.equal(a.books.length, 2);
+  const none = await searchTitle('the selfish gene', { fetch: async () => { n++; throw new TypeError('Failed'); } });
+  assert.equal(none.ok, false); assert.equal(none.why, 'blocked');
+  const short = await searchTitle('selfish gene', { fetch: async () => { n++; return new Response('{}'); } });
+  assert.deepEqual(short, { ok: false, why: 'too-short', articles: [], books: [] });
+  assert.equal(n, 4, 'one request per host per search, none for short text');
+  assert.equal(lookupMessage(short, 'title'), 'Type at least three words of the title.');
+  const junk = await searchTitle('the selfish gene', { fetch: async () => new Response('{"docs":"x","message":7}') });
+  assert.equal(junk.ok, true); assert.equal(junk.articles.length + junk.books.length, 0);
 });
