@@ -14,6 +14,21 @@ const SAVES = [['pdf', 'Download PDF'], ['docx', 'Word'], ['pptx', 'PowerPoint']
 
 // Alignment survives as an attribute the stylesheet and the reader both know; style attributes are not allowed on this site.
 const safe = (html) => inertHtml(String(html).replace(/\sstyle\s*=\s*"[^"]*text-align:\s*(center|right|justify)[^"]*"/gi, ' data-align="$1"')).body;
+// What goes into the live page (a saved draft, an opened file, a paste) keeps only document elements and harmless
+// attributes: no forms, frames, <meta> refreshes or ids, and links only to web and mail addresses.
+const DROP = 'script,style,meta,link,base,iframe,frame,frameset,object,embed,form,input,button,select,textarea,svg,template,noscript,video,audio,source,track,portal,dialog,annotation-xml';
+const KEEP = new Set(['href', 'src', 'alt', 'width', 'height', 'colspan', 'rowspan', 'start', 'display', 'class']);
+const MATH_KEEP = /^(mathvariant|mathsize|stretchy|fence|separator|separators|form|largeop|movablelimits|accent|accentunder|lspace|rspace|minsize|maxsize|symmetric|linethickness|bevelled|open|close|notation|columnalign|rowalign|columnspan|rowspan|columnlines|rowlines|frame|columnspacing|rowspacing|align|depth|voffset|displaystyle|scriptlevel|encoding|xmlns)$/;
+function scrub(box) {
+  box.querySelectorAll(DROP).forEach((n) => n.remove());
+  for (const n of box.querySelectorAll('*')) for (const a of [...n.attributes]) {
+    const name = a.name.toLowerCase(), math = !!n.closest('math');
+    const ok = KEEP.has(name) || /^data-[a-z][\w-]*$/.test(name) || (math && MATH_KEEP.test(name));
+    if (!ok || (name === 'href' && !/^(https?:|mailto:)/i.test(a.value.trim())) || (name === 'src' && !/^(data:image\/|blob:)/i.test(a.value.trim())) || (name === 'class' && n.localName !== 'code')) n.removeAttribute(a.name);
+  }
+  return box;
+}
+const clean = (html) => scrub(safe(html));
 
 // Another tool can hand a file over: the PDF editor does for “Edit as a document”.
 let waiting = null, receive = null;
@@ -24,7 +39,7 @@ export function writePage({ el, button, note, pickFile, onDrop }) {
   const status = note('');
   const say = (text, bad = false) => { status.textContent = text; status.classList.toggle('dev-bad', bad); };
   const page = el('div', { class: 'write-doc', contenteditable: 'true', spellcheck: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Your document' });
-  const fill = (html) => { page.replaceChildren(...safe(html).childNodes); };
+  const fill = (html) => { page.replaceChildren(...clean(html).childNodes); };
   const keep = () => { clearTimeout(timer); timer = setTimeout(() => { try { const html = page.innerHTML; if (html.length < MAX_DRAFT) localStorage.setItem(KEY, html); else localStorage.removeItem(KEY); } catch { /* private mode */ } }, 600); };
   page.addEventListener('input', keep);
   // Pasted text comes in clean: no fonts, colours or scripts from where it was copied.
@@ -32,7 +47,7 @@ export function writePage({ el, button, note, pickFile, onDrop }) {
     const html = event.clipboardData?.getData('text/html'), text = event.clipboardData?.getData('text/plain');
     if (!html && !text) return;
     event.preventDefault();
-    if (html) { const box = safe(html); box.querySelectorAll('script,style,meta,link,iframe,object,embed,form,input,button,svg').forEach((n) => n.remove()); box.querySelectorAll('*').forEach((n) => { for (const a of [...n.attributes]) if (!['href', 'src', 'alt', 'width', 'height', 'colspan', 'data-align', 'display'].includes(a.name) || /^\s*javascript:/i.test(a.value)) n.removeAttribute(a.name); }); document.execCommand('insertHTML', false, box.innerHTML); }
+    if (html) { const box = clean(html); box.querySelectorAll('*').forEach((n) => { for (const a of [...n.attributes]) if (!['href', 'src', 'alt', 'width', 'height', 'colspan', 'data-align', 'display'].includes(a.name)) n.removeAttribute(a.name); }); document.execCommand('insertHTML', false, box.innerHTML); }
     else document.execCommand('insertText', false, text);
   });
   const run = (command, value) => { page.focus(); document.execCommand(command, false, value); keep(); };

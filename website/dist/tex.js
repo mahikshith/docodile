@@ -49,7 +49,7 @@ function readOpt(s, i) {
 }
 // The end of \begin{name} … \end{name} that opens just before `from`.
 function endOfEnv(s, from, name) {
-  const re = new RegExp('\\\\(begin|end)\\s*\\{' + name.replace(/[*]/g, '\\*') + '\\}', 'g');
+  const re = new RegExp('\\\\(begin|end)\\s*\\{' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\}', 'g');
   re.lastIndex = from;
   let depth = 1, m;
   while ((m = re.exec(s))) { depth += m[1] === 'begin' ? 1 : -1; if (!depth) return [m.index, m.index + m[0].length]; }
@@ -178,7 +178,7 @@ export function blocksFromTex(source) {
       const clean = expand(tex, macros, budget).replace(/\\label\s*\{[^}]*\}/g, '').replace(/\\(?:nonumber|notag)\b/g, '').trim();
       if (!clean) return;
       // "$|$" and "$\cdot$" are punctuation, not formulas.
-      if (!display) { const plain = clean.replace(/\\([a-zA-Z]+|[%,; ])\s*/g, (all, n) => n in PLAIN ? PLAIN[n] : all); if (/^[|·•→←×~±⋄⋆∘∗≥≤\-+.,:;\/\d\s%]*$/.test(plain)) { push(plain.replace(/-/g, '−').replace(/\s+/g, ' ')); return; } }
+      if (!display) { const plain = clean.replace(/\\([a-zA-Z]+|[%,; ])\s*/g, (all, n) => Object.hasOwn(PLAIN, n) ? PLAIN[n] : all); if (/^[|·•→←×~±⋄⋆∘∗≥≤\-+.,:;\/\d\s%]*$/.test(plain)) { push(plain.replace(/-/g, '−').replace(/\s+/g, ' ')); return; } }
       const run = { text: clean, math: { tex: clean, display: !!display } };
       if (display && !inline) { flush(); emit({ t: 'p', align: 'center', runs: tag ? [run, { text: '\u2003(' + tag + ')' }] : [run] }); } else runs.push(run);
     };
@@ -316,7 +316,7 @@ export function blocksFromTex(source) {
             const sym = s[i + 1];
             if (sym === '\\') { put(); i += 2; const [, k] = readOpt(s, i); i = k; if (inline || runs.length) push('\u2028'); continue; }
             if (sym === '(' || sym === '[') { put(); const close = s.indexOf('\\' + (sym === '(' ? ')' : ']'), i + 2); const end = close < 0 ? s.length : close; math(s.slice(i + 2, end), sym === '['); i = end + 2; continue; }
-            if (sym in ACCENTS && sym !== 'c' && /[^a-zA-Z]/.test(sym)) { const [arg, k] = readArg(s, i + 2); text += (arg.replace(/^\\([ij])$/, (a, l) => l === 'i' ? 'i' : 'j') + ACCENTS[sym]).normalize('NFC'); i = k; continue; }
+            if (Object.hasOwn(ACCENTS, sym) && sym !== 'c' && /[^a-zA-Z]/.test(sym)) { const [arg, k] = readArg(s, i + 2); text += (arg.replace(/^\\([ij])$/, (a, l) => l === 'i' ? 'i' : 'j') + ACCENTS[sym]).normalize('NFC'); i = k; continue; }
             if (sym === ',' || sym === ';' || sym === ':' || sym === '!' || sym === ' ' || sym === '\n') { text += sym === '!' ? '' : ' '; i += 2; continue; }
             if (sym === '-' || sym === '/') { i += 2; continue; }
             text += sym || ''; i += 2; continue;
@@ -338,7 +338,7 @@ export function blocksFromTex(source) {
             i = after; continue;
           }
           if (name === 'end') { const [, a] = readArg(s, k); i = a; continue; }
-          if (name in SECTIONS) {
+          if (Object.hasOwn(SECTIONS, name)) {
             put(); flush();
             [, k] = readOpt(s, k); const [title, a] = readArg(s, k);
             const level = Math.max(1, Math.min(6, SECTIONS[name] - shift));
@@ -350,7 +350,7 @@ export function blocksFromTex(source) {
             }
             i = a; continue;
           }
-          if (name in STYLES) {
+          if (Object.hasOwn(STYLES, name)) {
             put();
             if (name === 'makebox' || name === 'raisebox') { if (name === 'raisebox') [, k] = readArg(s, k); [, k] = readOpt(s, k); [, k] = readOpt(s, k); }
             const [arg, a] = readArg(s, k);
@@ -379,7 +379,7 @@ export function blocksFromTex(source) {
           if (name === 'multicolumn') { [, k] = readArg(s, k); [, k] = readArg(s, k); const [arg, a] = readArg(s, k); put(); walk(arg); i = a; continue; }
           if (name === 'parbox') { [, k] = readOpt(s, k); [, k] = readArg(s, k); const [arg, a] = readArg(s, k); put(); walk(arg); i = a; continue; }
           if (name === 'c' || name === 'v' || name === 'u' || name === 'H' || name === 'r' || name === 'k' || name === 'd' || name === 'b') { const [arg, a] = readArg(s, k); if (arg.length <= 2) { text += (arg + ACCENTS[name]).normalize('NFC'); i = a; continue; } }
-          if (name in SYMBOLS) { text += SYMBOLS[name]; i = /\s/.test(s[k] || '') && /[a-zA-Z]$/.test(m[0]) ? skipSpace(s, k) : k; if (s[k] === '{' && s[k + 1] === '}') i = k + 2; continue; }
+          if (Object.hasOwn(SYMBOLS, name)) { text += SYMBOLS[name]; i = /\s/.test(s[k] || '') && /[a-zA-Z]$/.test(m[0]) ? skipSpace(s, k) : k; if (s[k] === '{' && s[k + 1] === '}') i = k + 2; continue; }
           if (name in SILENT) { [, k] = readOpt(s, k); for (let n = 0; n < SILENT[name]; n++) { [, k] = readOpt(s, k); [, k] = readArg(s, k); } if (/skip|kern/.test(name) || ['textwidth', 'linewidth', 'columnwidth', 'baselineskip', 'parskip', 'parindent', 'columnsep', 'tabcolsep', 'arraystretch'].includes(name)) { const dim = /^\s*=?\s*-?(?:\d+\.?\d*|\.\d+)\s*(?:pt|em|ex|cm|mm|in|bp|pc|sp|\\(?:textwidth|linewidth|baselineskip|columnwidth))?(?:\s*(?:plus|minus)\s*[\d.]+\s*(?:pt|em|ex|fil+)?)*/.exec(s.slice(k)); if (dim) k += dim[0].length; } if (name === 'par') { put(); flush(); } i = k; continue; }
           // Unknown: its effect is lost, its braced words stay.
           if (unknown.size < 200) unknown.add(name);

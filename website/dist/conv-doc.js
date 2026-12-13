@@ -2,7 +2,7 @@
 // paragraphs, lists, code, quotes, tables, pictures) and every output is
 // written from that list. The model is described in docs/conversion-model.md.
 // Readers live here; the Word and PDF writers have their own files.
-import { mathText, mmlToTex } from './math.js';
+import { mathText, mmlToTex, cleanMml } from './math.js';
 import { readZip, unpack, deflateEntry, writeZip } from './office-zip.js';
 export { toDocx } from './docx-write.js';
 export { toPdf } from './pdf-write.js';
@@ -137,7 +137,7 @@ function inline(node, style = {}, runs = [], flat = false) {
       const { pre, ...rest } = style;
       if (tag === 'BR') { runs.push({ text: '\n', ...rest }); continue; }
       if (tag === 'IMG') { runs.push({ img: imgOf(child), text: '' }); continue; }
-      if (tag === 'MATH') { const mml = new XMLSerializer().serializeToString(child).replace(/ xmlns="http:\/\/www\.w3\.org\/1999\/xhtml"/g, ''); const display = child.getAttribute('display') === 'block'; const note = Array.from(child.getElementsByTagName('annotation')).find((n) => /tex/i.test(n.getAttribute('encoding') || '')); runs.push({ text: mathText(mml) || ' ', math: { mml, ...(note ? { tex: note.textContent.trim() } : {}), ...(display ? { display } : {}) } }); continue; }
+      if (tag === 'MATH') { const mml = cleanMml(new XMLSerializer().serializeToString(child).replace(/ xmlns="http:\/\/www\.w3\.org\/1999\/xhtml"/g, '')); const display = child.getAttribute('display') === 'block'; const note = Array.from(child.getElementsByTagName('annotation')).find((n) => /tex/i.test(n.getAttribute('encoding') || '')); runs.push({ text: mathText(mml) || ' ', math: { mml, ...(note ? { tex: note.textContent.trim() } : {}), ...(display ? { display } : {}) } }); continue; }
       if (child.hasAttribute('data-math')) { const tex = child.getAttribute('data-math'), display = child.hasAttribute('data-display'); runs.push({ text: tex, math: { tex, ...(display ? { display } : {}) } }); continue; }
       if (tag === 'INPUT') { if ((child.getAttribute('type') || '').toLowerCase() === 'checkbox') runs.push({ text: child.hasAttribute('checked') ? '☑ ' : '☐ ' }); continue; }
       if (tag === 'UL' || tag === 'OL' || tag === 'TABLE') {
@@ -515,7 +515,7 @@ export function toMarkdown({ blocks }, { image } = {}) {
 
 function htmlRuns(runs) {
   return runs.map((r) => {
-    if (r.math?.mml) return r.math.mml.replace(/<math(?![^>]*xmlns)/, '<math xmlns="http://www.w3.org/1998/Math/MathML"').replace(/&#x([0-9A-Fa-f]+);/g, (_, h) => esc(String.fromCodePoint(parseInt(h, 16))));
+    if (r.math?.mml) return cleanMml(r.math.mml).replace(/<math(?![^>]*xmlns)/, '<math xmlns="http://www.w3.org/1998/Math/MathML"').replace(/&#x([0-9A-Fa-f]+);/g, (_, h) => esc(String.fromCodePoint(parseInt(h, 16))));
     if (r.pic) return '<img src="data:' + r.pic.mime + ';base64,' + toBase64(r.pic.bytes) + '" alt="' + esc(r.text) + '" width="' + Math.round(r.pic.width) + '" height="' + Math.round(r.pic.height) + '" style="vertical-align:' + (-(r.pic.depth || 0)).toFixed(1) + 'px" />';
     let text = esc(r.text).replace(/\n/g, '<br />');
     if (r.code) text = '<code>' + text + '</code>';

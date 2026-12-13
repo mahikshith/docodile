@@ -50,9 +50,21 @@ export function toHtml(input) {
 const MAX_SHARED = 2_000_000;
 const toB64 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const fromB64 = (text) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-async function pipe(bytes, stream) {
-  const out = new Response(new Blob([bytes]).stream().pipeThrough(stream));
-  return new Uint8Array(await out.arrayBuffer());
+// `limit` stops a link that unpacks to far more than it looks (a few KB can hold gigabytes).
+async function pipe(bytes, stream, limit = Infinity) {
+  const reader = new Blob([bytes]).stream().pipeThrough(stream).getReader(), chunks = [];
+  let size = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > limit) { reader.cancel().catch(() => {}); return new Uint8Array(size); }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) { out.set(c, at); at += c.length; }
+  return out;
 }
 
 // The resume, squeezed for the part of a link after the #. The photo stays
@@ -66,7 +78,7 @@ export async function encodeShare(resume) {
 }
 export async function decodeShare(text) {
   let bytes;
-  try { bytes = await pipe(fromB64(String(text || '')), new DecompressionStream('deflate-raw')); }
+  try { bytes = await pipe(fromB64(String(text || '')), new DecompressionStream('deflate-raw'), MAX_SHARED); }
   catch { throw new Error('This share link is damaged or cut short. Ask for it again.'); }
   if (bytes.length > MAX_SHARED) throw new Error('This share link is too large to open.');
   let data;

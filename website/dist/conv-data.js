@@ -45,9 +45,13 @@ export function parseDelimited(text, delimiter = detectDelimiter(text)) {
   return guard(rows);
 }
 
-export function writeDelimited(rows, delimiter = ',') {
+// `safe` is for text read from someone else's document: a cell that starts like a
+// formula (= + - @) gets a leading apostrophe, so a spreadsheet shows it as text
+// instead of running it. Plain numbers such as -12.50 stay numbers.
+export function writeDelimited(rows, delimiter = ',', { safe = false } = {}) {
   const cell = (value) => {
-    const text = String(value ?? '');
+    let text = String(value ?? '');
+    if (safe && typeof value === 'string' && /^[=+\-@\t\r]/.test(text) && !/^[-+]?\d[\d,]*(\.\d+)?%?$/.test(text.trim())) text = "'" + text;
     return /["\r\n]/.test(text) || text.includes(delimiter) || /^\s|\s$/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
   };
   return rows.map((row) => row.map(cell).join(delimiter)).join('\r\n') + '\r\n';

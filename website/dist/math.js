@@ -312,6 +312,29 @@ function say(node) {
   }
 }
 
+// MathML from someone else's file, rebuilt from MathML elements and attributes
+// only. An HTML page can hide any element inside <mtext> (a form, a link, a
+// <meta> refresh); its words stay, the element goes.
+const MML_TAGS = new Set('math mi mn mo ms mtext mspace mrow mfrac msqrt mroot mstyle merror mpadded mphantom mfenced menclose msub msup msubsup munder mover munderover mmultiscripts mprescripts none mtable mtr mlabeledtr mtd maligngroup malignmark semantics annotation'.split(' '));
+const MML_DROP = new Set(['annotation-xml', 'script', 'style', 'template', 'title', 'textarea', 'select', 'iframe', 'object', 'embed', 'svg', 'mglyph']);
+const MML_ATTRS = new Set('display mathvariant mathsize dir displaystyle scriptlevel stretchy fence separator separators form largeop movablelimits accent accentunder lspace rspace minsize maxsize symmetric linethickness bevelled numalign denomalign open close notation columnalign rowalign columnspan rowspan columnlines rowlines frame framespacing columnspacing rowspacing equalrows equalcolumns align width height depth voffset encoding alttext intent arg'.split(' '));
+export function cleanMml(mml) {
+  const walk = (node) => {
+    if (node.nodeType === 3 || node.nodeType === 4) return esc(node.nodeValue);
+    if (node.nodeType !== 1) return '';
+    const name = String(node.localName || '').toLowerCase(), inner = Array.from(node.childNodes || []).map(walk).join('');
+    if (MML_DROP.has(name)) return '';
+    if (!MML_TAGS.has(name)) return inner;
+    const attrs = Array.from(node.attributes || []).filter((a) => MML_ATTRS.has(String(a.localName || a.name).toLowerCase()) && !a.prefix).map((a) => ' ' + a.localName.toLowerCase() + '="' + esc(a.value) + '"').join('');
+    return '<' + name + (name === 'math' ? ' xmlns="' + MML + '"' : '') + attrs + '>' + inner + '</' + name + '>';
+  };
+  try {
+    const root = parse(mml);
+    if (root?.localName === 'math') return walk(root);
+  } catch { /* not well-formed: keep its words */ }
+  return '<math xmlns="' + MML + '"><mtext>' + esc(String(mml).replace(/<[^>]*>/g, '')) + '</mtext></math>';
+}
+
 export function mathText(mml) {
   try { return say(parse(mml)).replace(/\s+/g, ' ').trim(); } catch { return String(mml).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(); }
 }

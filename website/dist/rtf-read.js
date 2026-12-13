@@ -120,7 +120,7 @@ export function blocksFromRtf(source) {
       skipChars = state.uc;
       return;
     }
-    if (name in WORDS) { flushBytes(); add(WORDS[name]); return; }
+    if (Object.hasOwn(WORDS, name)) { flushBytes(); add(WORDS[name]); return; }
     switch (name) {
       case 'ansicpg': decode = decoder(value); break;
       case 'uc': state.uc = value ?? 1; break;

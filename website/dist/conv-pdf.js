@@ -168,7 +168,7 @@ export async function wipePdf(bytes) {
 // `options` go to pdf.js as they are (the PDF editor asks for `fontExtraProperties`, to write with the file's own fonts).
 export async function loadForReading(bytes, options = {}) {
   const pdfjs = await libs.pdfjs();
-  try { return await pdfjs.getDocument({ data: bytes.slice(), ...libs.pdfjsOptions(), ...options }).promise; }
+  try { return await pdfjs.getDocument({ data: bytes.slice(), ...libs.pdfjsOptions(), ...options, isEvalSupported: false }).promise; }
   catch (error) { throw new Error(/password/i.test(error?.message || error?.name) ? 'This PDF is password-protected. Unlock it first.' : 'This PDF looks damaged or isn’t a PDF.'); }
 }
 

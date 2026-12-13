@@ -37,7 +37,10 @@ async function networkFirst(request, url) {
   const engine = url.pathname.includes('/vendor/');
   try {
     const response = await fetch(request);
-    if (response.ok && response.type === 'basic') {
+    // A page visit is kept as the offline homepage only when it is the homepage: a link straight to
+    // offline.json or a script must not replace it.
+    const home = request.mode !== 'navigate' || (/\/(index\.html)?$/.test(url.pathname) && /text\/html/.test(response.headers.get('content-type') || ''));
+    if (response.ok && response.type === 'basic' && home) {
       const copy = response.clone();
       const name = engine ? ENGINES : (await caches.keys()).filter((n) => n.startsWith(SHELL)).pop();
       if (name) caches.open(name).then((cache) => cache.put(request.mode === 'navigate' ? './' : request, copy)).catch(() => {});

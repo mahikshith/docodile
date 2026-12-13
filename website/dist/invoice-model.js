@@ -143,7 +143,7 @@ export function normalize(raw, today = new Date()) {
   if (!DATE_STYLES.some((s) => s.id === out.settings.dates)) out.settings.dates = 'long';
   if (!['A4', 'Letter'].includes(out.settings.page)) out.settings.page = 'A4';
   out.settings.accent = /^[0-9a-f]{6}$/i.test(out.settings.accent) ? out.settings.accent.toUpperCase() : '';
-  out.settings.labels = Object.fromEntries(Object.entries(out.settings.labels && typeof out.settings.labels === 'object' ? out.settings.labels : {}).filter(([k, v]) => k in LABELS && str(v).trim()).map(([k, v]) => [k, str(v).slice(0, 60)]));
+  out.settings.labels = Object.fromEntries(Object.entries(out.settings.labels && typeof out.settings.labels === 'object' ? out.settings.labels : {}).filter(([k, v]) => Object.hasOwn(LABELS, k) && str(v).trim()).map(([k, v]) => [k, str(v).slice(0, 60)]));
   return out;
 }
 

@@ -106,11 +106,11 @@ export function settingsOf(resume) {
     accent: /^[0-9A-Fa-f]{6}$/.test(s.accent || '') ? s.accent.toUpperCase() : t.accent,
     page: s.page === 'letter' ? 'letter' : 'a4',
     size: SIZES.includes(Number(s.size)) ? Number(s.size) : 10.5,
-    margin: s.margin in MARGINS ? s.margin : 'auto',
+    margin: Object.hasOwn(MARGINS, s.margin ?? '') ? s.margin : 'auto',
     lineHeight: LINE_HEIGHTS.includes(Number(s.lineHeight)) ? Number(s.lineHeight) : 'auto',
     spacing: ['tight', 'normal', 'roomy'].includes(s.spacing) ? s.spacing : spacingFor(template),
     dates: ['mon-yyyy', 'mm/yyyy', 'yyyy'].includes(s.dates) ? s.dates : 'mon-yyyy',
-    lang: s.lang in LABELS ? s.lang : 'en',
+    lang: Object.hasOwn(LABELS, s.lang ?? '') ? s.lang : 'en',
     headings: ['upper', 'as-typed'].includes(s.headings) ? s.headings : 'auto',
     pageNumbers: !!s.pageNumbers,
     // Bullets switched off for this version: kept, but not printed.

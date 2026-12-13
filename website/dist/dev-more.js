@@ -214,7 +214,7 @@ export function readSize(input) {
   if (unit === 'bytes' || unit === 'byte') unit = 'b';
   if (unit === 'k' || unit === 'm' || unit === 'g' || unit === 't') unit += 'b';
   if (unit === 'bits') unit = 'bit';
-  if (Number.isNaN(amount) || !(unit in UNITS)) return null;
+  if (Number.isNaN(amount) || !Object.hasOwn(UNITS, unit)) return null;
   return amount * UNITS[unit];
 }
 const tidy = (n) => n >= 100 ? String(Math.round(n)) : n >= 10 ? String(round(n, 1)) : String(round(n, 2));
