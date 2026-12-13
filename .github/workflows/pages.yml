@@ -6,6 +6,12 @@ on:
   push:
     branches: [main]
     paths: ['website/dist/**', '.github/workflows/pages.yml']
+  # The redesign branch has a small workflow, "Redesign changed", that only
+  # announces a push; this one then publishes both sites. It runs from main,
+  # so the github-pages environment accepts it.
+  workflow_run:
+    workflows: ['Redesign changed']
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -26,10 +32,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/configure-pages@v5
+      # The site from main goes at the root. The redesign branch, while it
+      # exists, goes at /next/ so both can be compared side by side. The
+      # preview asks search engines not to list it.
+      - name: Put both sites together
+        run: |
+          mkdir -p _site
+          cp -r website/dist/. _site/
+          if git ls-remote --exit-code --heads origin claude/redesign > /dev/null; then
+            git fetch --depth 1 origin claude/redesign
+            mkdir -p /tmp/next _site/next
+            git archive FETCH_HEAD website/dist | tar -x -C /tmp/next
+            cp -r /tmp/next/website/dist/. _site/next/
+            sed -i 's|<head>|<head>\n<meta name="robots" content="noindex">|' _site/next/index.html
+            echo "Preview added at /next/ from $(git rev-parse --short FETCH_HEAD)"
+          else
+            echo "No redesign branch, main only"
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: website/dist
+          path: _site
 
   deploy:
     needs: build
