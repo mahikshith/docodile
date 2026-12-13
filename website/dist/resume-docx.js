@@ -29,6 +29,15 @@ const LOOK = {
   minimal: { name: 2.2, align: 'left', rule: false, upper: false, accentHeads: false, lightHeads: true },
   sidebar: { name: 2.3, align: 'left', rule: true, upper: true, accentHeads: true },
   banner: { name: 2.4, align: 'left', rule: true, upper: true, accentHeads: true, accentName: true },
+  rightbar: { name: 2.3, align: 'left', rule: true, upper: true, accentHeads: true },
+  plain: { name: 1.9, align: 'left', rule: false, upper: true, accentHeads: false },
+  shaded: { name: 2.3, align: 'left', rule: false, shade: true, upper: true, accentHeads: true },
+  elegant: { name: 2.5, align: 'center', rule: false, upper: true, accentHeads: false, accentName: true, label: 'italic', lightHeads: true },
+  bold: { name: 3.2, align: 'left', rule: false, bar: true, upper: true, accentHeads: true, accentName: true },
+  band: { name: 2.4, align: 'left', rule: true, upper: true, accentHeads: true, accentName: true },
+  timeline: { name: 2.4, align: 'left', rule: false, upper: false, accentHeads: true, accentName: true },
+  europe: { name: 2, align: 'left', rule: true, upper: true, accentHeads: true },
+  latex: { name: 2.5, align: 'center', rule: true, upper: false, accentHeads: false, entry: 'stacked' },
 };
 const MUTED = '545660', INK = '17171C';
 
@@ -75,7 +84,8 @@ export async function resumeDocx(resume) {
   const heading = (title) => {
     const color = look.accentHeads ? accent : INK;
     const border = look.rule ? '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="' + (look.accentHeads ? accent : '8C8C94') + '"/></w:pBdr>'
-      : look.bar ? '<w:pBdr><w:left w:val="single" w:sz="24" w:space="6" w:color="' + accent + '"/></w:pBdr>' : '';
+      : look.bar ? '<w:pBdr><w:left w:val="single" w:sz="24" w:space="6" w:color="' + accent + '"/></w:pBdr>'
+      : look.shade ? '<w:shd w:val="clear" w:color="auto" w:fill="' + [0, 2, 4].map((i) => Math.round(255 - (255 - parseInt(accent.slice(i, i + 2), 16)) * 0.13).toString(16).padStart(2, '0')).join('').toUpperCase() + '"/>' : '';
     return para([{ text: title, b: !look.lightHeads, caps: look.upper, color: look.lightHeads ? MUTED : color, size: s.size * 1.12 }], { style: 'Heading1', keep: true, border, before: twips(12), after: twips(4), indent: look.bar ? '<w:ind w:left="140"/>' : '', align: look.centerHeads ? 'center' : '' });
   };
   const prose = (text, { keep = false } = {}) => {

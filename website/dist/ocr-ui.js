@@ -5,9 +5,10 @@ import { toDocx, toMarkdown } from './conv-doc.js';
 import { fileKind } from './actions.js';
 import { dropZone } from './files.js';
 import * as island from './island.js';
+import { ocrLanguage, ocrLanguagePicker } from './ocr-note.js';
 
 const $ = (id) => document.getElementById(id);
-let generation = 0, result = null, baseName = 'scan', onPolish = null;
+let generation = 0, result = null, baseName = 'scan', onPolish = null, lastList = null;
 export const setOcrPolishHandler = (fn) => { onPolish = fn; };
 
 export function showOcr(tool) {
@@ -18,6 +19,7 @@ export function showOcr(tool) {
 
 export async function loadOcr(list) {
   const version = ++generation;
+  lastList = list;
   $('ocr-error').hidden = true; $('ocr-output').hidden = false; $('ocr-text').value = ''; result = null;
   const pdfs = list.filter((f) => fileKind(f) === 'pdf'), images = list.filter((f) => fileKind(f) === 'image');
   if (!pdfs.length && !images.length) { $('ocr-output').hidden = true; fail('Use photos or scans (JPG, PNG, WebP) or a scanned PDF.'); return; }
@@ -28,17 +30,29 @@ export async function loadOcr(list) {
     say('Getting pages ready…');
     const sources = pdfs.length ? await pdfPagesForOcr(new Uint8Array(await pdfs[0].arrayBuffer()), (n, total) => say('Preparing page ' + n + ' of ' + total + '…')) : images;
     say('Starting the text reader…');
-    result = await recognize(sources, { pdf: true, onPage: (n, total, p) => say('Reading page ' + n + ' of ' + total + '… ' + Math.round(p * 100) + '%') });
+    result = await recognize(sources, { pdf: true, lang: ocrLanguage(), onPage: (n, total, p) => say('Reading page ' + n + ' of ' + total + '… ' + Math.round(p * 100) + '%') });
     if (version !== generation) return;
     const text = textFromOcr(result.pages);
     const confidence = Math.round(result.pages.reduce((s, p) => s + p.confidence, 0) / result.pages.length);
     $('ocr-text').value = text;
-    say(text.trim() ? 'Found ' + text.split(/\s+/).filter(Boolean).length.toLocaleString() + ' words on ' + result.pages.length + (result.pages.length === 1 ? ' page' : ' pages') + ' · ' + (confidence >= 85 ? 'clear read' : confidence >= 65 ? 'mostly clear, check it' : 'hard to read, check carefully') : 'No text found. Try a sharper, straighter scan.');
+    say(text.trim() ? 'Found ' + text.split(/\s+/).filter(Boolean).length.toLocaleString() + ' words on ' + result.pages.length + (result.pages.length === 1 ? ' page' : ' pages') + ' · ' + (confidence >= 85 ? 'clear read' : confidence >= 65 ? 'mostly clear, check it' : 'hard to read, check carefully') + fixedNote(result.pages) : 'No text found. Try a sharper photo with more light.');
   } catch (error) { if (version === generation) { $('ocr-output').hidden = true; fail(error.message); } }
+}
+
+// What was put right before reading, said once for the whole file.
+function fixedNote(pages) {
+  const did = new Set(pages.flatMap((p) => p.fixed || [])), said = [];
+  if (did.has('sheet')) said.push('page cut out of the photo');
+  if (did.has('turn')) said.push('turned upright');
+  if (did.has('tilt')) said.push('straightened');
+  if (did.has('dark')) said.push('dark page read as light');
+  return said.length ? ' · ' + said.join(', ') : '';
 }
 
 function fail(message) { $('ocr-error').textContent = message; $('ocr-error').hidden = false; }
 
+// Picking another language reads the same pictures again in it.
+$('ocr-language').append(ocrLanguagePicker(() => { if (lastList && !$('ocr-output').hidden) loadOcr(lastList); }));
 $('ocr-pick').addEventListener('click', () => $('ocr-input').click());
 $('ocr-input').addEventListener('change', () => { const list = [...$('ocr-input').files]; $('ocr-input').value = ''; if (list.length) loadOcr(list); });
 $('ocr-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('ocr-text').value); island.done('Copied', 'The text is on your clipboard'); } catch { $('ocr-text').select(); } });

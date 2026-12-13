@@ -143,7 +143,7 @@ function route() {
   showResume(mode === 'resume' ? active : null);
   const sideViews = { office: 'office-view', image: 'image-view', pdf: 'pdf-view', wipe: 'wipe-view', archive: 'archive-view', ocr: 'ocr-view', scan: 'scan-view', imgedit: 'imgedit-view', offline: 'offline-view', dev: 'dev-view' };
   const sideView = ready ? (separate ? sideViews[mode] : 'tool-view') : null;
-  for (const id of ['tool-view', ...Object.values(sideViews)]) drawAside($(id), id === sideView ? active : null);
+  for (const id of ['tool-view', ...Object.values(sideViews)]) drawAside($(id), id === sideView && !['pdf-edit', 'invoice', 'receipt', 'quote', 'cite', 'cite-check'].includes(active?.id) ? active : null);
   $('upcoming-view').hidden = !active || ready;
   $('tools-menu').open = false;
   document.title = active ? (mode === 'convert' ? convertView(active).title : active.title) + ' · ' + BRAND : useCases ? 'Use cases · ' + BRAND : formatsPage ? 'Every conversion · ' + BRAND : filter ? (filter.heading || filter.title + ' tools') + ' · ' + BRAND : BRAND + ': every file tool, in your browser';
@@ -364,7 +364,7 @@ function dialog(title, paragraphs) {
 }
 const privacy = () => dialog('Privacy', [
   'Everything happens in this browser tab. Your text and files are never uploaded, there’s no account, and there are no analytics.',
-  'Check it yourself: open your browser’s developer tools (F12), go to the Network tab, then humanize or convert a file. You’ll only see this site’s own scripts loading, never your file going out. The page’s security policy also blocks it from talking to any other server.',
+  'Check it yourself: open your browser’s developer tools (F12), go to the Network tab, then humanize or convert a file. You’ll only see this site’s own scripts loading, never your file going out. The page’s security policy also blocks it from talking to any other server, with one exception: pressing Look up in the Citation generator sends the DOI, ISBN or title you typed, and nothing else, to Crossref, DataCite or Open Library.',
   'Or load the page, turn on airplane mode, and humanize some pasted text: it still works. Tools you have used once keep working offline too, and “Use offline” downloads the rest in one go.',
   'This browser keeps your theme, your resume drafts and a copy of the site’s own files so it works offline. None of it leaves your device. Reloading the page clears a text draft. The site host still sees ordinary page requests, like any website.',
 ]);

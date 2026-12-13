@@ -1,0 +1,307 @@
+// The PDF editor's engine: takes the open PDFs, the page list and the things
+// placed on the pages, and writes the edited PDF with pdf-lib.
+//
+// Everything placed on a page is an item in the page's own view: points from
+// the top-left corner of the page as it is shown, whatever way the page is
+// turned inside the file. One matrix per page maps that view onto the file's
+// own axes, so text, pictures and shapes are all drawn the same simple way.
+import * as libs from './libs.js';
+import { openPdf } from './conv-pdf.js';
+
+export const LINE = 1.2;
+// The typefaces on offer. A changed paragraph gets the one closest to the
+// PDF's own font (`faceFor`). Sans, Serif and Typewriter use the standard PDF
+// fonts when the text fits them (nothing is added to the file); otherwise, and
+// for every other face, the free font file is put in. `base` is where the
+// baseline sits in a line of height LINE, as the browser places it for the
+// same font. `like` names the font it stands in for, shown in the picker.
+const BI = '../pdfjs/standard_fonts/LiberationSans-BoldItalic.ttf';
+export const FACES = {
+  sans: { label: 'Liberation Sans', like: 'Arial', css: 'DocoSans', generic: 'sans-serif', base: 0.9465, std: ['Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique', 'Helvetica-BoldOblique'], files: ['LiberationSans-Regular.ttf', 'LiberationSans-Bold.ttf', 'LiberationSans-Italic.ttf', BI] },
+  serif: { label: 'Liberation Serif', like: 'Times', css: 'DocoSerif', generic: 'serif', base: 0.9375, std: ['Times-Roman', 'Times-Bold', 'Times-Italic', 'Times-BoldItalic'], files: ['LiberationSerif-Regular.ttf', 'LiberationSerif-Bold.ttf', 'LiberationSerif-Italic.ttf', 'LiberationSerif-Bold.ttf'] },
+  mono: { label: 'Noto Sans Mono', like: 'Courier', css: 'DocoMono', generic: 'monospace', base: 0.988, std: ['Courier', 'Courier-Bold', 'Courier-Oblique', 'Courier-BoldOblique'], files: ['NotoSansMono-Regular.ttf', 'NotoSansMono-Regular.ttf', 'NotoSansMono-Regular.ttf', 'NotoSansMono-Regular.ttf'] },
+  carlito: { label: 'Carlito', like: 'Calibri', css: 'DocoCarlito', generic: 'sans-serif', base: 0.9418, files: ['Carlito-Regular.ttf', 'Carlito-Bold.ttf', 'Carlito-Italic.ttf', 'Carlito-Bold.ttf'] },
+  caladea: { label: 'Caladea', like: 'Cambria', css: 'DocoCaladea', generic: 'serif', base: 0.925, files: ['Caladea-Regular.ttf', 'Caladea-Bold.ttf', 'Caladea-Italic.ttf', 'Caladea-Bold.ttf'] },
+  garamond: { label: 'EB Garamond', like: 'Garamond', css: 'DocoGaramond', generic: 'serif', base: 0.9545, files: ['EBGaramond-Regular.ttf', 'EBGaramond-Bold.ttf', 'EBGaramond-Italic.ttf', 'EBGaramond-Bold.ttf'] },
+  lato: { label: 'Lato', css: 'DocoLato', generic: 'sans-serif', base: 0.987, files: ['Lato-Regular.ttf', 'Lato-Bold.ttf', 'Lato-Italic.ttf', 'Lato-Bold.ttf'] },
+  opensans: { label: 'Open Sans', css: 'DocoOpenSans', generic: 'sans-serif', base: 0.9879, files: ['OpenSans-Regular.ttf', 'OpenSans-Bold.ttf', 'OpenSans-Italic.ttf', 'OpenSans-Bold.ttf'] },
+  roboto: { label: 'Roboto', css: 'DocoRoboto', generic: 'sans-serif', base: 0.9418, files: ['Roboto-Regular.ttf', 'Roboto-Bold.ttf', 'Roboto-Italic.ttf', 'Roboto-Bold.ttf'] },
+  notosans: { label: 'Noto Sans', css: 'DocoNotoSans', generic: 'sans-serif', base: 0.988, files: ['NotoSans-Regular.ttf', 'NotoSans-Bold.ttf', 'NotoSans-Italic.ttf', 'NotoSans-Bold.ttf'] },
+  notoserif: { label: 'Noto Serif', css: 'DocoNotoSerif', generic: 'serif', base: 0.988, files: ['NotoSerif-Regular.ttf', 'NotoSerif-Bold.ttf', 'NotoSerif-Italic.ttf', 'NotoSerif-Bold.ttf'] },
+  sourcesans: { label: 'Source Sans 3', like: 'Source Sans Pro', css: 'DocoSourceSans', generic: 'sans-serif', base: 0.912, files: ['SourceSans3-Regular.ttf', 'SourceSans3-Bold.ttf', 'SourceSans3-Italic.ttf', 'SourceSans3-Bold.ttf'] },
+};
+// The face for text that replaces words set in `font` (the PDF's font name,
+// such as "ABCDEF+Calibri-Bold"): by name first, then by what pdf.js says
+// about it (serif, monospace).
+const BY_NAME = [
+  [/courier|cousine|liberationmono|nimbusmono|monospace|consola|menlo|dejavusansmono|robotomono|sourcecode|lucidaconsole/, 'mono'],
+  [/calibri|carlito/, 'carlito'], [/cambria|caladea/, 'caladea'], [/garamond/, 'garamond'],
+  [/opensans/, 'opensans'], [/robotoslab/, 'serif'], [/roboto/, 'roboto'], [/lato/, 'lato'],
+  [/notoserif/, 'notoserif'], [/notosans/, 'notosans'], [/sourcesans/, 'sourcesans'],
+  [/times|tinos|liberationserif|nimbusrom|georgia|bookantiqua|palatino|cmr\d|lmroman|cmunrm|stix|minion/, 'serif'],
+  [/arial|helvetica|arimo|liberationsans|nimbussans|verdana|tahoma|segoe|dejavusans/, 'sans'],
+];
+export function faceFor(font, { serif = false, mono = false } = {}) {
+  const plain = String(font || '').replace(/^[A-Z]{6}\+/, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  for (const [pattern, face] of BY_NAME) if (pattern.test(plain)) return face;
+  return mono ? 'mono' : serif ? 'serif' : 'sans';
+}
+const variant = (item) => (item.bold ? 1 : 0) + (item.italic ? 2 : 0);
+
+// Characters the standard fonts can write (WinAnsi).
+const WIN = new Set([...Array.from({ length: 95 }, (_, i) => 32 + i), ...Array.from({ length: 96 }, (_, i) => 160 + i), 0x20AC, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x017D, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x017E, 0x0178]);
+export const fitsStandard = (text) => Array.from(String(text || '')).every((ch) => ch === '\n' || WIN.has(ch.codePointAt(0)));
+
+const hex = (value, fallback = '000000') => { const m = /^#?([0-9a-f]{6})$/i.exec(String(value || '')) || [null, fallback]; const n = parseInt(m[1], 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
+
+// A formula typed the way people type on a calculator, as LaTeX: a/b,
+// x^2, sqrt(x), <=, pi. Anything with a backslash is taken as LaTeX already.
+const GREEK = 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau phi chi psi omega Gamma Delta Theta Lambda Xi Pi Sigma Phi Psi Omega';
+export function plainToTex(text) {
+  let t = String(text || '').trim();
+  if (!t || t.includes('\\')) return t;
+  const group = (from) => { let depth = 0; for (let i = from; i < t.length; i++) { if (t[i] === '(') depth++; else if (t[i] === ')' && --depth === 0) return i; } return -1; };
+  for (const [word, tex] of [['sqrt', '\\sqrt']]) for (let at = t.indexOf(word + '('), guard = 0; at >= 0 && guard < 50; at = t.indexOf(word + '(', at + 1), guard++) {
+    const end = group(at + word.length);
+    if (end < 0) break;
+    t = t.slice(0, at) + tex + '{' + t.slice(at + word.length + 1, end) + '}' + t.slice(end + 1);
+  }
+  t = t.replace(/([\^_])\(([^()]*)\)/g, '$1{$2}').replace(/([\^_])(-?[A-Za-z0-9.]{2,})/g, '$1{$2}');
+  const TOKEN = '[A-Za-z0-9.]+(?:[_^](?:[A-Za-z0-9]+|\\{[^{}]*\\}))*', GROUP = '\\(([^()]+)\\)';
+  const call = new RegExp('((?:\\\\?[A-Za-z]+\\([^()]*\\)|\\\\[A-Za-z]+\\{[^{}]*\\}))\\s*/\\s*(?:' + GROUP + '|(' + TOKEN + '))');
+  const plain = new RegExp('(?:' + GROUP + '|(?<![\\\\{}^_\\w.)])(' + TOKEN + '))\\s*/\\s*(?:' + GROUP + '|(' + TOKEN + '))');
+  for (let guard = 0; guard < 20; guard++) {
+    const next = call.test(t) ? t.replace(call, (m, top, a, b) => '\\frac{' + top + '}{' + (a ?? b) + '}') : t.replace(plain, (m, a, b, c, d) => '\\frac{' + (a ?? b) + '}{' + (c ?? d) + '}');
+    if (next === t) break;
+    t = next;
+  }
+  t = t.replace(/<=/g, '\\le ').replace(/>=/g, '\\ge ').replace(/!=/g, '\\ne ').replace(/\+-/g, '\\pm ').replace(/->/g, '\\to ').replace(/\*/g, '\\cdot ');
+  t = t.replace(new RegExp('(?<![\\\\A-Za-z])(' + GREEK.split(' ').join('|') + '|sum|int|lim|infty|sin|cos|tan|log|ln)(?![A-Za-z])', 'g'), '\\$1 ').replace(/(?<![\\A-Za-z])(inf|infinity)(?![A-Za-z])/g, '\\infty ');
+  return t.replace(/ +/g, ' ').trim();
+}
+
+// The formula builder's buttons: what each one writes into the box.
+export const FORMULA_PIECES = [['Fraction', '(a)/(b)'], ['Power', 'x^2'], ['Index', 'x_1'], ['Root', 'sqrt(x)'], ['Sum', 'sum_(i=1)^n '], ['Integral', 'int_a^b  dx'], ['Limit', '\\lim_{x \\to 0} '], ['Matrix', '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}'], ['α', 'alpha '], ['β', 'beta '], ['θ', 'theta '], ['π', 'pi '], ['Σ', 'Sigma '], ['±', '+-'], ['×', '\\times '], ['≤', '<='], ['≥', '>='], ['≠', '!='], ['∞', 'inf '], ['→', '->']];
+
+// The matrix that takes a point in the page's view (x right, y up, origin at
+// the view's bottom-left) to the file's axes, and the view's size.
+export function viewOf(box, rotation) {
+  const rot = ((Math.round(rotation / 90) * 90) % 360 + 360) % 360;
+  const { x: ox, y: oy, width: W, height: H } = box;
+  if (rot === 90) return { width: H, height: W, matrix: [0, 1, -1, 0, ox + W, oy] };
+  if (rot === 180) return { width: W, height: H, matrix: [-1, 0, 0, -1, ox + W, oy + H] };
+  if (rot === 270) return { width: H, height: W, matrix: [0, -1, 1, 0, ox, oy + H] };
+  return { width: W, height: H, matrix: [1, 0, 0, 1, ox, oy] };
+}
+
+// True when the page list is the first PDF's own pages, in order, none
+// missing. Then the file is edited as it is, and keeps its form fields,
+// bookmarks and details. Any other list is built as a new file of copied pages.
+export const untouchedOrder = (pages, count) => pages.length === count && pages.every((p, i) => !p.blank && (p.src || 0) === 0 && p.index === i);
+
+// Affine matrices as [a b c d e f], applied to row vectors the way PDF does: mul(a, b) is a, then b.
+const mul = (a, b) => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
+const invert = (m) => { const det = m[0] * m[3] - m[1] * m[2] || 1; return [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det]; };
+const move = (x, y) => [1, 0, 0, 1, x, y];
+const at = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+const boundsOf = (m, r) => { const p = [[r.left, r.bottom], [r.right, r.bottom], [r.left, r.top], [r.right, r.top]].map(([x, y]) => at(m, x, y)); return { left: Math.min(...p.map((q) => q[0])), right: Math.max(...p.map((q) => q[0])), bottom: Math.min(...p.map((q) => q[1])), top: Math.max(...p.map((q) => q[1])) }; };
+
+// A point, box or text item in a page's view, as it is after the page is
+// turned `turn` degrees clockwise. `width` and `height` are the view's size
+// before the turn. Text keeps reading along its own line: it gets `rot`.
+export function turnItem(item, turn, width, height) {
+  const t = ((Math.round((turn || 0) / 90) * 90) % 360 + 360) % 360;
+  if (!t) return { ...item };
+  const pt = (x, y) => t === 90 ? [height - y, x] : t === 180 ? [width - x, height - y] : [y, width - x];
+  if (item.type === 'text') { const [x, y] = pt(item.x, item.y); return { ...item, x, y, rot: ((item.rot || 0) + t) % 360 }; }
+  const [x0, y0] = pt(item.x, item.y), [x1, y1] = pt(item.x + (item.w || 0), item.y + (item.h || 0));
+  const out = { ...item, x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) };
+  if (item.type === 'shift') { const [dx, dy] = t === 90 ? [-(item.dy || 0), item.dx || 0] : t === 180 ? [-(item.dx || 0), -(item.dy || 0)] : [item.dy || 0, -(item.dx || 0)]; out.dx = dx; out.dy = dy; }
+  return out;
+}
+
+// sources: the PDFs' bytes. pages: [{ src, index, turn } | { blank: { width, height } }].
+// items: things on pages, each with `page` (its place in `pages`).
+// A `shift` item is a part of the page that moves: { x, y, w, h, dx, dy, to }
+// (`to`, another page's place, sends it there; `drop` takes it away). A `whiteout` covers what is
+// under it, and the words under it, and under the old place of a shift, are
+// taken out of the page's drawing (pdf-strip.js). options.report is filled
+// with what that did: { removed, unsure, forms, failed }.
+export async function applyEdits(sources, pages, items = [], options = {}) {
+  const loaders = options.libs || libs;
+  const lib = await loaders.pdfLib();
+  const { PDFDocument, rgb, BlendMode, LineCapStyle, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject, PDFName } = lib;
+  if (!pages.length) throw new Error('There are no pages left. Add one before saving.');
+  const report = Object.assign(options.report || {}, { removed: 0, unsure: 0, forms: 0, failed: 0 });
+  const docs = [];
+  for (const bytes of sources) docs.push(await openPdf(bytes));
+  let out, made;
+  if (docs.length && untouchedOrder(pages, docs[0].getPageCount())) {
+    out = docs[0];
+    made = out.getPages();
+  } else {
+    out = await PDFDocument.create({ updateMetadata: false });
+    made = [];
+    for (const p of pages) {
+      if (p.blank) { made.push(out.addPage([p.blank.width, p.blank.height])); continue; }
+      const from = docs[p.src || 0];
+      if (!from || p.index < 0 || p.index >= from.getPageCount()) throw new Error('A page in the list is missing from its PDF.');
+      const [copy] = await out.copyPages(from, [p.index]);
+      made.push(out.addPage(copy));
+    }
+  }
+  const { degrees } = lib;
+  pages.forEach((p, i) => { if (p.turn) made[i].setRotation(degrees((((made[i].getRotation().angle + p.turn) % 360) + 360) % 360)); });
+
+  // Fonts and pictures are put in once and shared between pages.
+  const fonts = new Map(), images = new Map();
+  let kit = false;
+  async function fontFor(item) {
+    const face = FACES[item.font] || FACES.sans, v = variant(item);
+    const standard = !!face.std && fitsStandard(item.text);
+    const key = (standard ? 'std:' : 'ttf:') + (standard ? face.std[v] : face.files[v]);
+    if (!fonts.has(key)) {
+      if (standard) fonts.set(key, await out.embedFont(face.std[v]));
+      else {
+        if (!kit) { out.registerFontkit(await loaders.fontkit()); kit = true; }
+        fonts.set(key, await out.embedFont(await loaders.fontBytes(face.files[v]), { subset: false, features: { liga: false, clig: false, dlig: false, calt: false } }));
+      }
+    }
+    return { font: fonts.get(key), standard, face };
+  }
+  async function imageFor(item) {
+    if (!images.has(item.bytes)) images.set(item.bytes, item.mime === 'image/jpeg' ? await out.embedJpg(item.bytes) : await out.embedPng(item.bytes));
+    return images.get(item.bytes);
+  }
+
+  // Each page's view, and the box of an item in the page's own user space.
+  const views = made.map((page) => viewOf(page.getCropBox(), page.getRotation().angle));
+  const userBox = (n, x, y, w, h) => { const v = views[n], H = v.height; return boundsOf(v.matrix, { left: x, right: x + w, bottom: H - Math.min(H, y + h), top: H - y }); };
+  const onPage = (n) => items.filter((item) => item.page === n);
+  const covers = made.map((_, n) => onPage(n).filter((i) => i.type === 'whiteout' && i.w > 0 && i.h > 0).map((i) => userBox(n, i.x, i.y, i.w, i.h)));
+
+  // Parts of pages that move. Each is kept as a clipped copy of its page as it
+  // was (embedPage, then embed() at once, before anything is drawn or taken
+  // out), its words outside the part and under any cover where it lands are
+  // taken out of the copy, its old place loses its words and is painted over,
+  // and the copy is drawn in the new place.
+  const strip = await import('./pdf-strip.js');
+  const tally = (r) => { if (r.failed) report.failed++; else { report.removed += r.removed; report.unsure += r.unsure || 0; report.forms += r.untouchedForms || 0; } };
+  const moved = [];
+  for (let n = 0; n < made.length; n++) {
+    const page = made[n], blank = !pages[n] || pages[n].blank;
+    const cells = blank ? [] : onPage(n).filter((i) => i.type === 'shift' && (i.drop || i.dy || i.dx || (i.to !== undefined && i.to !== n)) && i.w > 0 && i.h > 0);
+    const boxes = [];
+    for (const item of cells) {
+      const to = Number.isInteger(item.to) && made[item.to] ? item.to : n;
+      const box = userBox(n, item.x, item.y, item.w, item.h);
+      if (box.right - box.left < 0.5 || box.top - box.bottom < 0.5) continue;
+      // A part with `drop` leaves its place and is drawn nowhere.
+      if (item.drop) { moved.push({ box, to: -1, fill: item.fill, from: n }); boxes.push(box); continue; }
+      const copy = await out.embedPage(page, box);
+      await copy.embed();
+      // From this page's user space to the other page's: through the views, moved by (dx, dy) in view points.
+      const vs = views[n], vd = views[to];
+      const shiftBy = mul(mul(invert(vs.matrix), move(item.dx || 0, vd.height - vs.height - (item.dy || 0))), vd.matrix);
+      const back = invert(shiftBy);
+      tally(strip.stripForm(out, copy.ref, covers[to].map((c) => boundsOf(back, c)), { keepOnly: [box] }));
+      moved.push({ copy, box, to, matrix: mul(move(box.left, box.bottom), shiftBy), fill: item.fill, from: n });
+      boxes.push(box);
+    }
+    if (!blank && (boxes.length || covers[n].length)) tally(strip.stripText(out, page, [...boxes, ...covers[n]]));
+  }
+
+  for (let n = 0; n < made.length; n++) {
+    const mine = onPage(n).filter((i) => i.type !== 'shift'), landing = moved.filter((m) => m.to === n), leaving = moved.filter((m) => m.from === n);
+    if (!mine.length && !landing.length && !leaving.length) continue;
+    const page = made[n], view = views[n];
+    const Y = (y) => view.height - y;
+    // Whatever state the page's own drawing leaves behind must not bend what is added after it.
+    if (pages[n] && !pages[n].blank) page.node.wrapContentStreams(out.context.register(out.context.stream('q\n')), out.context.register(out.context.stream('\nQ\n')));
+    for (const m of leaving) page.drawRectangle({ x: m.box.left, y: m.box.bottom, width: m.box.right - m.box.left, height: m.box.top - m.box.bottom, color: rgb(...hex(m.fill, 'FFFFFF')) });
+    for (const m of landing) {
+      const name = page.node.newXObject('EmbeddedPdfPage', m.copy.ref);
+      page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...m.matrix), drawObject(name), popGraphicsState());
+    }
+    void PDFName;
+    page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...view.matrix));
+    for (const item of mine) {
+      const opacity = Math.max(0.05, Math.min(1, item.opacity ?? 1));
+      const stroke = item.stroke ? rgb(...hex(item.stroke)) : undefined, fill = item.fill ? rgb(...hex(item.fill)) : undefined;
+      const thick = Math.max(0.25, Number(item.thick) || 1.5);
+      // Text on a page turned in the editor reads along its own line: it is drawn turned about its top-left corner.
+      const turned = item.type === 'text' && item.rot ? (() => { const r = item.rot * Math.PI / 180, c = Math.cos(r), sn = Math.sin(r), P = [item.x, Y(item.y)]; return mul(mul(move(-P[0], -P[1]), [c, -sn, sn, c, 0, 0]), move(P[0], P[1])); })() : null;
+      if (turned) page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...turned));
+      if (item.type === 'text') {
+        const text = String(item.text || '');
+        if (!text.trim()) { if (turned) page.pushOperators(popGraphicsState()); continue; }
+        const { font, standard } = await fontFor(item), face = FACES[item.font] || FACES.sans;
+        const size = Math.max(2, Number(item.size) || 12), lead = size * (item.lead || LINE);
+        // Letters the font has no shape for are left out rather than written as boxes.
+        const known = standard ? null : new Set(font.getCharacterSet());
+        const clean = (line) => known ? Array.from(line).filter((ch) => ch === ' ' || known.has(ch.codePointAt(0))).join('') : line;
+        const lines = (item.lines || text.split('\n')).map((line) => clean(line.replace(/[\t\r]/g, ' ')));
+        lines.forEach((line, k) => {
+          if (!line) return;
+          const w = font.widthOfTextAtSize(line, size);
+          const at = Y(item.y + k * lead + size * (face.base + ((item.lead || LINE) - LINE) / 2));
+          // A justified line is set word by word, the spare width shared between the gaps. A paragraph's last line is left as it is.
+          const words = line.trim().split(/ +/), spare = (item.w || 0) - font.widthOfTextAtSize(words.join(' '), size);
+          if (item.justify && item.w && k < lines.length - 1 && !item.ends?.[k] && words.length > 1 && spare > -size && spare < item.w * 0.4) {
+            const gap = font.widthOfTextAtSize(' ', size) + spare / (words.length - 1);
+            let x = item.x;
+            for (const word of words) { page.drawText(word, { x, y: at, size, font, color: rgb(...hex(item.color)), opacity }); x += font.widthOfTextAtSize(word, size) + gap; }
+            return;
+          }
+          const x = item.align === 'center' ? item.x + ((item.w || w) - w) / 2 : item.align === 'right' ? item.x + (item.w || w) - w : item.x;
+          // The baseline sits where the browser puts it: the font's own place in a line, plus half of any extra line height.
+          page.drawText(line, { x, y: Y(item.y + k * lead + size * (face.base + ((item.lead || LINE) - LINE) / 2)), size, font, color: rgb(...hex(item.color)), opacity });
+        });
+        if (turned) page.pushOperators(popGraphicsState());
+      } else if (item.type === 'table') {
+        const rows = Math.max(1, item.rows | 0), cols = Math.max(1, item.cols | 0), cw = item.w / cols, rh = item.h / rows;
+        const size = Math.max(2, Number(item.size) || 10), colour = stroke || rgb(0, 0, 0), ink = rgb(...hex(item.color));
+        for (let r = 0; r <= rows; r++) page.drawLine({ start: { x: item.x, y: Y(item.y + r * rh) }, end: { x: item.x + item.w, y: Y(item.y + r * rh) }, thickness: 0.75, color: colour });
+        for (let c = 0; c <= cols; c++) page.drawLine({ start: { x: item.x + c * cw, y: Y(item.y) }, end: { x: item.x + c * cw, y: Y(item.y + item.h) }, thickness: 0.75, color: colour });
+        for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+          const text = String(item.cells?.[r]?.[c] || '').replace(/\s+/g, ' ').trim();
+          if (!text) continue;
+          const { font, standard } = await fontFor({ ...item, text, font: 'sans', bold: r === 0 && !!item.head, italic: false });
+          const known = standard ? null : new Set(font.getCharacterSet());
+          let line = known ? Array.from(text).filter((ch) => ch === ' ' || known.has(ch.codePointAt(0))).join('') : text;
+          // A cell holds one line: words that do not fit are left out rather than run into the next cell.
+          while (line.length > 1 && font.widthOfTextAtSize(line, size) > cw - 6) line = line.slice(0, -1);
+          page.drawText(line, { x: item.x + c * cw + 3, y: Y(item.y + r * rh + (rh - size * LINE) / 2 + size * FACES.sans.base), size, font, color: ink });
+        }
+      } else if (item.type === 'image') {
+        page.drawImage(await imageFor(item), { x: item.x, y: Y(item.y + item.h), width: item.w, height: item.h, opacity });
+      } else if (item.type === 'whiteout') {
+        page.drawRectangle({ x: item.x, y: Y(item.y + item.h), width: item.w, height: item.h, color: rgb(...hex(item.fill, 'FFFFFF')) });
+      } else if (item.type === 'highlight') {
+        page.drawRectangle({ x: item.x, y: Y(item.y + item.h), width: item.w, height: item.h, color: rgb(...hex(item.fill, 'FFE14D')), opacity: Math.min(opacity, 0.45), blendMode: BlendMode.Multiply });
+      } else if (item.type === 'rect') {
+        page.drawRectangle({ x: item.x, y: Y(item.y + item.h), width: item.w, height: item.h, ...(fill ? { color: fill, opacity } : {}), ...(stroke ? { borderColor: stroke, borderWidth: thick, borderOpacity: opacity } : {}) });
+      } else if (item.type === 'ellipse') {
+        page.drawEllipse({ x: item.x + item.w / 2, y: Y(item.y + item.h / 2), xScale: Math.abs(item.w) / 2, yScale: Math.abs(item.h) / 2, ...(fill ? { color: fill, opacity } : {}), ...(stroke ? { borderColor: stroke, borderWidth: thick, borderOpacity: opacity } : {}) });
+      } else if (item.type === 'line' || item.type === 'arrow') {
+        const a = { x: item.x, y: Y(item.y) }, b = { x: item.x + item.w, y: Y(item.y + item.h) };
+        const colour = stroke || rgb(0, 0, 0);
+        page.drawLine({ start: a, end: b, thickness: thick, color: colour, opacity, lineCap: LineCapStyle.Round });
+        if (item.type === 'arrow') {
+          const angle = Math.atan2(b.y - a.y, b.x - a.x), head = Math.max(6, thick * 4);
+          for (const turn of [2.6, -2.6]) page.drawLine({ start: b, end: { x: b.x + Math.cos(angle + turn) * head, y: b.y + Math.sin(angle + turn) * head }, thickness: thick, color: colour, opacity, lineCap: LineCapStyle.Round });
+        }
+      } else if (item.type === 'draw' || item.type === 'check' || item.type === 'cross') {
+        // Points are kept as shares of the item's box, so the drawing scales with it.
+        const strokes = item.type === 'check' ? [[[0.08, 0.55], [0.38, 0.88], [0.92, 0.12]]] : item.type === 'cross' ? [[[0.1, 0.1], [0.9, 0.9]], [[0.9, 0.1], [0.1, 0.9]]] : item.strokes || [];
+        const colour = stroke || rgb(0, 0, 0), width = item.type === 'draw' ? thick : Math.max(1.2, Math.min(item.w, item.h) * 0.12);
+        for (const points of strokes) {
+          if (points.length === 1) points.push(points[0]);
+          for (let k = 1; k < points.length; k++) page.drawLine({ start: { x: item.x + points[k - 1][0] * item.w, y: Y(item.y + points[k - 1][1] * item.h) }, end: { x: item.x + points[k][0] * item.w, y: Y(item.y + points[k][1] * item.h) }, thickness: width, color: colour, opacity, lineCap: LineCapStyle.Round });
+        }
+      }
+    }
+    page.pushOperators(popGraphicsState());
+  }
+  return out.save();
+}

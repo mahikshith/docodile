@@ -25,6 +25,15 @@ const LOOK = {
   minimal: { name: 2.2, align: 'left', rule: 'none', upper: false, accentHeads: false, label: 'regular', lightHeads: true },
   sidebar: { name: 2.3, align: 'left', rule: 'none', upper: true, accentHeads: true, label: 'regular', columns: 2 },
   banner: { name: 2.4, align: 'left', rule: 'none', upper: true, accentHeads: true, label: 'regular', columns: 2, band: true },
+  rightbar: { name: 2.3, align: 'left', rule: 'none', upper: true, accentHeads: true, label: 'regular', columns: 2, sideRight: true },
+  plain: { name: 1.9, align: 'left', rule: 'none', upper: true, accentHeads: false, label: 'regular' },
+  shaded: { name: 2.3, align: 'left', rule: 'fill', upper: true, accentHeads: true, label: 'regular' },
+  elegant: { name: 2.5, align: 'center', rule: 'none', upper: true, accentHeads: false, accentName: true, label: 'italic', lightHeads: true, centerHeads: true },
+  bold: { name: 3.2, align: 'left', rule: 'bar', upper: true, accentHeads: true, accentName: true, label: 'regular' },
+  band: { name: 2.4, align: 'left', rule: 'under', upper: true, accentHeads: true, label: 'regular', band: true },
+  timeline: { name: 2.4, align: 'left', rule: 'none', upper: false, accentHeads: true, accentName: true, label: 'regular', dateLeft: true },
+  europe: { name: 2, align: 'left', rule: 'under', upper: true, accentHeads: true, label: 'regular', dateLeft: true },
+  latex: { name: 2.5, align: 'center', rule: 'under', upper: false, accentHeads: false, label: 'regular', entry: 'stacked' },
 };
 // In the two-column templates these go in the side column.
 const SIDE = ['skills', 'languages', 'interests', 'certificates', 'references'];
@@ -38,7 +47,7 @@ export async function resumePdf(resume, libs, { title } = {}) {
   const pdf = await PDFDocument.create({ updateMetadata: false });
   pdf.registerFontkit(await libs.fontkit());
   const file = fontOf(s.font).file;
-  const embed = async (style) => pdf.embedFont(await libs.fontBytes(file + '-' + style + '.ttf'), { subset: false });
+  const embed = async (style) => pdf.embedFont(await libs.fontBytes(file + '-' + style + '.ttf'), { subset: false, features: { liga: false, clig: false, dlig: false, calt: false } });
   const font = { regular: await embed('Regular'), bold: await embed('Bold'), italic: await embed('Italic') };
   const tracker = fontTracker();
   pdf.setTitle(title || (resume.basics.name ? resume.basics.name + ' resume' : 'Resume'));
@@ -49,6 +58,10 @@ export async function resumePdf(resume, libs, { title } = {}) {
   const [W, H] = PAGES[s.page];
   const M = MARGINS[s.margin] || MARGIN[s.spacing], size = s.size, lead = s.lineHeight === 'auto' ? LEADING[s.spacing] : s.lineHeight * 1.12, gap = GAP[s.spacing];
   const line = size * lead;
+  // The date gutter of the dates-first looks, and the tint behind shaded headings.
+  const DW = size * 9.8;
+  const tint = (v) => 1 - (1 - v) * 0.13;
+  const TINT = rgb(tint(parseInt(s.accent.slice(0, 2), 16) / 255), tint(parseInt(s.accent.slice(2, 4), 16) / 255), tint(parseInt(s.accent.slice(4, 6), 16) / 255));
 
   // ----- Measuring and wrapping -----
   const clean = (t) => String(t || '').replace(CLEAN, '').replace(/\t/g, ' ');
@@ -159,14 +172,17 @@ export async function resumePdf(resume, libs, { title } = {}) {
     room(col, sz * 1.6 + line * 2.2);
     const color = look.accentHeads ? ACCENT : INK;
     if (look.rule === 'bar' && !side) P(col).drawRectangle({ x: col.x, y: col.y - sz * 1.05, width: 3, height: sz * 1.15, color: ACCENT });
+    if (look.rule === 'fill' && !side) P(col).drawRectangle({ x: col.x, y: col.y - sz * 1.32, width: col.w, height: sz * 1.62, color: TINT });
+    // Dates-first looks: a short colour mark in the date gutter beside each heading.
+    if (look.dateLeft && !side) P(col).drawRectangle({ x: col.x - DW, y: col.y - sz * 0.78, width: DW - 10, height: sz * 0.42, color: ACCENT });
     const hf = look.lightHeads ? font.regular : font.bold;
     const t = safe(hf, label);
     tracker.use(hf, t);
-    const x = look.rule === 'bar' && !side ? 9 : look.centerHeads && !side ? (col.w - hf.widthOfTextAtSize(t, sz)) / 2 : 0;
+    const x = look.rule === 'bar' && !side ? 9 : look.rule === 'fill' && !side ? 6 : look.centerHeads && !side ? (col.w - hf.widthOfTextAtSize(t, sz)) / 2 : 0;
     P(col).drawText(t, { x: col.x + x, y: col.y - sz, size: sz, font: hf, color: side && look.band ? ACCENT : look.lightHeads ? MUTED : color });
     col.y -= sz * 1.3;
     if (look.rule === 'under') { P(col).drawLine({ start: { x: col.x, y: col.y + 1 }, end: { x: col.x + col.w, y: col.y + 1 }, thickness: 0.7, color: look.accentHeads ? ACCENT : rgb(0.55, 0.55, 0.58) }); col.y -= 4; }
-    else col.y -= 2;
+    else col.y -= look.rule === 'fill' && !side ? 5 : 2;
   }
 
   // ----- Sections -----
@@ -192,7 +208,16 @@ export async function resumePdf(resume, libs, { title } = {}) {
       if (top - bottom > 1) map.push({ target, page: p, x: col.x, y: H - top, w: col.w, h: top - bottom });
     }
   }
-  function section(col, sec, opts) { track({ key: sec.key }, col, () => sectionBody(col, sec, opts)); }
+  function section(col, sec, opts) {
+    if (look.dateLeft && !opts?.side) {
+      // Everything sits to the right of the date gutter; dates are drawn into it.
+      const inner = { ...col, x: col.x + DW, w: col.w - DW };
+      track({ key: sec.key }, inner, () => sectionBody(inner, sec, opts));
+      col.y = inner.y; col.page = inner.page;
+      return;
+    }
+    track({ key: sec.key }, col, () => sectionBody(col, sec, opts));
+  }
   function sectionBody(col, sec, { side = false } = {}) {
     if (sec.bare) col.y -= size * gap; else heading(col, sec.title, { side });
     const sz = side ? size * 0.95 : size;
@@ -229,6 +254,10 @@ export async function resumePdf(resume, libs, { title } = {}) {
         paragraph(col, left.length ? left : [B(' ')], { sz });
         const meta = [p.when, p.where].filter(Boolean).join(' · ');
         if (meta) paragraph(col, [R(meta, { color: MUTED })], { sz: sz * 0.92 });
+      } else if (look.dateLeft) {
+        if (p.when) { const dates = { ...col, x: col.x - DW, w: DW - 10 }; paragraph(dates, [R(p.when, { color: MUTED })], { sz: sz * 0.9 }); }
+        split(col, left.length ? left : [R(' ')], '', { sz });
+        if (p.where) paragraph(col, [I(p.where, { color: MUTED })], { sz: sz * 0.95 });
       } else {
         split(col, left.length ? left : [R(' ')], p.when, { sz });
         if (p.where) paragraph(col, [I(p.where, { color: MUTED })], { sz: sz * 0.95 });
@@ -271,31 +300,34 @@ export async function resumePdf(resume, libs, { title } = {}) {
     col.page = textCol.page;
   }
 
+  // The band holds the name and contact details, in white on the accent colour.
+  function band() {
+    const probe = column(M, W - M * 2, H - M * 0.8);
+    const bandHeight = size * look.name * lead + (b.label ? size * 1.15 * lead + 2 : 0) + (contact.length ? Math.ceil(width(font.regular, contact.map((c) => c.text).join('  |  '), size * 0.92) / (W - M * 2) + 0.2) * size * 0.92 * lead : 0) + M * 0.8 + 10;
+    pages[0].drawRectangle({ x: 0, y: H - bandHeight, width: W, height: bandHeight, color: ACCENT });
+    track({ key: 'basics' }, probe, () => header(probe, { onBand: true }));
+    return H - bandHeight - 14;
+  }
   if (look.columns === 2) {
     const sideW = (W - M * 2) * 0.3, gutter = 22;
-    let top = H - M;
-    if (look.band) {
-      // The band holds the name and contact details, in white on the accent colour.
-      const probe = column(M, W - M * 2, H - M * 0.8);
-      const bandHeight = size * look.name * lead + (b.label ? size * 1.15 * lead + 2 : 0) + (contact.length ? Math.ceil(width(font.regular, contact.map((c) => c.text).join('  |  '), size * 0.92) / (W - M * 2) + 0.2) * size * 0.92 * lead : 0) + M * 0.8 + 10;
-      pages[0].drawRectangle({ x: 0, y: H - bandHeight, width: W, height: bandHeight, color: ACCENT });
-      track({ key: 'basics' }, probe, () => header(probe, { onBand: true }));
-      top = H - bandHeight - 14;
-    }
-    const side = column(M, sideW, top), main = column(M + sideW + gutter, W - M * 2 - sideW - gutter, top);
+    const top = look.band ? band() : H - M;
+    const sideX = look.sideRight ? W - M - sideW : M, mainX = look.sideRight ? M : M + sideW + gutter, ruleX = look.sideRight ? sideX - gutter / 2 : M + sideW + gutter / 2;
+    const side = column(sideX, sideW, top), main = column(mainX, W - M * 2 - sideW - gutter, top);
     if (!look.band) track({ key: 'basics' }, main, () => header(main));
-    // Side column first: contact details (when not in a band) and the short sections.
+    // The side column is drawn first on a left sidebar and last on a right one,
+    // so a parser that reads in drawing order meets the columns left to right.
     const sideSections = sections.filter((x) => SIDE.includes(x.key));
-    for (const sec of sideSections) section(side, sec, { side: true });
+    if (!look.sideRight) for (const sec of sideSections) section(side, sec, { side: true });
     for (const sec of sections.filter((x) => !SIDE.includes(x.key))) section(main, sec);
+    if (look.sideRight) for (const sec of sideSections) section(side, sec, { side: true });
     // A light rule between the columns on every page that has both.
     for (let i = 0; i < pages.length; i++) {
       const bottom = i === pages.length - 1 ? Math.min(side.page === i ? side.y : M, main.page === i ? main.y : M) : M;
-      pages[i].drawLine({ start: { x: M + sideW + gutter / 2, y: (i === 0 ? top : H - M) }, end: { x: M + sideW + gutter / 2, y: Math.max(M, bottom) }, thickness: 0.5, color: rgb(0.85, 0.85, 0.87) });
+      pages[i].drawLine({ start: { x: ruleX, y: (i === 0 ? top : H - M) }, end: { x: ruleX, y: Math.max(M, bottom) }, thickness: 0.5, color: rgb(0.85, 0.85, 0.87) });
     }
   } else {
-    const col = column(M, W - M * 2, H - M);
-    track({ key: 'basics' }, col, () => header(col));
+    const col = column(M, W - M * 2, look.band ? band() : H - M);
+    if (!look.band) track({ key: 'basics' }, col, () => header(col));
     for (const sec of sections) section(col, sec);
   }
 

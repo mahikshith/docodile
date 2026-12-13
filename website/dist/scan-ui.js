@@ -5,6 +5,7 @@ import { findPage, fullQuad, warp, clean, sheetSize, rotate } from './scan.js';
 import { openImage } from './heic.js';
 import { dropZone, formatBytes } from './files.js';
 import * as island from './island.js';
+import { ocrLanguage, ocrLanguagePicker } from './ocr-note.js';
 
 const $ = (id) => document.getElementById(id);
 const MAX = 30, PREVIEW = 420, HANDLE = 22;
@@ -179,7 +180,7 @@ async function run() {
     const paper = size === 'a4' ? 595.28 : size === 'letter' ? 612 : 0;
     if (searchable) {
       const { recognize, joinPdfs } = await import('./conv-ocr.js');
-      const { pages: read } = await recognize(made.map((m) => m.blob), { pdf: true, onPage: (n, total, p) => { $('scan-run').textContent = 'Reading page ' + n + ' of ' + total + '… ' + Math.round(p * 100) + '%'; } });
+      const { pages: read } = await recognize(made.map((m) => m.blob), { pdf: true, lang: ocrLanguage(), onPage: (n, total, p) => { $('scan-run').textContent = 'Reading page ' + n + ' of ' + total + '… ' + Math.round(p * 100) + '%'; } });
       if (read.some((p) => !p.pdf)) throw new Error('Couldn’t make the text searchable. Try again without it.');
       bytes = await joinPdfs(read.map((p) => p.pdf), read.map((p) => paper || p.pageWidth));
     } else {
@@ -199,6 +200,7 @@ $('scan-pick').addEventListener('click', () => $('scan-input').click());
 $('scan-camera').addEventListener('click', () => $('scan-camera-input').click());
 for (const id of ['scan-input', 'scan-camera-input']) $(id).addEventListener('change', () => { const list = [...$(id).files]; $(id).value = ''; if (list.length) loadScan(list); });
 for (const id of ['scan-look', 'scan-size']) $(id).addEventListener('change', () => pages.forEach((p) => p.preview()));
+$('scan-language').append(ocrLanguagePicker());
 $('scan-run').addEventListener('click', run);
 $('scan-download').addEventListener('click', () => output && island.saveBlob(output.blob, output.name));
 dropZone($('scan-view'), loadScan);

@@ -255,7 +255,7 @@ export function scoreResume(input, { pages = 0, now = new Date() } = {}) {
   if (pages > 2 && s.template !== 'academic') fail('MANY_PAGES', plural(pages, 'page'), 'Recruiters rarely read past page two. Cut the oldest detail.');
   else if (pages === 2 && r.work.length < 4 && s.template !== 'academic') fail('TWO_PAGES_EARLY', '2 pages', 'One page is usual under about 8 years of experience. Try “Fit to one page”.');
   if (Number(s.size) < 10) fail('SMALL_TEXT', s.size + ' pt text', 'Small. 10 pt or more reads better on screen and in print, and survives scanning.', { target: { key: 'design' } });
-  if (['sidebar', 'banner'].includes(s.template)) fail('TWO_COLUMNS', 'Two-column look', 'Some tracking systems mix the columns up. Use a one-column look for online applications, and keep this one for people.', { target: { key: 'design' } });
+  if (['sidebar', 'banner', 'rightbar'].includes(s.template)) fail('TWO_COLUMNS', 'Two-column look', 'Some tracking systems mix the columns up. Use a one-column look for online applications, and keep this one for people.', { target: { key: 'design' } });
 
   // ----- Dates -----
   const jobs = entries.filter((e) => e.key === 'work' && (e.item.position || e.item.name));

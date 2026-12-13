@@ -34,6 +34,8 @@ function fromHtml(html) {
 
 async function build(file) {
   const format = detectFormat(file);
+  // A reference file (BibTeX, RIS) is plain text.
+  if (!format && /\.(bib|bibtex|biblatex|ris)$/i.test(file.name || '')) return pre(await file.slice(0, 200000).text());
   if (!format) return [null, 'No preview for this kind of file.'];
   if (IMAGE_FORMATS.includes(format)) {
     const img = document.createElement('img'); img.className = 'preview-image'; img.alt = file.name; img.src = url(file);

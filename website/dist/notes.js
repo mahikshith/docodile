@@ -3,7 +3,7 @@
 // format chips, so nobody has to guess what they're about to download.
 import { FORMATS, FAMILY, detectFormat } from './convert.js';
 
-const DOCS = ['txt', 'md', 'html', 'docx', 'odt', 'epub', 'pptx', 'rtf'];
+const DOCS = ['txt', 'md', 'html', 'docx', 'odt', 'epub', 'pptx', 'rtf', 'tex'];
 const DATA = ['csv', 'tsv', 'json', 'xlsx', 'ods'];
 const IMAGES = ['jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic', 'svg', 'tiff', 'ico'];
 const LOSSLESS_AUDIO = ['wav', 'flac'];
@@ -47,8 +47,8 @@ export function routeNote(from, to) {
     rows.push(['Drops', 'Drawings and tables stay part of the background picture, so only the text can be edited. Fonts fall back to ones on your computer']);
   } else if (from === 'pdf') {
     rows.push(['You get', 'An editable ' + name(to) + ' rebuilt from the PDF']);
-    rows.push(['Keeps', 'Headings, paragraphs, bold and italic, lists, simple tables, pictures and two-column reading order']);
-    rows.push(['Drops', 'Exact page layout and fonts. Complex tables can come out as plain lines. Scanned pages are read with OCR (English), which is slower and can misread words']);
+    rows.push(['Keeps', to === 'docx' ? 'Headings, paragraphs, bold and italic, lists, simple tables and pictures. Page size, margins, two columns, margin notes and justified text. Formulas and drawn diagrams, as sharp pictures in their place' : 'Headings, paragraphs, bold and italic, lists, simple tables, pictures, formulas and drawn diagrams (as pictures) and two-column reading order']);
+    rows.push(['Drops', 'Formulas can’t be edited: they are pictures. Fonts are swapped for the nearest Word has. Complex tables can come out as plain lines. Scanned pages are read with OCR in the language picked on the Read text page, which is slower and can misread words']);
   } else if (DATA.includes(from) || (['html', 'md'].includes(from) && DATA.includes(to))) {
     rows.push(['You get', to === 'csv' || to === 'tsv' ? 'One ' + FORMATS[to].label + ' per sheet' : to === 'json' ? 'A list of rows keyed by the header row. Numbers stay numbers' : to === 'pdf' || to === 'docx' ? 'Each sheet as a table' : 'A ' + name(to) + ' with every sheet']);
     rows.push(['Keeps', 'Cell values as shown']);
@@ -59,9 +59,9 @@ export function routeNote(from, to) {
     if (to !== 'txt') rows.push(['Drops', 'Styling and position tags']);
   } else if (DOCS.includes(from)) {
     const flat = to === 'txt';
-    rows.push(['You get', to === 'pdf' ? 'A clean PDF with real, selectable text and working links' : to === 'epub' ? 'An e-book with a chapter for each main heading' : to === 'pptx' ? 'A deck with a slide for each heading' : to === 'md' ? 'Markdown, with any pictures saved beside it in a ZIP' : 'A ' + name(to)]);
-    rows.push(['Keeps', flat ? 'The words, in order, with list markers' : from === 'pptx' ? 'Slide titles as headings, bullets with their levels, tables, pictures and speaker notes' : 'Headings, real lists with their levels and numbers, tables, links, bold, italic, underline, strikethrough, code blocks, quotes and pictures']);
-    rows.push(['Drops', flat ? 'All formatting and pictures' : from === 'pptx' ? 'Slide design and positions. For a copy that looks like the slides, pick PDF' : (from === 'docx' ? 'Fonts, headers, footers, text boxes’ positions and page margins' : from === 'md' ? 'Pictures that are web links or separate files (their caption stays)' : 'Fonts, colours from style sheets and page layout') + (to === 'pdf' ? '. Text is set in Noto Sans' : '')]);
+    rows.push(['You get', to === 'pdf' ? 'A clean PDF with real, selectable text and working links' : to === 'epub' ? 'An e-book with a chapter for each main heading' : to === 'pptx' ? 'A deck with a slide for each heading' : to === 'md' ? 'Markdown, with any pictures saved beside it in a ZIP' : to === 'tex' ? 'A plain LaTeX article you can compile or keep editing, with any pictures saved beside it in a ZIP' : 'A ' + name(to)]);
+    rows.push(['Keeps', flat ? 'The words, in order, with list markers' : from === 'pptx' ? 'Slide titles as headings, bullets with their levels, tables, pictures and speaker notes' : (from === 'tex' ? 'Sections, formulas, figures and tables with the numbers LaTeX gives them, references filled in, lists, tables, links, footnotes, code, and the commands the file defines for itself' : 'Headings, real lists with their levels and numbers, tables, links, bold, italic, underline, strikethrough, code blocks, quotes and pictures') + (to === 'docx' ? '. Formulas become real Word equations you can edit' : to === 'md' || to === 'tex' ? '. Formulas are written as LaTeX' : ['pdf', 'html', 'epub'].includes(to) ? '. Formulas are drawn properly' : '')]);
+    rows.push(['Drops', flat ? 'All formatting and pictures' : from === 'pptx' ? 'Slide design and positions. For a copy that looks like the slides, pick PDF' : (from === 'docx' ? (to === 'pdf' ? 'Headers, footers, text boxes’ positions and columns. The page size, margins and font are kept (Calibri, Cambria, Times and Arial are set in look-alike free fonts)' : 'Fonts, headers, footers, text boxes’ positions and page margins') : from === 'md' ? 'Pictures that are web links or separate files (their caption stays)' : from === 'tex' ? 'Pictures, bibliography files and other files the document pulls in, TikZ drawings, page layout and fonts. Packages are not run, so their special commands leave only their words' : 'Fonts, colours from style sheets and page layout') + (to === 'pdf' && from !== 'docx' ? '. Text is set in Noto Sans' : '')]);
   }
   return { title, rows, foot: 'Runs on this device. Nothing is uploaded.' };
 }
@@ -81,7 +81,7 @@ const TOOL = {
   compress: { title: 'Shrink PDF', rows: [['You get', 'The same PDF, smaller, with photos re-saved at a lower resolution'], ['Keeps', 'Text, fonts and drawings, sharp and selectable'], ['Note', 'If it can’t get smaller you get the original back']] },
   sign: { title: 'Sign', rows: [['You get', 'Your drawn signature placed on the page you pick'], ['Note', 'A visible signature, not a certificate-based digital signature']] },
   squeeze: { title: 'Shrink images', rows: [['You get', 'Smaller files at up to 2560 px, tuned with MozJPEG and OxiPNG'], ['Drops', 'Camera details like location']] },
-  ocr: { title: 'Read the text', rows: [['You get', 'The words in the image, with headings, lists and tables kept, to save as Word, Markdown or text'], ['Also', 'A searchable PDF of the image'], ['Note', 'English only for now. Clear, straight photos work best']] },
+  ocr: { title: 'Read the text', rows: [['You get', 'The words in the image, with headings, lists and tables kept, to save as Word, Markdown or text'], ['Also', 'A searchable PDF that looks like the page'], ['Fixed first', 'Shadows, a tilt, a page on its side, a sheet photographed on a desk'], ['Languages', 'English, German, French, Spanish, Italian, Portuguese and Dutch: pick the language of the text first']] },
   edit: { title: 'Edit', rows: [['You get', 'The text in the editor, already humanized, with every change marked'], ['Then', 'Undo any change, edit by hand, copy or download']] },
   protect: { title: 'Lock with a password', rows: [['You get', 'The same PDF, needing a password to open (AES-256)']] },
   unlock: { title: 'Remove the password', rows: [['You get', 'A copy that opens without a password'], ['Needs', 'The password, typed once']] },
@@ -91,6 +91,8 @@ const TOOL = {
   numbers: { title: 'Page numbers', rows: [['You get', 'A number on every page, where you choose']] },
   repair: { title: 'Repair', rows: [['You get', 'A rebuilt copy of a PDF that won’t open or shows errors']] },
   'more-pdf': { title: 'Every PDF tool', rows: [['You get', 'The PDF page with this file loaded ready for any PDF tool']] },
+  cite: { title: 'Citation generator', rows: [['You get', 'Your sources in APA 7, MLA 9, Chicago, Harvard, IEEE, AMA 11, Vancouver or OSCOLA, sorted the way the style sorts, with the in-text citation or footnote for each; books, articles, web pages, podcasts, films, AI chats, court cases, acts and more; an annotated bibliography when you add notes; a DOI, ISBN or title fills the form when you press Look up, and a PDF or saved web page fills it from the file'], ['Keeps', 'Italics and superscripts when copied, and in Word and PDF, with a hanging indent; annotations under their entries; OSCOLA’s tables of cases and legislation; BibTeX, RIS and CSL-JSON come in and go out with every field; EndNote (.enw) and PubMed (.nbib) files come in'], ['Drops', 'Fields read from a PDF’s first page are guesses, marked to check; a scanned PDF gives only its details; a missing year prints as the style says (n.d.); RIS keeps no producers, directors or hosts of a film or show beyond the first role']] },
+  'cite-check': { title: 'Citation checker', rows: [['You get', 'Every in-text citation matched to the reference list, each problem with how to fix it, marked in your paper, and a report to copy or save'], ['Keeps', 'Your paper as it is: nothing is changed, and the list can go to the Citation generator to restyle or save'], ['Drops', 'Footnote citations (Chicago notes), and anything that needs a look-up online: a DOI or a source is never checked against a database']] },
   'to-pdf-images': { title: 'Images to PDF', rows: [['You get', 'One PDF, one image per page'], ['Drops', 'Camera details like location']] },
 };
 

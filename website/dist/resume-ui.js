@@ -2,10 +2,10 @@
 // download it. The resume is kept in this browser's storage so it survives a
 // reload; nothing leaves the tab.
 import * as libs from './libs.js';
-import { TEMPLATES, FONTS, SIZES, LINE_HEIGHTS, LABELS as LANGS, sectionTitle, bulletKey, SECTIONS, CUSTOM_FIELDS, sectionInfo, settingsOf, defaultOrder, spacingFor, normalize, emptyResume, sampleResume, formatDate, parseDate, toJsonResume, toPlainText, toMarkdown, newId } from './resume-model.js';
+import { TEMPLATES, FONTS, SIZES, LINE_HEIGHTS, LABELS as LANGS, sectionTitle, bulletKey, SECTIONS, CUSTOM_FIELDS, sectionInfo, settingsOf, defaultOrder, spacingFor, normalize, emptyResume, sampleResume, formatDate, parseDate, toJsonResume, toPlainText, toMarkdown, toLatex, newId } from './resume-model.js';
 import { resumePdf, coverLetterPdf } from './resume-pdf.js';
 import { resumeDocx, coverLetterDocx } from './resume-docx.js';
-import { importResume } from './resume-import.js';
+import { importResume, lookSettings } from './resume-import.js';
 import { atsReport, jobMatch, adNames } from './resume-ats.js';
 import { tailorPlan, applyProposal } from './resume-tailor.js';
 import { scoreResume, bulletIssues } from './resume-score.js';
@@ -20,7 +20,7 @@ import * as island from './island.js';
 const $ = (id) => document.getElementById(id);
 const KEY = 'whitewash:resume:v1';
 const PDF = 'application/pdf', DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-let state = { resume: null, versions: [], letter: {}, job: '', jobIgnored: [], jobs: [], tailor: { ad: '', skipped: [], backup: '' } };
+let state = { resume: null, versions: [], letter: {}, job: '', jobIgnored: [], jobs: [], tailor: { ad: '', skipped: [], backup: '' }, review: null };
 let tab = 'content', visible = false, previewTimer = 0, previewGen = 0, lastPdf = null, lastMap = null, lastPages = 0, checkFile = null, thumbs = new Map();
 // Check marks on the preview: numbered pins for findings, and the entries that
 // mention the job-ad term picked last.
@@ -31,7 +31,7 @@ let pins = [], pickedTerm = null, ideaFamily = Object.keys(PHRASES)[0];
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (saved && typeof saved === 'object') state = { resume: saved.resume ? normalize(saved.resume) : null, versions: Array.isArray(saved.versions) ? saved.versions : [], letter: saved.letter || {}, job: saved.job || '', jobIgnored: Array.isArray(saved.jobIgnored) ? saved.jobIgnored : [], jobs: Array.isArray(saved.jobs) ? saved.jobs : [], tailor: saved.tailor && typeof saved.tailor === 'object' ? { ad: String(saved.tailor.ad || ''), skipped: Array.isArray(saved.tailor.skipped) ? saved.tailor.skipped : [], backup: String(saved.tailor.backup || '') } : { ad: '', skipped: [], backup: '' } };
+    if (saved && typeof saved === 'object') state = { resume: saved.resume ? normalize(saved.resume) : null, versions: Array.isArray(saved.versions) ? saved.versions : [], letter: saved.letter || {}, job: saved.job || '', jobIgnored: Array.isArray(saved.jobIgnored) ? saved.jobIgnored : [], jobs: Array.isArray(saved.jobs) ? saved.jobs : [], tailor: saved.tailor && typeof saved.tailor === 'object' ? { ad: String(saved.tailor.ad || ''), skipped: Array.isArray(saved.tailor.skipped) ? saved.tailor.skipped : [], backup: String(saved.tailor.backup || '') } : { ad: '', skipped: [], backup: '' }, review: saved.review && typeof saved.review === 'object' ? { file: String(saved.review.file || ''), look: String(saved.review.look || '') } : null };
   } catch { /* private window or blocked storage: start empty */ }
 }
 let saveTimer = 0;
@@ -270,7 +270,30 @@ function renderContent() {
   const order = fullOrder();
   order.forEach((key, i) => list.append(sectionCard(key, i, order)));
   const add = el('div', { class: 'radd' }, button('+ Add a section', () => { S().custom.push({ id: newId(), title: 'New section', items: [blank(CUSTOM_FIELDS)] }); S().order = [...fullOrder()]; changed(); renderContent(); setTimeout(() => list.lastElementChild?.querySelector('summary')?.scrollIntoView({ block: 'center' }), 0); }));
-  $('resume-content').replaceChildren(about, list, add);
+  $('resume-content').replaceChildren(...[reviewCard(), about, list, add].filter(Boolean));
+}
+
+// After an import: what was read, what is missing, and a way to each part.
+// Reading a resume is guesswork, so this asks for a look before anything else.
+function reviewCard() {
+  if (!state.review) return null;
+  const r = state.resume, b = r.basics, s = S();
+  const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+  const rows = [
+    ['Name', b.name, { key: 'basics' }], ['Email', b.email, { key: 'basics' }], ['Phone', b.phone, { key: 'basics' }],
+    ['Experience', r.work.filter(filled).length ? count(r.work.filter(filled).length, 'job', 'jobs') + (r.work.some((w) => filled(w) && !w.startDate) ? ', some without dates' : '') : '', { key: 'work' }],
+    ['Education', r.education.filter(filled).length ? count(r.education.filter(filled).length, 'school', 'schools') : '', { key: 'education' }],
+    ['Skills', r.skills.filter(filled).length ? count(r.skills.reduce((n, k) => n + k.keywords.length, 0), 'skill', 'skills') : '', { key: 'skills' }],
+  ];
+  const more = fullOrder().filter((k) => !['summary', 'work', 'education', 'skills'].includes(k) && itemsOf(k).some(filled)).map((k) => [titleOf(k), count(itemsOf(k).filter(filled).length, 'entry', 'entries'), { key: k }]);
+  if (b.summary) more.unshift(['Summary', 'Found', { key: 'summary' }]);
+  const missing = rows.filter(([, v]) => !v).length;
+  return el('section', { class: 'rcard rreview', 'aria-label': 'What was read from your file' },
+    el('h3', { text: 'Check what we read from ' + state.review.file }),
+    el('p', { class: 'rnote first', text: state.review.look + ' ' + (missing ? 'Some parts were not found: add them, or look for them in another section.' : 'Open each part and compare it with your file.') }),
+    el('div', { class: 'rreview-rows' }, ...[...rows, ...more].map(([label, value, target]) => el('button', { type: 'button', class: 'rreview-row' + (value ? '' : ' missing'), onclick: () => reveal(target) },
+      el('span', { text: label }), el('strong', { text: value || 'Not found' })))),
+    el('div', { class: 'rbuttons' }, button('Looks right', () => { state.review = null; save(); renderContent(); }, 'primary small'), button('Try another look', () => { tab = 'design'; renderTab(); }, 'text-button')));
 }
 
 function profilesEditor(b) {
@@ -708,6 +731,7 @@ async function download(kind) {
     if (kind === 'pdf') island.saveBlob(new Blob([(await resumePdf(state.resume, libs)).bytes], { type: PDF }), name + '.pdf');
     else if (kind === 'docx') island.saveBlob(new Blob([await resumeDocx(state.resume)], { type: DOCX }), name + '.docx');
     else if (kind === 'md') island.saveBlob(new Blob([toMarkdown(state.resume)], { type: 'text/markdown;charset=utf-8' }), name + '.md');
+    else if (kind === 'tex') island.saveBlob(new Blob([toLatex(state.resume)], { type: 'application/x-tex;charset=utf-8' }), name + '.tex');
     else if (kind === 'txt') island.saveBlob(new Blob([toPlainText(state.resume)], { type: 'text/plain;charset=utf-8' }), name + '.txt');
     else if (kind === 'html') island.saveBlob(new Blob([toHtml(state.resume)], { type: 'text/html;charset=utf-8' }), name + '.html');
     else if (kind === 'json') island.saveBlob(new Blob([JSON.stringify(toJsonResume(state.resume), null, 2)], { type: 'application/json' }), name + '.json');
@@ -851,17 +875,21 @@ function renderTab() {
 }
 
 // The look picked on the start screen, applied to whatever comes in next.
-let startLook = 'classic';
+let startLook = 'match';
 function drawStartLooks() {
-  $('resume-start-looks').replaceChildren(...TEMPLATES.map((t) => el('button', { type: 'button', class: 'look-chip', 'aria-pressed': String(t.id === startLook), 'data-tip': t.note, text: t.name, onclick: () => { startLook = t.id; drawStartLooks(); } })));
+  $('resume-start-looks').replaceChildren(el('button', { type: 'button', class: 'look-chip', 'aria-pressed': String(startLook === 'match'), 'data-tip': 'An imported resume keeps its columns, typeface, colour and section order as closely as our looks allow.', text: 'Like my file', onclick: () => { startLook = 'match'; drawStartLooks(); } }), ...TEMPLATES.map((t) => el('button', { type: 'button', class: 'look-chip', 'aria-pressed': String(t.id === startLook), 'data-tip': t.note, text: t.name, onclick: () => { startLook = t.id; drawStartLooks(); } })));
 }
 
-function begin(resume, note = '', { keepLook = false } = {}) {
+function begin(resume, note = '', { keepLook = false, look = null } = {}) {
   state.resume = normalize(resume);
   queueMicrotask(resetHistory);
   if (!keepLook) {
-    const t = TEMPLATES.find((x) => x.id === startLook);
-    Object.assign(state.resume.meta.whitewash, { template: t.id, font: t.font, accent: t.accent, spacing: spacingFor(t.id), order: [] });
+    // "Like my file": the nearest look, with the file's own typeface, colour
+    // and section order. A picked look uses its own order instead.
+    const match = startLook === 'match';
+    const t = TEMPLATES.find((x) => x.id === (match ? look?.template || 'classic' : startLook));
+    Object.assign(state.resume.meta.whitewash, { template: t.id, font: t.font, accent: t.accent, spacing: spacingFor(t.id), ...(match ? lookSettings(look) : { order: [] }) });
+    state.resume = normalize(state.resume);
   }
   thumbs.clear();
   save();
@@ -875,10 +903,13 @@ function begin(resume, note = '', { keepLook = false } = {}) {
 async function importFile(file) {
   try {
     island.progress('Reading ' + file.name + '…', '');
-    const { resume, from } = await importResume(file, { extractPages, blocksFromDocx, readZip, unpack });
+    const { resume, from, look } = await importResume(file, { extractPages, blocksFromDocx, readZip, unpack });
     checkFile = null;
     if (tab === 'check') tab = 'content';
-    begin(resume, from === 'json' ? '' : 'Imported from ' + (from === 'linkedin' ? 'your LinkedIn data' : file.name) + ' into the ' + TEMPLATES.find((t) => t.id === startLook).name + ' look. Check each section.', { keepLook: from === 'json' });
+    const matched = startLook === 'match' && !!look;
+    const lookName = TEMPLATES.find((t) => t.id === (startLook === 'match' ? look?.template || 'classic' : startLook)).name;
+    state.review = from === 'json' ? null : { file: from === 'linkedin' ? 'your LinkedIn data' : file.name, look: matched ? 'Laid out like your file: ' + [look.columns === 2 ? 'two columns' : 'one column', look.serif ? 'serif type' : 'sans-serif type', look.accent ? 'your colour' : '', 'your section order'].filter(Boolean).join(', ') + '. Nearest look: ' + lookName + '.' : 'Put into the ' + lookName + ' look.' };
+    begin(resume, '', { keepLook: from === 'json', look });
     island.hide();
   } catch (error) { island.fail('Couldn’t import', error.message); }
 }
@@ -925,8 +956,8 @@ export async function loadResumeFiles(files) {
 load();
 drawStartLooks();
 resetHistory();
-$('resume-new').addEventListener('click', () => begin(emptyResume()));
-$('resume-sample').addEventListener('click', () => begin(sampleResume(), 'This is an example. Replace it with your own details.'));
+$('resume-new').addEventListener('click', () => { state.review = null; begin(emptyResume()); });
+$('resume-sample').addEventListener('click', () => { state.review = null; begin(sampleResume(), 'This is an example. Replace it with your own details.'); });
 $('resume-import').addEventListener('click', () => $('resume-input').click());
 $('resume-input').addEventListener('change', () => { const f = $('resume-input').files[0]; $('resume-input').value = ''; if (f) importFile(f); });
 $('resume-check-input').addEventListener('change', () => { const f = $('resume-check-input').files[0]; $('resume-check-input').value = ''; if (f) { checkFile = f; renderTab(); } });
@@ -966,7 +997,7 @@ $('resume-clear').addEventListener('click', () => {
   const b = $('resume-clear');
   if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Click again to delete it'; setTimeout(() => { b.dataset.armed = ''; b.textContent = 'Start over'; }, 4000); return; }
   b.dataset.armed = ''; b.textContent = 'Start over';
-  state.resume = null; state.letter = {}; lastPdf = null; save();
+  state.resume = null; state.letter = {}; state.review = null; lastPdf = null; save();
   $('resume-more').open = false; $('resume-app').hidden = true; $('resume-start').hidden = false;
   $('resume-tabs').hidden = $('resume-download').hidden = $('resume-more').hidden = $('resume-history').hidden = true;
 });
