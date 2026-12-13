@@ -40,29 +40,43 @@ The dial is gone (2 December 2026). Users said the round carousel was confusing,
 - **Homepage** (`hubs.js`). One headline, one line, one big drop zone, then the three promises: Fast, Private, Secure. Below that every tool, once, under its section, with nothing folded away.
 - **In-and-out pictures** (`flow.js`). Each card starts with small coloured files and an arrow: two PDFs, an arrow, one PDF for Merge; a big PDF, an arrow, a small PDF for Compress. A tool that changes a file in place shows the file with the tool's icon on its corner. The colours follow the kind of file (PDF red, Word blue, Excel green, slides orange, images purple, sound amber, video pink, archives brown). The tool's own page repeats the picture above its title.
 - **Cards.** Picture, name, one line. Plain "X to Y" conversions skip the line. No hover lift, no tints: the coloured files are the only colour.
-- **After a drop** the drop zone lists the one-click jobs for that file (`actions.js`): the main jobs as buttons, then labelled rows (Convert, Pages, Secure, Fix). The grid below narrows to every tool that takes the file. A result card says what was saved and offers "Use it for another job", which loads the saved file back in.
+- **After a drop** (`hubs.js`, `rankJobs` in `actions.js`) the file shows as one row (picture, name, size, Change file), then the four jobs people most likely want for that kind of file as large cards (a PDF: Compress, Convert to Word, Edit the text, Sign; a photo: Convert, Compress, Resize, Read the text), the first one primary. Below them, "More you can do (N)" lists every other job once, as compact rows grouped Convert, Pages, Edit and write, Shrink and resize, Protect, Fix. Each job's hint says what it is for, never repeats its label. The result appears in the same card (see Done below).
 - **Section pages.** `#pdf`, `#files`, `#images`, `#writing`, `#audio` and `#text` are the homepage showing one section. `#word`, `#excel`, `#powerpoint`, `#archive`, `#data`, `#humanize` and `#resumes` still narrow it, so old links work.
 - **Footer** (`site-nav.js`). About, Contact, every tool and conversion by name under its group, then Use cases, Every conversion, Use it offline, Privacy, Help and the source.
 - **Colours.** A cool grey page, white cards, near-black ink and black primary buttons; green is the brand accent. Dark mode keeps the same roles.
-- **One conversion.** A page for a single conversion (PDF to PowerPoint) shows only a drop zone, what you get, and one button to convert to something else, which opens the full picker.
-- **Convert.** Formats on the left, the formats it can become as plain buttons in the middle, notes and results on the right. If you click a target first, the picker opens and the conversion runs as soon as the file arrives.
+- **One conversion** (`convert-ui.js`). The title is a sentence with two format chips, "Convert [Word] to [PDF]", with a swap button (when the reverse route exists) and "Change format". Under it a three-step strip (Add your Word file, Converting, Save your PDF) lights up as the job moves. Then the stage. The side panel says what you get in one line each (You get, Keeps, Drops) with "More detail" for the full notes.
+- **Convert.** One sentence: "Convert [your file] to [format]". The drop zone comes first and is the largest thing on the page; under it "No file yet? Pick a format" with eight common formats and "All N formats", a grouped list with a filter. Once a file is in, step 1 shrinks to one row and step 2 shows what it can become as cards (badge, name, one line on why): the most used ones first and larger, the rest below. Hovering or focusing a card fills the side panel with its Keeps and Drops; on touch the card shows that line itself. Clicking a card runs it. If a format is picked first, the page waits for the file and runs on arrival. Every route stays reachable from "All N formats" and the Every conversion page.
 - **Editor.** Draft and result side by side, so the page fits a laptop screen without scrolling.
-- **Tool pages.** A back button to the tool's section, the in-and-out picture, the title, one line, then the tool. The column beside it (`aside.js`) lists at most three things: what people usually do next, or three neighbours when there is no usual next step. Each is one row with its picture.
+- **Tool pages.** A compact header no taller than 120 px: a small back button, a 40 px in-and-out picture and the title on one line, then one line of description. Everything sits in one container with one left edge. Below it the stage (next section). The column beside it (`aside.js`) shows What you get (You get, Keeps, Drops from `notes.js`, trimmed to one line each with "More detail"), Often next (at most three rows with pictures) and "Runs on this device. Nothing is uploaded."
 - **Phone.** One column; the grid becomes two compact columns of pictures and names; the section links scroll sideways. In the footer each group of tools is a row that opens when tapped, so the footer is not a second copy of the page.
 - **Keyboard.** `/` or Ctrl/⌘ K opens search, arrows move between tools, Enter opens one, every control is reachable with Tab.
+
+## The stage
+
+Every PDF tool, the image tools, Convert, every one-route conversion and the homepage drop card use one card with five states (`stage.js`, `createStage`; the state is `data-stage` on the panel):
+
+- **Empty.** A large drop zone (at least 280 px tall, turns green while a file is over it) with one button to choose a file and the limit in small print.
+- **Loaded.** The file rows (picture, name, size, Remove; up and down arrows where order matters, plus Add more). Tools with settings show them here with sensible defaults and a primary button that names the action ("Compress PDF", "Split PDF"). Settings with two to four choices are segmented buttons, not drop-downs (`segmentSelects`). Tools with no settings skip this state and run as soon as the file arrives.
+- **Working.** One line saying what is happening, a progress bar when the step count is known, and Cancel, which drops the result.
+- **Done.** A tick, "Saved <name> to your downloads", one line on what changed ("2.1 MB → 640 KB, 70% smaller"), a preview where one makes sense, Save again, Change settings (tools with settings), Start over, and "Do more with this file": up to three next jobs that load the result straight in (never the same job again, never a round trip back to the input format), plus "See every job for this file".
+- **Error.** What went wrong in plain words, one tip, Try again and Start over.
+
+Results never appear in a dark toast over the top bar. The small status pill (`island.js`) now sits at the bottom centre and is only used where the page itself does not show the result (tools not yet on the stage); a page claims the result by cancelling the `whitewash:progress`, `whitewash:done` or `whitewash:fail` event. `island.toast(title)` is for one-word confirmations such as Copied.
+
+Tools that keep their own layout: Write, the PDF editor, invoice, quote and receipt, citations and the resume builder. The other single tools (text and code, image edits, OCR, archives, audio, metadata, data) use the compact header and container but not yet the stage.
 
 ## One-click Humanize
 
 A document gets two writing jobs, never more:
 
-- **Humanize** does everything in one pass: filler, stock AI phrases ("delve into", "it is important to note"), chatbot openers and sign-offs, Markdown bold, hidden characters and smart punctuation. Word, PowerPoint and Excel come back as the same file with every style, table and run kept. PDF, HTML, ODT and EPUB come back as a Word file, and the status pill says why. A one-line summary says what changed ("Fixed 13 AI phrases, 2 hidden characters").
+- **Humanize** does everything in one pass: filler, stock AI phrases ("delve into", "it is important to note"), chatbot openers and sign-offs, Markdown bold, hidden characters and smart punctuation. Word, PowerPoint and Excel come back as the same file with every style, table and run kept. PDF, HTML, ODT and EPUB come back as a Word file, and the result says why. A one-line summary says what changed ("Fixed 13 AI phrases, 2 hidden characters").
 - **Edit** opens the text editor already humanized, where every change can be kept or undone.
 
 Quotes, numbers, URLs and code are never touched.
 
 ## Jobs and results
 
-Beside the job list, a card says what the highlighted job gives you, what it keeps and what it drops. Quick jobs download straight away and report in a status pill at the top of the screen, which also offers "Use it for another job". Anything that needs one more choice (sign, organize pages, protect) opens its tool with the file already loaded.
+Beside the job list, a card says what the highlighted job gives you, what it keeps and what it drops. Quick jobs download straight away and show the Done card in place, with "Do more with this file". Anything that needs one more choice (sign, organize pages, protect) opens its tool with the file already loaded.
 
 ## Look (November 2026, superseded)
 

@@ -5,13 +5,14 @@
 // tools that take it. #pdf, #images and the other section pages are the same
 // page showing one section's grid.
 import { categories, SECTIONS, cardsFor, filterFromHash } from './catalog.js';
-import { fileActions, PICKER_ACCEPT } from './actions.js';
+import { rankJobs, PICKER_ACCEPT } from './actions.js';
 import { actionNote, renderNote } from './notes.js';
 import { dropZone, formatBytes } from './files.js';
 import { detectFormat, FORMATS } from './convert.js';
 import { lastSaved } from './island.js';
 import { icon, flowMark } from './flow.js';
 import { showPreview, hidePreview } from './preview.js';
+import { doneView, fileThumb } from './stage.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text) node.textContent = text; return node; };
@@ -80,14 +81,15 @@ function renderGrid() {
 
 const dedupe = (list) => { const seen = new Set(); return list.filter((c) => !seen.has(c.href) && seen.add(c.href)); };
 
-// One button per one-click job. Groups (like "Pages") become a labelled row.
-function jobButton(option) {
+// The four likeliest jobs are big cards; the rest are small buttons in
+// labelled groups ("More you can do"). Pointing at either shows its note.
+function jobButton(option, mini) {
   const button = document.createElement('button');
-  button.type = 'button'; button.className = 'job' + (option.primary ? ' primary-job' : '');
+  button.type = 'button'; button.className = (mini ? 'job-mini' : 'job') + (option.primary ? ' primary-job' : '');
   const text = document.createElement('span');
-  const title = document.createElement('strong'); title.textContent = option.label;
-  const hint = document.createElement('small'); hint.textContent = option.hint || '';
-  text.append(title, hint);
+  text.append(el('strong', '', option.label));
+  if (mini) { if (option.hint) button.dataset.tip = option.hint; }
+  else text.append(el('small', '', option.hint || ''));
   button.append(icon(option.icon || (option.to ? 'swap' : 'file')), text);
   button.addEventListener('click', () => pick(option));
   const show = (on) => { if (!busy) renderNote($('hub-note'), on ? actionNote(option, files) : null); };
@@ -98,35 +100,43 @@ function jobButton(option) {
   return button;
 }
 
-function renderJobs(actions) {
+function renderJobs({ top, groups, total }) {
   const box = $('hub-jobs');
-  box.replaceChildren();
-  const loose = actions.filter((a) => !a.children);
-  const groups = actions.filter((a) => a.children);
-  const grid = document.createElement('div'); grid.className = 'job-list';
-  grid.append(...loose.map(jobButton));
-  box.append(grid);
-  for (const g of groups) {
-    const h = document.createElement('h3'); h.className = 'job-group'; h.textContent = g.label;
-    const row = document.createElement('div'); row.className = 'job-list';
-    row.append(...g.children.map(jobButton));
-    box.append(h, row);
-  }
+  const grid = el('div', 'job-list job-top');
+  grid.append(...top.map((job, i) => jobButton({ ...job, primary: i === 0 }, false)));
+  box.replaceChildren(grid);
+  if (!total) return;
+  const more = el('section', 'more-jobs'); more.setAttribute('aria-labelledby', 'more-jobs-title');
+  const h = el('h3', 'more-title', 'More you can do (' + total + ')'); h.id = 'more-jobs-title';
+  const list = el('div', 'more-groups');
+  list.append(...groups.map((g) => {
+    const wrap = el('div', 'more-group');
+    const row = el('div', 'more-list');
+    row.append(...g.jobs.map((job) => jobButton(job, true)));
+    wrap.append(el('h4', '', g.label), row);
+    return wrap;
+  }));
+  more.append(h, list);
+  box.append(more);
 }
 
+let thumbUrl = null;
 function refresh() {
   $('hub-error').hidden = true;
   let loaded = files.length > 0;
   if (loaded) {
-    const result = fileActions(files);
-    if (!result.actions.length) {
+    const result = rankJobs(files);
+    if (!result.top.length) {
       $('hub-error').textContent = result.reason; $('hub-error').hidden = false;
       files = []; loaded = false;
     } else {
       const name = files.length === 1 ? files[0].name : files.length + ' files';
       $('hub-file').textContent = name;
       $('hub-file-size').textContent = formatBytes(files.reduce((s, f) => s + f.size, 0)) + (files.length === 1 && detectFormat(files[0]) ? ' · ' + FORMATS[detectFormat(files[0])].name : '');
-      renderJobs(result.actions.map((a, i) => ({ ...a, primary: i === 0 && !!a.humanize })));
+      if (thumbUrl) URL.revokeObjectURL(thumbUrl);
+      const [thumb, url] = fileThumb(files.length === 1 ? files[0] : null, detectFormat(files[0])); thumbUrl = url;
+      $('hub-thumb').replaceChildren(thumb);
+      renderJobs(result);
       $('hub-preview').hidden = files.length !== 1;
     }
   }
@@ -135,6 +145,8 @@ function refresh() {
   $('hub-intro').hidden = loaded;
   $('hub-work').hidden = !loaded;
   $('hub-result').hidden = !finished;
+  $('hub-pick-jobs').hidden = finished;
+  $('hub-busy').hidden = true;
   $('drop-card').classList.toggle('loaded', loaded);
   $('hub-view').classList.toggle('has-file', loaded);
   renderNote($('hub-note'), null);
@@ -169,33 +181,51 @@ export function loadHub(list) {
 
 async function pick(option) {
   if (busy) return;
-  finished = false; $('hub-result').hidden = true; $('hub-error').hidden = true;
+  finished = false; $('hub-result').hidden = true; $('hub-error').hidden = true; $('hub-pick-jobs').hidden = false;
   busy = true; $('hub-work').classList.add('busy');
-  renderNote($('hub-note'), { title: 'Working on it', rows: [['Job', option.label + (option.hint ? ': ' + option.hint : '')]], foot: 'This runs in your browser. Big files can take a minute.' });
-  try { await hooks.run(option, files); } finally { busy = false; $('hub-work').classList.remove('busy'); }
+  renderNote($('hub-note'), null);
+  try { await hooks.run(option, files); } finally { busy = false; $('hub-work').classList.remove('busy'); $('hub-busy').hidden = true; if (!finished) $('hub-pick-jobs').hidden = false; }
+}
+// A job picked elsewhere (a tool's "Do more with this file") runs here.
+export const runJob = (option) => pick(option);
+
+const mine = () => files.length && !$('hub-view').hidden;
+// While a quick job runs, the drop card says what it's doing.
+function onProgress(event) {
+  if (!mine()) return;
+  event.preventDefault();
+  const { title, detail } = event.detail;
+  $('hub-busy-text').textContent = title + (detail && files.length > 1 ? ' · ' + detail : '') + '…';
+  $('hub-busy').hidden = false; $('hub-pick-jobs').hidden = true; $('hub-result').hidden = true;
 }
 
-// The status pill reports every finished job. Keep the last one on the page
-// too, with a way to keep working on the file that just came out.
+// A finished job takes over the drop card: what was saved, Save again, the
+// next jobs for the new file, and a way back to this file's jobs.
 function onDone(event) {
-  if (!files.length || $('hub-view').hidden) return;
+  if (!mine()) return;
+  event.preventDefault();
   const { title, detail, action } = event.detail;
+  const saved = lastSaved();
   finished = true;
   renderNote($('hub-note'), null);
-  $('hub-result-title').textContent = title;
-  $('hub-result-detail').textContent = detail || '';
-  const button = $('hub-result-action');
-  button.hidden = !action;
-  if (action) { button.textContent = action.label; button.onclick = action.run; }
-  $('hub-continue').hidden = !lastSaved();
-  $('hub-result-preview').hidden = !lastSaved();
+  const extra = [];
+  if (action && action.label !== 'Save again') { const b = el('button', 'text-button', action.label); b.type = 'button'; b.addEventListener('click', action.run); extra.push(b); }
+  const back = el('button', 'text-button', 'Pick another job'); back.type = 'button';
+  back.addEventListener('click', () => { finished = false; refresh(); $('hub-jobs').querySelector('button')?.focus(); });
+  extra.push(back);
+  const view = doneView({ name: saved?.name, title, blob: saved?.blob, headline: detail, extra, exclude: files.length === 1 && detectFormat(files[0]) ? ['to-' + detectFormat(files[0])] : [], onStartOver: () => { files = []; finished = false; refresh(); }, startLabel: 'Start over' });
   hidePreview($('hub-preview-box'));
+  $('hub-result').replaceChildren(view.box);
+  $('hub-busy').hidden = true; $('hub-pick-jobs').hidden = true;
   $('hub-result').hidden = false;
+  view.title.focus({ preventScroll: true });
 }
 function onFail(event) {
-  if (!files.length || $('hub-view').hidden) return;
+  if (!mine()) return;
+  event.preventDefault();
   renderNote($('hub-note'), null);
-  $('hub-error').textContent = event.detail.detail || event.detail.title; $('hub-error').hidden = false;
+  $('hub-busy').hidden = true; $('hub-pick-jobs').hidden = false;
+  $('hub-error').textContent = (event.detail.detail || event.detail.title) + ' Try another job, or another file.'; $('hub-error').hidden = false;
 }
 
 // Arrow keys move between cards in the grid, like a spreadsheet.
@@ -225,16 +255,12 @@ export function initHub(options) {
     if (!$('hub-preview-box').hidden) { hidePreview($('hub-preview-box')); return; }
     if (files.length === 1) showPreview($('hub-preview-box'), files[0]);
   });
-  $('hub-result-preview').addEventListener('click', () => { const saved = lastSaved(); if (saved) showPreview($('hub-preview-box'), new File([saved.blob], saved.name, { type: saved.blob.type }), { title: 'Result' }); });
   $('hub-clear').addEventListener('click', () => { files = []; finished = false; refresh(); });
-  $('hub-continue').addEventListener('click', () => {
-    const out = lastSaved();
-    if (out) loadHub([new File([out.blob], out.name, { type: out.blob.type })]);
-  });
   $('hub-input').addEventListener('change', () => { const list = [...$('hub-input').files]; $('hub-input').value = ''; if (list.length) loadHub(list); });
   $('hub-tools').addEventListener('keydown', gridKeys);
   document.addEventListener('whitewash:done', onDone);
   document.addEventListener('whitewash:fail', onFail);
+  document.addEventListener('whitewash:progress', onProgress);
   dropZone($('hub-view'), (list) => { pending = null; loadHub(list); });
 }
 

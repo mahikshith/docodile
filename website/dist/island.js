@@ -1,5 +1,8 @@
 import { note } from './log.js';
-// The status pill that drops in at the top of the screen while a file is worked on.
+// The small status pill at the bottom of the screen. A page that shows the
+// job itself (the homepage drop card, a tool's stage) claims the progress,
+// done and fail events by calling preventDefault, and the pill stays hidden:
+// the pill is only for pages that have no place of their own for the result.
 const $ = (id) => document.getElementById(id);
 let timer, saved = null;
 
@@ -34,22 +37,26 @@ function show(state, title, detail = '') {
   $('island-action').hidden = true;
   $('island-next').hidden = true;
   if (wasHidden && !reduced() && box.animate) {
-    box.animate([{ transform: 'translate(-50%, -24px) scale(.86)', opacity: 0 }, { transform: 'translate(-50%, 0) scale(1)', opacity: 1 }],
-      { duration: 420, easing: 'cubic-bezier(.2, 1.3, .4, 1)' });
+    box.animate([{ transform: 'translate(-50%, 12px)', opacity: 0 }, { transform: 'translate(-50%, 0)', opacity: 1 }],
+      { duration: 200, easing: 'cubic-bezier(.2, .8, .2, 1)' });
   }
 }
 
+// Lets a page show the job in place. Returns true when a page took it.
+const claimed = (name, detail) => !document.dispatchEvent(new CustomEvent(name, { detail, cancelable: true }));
+
 export function progress(title, detail, fraction = null) {
-  show('working', title, detail);
   mark('working');
+  if (claimed('whitewash:progress', { title, detail, fraction })) { if (!$('island').hidden) hide(); return; }
+  show('working', title, detail);
   $('island-bar').style.setProperty('--progress', fraction === null ? '35%' : Math.round(fraction * 100) + '%');
   $('island-bar').classList.toggle('indeterminate', fraction === null);
 }
 
 export function done(title, detail, action) {
-  show('done', title, detail);
   mark('done');
-  document.dispatchEvent(new CustomEvent('whitewash:done', { detail: { title, detail, action } }));
+  if (claimed('whitewash:done', { title, detail, action })) { hide(); return; }
+  show('done', title, detail);
   $('island-bar').style.setProperty('--progress', '100%');
   $('island-bar').classList.remove('indeterminate');
   if (action) {
@@ -64,9 +71,15 @@ export function done(title, detail, action) {
 }
 
 export function fail(title, detail) {
-  show('failed', title, detail);
   mark('failed');
-  document.dispatchEvent(new CustomEvent('whitewash:fail', { detail: { title, detail } }));
+  if (claimed('whitewash:fail', { title, detail })) { hide(); return; }
+  show('failed', title, detail);
+}
+
+// A tiny confirmation such as "Copied", gone after a moment.
+export function toast(title) {
+  show('done', title, '');
+  timer = setTimeout(hide, 2600);
 }
 
 export function hide() {
@@ -74,7 +87,7 @@ export function hide() {
   const box = $('island');
   if (box.hidden) return;
   if (reduced() || !box.animate) { box.hidden = true; return; }
-  box.animate([{ opacity: 1 }, { transform: 'translate(-50%, -16px) scale(.92)', opacity: 0 }], { duration: 220, easing: 'ease-in' })
+  box.animate([{ opacity: 1 }, { transform: 'translate(-50%, 8px)', opacity: 0 }], { duration: 160, easing: 'ease-in' })
     .finished.then(() => { box.hidden = true; }, () => { box.hidden = true; });
 }
 

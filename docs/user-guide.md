@@ -37,16 +37,17 @@ This guide explains every tool: what it does, how to use it, an example, what yo
 ### How to use any tool
 
 1. **Open the tool.** Drop a file on the homepage and pick a job, search for it, or pick it from **Tools** in the top bar or the **All tools** page.
-2. **Give it your file.** Press the big button at the top of the tool's page (it says what it wants, such as "Choose a PDF"), or drag the file onto the page. Many tools start working as soon as the file lands.
-3. **Save the result.** When the job is done, the file goes to your downloads, or you press the tool's save button. A green card says what was saved. Your original file is never changed.
+2. **Give it your file.** Press the big button in the middle of the tool's page (it says what it wants, such as "Choose a PDF"), or drag the file onto the page. The file shows as a row with its name, size and a Remove button.
+3. **Check the settings and press the button.** A tool with settings shows them with sensible choices already made, and a button that names the job, such as "Compress PDF". A tool with nothing to set starts as soon as the file lands.
+4. **Save the result.** The same card shows a green tick and "Saved … to your downloads", with the size before and after where that matters. "Save again" downloads it once more, "Start over" clears the page, and tools with settings offer "Change settings" to try again on the same file. Your original file is never changed.
 
-After any save, **Use it for another job** loads the new file straight into the next tool. For example, you can turn a Word file into a PDF, then add a password to that PDF, without downloading and choosing the file again. The same button is on the small status pill at the top of the screen.
+Under the result, **Do more with this file** offers the three likeliest next jobs for the new file (a PDF that came out of Word to PDF can be compressed, edited or signed next). "See every job for this file" loads it on the homepage with all its jobs, the same as **Use it for another job**. You never download and choose the file again. While a job runs, a bar shows how far it has got, with Cancel where stopping makes sense. If a job fails, the card says why in a sentence and what to try.
 
-"Change file" swaps the file you are working on. "Start over" clears it.
+Beside the card, **What you get** says what the job gives you, what it keeps and what it drops, one line each; "More detail" opens the full notes.
 
 ### Three ways in
 
-1. **Drop a file.** Drop it on the big box at the top of the homepage (or anywhere on the page), or click "Choose a file". On a phone, "Take a photo" uses the camera. The box turns into a list of one-click jobs for that file: the main ones first, then rows such as Convert, Pages, Secure and Fix. Point at a job to see what you get, what is kept and what is dropped. Click it and the result goes to your downloads. The tools below narrow to every tool that takes that kind of file.
+1. **Drop a file.** Drop it on the big box at the top of the homepage (or anywhere on the page), or click "Choose a file". On a phone, "Take a photo" uses the camera. The box shows the file, then the four likeliest jobs for that kind of file as big cards (for a PDF: Compress, Convert to Word, Edit and Sign; for a Word file: Convert to PDF, Edit as a document, Humanize and Convert to Markdown; for a photo: Convert, Compress, Resize and Read the text). Under them, "More you can do" lists the rest in small groups such as Convert, Pages, Edit and write, Protect and Fix. Point at a job to see what you get, what is kept and what is dropped. Click it: a quick job runs in the same box and the result goes to your downloads, and a job that needs choices opens its tool with the file loaded. The tools below narrow to every tool that takes that kind of file.
 2. **Search.** Click the search box in the top bar (or the one on the homepage), or press Ctrl K (⌘ K on a Mac) or `/` on any page. Type what you want in your own words: "photo to text", "make my pdf smaller", "cite a website", "iphone photo to jpg". Word order doesn't matter, small words like "how do I" are ignored, and one typo is forgiven. Enter opens the top result; the arrow keys move through the list. Before you type, it shows the last three tools you opened (kept only in this browser) and the popular ones. If nothing matches, it offers the closest tools and a link to all of them.
 3. **Browse.** **Tools** in the top bar opens a panel with each section (PDF, Convert, Images, Writing and resume, Audio and video, Text and code) plus two shortcuts, Scan and read text and Invoices. Each shows five popular tools and a link to the rest. **All tools** lists every tool on one page, with a box that narrows the list as you type. Each tool starts with a small picture of what goes in and what comes out: two PDFs, an arrow and one PDF means "several files become one".
 
@@ -170,7 +171,7 @@ Keep the tab open and in front while a big job runs. Phones may pause tabs in th
 
 Most PDF tools work the same way. Press the button at the top of the page ("Choose a PDF") or drop the file on the page. Set the options, then press the tool's main button. The page says what was saved, and "Save again" downloads it once more. A job that makes several files saves them together in one ZIP.
 
-Some tools start as soon as the file lands, with sensible settings: Compress a PDF, Optimise a PDF for the web, Repair a PDF, PDF to images, Save the pictures from a PDF, Reverse page order, Remove blank pages, Flatten a form, Remove comments and highlights and Make a PDF safe to open. Change a setting afterwards and press "Redo with these settings".
+Tools with nothing to set start as soon as the file lands: Optimise a PDF for the web, Repair a PDF, Save the pictures from a PDF, Reverse page order, Remove blank pages, Flatten a form, Make it black and white and Humanize a PDF. Every other tool shows its settings first, already set to the usual choice, and waits for its button, so you see what will happen before anything is saved. After a job, "Change settings" goes back to the same file to try again.
 
 Things that apply to every PDF tool:
 
@@ -387,8 +388,9 @@ Tucks other files inside a PDF, or saves the ones already in it.
 
 Shrinks the photos inside a PDF so it is small enough to email. Text stays sharp.
 
-1. Choose the PDF. It starts with Strength on "Balanced · good for email".
-2. If you want, pick "Light · photos stay sharp" or "Strong · smallest, softer photos" and press "Redo with these settings".
+1. Choose the PDF. Strength is set to Balanced (good for email).
+2. If you want, pick Light (photos stay sharp) or Strong (smallest, softer photos), then press "Compress PDF".
+3. The card shows the size before and after. "Change settings" tries another strength on the same file.
 
 **Example.** A 28 MB PDF of a house survey with photos will not attach to an email. Choose it, and `survey-compressed.pdf` comes out at a few MB. The summary gives the size before and after and how many photos were shrunk.
 
@@ -555,8 +557,8 @@ Makes one slide per PDF page, with the text as boxes you can edit.
 
 Saves each page as a picture.
 
-1. Choose the PDF. Every page is saved straight away as a JPG at High sharpness.
-2. To change it, pick Save as (JPG or PNG) or Sharpness (High, Normal or Print) and press "Redo with these settings".
+1. Choose the PDF. Save as is set to JPG and Sharpness to High.
+2. Change them if you want (PNG; Normal or Print), then press "Save pages as images".
 
 **Example.** You want to post page 2 of a flyer on social media. Convert, open the ZIP, and use `flyer-page-2.jpg`.
 
@@ -793,8 +795,8 @@ Bakes a form's answers into the page so nobody can change them.
 
 Strips notes, highlights and drawings that people added to a PDF.
 
-1. Choose the PDF. It starts at once.
-2. "Keep links" is ticked. Untick it and press "Redo with these settings" to take links out too.
+1. Choose the PDF.
+2. "Keep links" is ticked. Untick it to take links out too, then press "Remove markup".
 
 **Example.** Before sending a contract to the other side, remove your team's sticky notes and highlights. If there is nothing to remove, the page says so.
 
@@ -868,8 +870,8 @@ Strips hidden details (location, camera, author, software, edit history, AI labe
 
 Removes scripts, auto-run actions and hidden attachments from a PDF you do not trust.
 
-1. Choose the PDF. It starts at once.
-2. "Also remove title, author and app details" is ticked. Tick "Also remove web links" and press "Redo with these settings" to take links out too.
+1. Choose the PDF.
+2. "Also remove title, author and app details" is ticked. Tick "Also remove web links" to take links out too, then press "Make it safe".
 
 - **Removes:** JavaScript, actions that run when the file opens, launch and submit actions, and attached files.
 - **You get:** `yourfile-safe.pdf`. The summary lists what was removed, or says nothing risky was found (and saves a clean copy anyway).
@@ -901,10 +903,12 @@ More in [Working offline](#working-offline).
 
 Turns a file into another format: Word, PDF, Markdown, Excel, EPUB, pictures, sound and more. About 250 routes in all.
 
-1. Under "1. What kind of file do you have?", pick the format, or drop a file anywhere on the page.
-2. Under "2. Pick what it becomes", every format it can become shows as a button. Point at one to see what you get, what is kept and what is dropped.
+The page reads as a sentence: "Convert your file to any format", and fills in as you go.
+
+1. Drop a file anywhere on the page, or press "Choose a file". No file in hand yet? Pick its format from the eight common ones beside the box, or press "All 52 formats" for the full list with a filter (type "epub" or "iphone").
+2. The file (or the format) shrinks to one row with a Change button, and "Pick what it becomes" shows every format it can become as a card, with a line on why you'd pick it. The most used come first, larger. Point at a card to see what you get, what is kept and what is dropped (on a phone, the card says what it keeps).
 3. Click it. With no file chosen yet, the file picker opens and the file converts as soon as you choose it.
-4. A preview shows your file and then the result. "Save again" downloads it again; "Another file" converts a different one.
+4. The result shows in the same card with a preview beside it. "Save again" downloads it again; "Convert another" starts over.
 
 **Example.** A friend sent a book as an EPUB, and you want to print a chapter. Drop the EPUB, click PDF, and you get a clean PDF.
 
@@ -1136,9 +1140,9 @@ The tools that change how a picture looks (crop, rotate, watermark, blur, looks,
 
 Turns JPG, PNG and WebP pictures into each other, a whole batch at once.
 
-1. Choose or drop the pictures. They are converted straight away, to WebP to start.
-2. Change Save as (JPG, PNG, WebP or Same as original) or Quality, and they are done again.
-3. Press "Download", or "Download all (.zip)" for several.
+1. Choose or drop the pictures. Each one shows as a row with a small picture of it; add more or remove any.
+2. Pick Save as (JPG, PNG, WebP or Same as original; WebP to start) and Quality.
+3. Press "Convert images". One picture saves as it is; several come in one ZIP. "Change settings" tries again with the same pictures.
 
 **Example.** A website wants JPG, but your phone saved HEIC. Choose the photos, set Save as to JPG, and download them all in one ZIP.
 
@@ -1149,9 +1153,9 @@ Turns JPG, PNG and WebP pictures into each other, a whole batch at once.
 
 Makes photos and PNGs much smaller, using the MozJPEG and OxiPNG methods.
 
-1. Choose JPG, PNG or WebP pictures. They are made smaller straight away, at up to 2,560 px on the longest side.
-2. Change Longest side, Save as or Quality, or type a limit in "Aim for under" (KB), and they are done again. Each result shows its size before and after.
-3. Press "Download" or "Download all (.zip)".
+1. Choose JPG, PNG or WebP pictures. Longest side is set to 2,560 px.
+2. Change Longest side, Save as or Quality if you want, or type a limit in "Aim for under" (KB).
+3. Press "Compress images". The card shows the size before and after; several pictures come in one ZIP.
 
 **Example.** A visa form says "photo, JPG, under 200 KB". Type 200 in "Aim for under". You get the best-quality JPG that fits, made smaller in pixels only if it has to be. If it still cannot fit, the page says how close it got.
 
@@ -1161,9 +1165,9 @@ Makes photos and PNGs much smaller, using the MozJPEG and OxiPNG methods.
 
 Makes pictures smaller in pixels (and so in file size).
 
-1. Choose the pictures. They are resized straight away so the Longest side is 1,600 px.
-2. Type another Longest side, or change Save as or Quality, and they are done again.
-3. Press "Download" or "Download all (.zip)".
+1. Choose the pictures. Longest side is set to 1,600 px.
+2. Type another Longest side, or change Save as or Quality, if you want.
+3. Press "Resize images". Several pictures come in one ZIP.
 
 **Example.** Twenty holiday photos of 4,000 px are too big to share. Resize them to 1,600 px and they stay sharp on any screen at a fraction of the size.
 

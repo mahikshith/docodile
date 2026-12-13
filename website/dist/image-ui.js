@@ -1,6 +1,9 @@
 import { convertImage, compressToSize, formatBytes, uniqueNames } from './images.js';
 import { replaceEntry, writeZip } from './office-zip.js';
+import { dropZone } from './files.js';
 import * as island from './island.js';
+import { createStage, segmentSelects } from './stage.js';
+import { fileKind } from './actions.js';
 
 const $ = (id) => document.getElementById(id);
 let active = null, sources = [], results = [], generation = 0;
@@ -23,21 +26,26 @@ function settings() {
   };
 }
 
+let away = false;
 export function showImages(tool) {
-  if (!tool) { generation++; return; }
+  if (!tool) { if (active && !away) { away = true; generation++; } return; }
+  if (away && ['done', 'error', 'working'].includes(stage.state)) { sources = []; results = []; stage.empty(); }
+  away = false;
   if (active?.id !== tool.id) {
     const preset = PRESETS[tool.id];
-    sources = []; results = [];
+    sources = []; results = []; stage.empty();
     $('image-format').value = preset.format;
     $('image-longest').value = preset.longest || 1600;
     $('image-quality').value = preset.quality || 88; $('image-quality-value').textContent = $('image-quality').value;
-    $('image-output').hidden = true; $('image-error').hidden = true;
+    $('image-error').hidden = true;
     for (const field of ['format', 'size', 'quality', 'target']) $('image-' + field + '-field').hidden = !preset.fields.includes(field);
   }
   active = tool;
   $('image-title').textContent = tool.title;
   $('image-description').textContent = tool.description;
-  $('image-pick').textContent = sources.length ? 'Choose different images' : tool.action;
+  $('image-pick').textContent = tool.action;
+  syncSegments();
+  render();
 }
 
 async function convertAll(files, options, onStep) {
@@ -74,41 +82,47 @@ function summary(items) {
   return formatBytes(before) + ' → ' + formatBytes(after) + (change > 0 ? ' (' + change + '% smaller)' : change < 0 ? ' (' + -change + '% bigger)' : '');
 }
 
-// Changing a setting re-runs the batch. Leaving a field fires that change on
-// the same click that hits Download, so Download waits for the run instead of
-// being disabled under the pointer.
-let running = null, skipped = 0;
-function run() { running = convertBatch(); return running; }
+// Add images, check the settings, then press the button that names the job.
+const RUN = { 'image-convert': 'Convert images', 'image-resize': 'Resize images', 'image-compress': 'Compress images', 'image-clean': 'Clean images' };
+const WORD = { 'image-convert': 'Converting', 'image-resize': 'Resizing', 'image-compress': 'Compressing', 'image-clean': 'Cleaning' };
+let skipped = 0;
+const stage = createStage($('image-stage'), { onStartOver: () => { sources = []; results = []; render(); }, onPick: () => $('image-input').click() });
+const syncSegments = segmentSelects($('image-stage').querySelector('.image-settings'));
+
+function render() {
+  stage.files(sources.map((file, i) => ({ file, onRemove: () => { sources.splice(i, 1); render(); } })), { onAdd: () => $('image-input').click(), addLabel: 'Add more images' });
+  if (active) $('image-run').textContent = sources.length > 1 || active.id !== 'image-convert' ? RUN[active.id] : 'Convert image';
+  if (['empty', 'loaded', 'error'].includes(stage.state)) { if (sources.length) stage.loaded(); else stage.empty(); }
+}
 
 async function convertBatch() {
   if (!sources.length || !active) return;
   const version = ++generation;
   $('image-error').hidden = true;
-  $('image-summary').textContent = 'Working…';
-  $('image-output').hidden = false;
-  $('image-download').disabled = !results.length;
+  const word = WORD[active.id] || 'Working on';
+  stage.working(word + '…', 0, () => { generation++; stage.loaded(); });
   const { done, failed } = await convertAll(sources, settings(), (i) => {
-    if (version === generation) $('image-summary').textContent = 'Working on ' + (i + 1) + ' of ' + sources.length + '…';
+    if (version === generation) stage.working(word + (sources.length > 1 ? ' ' + (i + 1) + ' of ' + sources.length : '') + '…', i / sources.length);
   });
   if (version !== generation) return;
   results = done;
-  $('image-results').replaceChildren(...done.map((item) => {
-    const row = document.createElement('li');
-    const name = document.createElement('strong'); name.textContent = item.name;
-    const detail = document.createElement('span'); detail.textContent = item.width + ' × ' + item.height + ' · ' + formatBytes(item.before) + ' → ' + formatBytes(item.blob.size);
-    row.append(name, detail); return row;
-  }));
-  $('image-summary').textContent = done.length ? (done.length === 1 ? '1 image ready' : done.length + ' images ready') + ' · ' + summary(done) : 'Nothing converted';
-  $('image-download').disabled = !done.length;
-  $('image-download').textContent = done.length > 1 ? 'Download all (.zip)' : 'Download';
   const notes = [...failed, ...(skipped ? ['Only the first 50 images were used; ' + skipped + ' more were left out.'] : [])];
-  if (notes.length) { $('image-error').textContent = notes.join(' '); $('image-error').hidden = false; }
+  if (!done.length) { stage.error(failed[0] || 'Nothing could be converted.', { tip: 'Try a JPG or PNG, or pick another format.', retry: { label: 'Back to your images' } }); return; }
+  const file = await bundle(done);
+  island.saveBlob(file.blob, file.name);
+  const one = done[0];
+  stage.done({ name: file.name, blob: file.blob, headline: summary(done), detail: [done.length === 1 ? one.width + ' × ' + one.height + ' px' : done.length + ' images in one ZIP', ...notes].join('. '), adjust: true });
 }
 
 export function loadImages(files) {
-  sources = files.slice(0, 50); skipped = Math.max(0, files.length - 50); results = [];
-  $('image-pick').textContent = 'Choose different images';
-  run();
+  const images = files.filter((file) => fileKind(file) === 'image');
+  if (!images.length) { stage.error('That isn’t a picture this tool can read.', { tip: 'Pick JPG, PNG, WebP, GIF, BMP, AVIF or HEIC images.' }); return; }
+  if (['done', 'error'].includes(stage.state)) sources = [];
+  sources = sources.concat(images).slice(0, 50); skipped = Math.max(0, images.length - 50); results = [];
+  $('image-error').textContent = images.length < files.length ? 'Only images can go in. Skipped the rest.' : '';
+  $('image-error').hidden = images.length === files.length;
+  if (stage.state !== 'loaded') stage.loaded();
+  render();
 }
 
 // One-step conversion from the homepage: convert, download, report in the status pill.
@@ -125,15 +139,7 @@ export async function quickConvert(files, action) {
 }
 
 $('image-pick').addEventListener('click', () => $('image-input').click());
-$('image-again').addEventListener('click', () => $('image-input').click());
-$('image-input').addEventListener('change', () => { loadImages([...$('image-input').files]); $('image-input').value = ''; });
-for (const id of ['image-format', 'image-longest', 'image-quality', 'image-target']) $(id).addEventListener('change', run);
+$('image-input').addEventListener('change', () => { const list = [...$('image-input').files]; $('image-input').value = ''; if (list.length) loadImages(list); });
 $('image-quality').addEventListener('input', () => { $('image-quality-value').textContent = $('image-quality').value; });
-$('image-download').addEventListener('click', async () => {
-  await running;
-  if (!results.length) return;
-  const file = await bundle(results);
-  island.saveBlob(file.blob, file.name);
-});
-$('image-view').addEventListener('dragover', (event) => { if ([...event.dataTransfer.types].includes('Files')) event.preventDefault(); });
-$('image-view').addEventListener('drop', (event) => { event.preventDefault(); loadImages([...event.dataTransfer.files]); });
+$('image-run').addEventListener('click', convertBatch);
+dropZone($('image-view'), loadImages);

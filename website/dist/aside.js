@@ -4,6 +4,42 @@
 import { categoryOf, allCards, readFlow } from './catalog.js';
 import { USE_CASES, stepLink } from './usecases.js';
 import { flowMark } from './flow.js';
+import { toolNote } from './notes.js';
+
+const el = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; };
+
+// "What you get": You get, Keeps and Drops, one line each, with a More detail
+// button that opens the full text in place. `full` shows it all at once.
+export function noteBlock(note, { full = false, heading = 'What you get' } = {}) {
+  const box = el('section', 'what-you-get');
+  if (!note) return box;
+  const h = el('h2', '', heading);
+  const list = el('dl');
+  for (const [label, text] of note.rows) list.append(el('dt', '', label), el('dd', '', text));
+  box.append(h, list);
+  const long = note.rows.some(([, text]) => text.length > 44);
+  if (!full && long) {
+    box.classList.add('trimmed');
+    const more = el('button', 'link-button more-detail', 'More detail'); more.type = 'button'; more.setAttribute('aria-expanded', 'false');
+    more.addEventListener('click', () => { const open = box.classList.toggle('trimmed'); more.setAttribute('aria-expanded', String(!open)); more.textContent = open ? 'More detail' : 'Less detail'; });
+    box.append(more);
+  }
+  return box;
+}
+
+// "Often next": up to three rows with their pictures.
+export function linksBlock({ title, items }) {
+  const box = el('section', 'aside-links');
+  if (!items.length) return box;
+  const ul = el('ul');
+  ul.append(...items.map((item) => {
+    const li = el('li'); const a = el('a'); a.href = item.href;
+    if (item.tip) a.dataset.tip = item.tip;
+    a.append(flowMark(item.flow, item.icon), el('span', '', item.title)); li.append(a); return li;
+  }));
+  box.append(el('h2', '', title), ul);
+  return box;
+}
 
 const LIMIT = 3;
 
@@ -41,21 +77,8 @@ export function drawAside(view, tool) {
     const panels = view.querySelectorAll(':scope > .panel');
     panels[panels.length - 1].after(aside);
   }
-  const { title, items } = asideLinks(tool.id);
-  const parts = [];
-  if (items.length) {
-    const h = document.createElement('h2'); h.textContent = title;
-    const ul = document.createElement('ul');
-    ul.append(...items.map((item) => {
-      const li = document.createElement('li');
-      const a = document.createElement('a'); a.href = item.href;
-      if (item.tip) a.dataset.tip = item.tip;
-      const name = document.createElement('span'); name.textContent = item.title;
-      a.append(flowMark(item.flow, item.icon), name); li.append(a); return li;
-    }));
-    parts.push(h, ul);
-  }
-  const safe = document.createElement('p'); safe.className = 'aside-safe'; safe.textContent = 'Runs on this device. Nothing is uploaded.';
-  aside.replaceChildren(...parts, safe);
+  const safe = el('p', 'aside-safe', 'Runs on this device. Nothing is uploaded.');
+  const note = toolNote(tool);
+  aside.replaceChildren(...(note ? [noteBlock(note)] : []), linksBlock(asideLinks(tool.id)), safe);
   aside.hidden = false;
 }

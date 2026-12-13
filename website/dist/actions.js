@@ -1,6 +1,7 @@
 // Which one-click jobs make sense for a set of files. Works with or without file
 // names, because a browser only reveals MIME types while a drag is in progress.
 import { detectFormat, targets, FORMATS } from './convert.js';
+import { benefit } from './convert-pick.js';
 
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp', 'image/avif'];
 export const PICKER_ACCEPT = '.txt,.md,.markdown,.tex,.html,.htm,.docx,.pptx,.xlsx,.odt,.ods,.epub,.pdf,.csv,.tsv,.json,.srt,.vtt,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif,.svg,.mp3,.wav,.flac,.ogg,.opus,.m4a,.aac,.weba,.mp4,.m4v,.mov,.mkv,.webm,.zip,.7z,.rar,.tar,.tgz,.gz,.bz2,.xz,.bib,.ris';
@@ -63,7 +64,7 @@ const PDF_LAYERED = () => [
 ];
 
 // Icons for the job buttons.
-const ICONS = { humanize: 'sparkle', edit: 'edit', 'invoice-excel': 'table', 'edit-pdf': 'edit', wipe: 'shield', compress: 'compress', squeeze: 'compress', resize: 'resize', zip: 'archive', open: 'archive', merge: 'merge', 'to-pdf': 'file', 'to-docx': 'file', ocr: 'eye', more: 'plus', convert: 'swap', organize: 'grid', split: 'split', numbers: 'hash', watermark: 'stamp', sign: 'pen', protect: 'lock', unlock: 'unlock', repair: 'wrench', 'to-images': 'image', 'to-jpg': 'image', 'to-png': 'image', 'to-webp': 'image' };
+const ICONS = { humanize: 'sparkle', edit: 'edit', 'invoice-excel': 'table', 'edit-pdf': 'edit', wipe: 'shield', compress: 'compress', squeeze: 'compress', resize: 'resize', zip: 'archive', open: 'archive', merge: 'merge', 'to-pdf': 'file', 'to-docx': 'file', ocr: 'eye', more: 'plus', convert: 'swap', organize: 'grid', split: 'split', numbers: 'hash', watermark: 'stamp', sign: 'pen', protect: 'lock', unlock: 'unlock', repair: 'wrench', 'to-images': 'image', 'to-jpg': 'image', 'to-png': 'image', 'to-webp': 'image', 'write-doc': 'edit', cut: 'split', volume: 'audio', 'to-mp3': 'audio', 'to-m4a': 'audio', 'to-wav': 'audio' };
 const withIcons = (list) => list.map((a) => ({ ...a, icon: a.icon || ICONS[a.id] || (a.to || a.convert ? 'swap' : undefined), ...(a.children ? { children: withIcons(a.children) } : {}) }));
 
 // More than eight options: put the conversions in their own "Convert" row.
@@ -124,4 +125,75 @@ function rawActions(files) {
   const options = targets(formats[0]);
   if (!options.length) return { actions: [], reason: 'There’s no tool for this file type yet.' };
   return { actions: [...options.slice(0, 8).map((f) => to(f)), ...(WIPEABLE.includes(formats[0]) ? [wipe] : []), more], kind: formats[0] };
+}
+
+// ---------- Drop routing: the four likeliest jobs, then the rest by kind ----------
+// After a drop the homepage shows four big jobs picked for the kind of file
+// (a PDF: Compress, Convert to Word, Edit, Sign) and lists everything else in
+// small groups. Humanize leads only for text-heavy files (plain text,
+// Markdown); for a Word file it is third, for a PDF it sits under Edit.
+const EXTRA = {
+  'write-doc': tool('write-doc', 'Edit as a document', 'Open it in the document editor', 'write'),
+  sign: tool('sign', 'Sign', 'Draw your signature on it', 'pdf-sign'),
+  cut: tool('cut', 'Cut', 'Keep just the part you want', 'audio-cut'),
+  volume: tool('volume', 'Louder or quieter', 'Fix a recording that’s too quiet', 'audio-volume'),
+};
+const TOP = {
+  pdf: ['compress', 'to-docx', 'edit-pdf', 'sign'],
+  pdfs: ['merge', 'to-docx', 'wipe', 'zip'],
+  docx: ['to-pdf', 'write-doc', 'humanize', 'to-md'],
+  pptx: ['to-pdf', 'to-docx', 'humanize', 'to-md'],
+  xlsx: ['to-pdf', 'to-csv', 'to-json', 'wipe'],
+  txt: ['humanize', 'edit', 'to-pdf', 'to-docx'],
+  md: ['humanize', 'edit', 'to-pdf', 'to-docx'],
+  html: ['to-pdf', 'to-docx', 'humanize', 'edit'], odt: ['to-pdf', 'to-docx', 'humanize', 'edit'], epub: ['to-pdf', 'to-docx', 'humanize', 'edit'],
+  image: ['more', 'squeeze', 'resize', 'ocr'],
+  heic: ['to-jpg', 'more', 'squeeze', 'ocr'],
+  images: ['to-pdf', 'squeeze', 'more', 'resize'],
+  audio: ['to-mp3', 'cut', 'volume', 'more'],
+  mp3: ['to-wav', 'cut', 'volume', 'more'],
+  video: ['to-mp3', 'to-m4a', 'wipe', 'more'],
+};
+const GROUPS = [['convert', 'Convert'], ['pages', 'Pages'], ['edit', 'Edit and write'], ['shrink', 'Shrink and resize'], ['protect', 'Protect'], ['fix', 'Fix'], ['other', 'Other']];
+const GROUP_OF = { more: 'convert', 'to-pdf': 'convert', 'to-images': 'convert', 'invoice-excel': 'convert', zip: 'convert', open: 'convert', organize: 'pages', split: 'pages', numbers: 'pages', watermark: 'pages', merge: 'pages', humanize: 'edit', edit: 'edit', 'edit-pdf': 'edit', 'write-doc': 'edit', cut: 'edit', volume: 'edit', compress: 'shrink', squeeze: 'shrink', resize: 'shrink', sign: 'protect', protect: 'protect', unlock: 'protect', wipe: 'protect', ocr: 'fix', repair: 'fix', cite: 'other' };
+// Short labels read badly on their own, so these say what the job does.
+const LABEL = { edit: 'Edit the text', ocr: 'Read the text', 'images-to-pdf': 'Make a PDF', 'to-images': 'Pages as JPG', zip: 'Pack into a ZIP', wipe: 'Wipe hidden info' };
+const TOP_LABEL = { ...LABEL, 'edit-pdf': 'Edit', 'to-images': 'Convert to JPG' };
+const labelKey = (job) => job.tool === 'images-to-pdf' ? 'images-to-pdf' : job.id;
+export const jobGroup = (job) => GROUP_OF[job.id] || (job.to || job.convert ? 'convert' : 'other');
+
+// Which list of top jobs fits these files.
+export function topKey(files) {
+  const formats = files.map(detectFormat);
+  if (!formats.length || formats.includes(null)) return null;
+  const same = new Set(formats).size === 1 ? formats[0] : null;
+  if (formats.every((f) => IMAGES.includes(f))) return files.length > 1 ? 'images' : same === 'heic' ? 'heic' : 'image';
+  if (files.length > 1) return same === 'pdf' ? 'pdfs' : null;
+  if (same === 'mp3') return 'mp3';
+  if (AUDIO.includes(same)) return 'audio';
+  if (VIDEO.includes(same)) return 'video';
+  return Object.hasOwn(TOP, same) ? same : null;
+}
+
+// { top: [job × up to 4], groups: [{ id, label, jobs }], total, reason }.
+export function rankJobs(files) {
+  const result = fileActions(files);
+  if (!result.actions.length) return { top: [], groups: [], total: 0, reason: result.reason };
+  const flat = result.actions.flatMap((a) => a.children || [a]);
+  const key = topKey(files);
+  const find = (id) => flat.find((a) => a.id === id) || (EXTRA[id] && { ...EXTRA[id], icon: ICONS[id] || 'file' });
+  let top = (key ? TOP[key] : []).map(find).filter(Boolean);
+  for (const job of flat) if (top.length < 4 && job.id !== 'more' && !top.some((t) => t.id === job.id)) top.push(job);
+  // Big cards say the whole job ("Convert to Word"); "More" means the converter.
+  // "Convert to Markdown / Convert to Markdown" says nothing: say why instead.
+  const from = files.length === 1 ? detectFormat(files[0]) : null;
+  const why = (job) => job.to && from && /^Convert to /.test(job.hint || '') ? { ...job, hint: benefit(from, job.to) } : job;
+  top = top.map(why);
+  top = top.slice(0, 4).map((job) => job.id === 'more' ? { ...job, icon: 'swap', label: 'Convert', hint: key === 'video' ? 'Save the sound in another format' : 'Every format it can become' }
+    : { ...job, label: TOP_LABEL[labelKey(job)] || (job.to || job.convert ? 'Convert to ' + job.label : job.label) });
+  const extras = Object.keys(EXTRA).filter((id) => key && TOP[key].includes(id)).map(find);
+  const rest = [...flat, ...extras].filter((job, i, all) => !top.some((t) => t.id === job.id) && all.findIndex((j) => j.id === job.id) === i);
+  const named = (j) => { const job = why(j); return  job.id === 'more' ? { ...job, icon: 'swap', label: 'Every format', hint: 'Open the converter' } : LABEL[labelKey(job)] ? { ...job, label: LABEL[labelKey(job)] } : job; };
+  const groups = GROUPS.map(([id, label]) => ({ id, label, jobs: rest.filter((job) => jobGroup(job) === id).map(named) })).filter((g) => g.jobs.length);
+  return { top, groups, total: rest.length, kind: result.kind };
 }

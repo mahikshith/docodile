@@ -5,7 +5,7 @@ import { flowMark } from './flow.js';
 import { readTextFile } from './uploads.js';
 import { showOffice, loadOfficeFile } from './office-ui.js';
 import { showImages, loadImages, quickConvert } from './image-ui.js';
-import { initHub, showHub, loadHub } from './hubs.js';
+import { initHub, showHub, loadHub, runJob } from './hubs.js';
 import { humanizeFile, textOf } from './quick.js';
 import { showConvert, loadConvert, quickConvertFile } from './convert-ui.js';
 import { showPdf, loadPdf, setPolishHandler } from './pdf-ui.js';
@@ -122,7 +122,7 @@ function route() {
   if (active?.state === 'ready') rememberTool(location.hash.split('?')[0] === '#convert' ? location.hash : '#' + active.id);
   // The tool's page opens with the same in-and-out picture as its card.
   const mine = active && (allCards().find((card) => card.href === location.hash) || allCards().find((card) => card.toolId === active.id));
-  for (const heading of document.querySelectorAll('.tool-heading')) {
+  for (const heading of document.querySelectorAll('.tool-heading:not(.convert-heading)')) {
     heading.querySelector('.flow')?.remove();
     if (mine?.flow) heading.prepend(flowMark(mine.flow, mine.icon));
   }
@@ -431,11 +431,16 @@ setPolishHandler(polishExtracted);
 setOcrPolishHandler(polishExtracted);
 initHub({ run: runAction });
 initLanding();
-// "Use for another job": the file that was just saved goes back to the homepage.
+// "Use it for another job": the file that was just saved goes back to the
+// homepage with its jobs listed. "Do more with this file" names the job too:
+// a tool opens with the file loaded, a quick job runs in the drop card.
 document.addEventListener('whitewash:continue', async (event) => {
-  const { blob, name } = event.detail;
+  const { blob, name, job } = event.detail;
+  const file = new File([blob], name, { type: blob.type });
+  if (job && (job.tool || job.text || job.hub)) { await runAction(job, [file]); return; }
   await openTool('home');
-  loadHub([new File([blob], name, { type: blob.type })]);
+  loadHub([file]);
+  if (job) runJob(job);
 });
 // A file dropped outside a drop area should never replace the page.
 document.addEventListener('dragover', (event) => { if (!event.defaultPrevented && [...(event.dataTransfer?.types || [])].includes('Files')) event.preventDefault(); });

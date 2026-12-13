@@ -1,5 +1,5 @@
 {
- "version": "5ee3c4a223e0",
+ "version": "c6c7a03f48a1",
  "shell": [
   "./",
   "./.nojekyll",
@@ -34,6 +34,7 @@
   "./conv-pdf-pages.js",
   "./conv-pdf.js",
   "./conv-struct.js",
+  "./convert-pick.js",
   "./convert-ui.js",
   "./convert.js",
   "./data-ui.js",
@@ -136,6 +137,7 @@
   "./scan.js",
   "./search.js",
   "./site-nav.js",
+  "./stage.js",
   "./styles.css",
   "./tex.js",
   "./theme.js",

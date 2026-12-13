@@ -140,6 +140,17 @@ export function actionNote(action, files) {
   return { ...base, foot: 'Runs on this device. Nothing is uploaded.' };
 }
 
+// The "What you get" note beside a tool's stage, or null if it has none.
+const TOOL_NOTE = { 'pdf-compress': 'compress', 'pdf-sign': 'sign', 'pdf-protect': 'protect', 'pdf-unlock': 'unlock', 'pdf-split': 'split', 'pdf-to-images': 'to-images', 'pdf-watermark': 'watermark', 'pdf-numbers': 'numbers', 'pdf-repair': 'repair', 'images-to-pdf': 'to-pdf-images', 'image-compress': 'squeeze', 'image-resize': 'resize', ocr: 'ocr', metadata: 'wipe', 'pdf-merge': 'merge', 'pdf-organize': 'organize', 'pdf-polish': 'pdf-polish', 'image-convert': 'image-convert' };
+TOOL['image-convert'] = { title: 'Convert images', rows: [['You get', 'Each picture in the format you pick, at the same size in pixels'], ['Keeps', 'The picture as you see it'], ['Drops', 'Camera details like location. Transparency turns white in JPG, and GIFs keep their first frame']] };
+TOOL.organize = { title: 'Reorder and rotate', rows: [['You get', 'The same PDF with pages moved, turned or removed'], ['Keeps', 'Every page you keep, exactly as it was, with its text and links'], ['Drops', 'Bookmarks to pages you delete']] };
+export function toolNote(tool) {
+  if (!tool) return null;
+  if (tool.mode === 'convert' && tool.from && tool.to) return routeNote([].concat(tool.from)[0], tool.to);
+  const key = TOOL_NOTE[tool.id];
+  return key && TOOL[key] ? { ...TOOL[key], foot: 'Runs on this device. Nothing is uploaded.' } : null;
+}
+
 // Renders a note into an element as a small definition list.
 export function renderNote(element, note) {
   element.replaceChildren();

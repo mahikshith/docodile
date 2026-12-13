@@ -2,11 +2,11 @@ import * as pdf from './conv-pdf.js';
 import { saveAll, readBytes, formatBytes, dropZone } from './files.js';
 import { inputBudget, fitFiles, photoSide, MAX_PHOTOS, MAX_MERGE } from './limits.js';
 import { fileKind } from './actions.js';
-import * as island from './island.js';
 import { jpegOrientation } from './image-meta.js';
 import { isHeic, openImage } from './heic.js';
 import * as more from './conv-pdf-pages.js';
 import { termsFrom } from './redact.js';
+import { createStage, segmentSelects } from './stage.js';
 
 const $ = (id) => document.getElementById(id);
 let active = null, items = [], pages = [], last = null, generation = 0, onPolish = null;
@@ -17,21 +17,37 @@ const MULTI = { 'pdf-merge': true, 'images-to-pdf': true, 'images-to-docx': true
 // Tools that need exactly two PDFs, in a set order.
 const PAIR = { 'pdf-interleave': ['Fronts', 'Backs'], 'pdf-letterhead': ['Your PDF', 'Letterhead'], 'pdf-compare': ['Old', 'New'] };
 const RUN_LABEL = { 'pdf-protect': 'Add password', 'pdf-unlock': 'Unlock PDF', 'pdf-compress': 'Compress PDF', 'pdf-repair': 'Repair PDF', 'pdf-permissions': 'Save with limits', 'pdf-web': 'Optimise for web', 'pdf-sign': 'Sign and save', 'pdf-merge': 'Merge PDFs', 'pdf-split': 'Split PDF', 'pdf-organize': 'Save PDF', 'images-to-pdf': 'Make PDF', 'pdf-to-images': 'Save pages as images', 'pdf-polish': 'Polish the text', 'pdf-watermark': 'Add watermark', 'pdf-numbers': 'Add page numbers', 'pdf-reverse': 'Reverse pages', 'pdf-insert-blank': 'Add blank pages', 'pdf-interleave': 'Mix into one PDF', 'pdf-remove-blank': 'Remove blank pages', 'pdf-crop': 'Crop PDF', 'pdf-straighten': 'Straighten pages', 'pdf-header-footer': 'Add to every page', 'pdf-bates': 'Add Bates numbers', 'pdf-letterhead': 'Add letterhead', 'pdf-nup': 'Lay out pages', 'pdf-booklet': 'Make booklet', 'pdf-page-size': 'Resize pages', 'pdf-details': 'Save details', 'pdf-bookmarks': 'Save bookmarks', 'pdf-labels': 'Save page labels', 'pdf-form': 'Save filled form', 'pdf-flatten': 'Flatten PDF', 'pdf-remove-markup': 'Remove markup', 'pdf-sanitize': 'Make it safe', 'pdf-redact': 'Black out and save', 'pdf-logo': 'Add picture', 'pdf-attach': 'Attach and save', 'pdf-extract-images': 'Save pictures', 'pdf-greyscale': 'Make black and white', 'pdf-stamp': 'Stamp the PDF', 'pdf-halve': 'Cut pages in half', 'pdf-invert': 'Make dark version', 'pdf-compare': 'Compare' };
-// Jobs whose default setting is right for most people run as soon as the file
-// lands. Change a setting afterwards and press the button to run it again.
-const AUTO = new Set(['pdf-polish', 'pdf-compress', 'pdf-repair', 'pdf-web', 'pdf-to-images', 'pdf-reverse', 'pdf-remove-blank', 'pdf-flatten', 'pdf-sanitize', 'pdf-remove-markup', 'pdf-extract-images']);
-const PHOTO_HINT = 'JPG, PNG, WebP, GIF or BMP · add as many as you like · or drop them here';
-const HINT = { 'images-to-pdf': PHOTO_HINT, 'images-to-docx': PHOTO_HINT, 'images-to-pptx': PHOTO_HINT, 'pdf-merge': 'Add two or more PDFs · or drop them here', 'pdf-interleave': 'The fronts PDF first, then the backs · or drop both', 'pdf-letterhead': 'Your PDF first, then the letterhead PDF · or drop both', 'pdf-compare': 'The old version first, then the new one · or drop both' };
+// A tool with no options runs as soon as the file lands and goes straight to
+// Done. A tool with options shows them with good defaults and waits for its
+// button, which names the action ("Compress PDF"); see ready() below.
+const PHOTO_HINT = 'JPG, PNG, WebP, GIF, BMP or HEIC, as many as you like';
+const HINT = { 'images-to-pdf': PHOTO_HINT, 'images-to-docx': PHOTO_HINT, 'images-to-pptx': PHOTO_HINT, 'pdf-merge': 'Two or more PDFs, up to 100 MB each', 'pdf-interleave': 'The fronts PDF first, then the backs', 'pdf-letterhead': 'Your PDF first, then the letterhead PDF', 'pdf-compare': 'The old version first, then the new one' };
+// What the status line says while each kind of job runs.
+const WORKING = { 'pdf-merge': 'Joining the PDFs', 'pdf-compress': 'Shrinking the photos', 'pdf-split': 'Splitting', 'pdf-to-images': 'Drawing the pages', 'pdf-organize': 'Saving your pages', 'pdf-protect': 'Locking the PDF', 'pdf-unlock': 'Unlocking', 'pdf-repair': 'Rebuilding the PDF', 'pdf-sign': 'Signing', 'pdf-polish': 'Reading the text', 'pdf-compare': 'Comparing the words' };
+
+const stage = createStage($('pdf-stage'), { onStartOver: () => { items = []; pages = []; last = null; render(); }, onPick: () => $('pdf-input').click() });
+const syncSegments = segmentSelects($('pdf-options'));
+// Status from the engines: "Page 3 of 12" moves the bar to a quarter.
+function step(text) {
+  const m = /(\d+) of (\d+)/.exec(text);
+  stage.working(text + '…', m ? Number(m[1]) / Number(m[2]) : null);
+}
+const hasOptions = () => [...document.querySelectorAll('#pdf-options [data-for]')].some((f) => !f.hidden);
+const ready = () => !MULTI[active.id] && active.id !== 'pdf-organize' && !hasOptions();
 
 export const setPolishHandler = (fn) => { onPolish = fn; };
 
+let away = false;
 export function showPdf(tool) {
-  if (!tool) { generation++; return; }
-  if (active?.id !== tool.id) { items = []; pages = []; last = null; attachments = []; inside = []; $('pdf-output').hidden = true; $('pdf-error').hidden = true; }
+  if (!tool) { if (active && !away) { away = true; generation++; } return; }
+  if (away && ['done', 'error', 'working'].includes(stage.state)) { items = []; pages = []; last = null; stage.empty(); }
+  away = false;
+  if (active?.id !== tool.id) { items = []; pages = []; last = null; attachments = []; inside = []; $('pdf-error').hidden = true; $('pdf-previews').hidden = true; stage.empty(); }
   active = tool;
   $('pdf-title').textContent = tool.title;
   $('pdf-description').textContent = tool.description;
-  $('pdf-hint').textContent = HINT[tool.id] || 'One PDF · up to 100 MB · or drop it here';
+  $('pdf-hint').textContent = HINT[tool.id] || 'One PDF, up to 100 MB';
+  document.querySelector('#pdf-stage .drop-or').textContent = MULTI[tool.id] ? 'or drop them here' : 'or drop it here';
   $('pdf-input').multiple = !!MULTI[tool.id];
   $('pdf-input').accept = PHOTOS[tool.id] ? 'image/jpeg,image/png,image/webp,image/gif,image/bmp,.heic,.heif' : '.pdf,application/pdf';
   // Phones get a camera button; each shot is added to the list.
@@ -48,33 +64,25 @@ function fields() {
   $('pdf-ranges').placeholder = $('pdf-split-how').value === 'ranges' ? 'e.g. 1-3, 4-10 · one file for each' : 'e.g. 1-3, 5 · leave empty for every page';
   $('pdf-options').hidden = ![...document.querySelectorAll('#pdf-options [data-for]')].some((f) => !f.hidden);
   $('pdf-run').textContent = make ? MAKE[make] : RUN_LABEL[active.id];
+  syncSegments();
 }
 
 function render() {
   const multi = MULTI[active?.id];
   const pair = PAIR[active?.id];
-  $('pdf-pick').textContent = pair && items.length === 1 ? 'Add the ' + pair[1].toLowerCase() + ' PDF' : pair && items.length === 2 ? 'Swap in another PDF' : items.length ? (multi ? 'Add more' : 'Choose a different file') : active?.action || 'Choose a PDF';
-  $('pdf-files').hidden = !items.length || active?.id === 'pdf-organize';
-  $('pdf-files').replaceChildren(...items.map((item, i) => {
-    const row = document.createElement('li');
-    const name = document.createElement('strong'); name.textContent = (PAIR[active.id]?.[i] ? PAIR[active.id][i] + ': ' : '') + item.file.name;
-    const info = document.createElement('span'); info.textContent = (item.pages ? item.pages + (item.pages === 1 ? ' page · ' : ' pages · ') : '') + formatBytes(item.file.size);
-    row.append(name, info);
-    if (multi) {
-      const controls = document.createElement('span'); controls.className = 'row-controls';
-      for (const [label, text, fn] of [['Move up', '↑', () => move(i, -1)], ['Move down', '↓', () => move(i, 1)], ['Remove', '×', () => { items.splice(i, 1); render(); }]]) {
-        const button = document.createElement('button'); button.className = 'icon-button small'; button.textContent = text; button.setAttribute('aria-label', label + ': ' + item.file.name);
-        button.addEventListener('click', fn); controls.append(button);
-      }
-      row.append(controls);
-    }
-    return row;
-  }));
+  $('pdf-pick').textContent = active?.action || 'Choose a PDF';
+  const remove = (i) => () => { items.splice(i, 1); if (!items.length) pages = []; render(); };
+  stage.files(active?.id === 'pdf-organize' ? [] : items.map((item, i) => ({
+    file: item.file, label: pair?.[i],
+    detail: (item.pages ? item.pages + (item.pages === 1 ? ' page · ' : ' pages · ') : '') + formatBytes(item.file.size),
+    onUp: multi && !pair && i > 0 ? () => move(i, -1) : null,
+    onDown: multi && !pair && i < items.length - 1 ? () => move(i, 1) : null,
+    onRemove: remove(i),
+  })), multi ? { onAdd: () => $('pdf-input').click(), addLabel: pair && items.length === 1 ? 'Add the ' + pair[1].toLowerCase() + ' PDF' : PHOTOS[active.id] ? 'Add more photos' : 'Add more PDFs' } : {});
   $('pdf-pages').hidden = active?.id !== 'pdf-organize' || !pages.length;
-  // No dead grey button before there's a file: the drop zone is the first step.
-  $('pdf-run').closest('.primary-row').hidden = !items.length;
-  if (items.length && AUTO.has(active?.id) && last && $('pdf-run').textContent === RUN_LABEL[active.id]) $('pdf-run').textContent = 'Redo with these settings';
   $('pdf-run').disabled = !items.length || (active?.id === 'pdf-merge' && items.length < 2) || (PAIR[active?.id] && items.length !== 2) || (active?.id === 'pdf-organize' && !pages.some((p) => !p.deleted));
+  // Working, Done and Error stay until the job ends or the person moves on.
+  if (['empty', 'loaded'].includes(stage.state)) { if (items.length) stage.loaded(); else stage.empty(); }
 }
 
 function move(i, step) {
@@ -86,11 +94,14 @@ function move(i, step) {
 
 export async function loadPdf(list) {
   const version = ++generation;
-  $('pdf-error').hidden = true; $('pdf-output').hidden = true; last = null;
+  $('pdf-error').hidden = true; $('pdf-previews').hidden = true; last = null;
+  // A new file after a finished job starts a new job.
+  if (['done', 'error'].includes(stage.state)) { items = []; pages = []; }
+  if (!['empty', 'loaded'].includes(stage.state)) stage.loaded();
   const images = !!PHOTOS[active.id];
   const accepted = list.filter((file) => images ? fileKind(file) === 'image' : /\.pdf$/i.test(file.name) || file.type === 'application/pdf');
   if (accepted.length < list.length) showError(images ? 'Only images can go in. Skipped the rest.' : 'Only PDF files work here. Skipped the rest.');
-  if (!accepted.length) return;
+  if (!accepted.length) { if (stage.state === 'loaded' && items.length) return; items = []; render(); {  $('pdf-error').hidden = true; stage.error(images ? 'That isn’t a picture this tool can read.' : 'That isn’t a PDF.', { tip: images ? 'Pick JPG, PNG, WebP, GIF, BMP or HEIC photos.' : 'Pick a file that ends in .pdf. To turn another file into a PDF, use Convert.' }); } return; }
   // Too much at once kills the tab, so the pile is trimmed here, with a reason.
   const multi = !!MULTI[active.id] && !PAIR[active.id];
   const fit = fitFiles(accepted.map((f) => f.size), images
@@ -110,6 +121,7 @@ export async function loadPdf(list) {
   items = MULTI[active.id] ? items.concat(added) : added.slice(0, 1);
   if (PAIR[active.id]) items = items.slice(-2);
   if (images && items.length > MAX_PHOTOS) items = items.slice(0, MAX_PHOTOS);
+  if (!items.length && !$('pdf-error').hidden) { const why = $('pdf-error').textContent; $('pdf-error').hidden = true; stage.error(why, { tip: 'If it won’t open anywhere, try Repair a PDF. If it has a password, remove it first.' }); return; }
   if (active.id === 'pdf-details' && items[0]) fillDetails(items[0].bytes);
   if (active.id === 'pdf-form' && items[0]) await drawForm(items[0].bytes);
   if (active.id === 'pdf-bookmarks' && items[0]) await loadMarks(items[0].bytes, version);
@@ -118,7 +130,7 @@ export async function loadPdf(list) {
   if (active.id === 'pdf-organize' && items[0]) await thumbnails(items[0].bytes, version);
   if (active.id === 'pdf-sign' && items[0]) { $('sign-page').replaceChildren(...Array.from({ length: items[0].pages }, (_, i) => new Option('Page ' + (i + 1), i))); $('sign-page').value = items[0].pages - 1; await signPreview(); }
   render();
-  if (!MULTI[active.id] && items.length && AUTO.has(active.id)) run();
+  if (items.length && ready()) run();
 }
 
 async function thumbnails(bytes, version) {
@@ -148,6 +160,14 @@ function drawPages() {
     return card;
   }));
   render();
+}
+
+// What to try when a job fails, in a sentence.
+function tipFor(tool) {
+  if (tool === 'pdf-unlock') return 'Check the password and type it again. It is case-sensitive.';
+  if (PHOTOS[tool]) return 'Try fewer photos, or set Photo size to Smaller.';
+  if (tool === 'pdf-protect') return 'Type the same password in both boxes, at least four characters.';
+  return 'Change a setting and try again, or check the PDF opens in your reader.';
 }
 
 function showError(message) { $('pdf-error').textContent = message; $('pdf-error').hidden = false; }
@@ -181,8 +201,8 @@ async function imageBytes(file, side = 0) {
 async function run() {
   if (!items.length) return;
   const version = ++generation, tool = active.id, source = items[0];
-  $('pdf-error').hidden = true; $('pdf-output').hidden = true; $('pdf-compare').hidden = true; $('pdf-previews').hidden = true;
-  $('pdf-run').disabled = true; $('pdf-run').textContent = 'Working…';
+  $('pdf-error').hidden = true; $('pdf-compare').hidden = true; $('pdf-previews').hidden = true;
+  stage.working((WORKING[tool] || 'Working') + '…', null, () => { generation++; stage.loaded(); });
   const base = source.file.name.replace(/\.[^.]+$/, '');
   const asPdf = (bytes, name) => [{ blob: new Blob([bytes], { type: 'application/pdf' }), name }];
   try {
@@ -199,7 +219,7 @@ async function run() {
       let parts;
       if (how === 'ranges') parts = await more.splitGroups(source.bytes, more.rangeGroups($('pdf-ranges').value, source.pages));
       else if (how === 'chunks') parts = await more.splitChunks(source.bytes, $('pdf-split-n').value);
-      else if (how === 'size') parts = await more.splitBySize(source.bytes, Number($('pdf-split-mb').value) * 1_000_000, (n, total) => { $('pdf-run').textContent = 'Page ' + n + ' of ' + total + '…'; });
+      else if (how === 'size') parts = await more.splitBySize(source.bytes, Number($('pdf-split-mb').value) * 1_000_000, (n, total) => { step('Page ' + n + ' of ' + total); });
       else if (how === 'marks') parts = await more.splitAtBookmarks(source.bytes);
       else parts = await more.splitOddEven(source.bytes);
       const clean = (title) => title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
@@ -220,7 +240,7 @@ async function run() {
     else if (tool === 'pdf-invert') {
       const scale = 2, look = $('pdf-invert-look').value;
       const filter = look === 'negative' ? 'invert(1)' : look === 'sepia' ? 'sepia(0.55) brightness(0.97)' : 'invert(1) hue-rotate(180deg)';
-      const { images } = await pdf.renderPages(source.bytes, { scale, type: 'image/jpeg', onPage: (n, total) => { $('pdf-run').textContent = 'Page ' + n + ' of ' + total + '…'; } });
+      const { images } = await pdf.renderPages(source.bytes, { scale, type: 'image/jpeg', onPage: (n, total) => { step('Page ' + n + ' of ' + total); } });
       const pictures = [];
       for (const image of images) {
         const bitmap = await createImageBitmap(image.blob);
@@ -245,7 +265,7 @@ async function run() {
       const total = items.reduce((sum, i) => sum + i.file.size, 0), side = photoSide($('pdf-photo-size').value, total);
       if (!side && total > inputBudget()) throw new Error('These photos add up to ' + formatBytes(total) + ', too much to keep at full size. Set Photo size to Best fit or Smaller.');
       const images = [];
-      for (const [n, item] of items.entries()) { $('pdf-run').textContent = 'Photo ' + (n + 1) + ' of ' + items.length + '…'; images.push(await imageBytes(item.file, side)); }
+      for (const [n, item] of items.entries()) { step('Photo ' + (n + 1) + ' of ' + items.length); images.push(await imageBytes(item.file, side)); }
       const shrunk = images.filter((i) => i.shrunk).length;
       if (make === 'pdf') { outputs = asPdf(await pdf.imagesToPdf(images, { size: $('pdf-size').value, margin: Number($('pdf-margin').value) }), name + '.pdf'); summary = 'Made a ' + images.length + '-page PDF'; }
       else {
@@ -258,7 +278,7 @@ async function run() {
       if (shrunk) summary += ' · ' + (shrunk === images.length ? 'photos' : shrunk + ' big photos') + ' shrunk to ' + side + ' px';
     } else if (tool === 'pdf-to-images') {
       const type = $('pdf-image-type').value, ext = type === 'image/png' ? 'png' : 'jpg';
-      const { images } = await pdf.renderPages(source.bytes, { type, scale: Number($('pdf-image-scale').value), onPage: (n, total) => { $('pdf-run').textContent = 'Page ' + n + ' of ' + total + '…'; } });
+      const { images } = await pdf.renderPages(source.bytes, { type, scale: Number($('pdf-image-scale').value), onPage: (n, total) => { step('Page ' + n + ' of ' + total); } });
       outputs = images.map((image) => ({ blob: image.blob, name: base + '-page-' + String(image.page).padStart(String(images.length).length, '0') + '.' + ext }));
       summary = 'Saved ' + outputs.length + (outputs.length === 1 ? ' image' : ' images');
     } else if (tool === 'pdf-watermark') {
@@ -275,7 +295,7 @@ async function run() {
       outputs = asPdf(await more.insertBlankPages(source.bytes, after), base + '-with-blanks.pdf'); summary = 'Added ' + new Set(after).size + ' blank ' + (new Set(after).size === 1 ? 'page' : 'pages');
     } else if (tool === 'pdf-interleave') { outputs = asPdf(await more.interleave(items[0].bytes, items[1].bytes, { reverseBacks: $('pdf-mix-reverse').checked }), base + '-double-sided.pdf'); summary = 'Mixed ' + (items[0].pages + items[1].pages) + ' pages';
     } else if (tool === 'pdf-remove-blank') {
-      const blank = await findBlankPages(source.bytes, (n, total) => { $('pdf-run').textContent = 'Checking page ' + n + ' of ' + total + '…'; });
+      const blank = await findBlankPages(source.bytes, (n, total) => { step('Checking page ' + n + ' of ' + total); });
       if (!blank.length) throw new Error('No blank pages found. Nothing to remove.');
       if (blank.length === source.pages) throw new Error(source.pages === 1 ? 'This one page looks blank, so there’s nothing to keep.' : 'Every page looks blank, so nothing was removed.');
       const keep = Array.from({ length: source.pages }, (_, i) => i).filter((i) => !blank.includes(i));
@@ -283,7 +303,7 @@ async function run() {
     } else if (tool === 'pdf-straighten') {
       let angles;
       if ($('pdf-tilt-mode').value === 'set') angles = Array(source.pages).fill(Number($('pdf-tilt-deg').value) || 0);
-      else angles = await findTilts(source.bytes, (n, total) => { $('pdf-run').textContent = 'Measuring page ' + n + ' of ' + total + '…'; });
+      else angles = await findTilts(source.bytes, (n, total) => { step('Measuring page ' + n + ' of ' + total); });
       const { bytes, turned } = await more.straightenPages(source.bytes, angles);
       if (!turned) throw new Error('Every page already looks straight.');
       outputs = asPdf(bytes, base + '-straight.pdf');
@@ -332,7 +352,7 @@ async function run() {
       const options = { terms: termsFrom($('pdf-redact-terms').value), emails: $('pdf-redact-emails').checked, phones: $('pdf-redact-phones').checked, numbers: $('pdf-redact-numbers').checked };
       if (!options.terms.length && !options.emails && !options.phones && !options.numbers) throw new Error('Type the words to hide, or tick what to look for.');
       const { redact } = await import('./redact.js');
-      const result = await redact(source.bytes, options, { onPage: (n, total) => { $('pdf-run').textContent = 'Checking page ' + n + ' of ' + total + '…'; } });
+      const result = await redact(source.bytes, options, { onPage: (n, total) => { step('Checking page ' + n + ' of ' + total); } });
       if (!result.found) throw new Error('Nothing matched, so nothing was hidden. Scanned pages need Make PDF searchable first.');
       outputs = asPdf(result.bytes, base + '-redacted.pdf');
       summary = 'Blacked out ' + result.found + (result.found === 1 ? ' match' : ' matches') + ' on ' + (result.pages.length === 1 ? 'page ' : 'pages ') + result.pages.join(', ');
@@ -348,7 +368,7 @@ async function run() {
       summary = 'Saved ' + images.length + (images.length === 1 ? ' picture' : ' pictures') + (skipped ? ' (' + skipped + ' couldn’t be pulled out)' : '');
     } else if (tool === 'pdf-greyscale') {
       const scale = 2;
-      const { images } = await pdf.renderPages(source.bytes, { scale, type: 'image/jpeg', onPage: (n, total) => { $('pdf-run').textContent = 'Page ' + n + ' of ' + total + '…'; } });
+      const { images } = await pdf.renderPages(source.bytes, { scale, type: 'image/jpeg', onPage: (n, total) => { step('Page ' + n + ' of ' + total); } });
       const pictures = [];
       for (const image of images) {
         const bitmap = await createImageBitmap(image.blob);
@@ -359,10 +379,11 @@ async function run() {
       }
       outputs = asPdf(await more.picturesToPdf(pictures), base + '-black-and-white.pdf'); summary = 'Made ' + pictures.length + (pictures.length === 1 ? ' page' : ' pages') + ' black and white';
     } else if (tool === 'pdf-compare') {
-      const read = async (item, label) => (await pdf.textPages(item.bytes, (n, total) => { $('pdf-run').textContent = label + ' page ' + n + ' of ' + total + '…'; })).map((p) => p.items.map((i) => i.str).join(' '));
+      const read = async (item, label) => (await pdf.textPages(item.bytes, (n, total) => { step(label + ' page ' + n + ' of ' + total); })).map((p) => p.items.map((i) => i.str).join(' '));
       const result = more.comparePages(await read(items[0], 'Old'), await read(items[1], 'New'));
       if (version !== generation) return;
       drawCompare(result);
+      stage.loaded();
       return;
     } else if (tool === 'pdf-protect') {
       const more = await import('./conv-pdf-more.js');
@@ -386,10 +407,10 @@ async function run() {
       outputs = asPdf(await more.repair(source.bytes), base + '-repaired.pdf'); summary = 'Rebuilt the PDF’s structure';
     } else if (tool === 'pdf-compress') {
       const more = await import('./conv-pdf-more.js');
-      const result = await more.compress(source.bytes, $('pdf-level').value, (n, total) => { $('pdf-run').textContent = 'Image ' + n + ' of ' + total + '…'; });
+      const result = await more.compress(source.bytes, $('pdf-level').value, (n, total) => { step('Image ' + n + ' of ' + total); });
       outputs = asPdf(result.bytes, base + '-compressed.pdf');
       const saved = Math.round((1 - result.after / result.before) * 100);
-      summary = saved > 0 ? formatBytes(result.before) + ' → ' + formatBytes(result.after) + ' (' + saved + '% smaller, ' + result.images + (result.images === 1 ? ' photo' : ' photos') + ' shrunk)' : 'Already as small as it gets without hurting quality. You get the original back';
+      summary = saved > 0 ? formatBytes(result.before) + ' → ' + formatBytes(result.after) + ', ' + saved + '% smaller' + (result.images ? ' (' + result.images + (result.images === 1 ? ' photo' : ' photos') + ' shrunk)' : '') : 'Already as small as it gets without hurting quality. You get the original back';
     } else if (tool === 'pdf-sign') {
       const more = await import('./conv-pdf-more.js');
       if (!signed) throw new Error('Draw your signature first.');
@@ -399,16 +420,16 @@ async function run() {
       summary = 'Signed on page ' + (Number($('sign-page').value) + 1);
     } else if (tool === 'pdf-polish') {
       const { extractText } = await import('./convert.js');
-      const text = await extractText(source.file, (step) => { $('pdf-run').textContent = step + '…'; });
+      const text = await extractText(source.file, (text) => { step(text); });
       if (version !== generation) return;
+      stage.loaded();
       onPolish?.(text, base + '.txt');
       return;
     }
     if (version !== generation) return;
     last = await saveAll(outputs, base + '-pages.zip');
-    $('pdf-summary').textContent = summary + (tool === 'pdf-compress' ? '' : ' · ' + formatBytes(last.blob.size));
-    $('pdf-output').hidden = false;
-  } catch (error) { if (version === generation) showError(error?.message || String(error) || 'That didn’t work.'); }
+    stage.done({ name: last.name, blob: last.blob, headline: summary + (tool === 'pdf-compress' ? '' : ' · ' + formatBytes(last.blob.size)) + (outputs.length > 1 ? ' · ' + outputs.length + ' files in one ZIP' : ''), adjust: hasOptions() });
+  } catch (error) { if (version === generation) stage.error(error?.message || String(error) || 'Something went wrong.', { tip: tipFor(tool), retry: { label: 'Back to your file' } }); }
   finally { if (version === generation) { fields(); render(); } }
 }
 
@@ -416,10 +437,9 @@ $('pdf-pick').addEventListener('click', () => $('pdf-input').click());
 $('pdf-input').addEventListener('change', () => { const list = [...$('pdf-input').files]; $('pdf-input').value = ''; if (list.length) loadPdf(list); });
 $('pdf-camera').addEventListener('click', () => $('pdf-camera-input').click());
 $('pdf-camera-input').addEventListener('change', () => { const list = [...$('pdf-camera-input').files]; $('pdf-camera-input').value = ''; if (list.length) loadPdf(list); });
-$('pdf-make').addEventListener('change', () => { $('pdf-output').hidden = true; fields(); render(); });
+$('pdf-make').addEventListener('change', () => { fields(); render(); });
 for (const id of ['pdf-split-how', 'pdf-stamp-word']) $(id).addEventListener('change', () => { if (active) fields(); });
 $('pdf-run').addEventListener('click', run);
-$('pdf-download').addEventListener('click', () => { if (last) island.saveBlob(last.blob, last.name); });
 dropZone($('pdf-view'), loadPdf);
 
 
