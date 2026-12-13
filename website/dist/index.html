@@ -702,6 +702,48 @@
   </section>
 </main>
 
+<main id="developers-view" class="page prose-page" hidden>
+  <header class="page-head"><p class="eyebrow">For AI apps and developers</p><h1>Use Docodile from Claude and other AI apps.</h1><p class="lead">The local connector puts Docodile’s file tools inside Claude Desktop, Claude Code, Cursor, VS Code and other apps that speak MCP. It runs on your computer, so your files still never leave it.</p></header>
+  <section class="page-section">
+    <h2>Local connector <span class="tag ok">Available now</span></h2>
+    <p>Ask in your own words, like “Turn report.docx in Downloads into a PDF” or “Put these invoices in a spreadsheet”, and the app uses Docodile to do it.</p>
+    <ul class="plain-list">
+      <li>14 tools: 221 conversions, merge, split and clean PDFs, read and make invoices, format citations, convert data and check files.</li>
+      <li>It reads and saves only in the folders you choose, and never replaces a file.</li>
+      <li>No network use, unless you turn on DOI and ISBN look-ups for citations.</li>
+      <li>Pictures, scans, audio and archives still need the website.</li>
+    </ul>
+    <ol class="numbered">
+      <li><strong>Get the code</strong> from <a href="https://github.com/mahikshith/docodile" rel="noopener">GitHub</a>. You need Node.js 20.6 or newer.</li>
+      <li><strong>Install it:</strong> run <code>npm install</code> in the <code>mcp</code> folder.</li>
+      <li><strong>Add it to your app.</strong> For Claude Desktop, open Settings, Developer, Edit Config, and add this. Change the paths to yours.</li>
+    </ol>
+    <div class="snippet-head"><span>claude_desktop_config.json</span><button type="button" class="link-button" data-copy="dev-config">Copy</button></div>
+    <pre class="snippet" id="dev-config" tabindex="0" aria-label="Claude Desktop settings">{
+  "mcpServers": {
+    "docodile": {
+      "command": "node",
+      "args": [
+        "/path/to/docodile/mcp/server.mjs",
+        "/Users/you/Documents",
+        "/Users/you/Downloads"
+      ]
+    }
+  }
+}</pre>
+    <p>Setup for Claude Code, Cursor and VS Code, every tool with an example, and the limits: <a href="https://github.com/mahikshith/docodile/tree/main/mcp" rel="noopener">the connector’s guide on GitHub</a>.</p>
+  </section>
+  <section class="page-section">
+    <h2>Remote connector <span class="tag warn">Not live yet</span></h2>
+    <p>For claude.ai, Claude Duet, ChatGPT and other apps that only take connectors on the web. That needs a server: your files would be sent to it for one job and deleted straight after. It isn’t built. The local connector stays the private choice.</p>
+  </section>
+  <section class="page-section">
+    <h2>API <span class="tag warn">Not live yet</span></h2>
+    <p>The same tools for your own code, over HTTP with an API key. A <a href="https://github.com/mahikshith/docodile/blob/main/api/openapi.yaml" rel="noopener">draft of the endpoints</a> is on GitHub. Nothing answers at it yet.</p>
+    <p class="see-also">More: <a href="https://github.com/mahikshith/docodile/blob/main/docs/connectors.md" rel="noopener">how the connectors and API are planned</a> · <a href="#security">Security</a> · <a href="#privacy">Privacy</a></p>
+  </section>
+</main>
+
 <main id="notfound-view" class="page notfound-page" hidden>
   <header class="page-head"><p class="eyebrow">Not found</p><h1>We couldn’t find that page.</h1><p class="lead">The link may be old or mistyped. Search for what you need, or pick a popular tool.</p></header>
   <div class="notfound-search"><button type="button" class="search-field large" id="notfound-search"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#search"/></svg><span>Search all tools</span><kbd>/</kbd></button><a class="text-button large" href="#home">Go to the homepage</a></div>
@@ -718,7 +760,7 @@
       <div><h2>Tools</h2><ul id="footer-tools"></ul></div>
       <div><h2>Popular</h2><ul id="footer-popular"></ul></div>
       <div><h2>Trust</h2><ul><li><a href="#security">Security</a></li><li><a href="#privacy">Privacy</a></li><li><a href="#offline">Use it offline</a></li><li><button id="open-log" class="footer-link" type="button">Log</button></li><li><a href="https://github.com/mahikshith/docodile" rel="noopener">Source code</a></li><li><a href="https://github.com/mahikshith/docodile/tree/main/website/dist/vendor/licenses" rel="noopener">Licences</a></li></ul></div>
-      <div><h2>Help</h2><ul><li><a href="#help">Help</a></li><li><a href="#use-cases">Use cases</a></li><li><a href="#formats">Every conversion</a></li><li><a href="https://github.com/mahikshith/docodile/issues/new" rel="noopener">Contact us</a></li></ul></div>
+      <div><h2>Help</h2><ul><li><a href="#help">Help</a></li><li><a href="#use-cases">Use cases</a></li><li><a href="#formats">Every conversion</a></li><li><a href="#developers">AI apps and API</a></li><li><a href="https://github.com/mahikshith/docodile/issues/new" rel="noopener">Contact us</a></li></ul></div>
     </nav>
   </div>
   <p class="footer-base">Open source. No account, no ads, no tracking.</p>

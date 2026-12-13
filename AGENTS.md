@@ -22,3 +22,5 @@ The CSP allows `'wasm-unsafe-eval'` but never `'unsafe-eval'`: a library that ne
 
 The site keeps a log on the device (`log.js`, shown by `log-ui.js` from the footer's Log button or `#log`), loaded by its own script tag so it works when the rest fails. Call `note(area, sentence, facts)` or wrap a job in `timed(...)` when a new engine or network call is added. Never put a file name, file contents or anything a person typed into it: pass kinds, sizes, counts and times. Nothing may send the log anywhere.
 
+
+The local connector (`mcp/`, a stdio MCP server) imports the site's engines from `website/dist` and runs them in Node, so an engine change can break it: run `cd mcp && npm test` after touching conversions, invoices or citations. It reads and writes only inside the folders it was given, never replaces a file, and uses no network unless `DOCODILE_ALLOW_LOOKUP=1`. `#developers` (in `index.html` and `pages.js`) describes it; the remote connector and REST API in `docs/connectors.md` and `api/openapi.yaml` are plans, not live services, and must stay labelled "Not live yet" until a server exists.

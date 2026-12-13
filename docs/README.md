@@ -8,6 +8,14 @@ What each file here is for. If you just want to use Docodile, you only need the 
 | --- | --- |
 | [user-guide.md](user-guide.md) | **The guide.** Every tool: what it does, how to use it, an example, what you get and lose, and its limits. Also privacy, offline use, troubleshooting, questions and a glossary. Start here. |
 
+## For AI apps and developers
+
+| File | What it is |
+| --- | --- |
+| [../mcp/README.md](../mcp/README.md) | **The local connector** (available now): Docodile's tools in Claude Desktop, Claude Code, Cursor, VS Code and other MCP apps, on your own computer. Setup, every tool with an example, limits. |
+| [connectors.md](connectors.md) | The three layers: the local connector (available now), a remote connector and a REST API (both placeholders, not built), with their designs and what has to happen first. |
+| [../api/openapi.yaml](../api/openapi.yaml) | A draft OpenAPI 3.1 description of the future REST API. Not live; its server address is a placeholder. |
+
 ## For people building the site
 
 | File | What it is |

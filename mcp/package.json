@@ -1,0 +1,24 @@
+{
+  "name": "docodile-mcp",
+  "version": "0.1.0",
+  "description": "Docodile's file tools for Claude and other MCP apps, running on your own computer.",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "docodile-mcp": "server.mjs"
+  },
+  "main": "server.mjs",
+  "engines": {
+    "node": ">=20.6"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@xmldom/xmldom": "0.9.12",
+    "linkedom": "^0.18.15",
+    "zod": "^4.0.0"
+  }
+}

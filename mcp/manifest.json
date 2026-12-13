@@ -1,0 +1,137 @@
+{
+  "manifest_version": "0.3",
+  "name": "docodile",
+  "display_name": "Docodile",
+  "version": "0.1.0",
+  "description": "Convert documents, work on PDFs, read and make invoices, and format citations, on your own computer. Nothing is uploaded.",
+  "long_description": "Docodile's file tools, the same engines as the website, running inside Claude Desktop. Convert Word, PDF, Markdown, HTML, EPUB, PowerPoint, Excel, CSV, JSON, YAML and more; merge, split and clean PDFs; read invoices into Excel; make invoices and e-invoices; format references in APA, MLA, Chicago, Harvard, IEEE and more. Files are only read from and saved into the folders you choose. New files never replace old ones. No network use unless you turn on citation lookup.",
+  "author": {
+    "name": "Docodile",
+    "url": "https://github.com/mahikshith/docodile"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mahikshith/docodile"
+  },
+  "homepage": "https://mahikshith.github.io/docodile/",
+  "documentation": "https://github.com/mahikshith/docodile/tree/main/mcp",
+  "keywords": [
+    "pdf",
+    "convert",
+    "docx",
+    "invoice",
+    "citation",
+    "privacy",
+    "offline"
+  ],
+  "server": {
+    "type": "node",
+    "entry_point": "server.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/server.mjs",
+        "${user_config.allowed_folders}"
+      ],
+      "env": {
+        "DOCODILE_MAX_MB": "${user_config.max_mb}",
+        "DOCODILE_ALLOW_LOOKUP": "${user_config.allow_lookup}"
+      }
+    }
+  },
+  "user_config": {
+    "allowed_folders": {
+      "type": "directory",
+      "title": "Folders Docodile may use",
+      "description": "Docodile reads files only from these folders and saves results only into them.",
+      "multiple": true,
+      "required": true,
+      "default": [
+        "${DOCUMENTS}",
+        "${DOWNLOADS}"
+      ]
+    },
+    "max_mb": {
+      "type": "number",
+      "title": "Largest file (MB)",
+      "description": "Files bigger than this are refused.",
+      "default": 200,
+      "min": 1,
+      "max": 2000
+    },
+    "allow_lookup": {
+      "type": "boolean",
+      "title": "Look up DOIs and ISBNs online",
+      "description": "Off: nothing goes online. On: the citation tool may ask api.crossref.org, api.datacite.org and openlibrary.org about a DOI or ISBN you give it.",
+      "default": false
+    }
+  },
+  "tools": [
+    {
+      "name": "list_conversions",
+      "description": "Lists which file formats can be turned into which."
+    },
+    {
+      "name": "convert_file",
+      "description": "Converts a document, spreadsheet, data or subtitle file into another format."
+    },
+    {
+      "name": "extract_text",
+      "description": "Returns the plain text of a PDF, Word, PowerPoint or other document."
+    },
+    {
+      "name": "pdf_info",
+      "description": "Shows a PDF's page count, size, details and hidden metadata."
+    },
+    {
+      "name": "merge_pdfs",
+      "description": "Joins two or more PDFs into one."
+    },
+    {
+      "name": "extract_pdf_pages",
+      "description": "Saves chosen pages of a PDF as a new PDF."
+    },
+    {
+      "name": "split_pdf",
+      "description": "Splits a PDF every N pages or by ranges."
+    },
+    {
+      "name": "remove_pdf_metadata",
+      "description": "Saves a copy of a PDF without its hidden details."
+    },
+    {
+      "name": "read_invoice",
+      "description": "Reads an invoice (PDF, text or e-invoice XML) into fields."
+    },
+    {
+      "name": "invoices_to_excel",
+      "description": "Reads several invoices into one Excel workbook."
+    },
+    {
+      "name": "make_invoice",
+      "description": "Makes an invoice PDF, and optionally an e-invoice."
+    },
+    {
+      "name": "format_citation",
+      "description": "Formats references in APA, MLA, Chicago, Harvard, IEEE and more."
+    },
+    {
+      "name": "convert_data",
+      "description": "Converts pasted JSON, YAML, TOML, XML, CSV or TSV."
+    },
+    {
+      "name": "hash_file",
+      "description": "Returns a file's SHA-256 or other checksum."
+    }
+  ],
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
+    "runtimes": {
+      "node": ">=20.6.0"
+    }
+  }
+}

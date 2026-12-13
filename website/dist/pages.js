@@ -1,5 +1,5 @@
-// Pages with their own address: All tools (#all), Security, Privacy, Help and
-// the not-found page. The All tools page is where "nothing hidden" lives:
+// Pages with their own address: All tools (#all), Security, Privacy, Help,
+// For AI apps and developers (#developers) and the not-found page. The All tools page is where "nothing hidden" lives:
 // every card on the site, in its section and group, with a filter.
 import { SECTIONS, allCards } from './catalog.js';
 import { flowMark, icon } from './flow.js';
@@ -76,6 +76,13 @@ export function initPages() {
   fillPolicy($('csp-security'));
   // In-page jumps on the Security page, without changing the address.
   document.addEventListener('click', (event) => {
+    // "Copy" beside a code sample (the connector settings on #developers).
+    const copy = event.target.closest('[data-copy]');
+    if (copy) {
+      const text = $(copy.dataset.copy).textContent;
+      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'))).then(() => { copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy'; }, 2000); }, () => getSelection().selectAllChildren($(copy.dataset.copy)));
+      return;
+    }
     const jump = event.target.closest('[data-jump]');
     if (jump) { event.preventDefault(); const t = $(jump.dataset.jump); t.scrollIntoView({ behavior: reduced.matches ? 'auto' : 'smooth' }); t.focus({ preventScroll: true }); return; }
     const home = event.target.closest('[data-goto-home]');

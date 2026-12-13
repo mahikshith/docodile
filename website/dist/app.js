@@ -88,7 +88,7 @@ function convertView(tool) {
 }
 
 // Pages with an address of their own (not tools, not a section of the grid).
-const PAGES = { 'use-cases': 'Use cases', formats: 'Every conversion', all: 'All tools', security: 'Security', privacy: 'Privacy', help: 'Help' };
+const PAGES = { 'use-cases': 'Use cases', formats: 'Every conversion', all: 'All tools', security: 'Security', privacy: 'Privacy', help: 'Help', developers: 'For AI apps and developers' };
 
 function route() {
   if (location.hash === '#content') { $('content').focus(); return; }
@@ -109,7 +109,7 @@ function route() {
   $('hub-view').hidden = !!active || other;
   $('usecases-view').hidden = !useCases;
   $('formats-view').hidden = !formatsPage;
-  for (const id of ['all', 'security', 'privacy', 'help']) $(id + '-view').hidden = page !== id;
+  for (const id of ['all', 'security', 'privacy', 'help', 'developers']) $(id + '-view').hidden = page !== id;
   $('notfound-view').hidden = !missing;
   if (useCases) drawUseCases();
   if (formatsPage) drawFormats();

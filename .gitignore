@@ -16,3 +16,7 @@ outputs/
 .research/
 !website/dist/
 !website/dist/**
+
+# Local connector (mcp/)
+mcp/node_modules/
+mcp/build/

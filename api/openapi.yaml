@@ -1,0 +1,480 @@
+openapi: 3.1.0
+info:
+  title: Docodile API (draft)
+  version: 0.1.0-draft
+  summary: Docodile's file tools over HTTP. A draft. Not live.
+  description: |
+    **This API does not exist yet.** It is a draft for planning, described in
+    docs/connectors.md. The server address below (`api.example.invalid`) is a
+    placeholder that can't be reached.
+
+    The endpoints mirror the local connector's tools (mcp/README.md), so what
+    works in a chat works in code. Files are processed in the region you
+    choose and deleted when the response is sent. Nothing is stored, logs hold
+    no file names or contents, and results carry no producer or date.
+
+    Pricing: see docs/pricing-and-growth.md.
+servers:
+  - url: https://api.example.invalid
+    description: Placeholder. Not live.
+security:
+  - apiKey: []
+tags:
+  - name: Convert
+    description: Documents, spreadsheets, data and subtitles into other formats.
+  - name: PDF
+    description: Merge, split, pick pages, details and clean-up.
+  - name: Invoices
+    description: Read invoices and e-invoices, and make new ones.
+  - name: Citations
+    description: References in APA, MLA, Chicago, Harvard, IEEE and more.
+  - name: Data
+    description: Pasted data conversion and checksums.
+paths:
+  /v1/conversions:
+    get:
+      tags: [Convert]
+      operationId: listConversions
+      summary: Which formats can turn into which (tool list_conversions)
+      parameters:
+        - name: from
+          in: query
+          required: false
+          description: Only routes from this format, e.g. docx.
+          schema: { type: string, examples: [docx] }
+      responses:
+        '200':
+          description: The routes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [routes]
+                properties:
+                  routes:
+                    type: object
+                    additionalProperties: { type: array, items: { type: string } }
+                    examples: [{ docx: [pdf, md, html, txt, odt, rtf, epub, pptx, tex, xlsx, csv] }]
+        '4XX': { $ref: '#/components/responses/Error' }
+  /v1/convert:
+    post:
+      tags: [Convert]
+      operationId: convertFile
+      summary: Convert a file (tool convert_file)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, to]
+              properties:
+                file: { type: string, contentEncoding: binary }
+                to: { type: string, description: 'Target format, e.g. pdf, docx, md, xlsx, csv, json.', examples: [pdf] }
+      responses:
+        '200': { $ref: '#/components/responses/FileOrZip' }
+        '4XX': { $ref: '#/components/responses/Error' }
+  /v1/text:
+    post:
+      tags: [Convert]
+      operationId: extractText
+      summary: The plain text of a document (tool extract_text)
+      requestBody: { $ref: '#/components/requestBodies/OneFile' }
+      responses:
+        '200':
+          description: The text.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [characters, text]
+                properties:
+                  characters: { type: integer }
+                  text: { type: string }
+        '4XX': { $ref: '#/components/responses/Error' }
+  /v1/pdf/info:
+    post:
+      tags: [PDF]
+      operationId: pdfInfo
+      summary: Page count, size, details and hidden metadata (tool pdf_info)
+      requestBody: { $ref: '#/components/requestBodies/OneFile' }
+      responses:
+        '200':
+          description: The details.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PdfInfo' }
+        '4XX': { $ref: '#/components/responses/Error' }
+  /v1/pdf/merge:
+    post:
+      tags: [PDF]
+      operationId: mergePdfs
+      summary: Join PDFs in order (tool merge_pdfs)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [files]
+              properties:
+                files:
+                  type: array
+                  minItems: 2
+                  items: { type: string, contentEncoding: binary }
+      responses:
+        '200': { $ref: '#/components/responses/Pdf' }
+        '4XX': { $ref: '#/components/responses/Error' }
+  /v1/pdf/pages:
+    post:
+      tags: [PDF]
+      operationId: extractPdfPages
+      summary: Chosen pages as a new PDF (tool extract_pdf_pages)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, pages]
+              properties:
+                file: { type: string, contentEncoding: binary }
+                pages: { type: string, examples: ['1-3, 5, 8-'] }
+      responses:
+        '200': { $ref: '#/components/responses/Pdf' }
+        '4XX': { $ref: '#/components/responses/Error' }
+  /v1/pdf/split:
+    post:
+      tags: [PDF]
+      operationId: splitPdf
+      summary: Split every N pages or by ranges (tool split_pdf)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, contentEncoding: binary }
+                every: { type: integer, minimum: 1, default: 1 }
+                ranges: { type: string, examples: ['1-3, 4-10, 11-'] }
+      responses:
+        '200':
+          description: A ZIP of the parts.
+          content:
+            application/zip:
+              schema: { type: string, contentEncoding: binary }
+        '4XX': { $ref: '#/components/responses/Error' }
+  /v1/pdf/clean:
+    post:
+      tags: [PDF]
+      operationId: removePdfMetadata
+      summary: A copy without hidden details (tool remove_pdf_metadata)
+      requestBody: { $ref: '#/components/requestBodies/OneFile' }
+      responses:
+        '200': { $ref: '#/components/responses/Pdf' }
+        '4XX': { $ref: '#/components/responses/Error' }
+  /v1/invoices/read:
+    post:
+      tags: [Invoices]
+      operationId: readInvoice
+      summary: Fields and lines from an invoice PDF, text or e-invoice XML (tool read_invoice)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, contentEncoding: binary }
+                dates: { type: string, enum: [auto, dmy, mdy], default: auto }
+      responses:
+        '200':
+          description: The invoice.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReadInvoice' }
+        '4XX': { $ref: '#/components/responses/Error' }
+  /v1/invoices/excel:
+    post:
+      tags: [Invoices]
+      operationId: invoicesToExcel
+      summary: Many invoices into one workbook (tool invoices_to_excel)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [files]
+              properties:
+                files: { type: array, items: { type: string, contentEncoding: binary } }
+                layout: { type: string, enum: [book, flat], default: book }
+      responses:
+        '200':
+          description: The workbook.
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, contentEncoding: binary }
+        '4XX': { $ref: '#/components/responses/Error' }
+  /v1/invoices:
+    post:
+      tags: [Invoices]
+      operationId: makeInvoice
+      summary: Make an invoice PDF, and optionally an e-invoice (tool make_invoice)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invoice]
+              properties:
+                invoice: { $ref: '#/components/schemas/Invoice' }
+                einvoice_format:
+                  type: string
+                  enum: [xrechnung-ubl, xrechnung-cii, peppol, en-ubl, en-cii, facturx]
+      responses:
+        '200': { $ref: '#/components/responses/FileOrZip' }
+        '422':
+          description: The e-invoice could not be made. The reasons are listed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  problems: { type: array, items: { type: string } }
+        '4XX': { $ref: '#/components/responses/Error' }
+  /v1/citations:
+    post:
+      tags: [Citations]
+      operationId: formatCitation
+      summary: Format references in a citation style (tool format_citation)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [style]
+              properties:
+                style:
+                  type: string
+                  enum: [apa7, mla9, chicago17-notes, chicago17-author-date, harvard, ieee, ama11, vancouver, oscola4]
+                references: { type: array, items: { $ref: '#/components/schemas/Reference' } }
+                text: { type: string, description: 'References as text, one per line or paragraph.' }
+      responses:
+        '200':
+          description: The formatted list.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  heading: { type: string, examples: [References] }
+                  entries:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        text: { type: string }
+                        markdown: { type: string }
+                        inText: { type: string, examples: ['(Doe, 2019)'] }
+        '4XX': { $ref: '#/components/responses/Error' }
+  /v1/data/convert:
+    post:
+      tags: [Data]
+      operationId: convertData
+      summary: Convert JSON, YAML, TOML, XML, JSON Lines, CSV or TSV text (tool convert_data)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text, to]
+              properties:
+                text: { type: string }
+                from: { type: string, enum: [auto, json, yaml, toml, xml, jsonl, csv, tsv], default: auto }
+                to: { type: string, enum: [json, yaml, toml, xml, jsonl, csv, tsv, sql] }
+      responses:
+        '200':
+          description: The converted text.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  from: { type: string }
+                  text: { type: string }
+        '4XX': { $ref: '#/components/responses/Error' }
+  /v1/hash:
+    post:
+      tags: [Data]
+      operationId: hashFile
+      summary: A file's checksum (tool hash_file)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, contentEncoding: binary }
+                algorithm: { type: string, enum: [SHA-256, SHA-1, SHA-384, SHA-512, MD5], default: SHA-256 }
+      responses:
+        '200':
+          description: The checksum.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  algorithm: { type: string }
+                  hash: { type: string }
+        '4XX': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      description: 'An API key from the account page, sent as `Authorization: Bearer <key>`.'
+  requestBodies:
+    OneFile:
+      required: true
+      content:
+        multipart/form-data:
+          schema:
+            type: object
+            required: [file]
+            properties:
+              file: { type: string, contentEncoding: binary }
+  responses:
+    Pdf:
+      description: The new PDF.
+      content:
+        application/pdf:
+          schema: { type: string, contentEncoding: binary }
+    FileOrZip:
+      description: One result as the file itself (named in Content-Disposition), or several as a ZIP. Warnings, if any, are in the X-Docodile-Warning header.
+      headers:
+        Content-Disposition: { schema: { type: string } }
+        X-Docodile-Warning: { schema: { type: string } }
+      content:
+        application/octet-stream:
+          schema: { type: string, contentEncoding: binary }
+        application/zip:
+          schema: { type: string, contentEncoding: binary }
+    Error:
+      description: Something was wrong with the request, or a limit was hit. Rate limits answer 429 with Retry-After.
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message]
+            properties:
+              code: { type: string, examples: [file_too_large, unsupported_route, rate_limited, needs_browser] }
+              message: { type: string, examples: ['That file is over the size limit for one file.'] }
+  schemas:
+    PdfInfo:
+      type: object
+      properties:
+        pages: { type: integer }
+        details:
+          type: object
+          properties:
+            title: { type: string }
+            author: { type: string }
+            subject: { type: string }
+            keywords: { type: string }
+        hidden:
+          type: array
+          items:
+            type: object
+            properties:
+              label: { type: string }
+              detail: { type: string }
+        firstPageSize:
+          type: [object, 'null']
+          properties:
+            width: { type: number }
+            height: { type: number }
+    ReadInvoice:
+      type: object
+      properties:
+        via: { type: string, examples: [text, e-invoice, e-invoice inside the PDF] }
+        status: { type: string, enum: [ok, check, empty] }
+        fields:
+          type: object
+          properties:
+            kind: { type: string }
+            number: { type: string }
+            date: { type: string, format: date }
+            due: { type: string }
+            seller: { type: string }
+            buyer: { type: string }
+            currency: { type: string }
+            subtotal: { type: [number, 'null'] }
+            tax: { type: [number, 'null'] }
+            total: { type: [number, 'null'] }
+        lines: { type: array, items: { type: object } }
+        checks:
+          type: array
+          items:
+            type: object
+            properties:
+              ok: { type: boolean }
+              text: { type: string }
+    Invoice:
+      type: object
+      description: The same shape as the make_invoice tool's invoice (website/dist/invoice-model.js).
+      properties:
+        kind: { type: string, default: invoice }
+        number: { type: string }
+        date: { type: string, format: date }
+        currency: { type: string, examples: [EUR] }
+        from: { $ref: '#/components/schemas/Party' }
+        to: { $ref: '#/components/schemas/Party' }
+        lines:
+          type: array
+          items:
+            type: object
+            required: [description, rate]
+            properties:
+              description: { type: string }
+              quantity: { type: number, default: 1 }
+              unit: { type: string }
+              rate: { type: number }
+        taxes:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              rate: { type: number }
+    Party:
+      type: object
+      properties:
+        name: { type: string }
+        address: { type: string }
+        email: { type: string }
+        taxId: { type: string }
+    Reference:
+      type: object
+      properties:
+        type: { type: string, default: book }
+        title: { type: string }
+        author: { type: array, items: { type: string } }
+        container: { type: string }
+        publisher: { type: string }
+        issued: { type: string, examples: ['2020-05-24'] }
+        volume: { type: string }
+        issue: { type: string }
+        pages: { type: string }
+        doi: { type: string }
+        url: { type: string }

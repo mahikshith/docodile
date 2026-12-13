@@ -1,23 +1,38 @@
 # Docodile
 
-The site is called Docodile and lives at https://mahikshith.github.io/docodile/. The repository was renamed from whitewash on 4 December 2026. Internal names in the code (storage keys, event names) still say whitewash on purpose, so saved work keeps loading.
+Free file tools that run in your browser: PDF, documents, spreadsheets, images, audio, invoices, citations and résumés. Your files are never uploaded. There is no account, no ads and no tracking, and the site works offline once loaded.
 
-Product discovery for a web and mobile writing tool that improves clarity, cleans text artifacts, and helps users review changes while preserving meaning and supported document structure.
+- **Live site:** https://mahikshith.github.io/docodile/
+- **Redesign preview:** https://mahikshith.github.io/docodile/next/ (the `claude/redesign` branch, published next to the live site so the two can be compared)
 
-Planned feature: Metadata & Privacy, with inspection, selective removal of supported metadata, and a verified export report. Metadata cleanup does not guarantee removal of statistical text watermarks or external provenance records.
+## How it keeps files private
 
-Status: browser-local website with the writing tools, about 250 file conversions (documents, data, images, audio, archives), PDF tools and a metadata wiper for photos, PDFs and Office files. Model-assisted rewriting, AI classification and provider watermark checks are research/roadmap items, not connected services. Parked ideas are in [research/later.md](research/later.md).
+Every tool runs on your device. The site's security policy lets the page talk only to itself, plus three public book and article catalogues (Crossref, DataCite, Open Library) used only when you look up a DOI or ISBN. Fonts and libraries are served from this repository, never from other sites. See the [security audit](docs/security-audit-2026-12.md).
 
-The product must distinguish Unicode cleanup, writing improvement, statistical AI detection, and provider watermark verification. It must not promise universal detector bypass or certify human authorship from a detector score.
+## Documentation
 
-Read the [product discovery and implementation proposal](docs/product-discovery.md) for feasibility, competitors, open-source options, format limits, validation, and a proposed launch sequence.
+| Read this | For |
+|---|---|
+| [User guide](docs/user-guide.md) | Every tool, step by step, with examples, limits and tips |
+| [How the conversions work](docs/conversions.md) | What each route keeps, its limits and how it was tested |
+| [Connectors and API](docs/connectors.md) | Using Docodile from Claude and other AI apps |
+| [Local connector (MCP)](mcp/README.md) | Setup and every tool, with examples |
+| [Website guide](website/README.md) | Running and testing the site |
+| [Design notes](docs/ui-design.md) | How the pages are laid out and why |
+| [All docs](docs/README.md) | Everything else |
 
-The repository is private. Product name, audience, implementation stack, and pricing remain open decisions.
+## Run it yourself
 
-Research checkpoint (18 October 2026): [15-repository code audit](docs/research/repository-audit.md), [watermark evidence](docs/research/watermark-evidence.md), [community findings](docs/research/community-findings.md), and [competitive benchmark plan](docs/research/benchmark-plan.md). These distinguish observed code, author claims, reproduced checks and untested product hypotheses.
+```sh
+cd website
+npm test                                  # the test suite (Node 20+)
+npx serve dist                            # or any static file server
+```
 
-The [user guide](docs/user-guide.md) explains how to get around the site and do the common jobs, and [how the conversions work](docs/conversions.md) covers what each route keeps, its limits and how it was tested. The [website guide](website/README.md) covers running, testing and current limits. The initial site uses plain HTML/CSS/JavaScript with no runtime dependencies. Source is under `website/dist/`; the hosting manifest binds the private Sites preview separately from this GitHub origin.
+The site is plain HTML, CSS and JavaScript in `website/dist/`, with no build step.
 
-Open the [private website preview](https://whitewash-studio.astute-newt-2147.chatgpt.site). [Validation](docs/validation.md) and [deployment details](docs/deployment.md) record completed checks and operational limits.
+## Notes
 
-The [implementation roadmap](docs/implementation-roadmap.md) separates working tools from the next model, document and metadata features. The [design notes](docs/ui-design.md) cover the new homepage, the drop-anywhere wheel and the image tools. The [research folder](research/README.md) holds the converter teardown, the conversion-site survey and the phased plan.
+The repository was renamed from whitewash on 4 December 2026. Internal names in the code (storage keys, event names) still say whitewash on purpose, so saved work keeps loading.
+
+Earlier product research (writing clean-up, metadata, watermarks) is in [docs/product-discovery.md](docs/product-discovery.md), [docs/research/](docs/research/repository-audit.md) and [research/](research/README.md). The [implementation roadmap](docs/implementation-roadmap.md) lists what comes next.
