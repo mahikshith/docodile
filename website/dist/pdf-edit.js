@@ -127,19 +127,20 @@ export function turnItem(item, turn, width, height) {
 // (`to`, another page's place, sends it there; `drop` takes it away). A `whiteout` covers what is
 // under it, and the words under it, and under the old place of a shift, are
 // taken out of the page's drawing (pdf-strip.js). options.report is filled
-// with what that did: { removed, unsure, forms, failed }.
+// with what that did: { removed, unsure, forms, failed, links } (links: notes,
+// links and fields that moved with their part of the page).
 export function applyEdits(sources, pages, items = [], options = {}) {
   const report = options.report || (options.report = {}), kinds = {};
   for (const item of items) kinds[item.type] = (kinds[item.type] || 0) + 1;
   // Every save is written to the log: how much was changed and what the clean-up of old words did.
-  return timed('pdf-edit', 'Wrote the edited PDF', () => writeEdits(sources, pages, items, options), (bytes) => ({ pages: pages.length, things: Object.entries(kinds).map(([k, n]) => k + ':' + n).join(','), removed: report.removed || 0, unsure: report.unsure || 0, failed: report.failed || 0, out_bytes: bytes?.length || 0 }));
+  return timed('pdf-edit', 'Wrote the edited PDF', () => writeEdits(sources, pages, items, options), (bytes) => ({ pages: pages.length, things: Object.entries(kinds).map(([k, n]) => k + ':' + n).join(','), removed: report.removed || 0, unsure: report.unsure || 0, failed: report.failed || 0, links_moved: report.links || 0, out_bytes: bytes?.length || 0 }));
 }
 async function writeEdits(sources, pages, items = [], options = {}) {
   const loaders = options.libs || libs;
   const lib = await loaders.pdfLib();
   const { PDFDocument, rgb, BlendMode, LineCapStyle, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject, PDFName } = lib;
   if (!pages.length) throw new Error('There are no pages left. Add one before saving.');
-  const report = Object.assign(options.report || {}, { removed: 0, unsure: 0, forms: 0, failed: 0 });
+  const report = Object.assign(options.report || {}, { removed: 0, unsure: 0, forms: 0, failed: 0, links: 0 });
   const docs = [];
   for (const bytes of sources) docs.push(await openPdf(bytes));
   let out, made;
@@ -212,10 +213,51 @@ async function writeEdits(sources, pages, items = [], options = {}) {
       const shiftBy = mul(mul(invert(vs.matrix), move(item.dx || 0, vd.height - vs.height - (item.dy || 0))), vd.matrix);
       const back = invert(shiftBy);
       tally(strip.stripForm(out, copy.ref, covers[to].map((c) => boundsOf(back, c)), { keepOnly: [box] }));
-      moved.push({ copy, box, to, matrix: mul(move(box.left, box.bottom), shiftBy), fill: item.fill, from: n });
+      moved.push({ copy, box, to, matrix: mul(move(box.left, box.bottom), shiftBy), by: shiftBy, fill: item.fill, from: n });
       boxes.push(box);
     }
     if (!blank && (boxes.length || covers[n].length)) tally(strip.stripText(out, page, [...boxes, ...covers[n]]));
+  }
+
+  // Links, form fields and comments go with the part of the page they sit on:
+  // moved by the same amount, handed to the other page when the part lands
+  // there, and a link on a part that is taken away goes with it.
+  const { PDFArray, PDFDict, PDFNumber } = lib;
+  const numbers = (dict, key) => { const a = dict.lookupMaybe(PDFName.of(key), PDFArray); if (!a) return null; const out = []; for (let i = 0; i < a.size(); i++) { const v = a.lookupMaybe(i, PDFNumber); if (!v) return null; out.push(v.asNumber()); } return out; };
+  const settled = new Set();
+  const straight = (m) => Math.abs(m[0] - 1) < 1e-6 && Math.abs(m[3] - 1) < 1e-6 && Math.abs(m[1]) < 1e-6 && Math.abs(m[2]) < 1e-6;
+  for (let n = 0; n < made.length; n++) {
+    const parts = moved.filter((m) => m.from === n);
+    const list = parts.length ? made[n].node.Annots() : null;
+    if (!list) continue;
+    for (let k = list.size() - 1; k >= 0; k--) {
+      try {
+        const entry = list.get(k), note = list.lookupMaybe(k, PDFDict), rect = note && numbers(note, 'Rect');
+        if (!rect || rect.length !== 4 || settled.has(note)) continue;
+        const cx = (rect[0] + rect[2]) / 2, cy = (rect[1] + rect[3]) / 2;
+        const part = parts.find((m) => cx >= m.box.left - 0.5 && cx <= m.box.right + 0.5 && cy >= m.box.bottom - 0.5 && cy <= m.box.top + 0.5);
+        if (!part) continue;
+        settled.add(note);
+        const kind = note.lookupMaybe(PDFName.of('Subtype'), PDFName)?.decodeText();
+        if (part.to < 0) { if (kind === 'Link') { list.remove(k); report.links = (report.links || 0) + 1; } continue; }
+        // What is drawn inside a note (a field's look, a highlight) can only slide; a link is just a box and can turn with the page.
+        if (kind !== 'Link' && !straight(part.by)) continue;
+        const b = boundsOf(part.by, { left: Math.min(rect[0], rect[2]), right: Math.max(rect[0], rect[2]), bottom: Math.min(rect[1], rect[3]), top: Math.max(rect[1], rect[3]) });
+        note.set(PDFName.of('Rect'), out.context.obj([b.left, b.bottom, b.right, b.top]));
+        for (const key of ['QuadPoints', 'L', 'Vertices', 'CL']) {
+          const pts = numbers(note, key);
+          if (pts && pts.length % 2 === 0) note.set(PDFName.of(key), out.context.obj(pts.flatMap((v, i) => i % 2 ? [] : at(part.by, v, pts[i + 1]))));
+        }
+        const ink = note.lookupMaybe(PDFName.of('InkList'), PDFArray);
+        if (ink) for (let j = 0; j < ink.size(); j++) { const line = ink.lookupMaybe(j, PDFArray), pts = []; if (!line) continue; for (let i = 0; i + 1 < line.size(); i += 2) pts.push(...at(part.by, line.lookup(i, PDFNumber).asNumber(), line.lookup(i + 1, PDFNumber).asNumber())); ink.set(j, out.context.obj(pts)); }
+        report.links = (report.links || 0) + 1;
+        if (part.to !== n) {
+          list.remove(k);
+          made[part.to].node.addAnnot(entry);
+          if (note.has(PDFName.of('P'))) note.set(PDFName.of('P'), made[part.to].ref);
+        }
+      } catch { /* a note that can't be read stays where it is */ }
+    }
   }
 
   for (let n = 0; n < made.length; n++) {
