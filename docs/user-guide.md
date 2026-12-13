@@ -21,9 +21,9 @@ This guide explains every tool: what it does, how to use it, an example, what yo
   - [What Docodile is not](#what-docodile-is-not)
 - The tools
   - [PDF](#pdf): [Organize PDF](#organize-pdf) · [Compress and repair](#compress-and-repair) · [Convert to PDF](#convert-to-pdf) · [Convert from PDF](#convert-from-pdf) · [Edit and sign PDF](#edit-and-sign-pdf) · [Protect and privacy](#protect-and-privacy)
-  - [Convert](#convert): [Documents and data](#documents-and-data) · [Archives](#archives)
+  - [Convert](#convert): [Documents and data](#documents-and-data) · [Invoices and receipts](#invoices-and-receipts) · [Archives](#archives)
   - [Images](#images)
-  - [Writing and resume](#writing-and-resume): [Humanize and remove AI slop](#humanize-and-remove-ai-slop) · [Resume and cover letter](#resume-and-cover-letter)
+  - [Writing and resume](#writing-and-resume): [Humanize and remove AI slop](#humanize-and-remove-ai-slop) · [Resume and cover letter](#resume-and-cover-letter) · [Writing tools](#writing-tools)
   - [Audio and video](#audio-and-video)
   - [Text and code](#text-and-code)
 - [Preview](#preview)
@@ -37,7 +37,7 @@ This guide explains every tool: what it does, how to use it, an example, what yo
 ### How to use any tool
 
 1. **Open the tool.** Drop a file on the homepage and pick a job, search for it, or pick it from **Tools** in the top bar or the **All tools** page.
-2. **Give it your file.** Press the big button in the middle of the tool's page (it says what it wants, such as "Choose a PDF"), or drag the file onto the page. The file shows as a row with its name, size and a Remove button.
+2. **Give it your file.** Press the big button in the middle of the tool's page (it says what it wants, such as "Choose a PDF"), or drag the file onto the page. The file shows as a row with its name, size and a Remove button. Some tools (Merge, Compress, Split, Word to PDF, PDF to Word, the image converter and the scan reader) also offer "Try with a sample file": a small file made for this site, so you can see what the tool does before you give it your own. On a phone, the main button of a tool sits at the bottom of the screen, in reach of your thumb.
 3. **Check the settings and press the button.** A tool with settings shows them with sensible choices already made, and a button that names the job, such as "Compress PDF". A tool with nothing to set starts as soon as the file lands.
 4. **Save the result.** The same card shows a green tick and "Saved … to your downloads", with the size before and after where that matters. "Save again" downloads it once more, "Start over" clears the page, and tools with settings offer "Change settings" to try again on the same file. Your original file is never changed.
 
@@ -606,16 +606,16 @@ See PDF to Markdown just above. You get an e-book with a chapter for each main h
 
 One page for changing a PDF: edit its text, add words, pictures, a signature, highlights and shapes, and move or delete pages.
 
-1. Press "Choose a PDF", or drop a PDF on the homepage and pick Edit PDF.
-2. Pick a tool from the bar and use it on the page:
+1. Press "Choose a PDF", or drop a PDF on the homepage and pick Edit PDF. The page opens full width: the name, Undo, Redo, zoom and "Download PDF" are in the bar at the top.
+2. Pick a tool from the list on the left (on a phone, from the bar at the bottom: Text, Insert, Draw, Shapes, Marks, More) and use it on the page:
    - **Edit text:** click a framed line or paragraph and type.
    - **Add text:** click where the text should start.
    - **List:** Enter starts the next point.
    - **Formula:** type it like on a calculator (`a/b`, `x^2`, `sqrt(x)`), use the buttons, or type LaTeX. Double-click a placed formula to change it.
    - **Table:** double-click a cell to type; Tab moves on; Row and Column buttons in the bar.
    - **Picture, Sign, Pen, Highlight, Cover, Box, Circle, Line, Arrow, Tick and Cross.**
-3. Drag to move a thing, pull the corner dot to resize, Delete removes, Ctrl Z undoes.
-4. Each page has Up, Down, Turn, "Blank after" and "Delete page". "Add pages from another PDF" puts pages at the end.
+3. Drag to move a thing, pull the corner dot to resize, Delete removes, Ctrl Z undoes. The row under the top bar shows the settings of the thing you picked (font, colour, size), plus Duplicate and Delete.
+4. Each page has its own bar with Up, Down, Turn, "Blank after" and "Delete page". Under File in the tool list, "Add pages" puts the pages of another PDF at the end, and "Open another PDF" closes this one.
 5. Press "Download PDF". Nothing changes until then, and your original is never touched.
 
 **Example.** A job offer letter has the wrong start date. Choose the PDF, pick Edit text, click the sentence with the date, type the new one, and press "Download PDF". The rest of the letter stays exactly as it was.
@@ -768,12 +768,12 @@ Stamps legal page numbers such as ACME000001 on every page.
 Turns scans and phone photos of text into real text you can edit, copy or search, or into a searchable PDF.
 
 1. Set **Language of the text** first: English, German, French, Spanish, Italian, Portuguese or Dutch.
-2. Press "Choose a scan or photo" and pick JPG, PNG, WebP, BMP, GIF, HEIC or a scanned PDF, or drop them.
-3. The text appears in a box you can fix by hand.
+2. Press "Choose a scan or photo" and pick JPG, PNG, WebP, BMP, GIF, HEIC or a scanned PDF, or drop them. To see it work first, press "Try with a sample file".
+3. The text appears in a box you can fix by hand, under a line saying how many words were found.
 4. Save it:
-   - "Save as Word" and "Save as Markdown" keep the headings, columns, lists and simple tables found on the page.
-   - "Save as .txt" and "Copy" use the text box, with your fixes.
-   - "Save searchable PDF" gives the scan with invisible text over it, so you can select and search the words.
+   - "Save as Word" (the main button) and "Markdown" keep the headings, columns, lists and simple tables found on the page.
+   - "Plain text" and "Copy" use the text box, with your fixes.
+   - "Searchable PDF" gives the scan with invisible text over it, so you can select and search the words.
    - "Polish this text" opens it in Remove AI slop.
 
 **Example.** A photo of a printed recipe from a magazine. Choose it, check the text box, fix the one misread word, and press "Save as Word".
@@ -918,88 +918,6 @@ The page reads as a sentence: "Convert your file to any format", and fills in as
 - **Also opens:** RTF, TIFF (every page of a scanned TIFF becomes a PDF page) and ICO. Spreadsheets whose formulas were saved without results (common in files made by scripts) have simple sums worked out.
 - **Tips:** the Every conversion page (at the foot of every page) is the quickest way to see whether a route exists.
 
-#### **Invoice maker**
-
-Makes an invoice, quote, estimate, proforma, receipt, credit note, purchase order or delivery note as a real PDF, with no sign-up and no watermark.
-
-1. Open Convert, then Invoice maker. The form is on the left and the real PDF on the right, redrawn as you type.
-2. Under **Type and look**, pick the type, one of eight looks, a colour, your logo and Paper (A4 or US Letter).
-3. Fill in your details and the customer's.
-4. Add lines: a description, quantity and price, with optional unit, discount and tax per line.
-5. Under **Tax, discount and payments**, pick a tax preset (UK VAT, India CGST + SGST, Canada GST + PST and others) and change any rate. Add a discount on the whole invoice, shipping, a deposit or part payments.
-6. Press "Download PDF".
-
-**Example.** You are a freelance designer in the UK. Fill in your name and bank details once, add the client, add a line "Logo design, 1, £450", pick UK VAT 20%, and press "Download PDF". You get a one-page invoice of a few kilobytes, numbered INV-0001. Next month, "Next invoice" copies it with the next number and today's date.
-
-**What else it does.**
-
-- **Prices and tax:** prices that already include tax, reverse charge, compound taxes, rounding to 0.05, payment terms that work out the due date. Sums are counted in whole cents, so they never drift.
-- **Money and words:** 44 currencies, number styles (1,234.56 or 1.234,56 and others) and date styles, under **Number and dates** and **Wording and number style**. Every word on the page can be renamed, so it works in any language.
-- **Payments:** add a deposit and any part payments, each with a date and a note; each is a line on the PDF, followed by Balance due.
-- **Pay by phone:** a scan-to-pay code for euro bank transfers (SEPA) or UPI.
-- **Signature:** under **Notes and how to pay**, add a signature picture or draw one; it is printed above the signature line.
-- **Other outputs:** "Excel" gives the invoice and its lines as a workbook. "Email it" downloads the PDF and opens your mail app with the message written (a web page cannot attach the file for you, so attach it yourself). "Remind me" downloads a calendar file (.ics) for the due date, with a reminder that morning.
-- **Repeat invoices:** "Repeat this invoice" (every week, month, three months or year) keeps it as a template. A Due to send list at the top shows it when the next one is due; a click fills in the next number and date (31 January becomes 28 or 29 February, then 31 March).
-- **Many at once:** "Open" takes an invoice saved here, a sheet of lines (Excel or CSV, columns found by their headings), or a sheet of many invoices: rows that share an invoice number become one PDF each, in a ZIP. "Sample sheet for many invoices" shows the columns.
-- **Memory:** your details, customers and items are remembered in this browser only. If the browser's storage is full, the open draft is kept first and the page says so.
-
-**E-invoices.** For invoices and credit notes, the second row of buttons has **E-invoice**. It makes the file that public offices and many businesses in Europe ask for:
-
-- XRechnung (UBL or CII), Peppol BIS Billing 3.0, plain EN 16931 in UBL or CII, or ZUGFeRD / Factur-X (one PDF that people read like any invoice and that carries the same data inside for the buyer's software; the usual choice between businesses in Germany and France).
-- It fills in what it can from the invoice (street, postcode, city and country, your VAT ID, contact, IBAN) and asks for the rest: Leitweg-ID or Buyer reference, electronic addresses (an e-mail address, or a Peppol ID such as `0088:1234567890123`), delivery date, why a line has no tax, and how it is paid.
-- A **Still needed** list says what is missing and empties as you type. "Download e-invoice" saves the file (an `.xml`, or the PDF for ZUGFeRD / Factur-X) only when nothing is missing.
-- "Open" takes an e-invoice (`.xml`) back into the form.
-
-- **Limits:** 500 lines an invoice. Nothing is sent for you: the repeat list and the calendar file are reminders only, and there are no online payments. An e-invoice has one tax rate per line and is not delivered for you (Peppol needs an access point, a service you sign up to). The ZUGFeRD / Factur-X PDF is made at the EN 16931 level only. Opened files up to 20 MB.
-- **Tips:** tax rules and invoice requirements are yours to check. The presets are starting points, because rates change. Save the PDF you send: the browser copy is a draft, not an archive.
-
-#### **Quote maker**
-
-Opens the Invoice maker with Quote chosen, its own draft and its own numbers (QUO-0001 and on).
-
-1. Fill it in like an invoice and press "Download PDF".
-2. When the customer says yes, switch the Type box under Type and look to Invoice.
-
-**Example.** A plumber quotes for a new boiler: parts and labour as two lines, VAT added, valid for 30 days. When the job is done, the same details become the invoice.
-
-Everything else is described under [Invoice maker](#invoice-maker).
-
-#### **Receipt maker**
-
-Opens the Invoice maker with Receipt chosen, its own draft and its own numbers (REC-0001 and on).
-
-1. Fill in what was bought, add the payment under Tax, discount and payments, and press "Download PDF".
-
-**Example.** You sell a used sofa for €200 cash and the buyer wants a receipt. Add one line, add a payment of €200 dated today, and download.
-
-Everything else is described under [Invoice maker](#invoice-maker).
-
-#### **Invoices to Excel**
-
-Reads invoice PDFs, scans, phone photos and e-invoices, and puts the numbers, dates, totals and lines into one spreadsheet.
-
-1. Open Convert, then Invoices to Excel, or drop a PDF on the homepage and pick Invoice to Excel. Press "Choose invoices".
-2. Each invoice is read into a card beside a picture of its first page: who it is from, number, date, due date, who it is billed to, PO number, currency, subtotal, tax, total and the lines.
-3. Check each card. "Sums agree" means the lines add up and subtotal plus tax equals the total. "Check this one" gives the reason: the sums disagree, something was not found, or a value is a best guess.
-4. Fix any field by typing. Click a field and a box shows where it was read on the page picture.
-5. Press "Save to Excel" and pick a layout: one workbook with an Invoices sheet and a Lines sheet, one sheet with a row per line, one workbook with a tab per invoice, or a separate Excel file per invoice.
-
-**Example.** At the end of the month you have 23 supplier invoices as PDFs and phone photos. Choose them all, fix the two cards marked "Check this one", and save one workbook ready for your bookkeeping.
-
-**Other things it does.**
-
-- **E-invoices** (XRechnung, Peppol or other UBL or CII `.xml`) and ZUGFeRD or Factur-X PDFs are read from their data, not the printed page, so every field is exact. The card says "Read from the e-invoice data in the file."
-- **Copies:** two invoices with the same supplier and number (or the same supplier, date and total) are both marked "Looks like a copy of…". Both stay until you remove one.
-- **It learns:** when you correct who it is from, who it is billed to, the currency, or a date read the wrong way round, it remembers that for the supplier (known by its tax ID, IBAN or name) and puts it right next time, marked "from your last correction". Only those choices are kept, never amounts or numbers. "Forget what I taught it" clears them.
-- **"Add to my Excel file"** takes a workbook saved here before and adds the new invoices under the old ones, keeping your column order and extra columns, and leaving out invoices already in it.
-- **CSV** is there too. A cell that would start with `=`, `+`, `-` or `@` (other than a plain number) gets an apostrophe in front, so a spreadsheet shows it as text instead of running it as a formula.
-- **"Open in the invoice maker"** turns what was read into an invoice you can change.
-- **Xero and QuickBooks:** in the row "For accounting software", pick Xero bills or QuickBooks bills, type the account (for Xero its code, such as 429; for QuickBooks its name, such as Purchases) and the tax rate's name exactly as in your books, choose day-first or month-first dates, and press "Save for Xero" or "Save for QuickBooks". Load the CSV at Xero's Bills › Import, or QuickBooks Online's Import data › Bills. Choose "Tax Exclusive" (Xero) or "Exclusive" (QuickBooks) when asked. Credit notes, invoices with no supplier, number, date or total, totals below zero and duplicates are left out, and the message says how many and why.
-
-- **How it reads:** by rules, not by a language model. It knows labels in English, German, French, Spanish, Italian, Dutch, Portuguese and Polish, decimal commas, dates in either order, tables that run over several pages, and long descriptions on several lines.
-- **Limits:** up to 100 files at a time, 30 MB each. Handwriting and badly lit photos read poorly. An invoice with an unusual layout may come back with only its total, marked to check. With no "From" or "Bill to" label, the supplier and customer are worked out from the page and flagged as a guess. The Xero and QuickBooks files follow those programs' published import templates but have not been tried in a real Xero or QuickBooks account; check the first import.
-- **Tips:** always check cards marked "Check this one", and glance at the totals of the rest before you file them.
-
 #### **Word to Markdown**
 
 Turns a Word file into Markdown, with any pictures saved beside it in a ZIP.
@@ -1108,6 +1026,92 @@ Makes an EPUB e-book from any document, turns an EPUB into other formats, and sw
 
 - **Kept (subtitles):** every line and its timing.
 - **Lost (subtitles):** styling and position tags.
+
+### Invoices and receipts
+
+Make an invoice, quote or receipt in the browser, or read a pile of invoices into one spreadsheet. Back buttons on these tools lead to the Invoices page (`#invoices`).
+
+#### **Invoice maker**
+
+Makes an invoice, quote, estimate, proforma, receipt, credit note, purchase order or delivery note as a real PDF, with no sign-up and no watermark.
+
+1. Open Convert, then Invoices and receipts, then Invoice maker. The form is on the left and the real PDF on the right, redrawn as you type. Above the form: New, Next invoice, Open and Show an example.
+2. Under **Type and look**, pick the type, one of eight looks, a colour, your logo and Paper (A4 or US Letter).
+3. Fill in your details and the customer's.
+4. Add lines: a description, quantity and price, with optional unit, discount and tax per line.
+5. Under **Tax, discount and payments**, pick a tax preset (UK VAT, India CGST + SGST, Canada GST + PST and others) and change any rate. Add a discount on the whole invoice, shipping, a deposit or part payments.
+6. Press "Download PDF" under the preview. The other outputs sit under it: Excel, E-invoice, Email it and Save to reopen later, then Repeat.
+
+**Example.** You are a freelance designer in the UK. Fill in your name and bank details once, add the client, add a line "Logo design, 1, £450", pick UK VAT 20%, and press "Download PDF". You get a one-page invoice of a few kilobytes, numbered INV-0001. Next month, "Next invoice" copies it with the next number and today's date.
+
+**What else it does.**
+
+- **Prices and tax:** prices that already include tax, reverse charge, compound taxes, rounding to 0.05, payment terms that work out the due date. Sums are counted in whole cents, so they never drift.
+- **Money and words:** 44 currencies, number styles (1,234.56 or 1.234,56 and others) and date styles, under **Number and dates** and **Wording and number style**. Every word on the page can be renamed, so it works in any language.
+- **Payments:** add a deposit and any part payments, each with a date and a note; each is a line on the PDF, followed by Balance due.
+- **Pay by phone:** a scan-to-pay code for euro bank transfers (SEPA) or UPI.
+- **Signature:** under **Notes and how to pay**, add a signature picture or draw one; it is printed above the signature line.
+- **Other outputs:** "Excel" gives the invoice and its lines as a workbook. "Email it" downloads the PDF and opens your mail app with the message written (a web page cannot attach the file for you, so attach it yourself). "Remind me" downloads a calendar file (.ics) for the due date, with a reminder that morning.
+- **Repeat invoices:** "Repeat this invoice" (every week, month, three months or year) keeps it as a template. A Due to send list at the top shows it when the next one is due; a click fills in the next number and date (31 January becomes 28 or 29 February, then 31 March).
+- **Many at once:** "Open" takes an invoice saved here, a sheet of lines (Excel or CSV, columns found by their headings), or a sheet of many invoices: rows that share an invoice number become one PDF each, in a ZIP. "Sample sheet for many invoices" shows the columns.
+- **Memory:** your details, customers and items are remembered in this browser only. If the browser's storage is full, the open draft is kept first and the page says so.
+
+**E-invoices.** For invoices and credit notes, the row under Download PDF has **E-invoice**. It makes the file that public offices and many businesses in Europe ask for:
+
+- XRechnung (UBL or CII), Peppol BIS Billing 3.0, plain EN 16931 in UBL or CII, or ZUGFeRD / Factur-X (one PDF that people read like any invoice and that carries the same data inside for the buyer's software; the usual choice between businesses in Germany and France).
+- It fills in what it can from the invoice (street, postcode, city and country, your VAT ID, contact, IBAN) and asks for the rest: Leitweg-ID or Buyer reference, electronic addresses (an e-mail address, or a Peppol ID such as `0088:1234567890123`), delivery date, why a line has no tax, and how it is paid.
+- A **Still needed** list says what is missing and empties as you type. "Download e-invoice" saves the file (an `.xml`, or the PDF for ZUGFeRD / Factur-X) only when nothing is missing.
+- "Open" takes an e-invoice (`.xml`) back into the form.
+
+- **Limits:** 500 lines an invoice. Nothing is sent for you: the repeat list and the calendar file are reminders only, and there are no online payments. An e-invoice has one tax rate per line and is not delivered for you (Peppol needs an access point, a service you sign up to). The ZUGFeRD / Factur-X PDF is made at the EN 16931 level only. Opened files up to 20 MB.
+- **Tips:** tax rules and invoice requirements are yours to check. The presets are starting points, because rates change. Save the PDF you send: the browser copy is a draft, not an archive.
+
+#### **Quote maker**
+
+Opens the Invoice maker with Quote chosen, its own draft and its own numbers (QUO-0001 and on).
+
+1. Fill it in like an invoice and press "Download PDF".
+2. When the customer says yes, switch the Type box under Type and look to Invoice.
+
+**Example.** A plumber quotes for a new boiler: parts and labour as two lines, VAT added, valid for 30 days. When the job is done, the same details become the invoice.
+
+Everything else is described under [Invoice maker](#invoice-maker).
+
+#### **Receipt maker**
+
+Opens the Invoice maker with Receipt chosen, its own draft and its own numbers (REC-0001 and on).
+
+1. Fill in what was bought, add the payment under Tax, discount and payments, and press "Download PDF".
+
+**Example.** You sell a used sofa for €200 cash and the buyer wants a receipt. Add one line, add a payment of €200 dated today, and download.
+
+Everything else is described under [Invoice maker](#invoice-maker).
+
+#### **Invoices to Excel**
+
+Reads invoice PDFs, scans, phone photos and e-invoices, and puts the numbers, dates, totals and lines into one spreadsheet.
+
+1. Open Convert, then Invoices and receipts, then Invoices to Excel, or drop a PDF on the homepage and pick Invoice to Excel. Press "Choose invoices" or drop them on the page.
+2. Each invoice is read into a card beside a picture of its first page: who it is from, number, date, due date, who it is billed to, PO number, currency, subtotal, tax, total and the lines.
+3. Check each card. "Sums agree" means the lines add up and subtotal plus tax equals the total. "Check this one" gives the reason: the sums disagree, something was not found, or a value is a best guess.
+4. Fix any field by typing. Click a field and a box shows where it was read on the page picture.
+5. Pick an Excel layout and press "Save to Excel". The layouts are: one workbook with an Invoices sheet and a Lines sheet, one sheet with a row per line, one workbook with a tab per invoice, or a separate Excel file per invoice.
+
+**Example.** At the end of the month you have 23 supplier invoices as PDFs and phone photos. Choose them all, fix the two cards marked "Check this one", and save one workbook ready for your bookkeeping.
+
+**Other things it does.**
+
+- **E-invoices** (XRechnung, Peppol or other UBL or CII `.xml`) and ZUGFeRD or Factur-X PDFs are read from their data, not the printed page, so every field is exact. The card says "Read from the e-invoice data in the file."
+- **Copies:** two invoices with the same supplier and number (or the same supplier, date and total) are both marked "Looks like a copy of…". Both stay until you remove one.
+- **It learns:** when you correct who it is from, who it is billed to, the currency, or a date read the wrong way round, it remembers that for the supplier (known by its tax ID, IBAN or name) and puts it right next time, marked "from your last correction". Only those choices are kept, never amounts or numbers. "Forget what I taught it" clears them.
+- **"Add to my Excel file"** takes a workbook saved here before and adds the new invoices under the old ones, keeping your column order and extra columns, and leaving out invoices already in it.
+- **CSV** is there too. A cell that would start with `=`, `+`, `-` or `@` (other than a plain number) gets an apostrophe in front, so a spreadsheet shows it as text instead of running it as a formula.
+- **"Open in the invoice maker"** turns what was read into an invoice you can change.
+- **Xero and QuickBooks:** in the row "For accounting software", pick Xero bills or QuickBooks bills, type the account (for Xero its code, such as 429; for QuickBooks its name, such as Purchases) and the tax rate's name exactly as in your books, choose day-first or month-first dates, and press "Save for Xero" or "Save for QuickBooks". Load the CSV at Xero's Bills › Import, or QuickBooks Online's Import data › Bills. Choose "Tax Exclusive" (Xero) or "Exclusive" (QuickBooks) when asked. Credit notes, invoices with no supplier, number, date or total, totals below zero and duplicates are left out, and the message says how many and why.
+
+- **How it reads:** by rules, not by a language model. It knows labels in English, German, French, Spanish, Italian, Dutch, Portuguese and Polish, decimal commas, dates in either order, tables that run over several pages, and long descriptions on several lines.
+- **Limits:** up to 100 files at a time, 30 MB each. Handwriting and badly lit photos read poorly. An invoice with an unusual layout may come back with only its total, marked to check. With no "From" or "Bill to" label, the supplier and customer are worked out from the page and flagged as a guess. The Xero and QuickBooks files follow those programs' published import templates but have not been tried in a real Xero or QuickBooks account; check the first import.
+- **Tips:** always check cards marked "Check this one", and glance at the totals of the rest before you file them.
 
 ### Archives
 
@@ -1479,15 +1483,60 @@ Writes a cover letter that matches your resume.
 
 **Example.** You apply to a bakery chain as a shift manager. The letter gets your name and contact line from the resume in the same template, so the two look like a set.
 
+#### **Job tracker**
+
+Keeps the jobs you are going for, where each stands, and the resume you sent.
+
+1. Press "Track my jobs" (the Jobs tab).
+2. Press "+ Add a job", or save a tailored copy from the Tailor tab.
+3. Each job gets a card: its stage (Saved, Applied, Interview, Offer or Closed), Job title, Company, Link to the ad, Applied on (filled with today's date when you press Applied) and Notes.
+4. "Check my resume against this ad" opens the Check tab with the ad. "Link a copy of my resume" keeps the version you sent.
+
+**Example.** Two weeks into a job search you have eight applications. The tracker shows three at Applied, one at Interview, and which tailored resume each company got, so you can reread it before the interview.
+
+- **Limits:** the jobs stay in this browser, on this device.
+
+### Writing tools
+
+Write a document, cite your sources and check the citations in a paper, or typeset in LaTeX.
+
+#### **Write a document**
+
+A page you edit by eye, for people who do not want to learn LaTeX: headings, lists, tables and formulas with buttons. Save as PDF, Word, PowerPoint or LaTeX.
+
+1. Open Writing and resume, then Write a document.
+2. Type, and use the toolbar above the page: Undo and Redo; Title, Heading, Small heading and Text; Bold, Italic and Underline; Bullets, Numbers and Quote; Formula, Table, Picture and Line. Inside a table, Row and Column buttons appear at the end of the toolbar.
+3. The formula box takes calculator-style typing (`a/b`, `x^2`, `sqrt(x)`, `pi`, `<=`), the buttons, or LaTeX, and shows the result before it is placed.
+4. To change an existing file, open a Word, PDF, LaTeX, Markdown, web page, OpenDocument, e-book or text file.
+5. Press "Download PDF", or under "Or save as" pick Word (formulas arrive as real equations), PowerPoint, LaTeX, Markdown, Web page, OpenDocument or E-book.
+
+**Example.** A maths teacher writes a one-page worksheet with three fractions and a table, then saves it as both PDF (to print) and Word (to share with a colleague).
+
+- **Limits:** a PDF opened here is laid out again when saved, so it will not look like the original pages. To change a PDF and keep its look, use the [PDF editor](#pdf-editor). Pictures up to 8 MB.
+- **Tips:** the page is kept in this browser between visits.
+
+#### **LaTeX editor**
+
+Write LaTeX and see the pages as you type. Save as PDF or Word.
+
+1. Open Writing and resume, then LaTeX editor.
+2. Start from an article, a resume, a problem set or a letter, or open a `.tex` file.
+3. Type or paste LaTeX on the left. The right side shows the pages of the PDF you would download, redrawn as you type.
+4. The buttons above the box drop in a heading, list, table, fraction, sum, integral or matrix at the cursor.
+5. Download PDF, Word or the `.tex`.
+
+- **Limits:** no TeX engine runs here; the file is read, not compiled. A line under the preview names any command that was not understood. Packages, `\input` files, bibliography files and TikZ drawings are not run. Files up to 2 MB.
+- **Tips:** for a full LaTeX install with every package, use a desktop TeX or Overleaf. The text is kept in this browser between visits.
+
 #### **Citation generator**
 
 Cites books, articles, web pages, podcasts, AI chats, court cases and more in APA 7, MLA 9, Chicago (notes or author-date), Harvard, IEEE, AMA 11, Vancouver or OSCOLA, and builds the reference list.
 
 1. Open Writing and resume, then Citation generator.
-2. Pick a style and a type of source. There are 24 types in five groups: written (book, chapter, journal, newspaper or magazine article, report, thesis, conference paper, encyclopedia or dictionary entry, preprint), online (web page, blog post, social media post), audio and video (video, podcast episode, film, TV episode), law (court case, act or statute) and other (software, app or AI chat, data set, presentation or lecture, artwork or image, interview).
-3. Fill in the form. It shows only what that style uses for that type. Authors go one per row, family name and given names; tick Organisation for a body such as the World Health Organization. Paste "A. Author and B. Author" into one box and it splits into rows.
+2. The fastest way: type a DOI, ISBN or title in **Look it up** at the top and press Look up; the form fills itself. Otherwise pick a style and a type of source. There are 24 types in five groups: written (book, chapter, journal, newspaper or magazine article, report, thesis, conference paper, encyclopedia or dictionary entry, preprint), online (web page, blog post, social media post), audio and video (video, podcast episode, film, TV episode), law (court case, act or statute) and other (software, app or AI chat, data set, presentation or lecture, artwork or image, interview).
+3. Fill in the form: the title first, then the people, then the rest. It shows only what that style uses for that type. Authors go one per row, family name and given names; tick Organisation for a body such as the World Health Organization. Paste "A. Author and B. Author" into one box and it splits into rows.
 4. The entry and the in-text citation (with a box for the page) are drawn as you type. Anything the style wants that is missing is named under them; nothing stops you.
-5. Press "Add to list". The list below is sorted and lettered (2020a, 2020b) the way the style does it, and reformatted when you switch style.
+5. Press "Add to list", under the preview on the right. The list below is sorted and lettered (2020a, 2020b) the way the style does it, and reformatted when you switch style.
 6. Press "Copy all", or save as Word, PDF, plain text, BibTeX or RIS.
 
 **Example.** For an essay in APA, you cite a journal article. Type its DOI in the box at the top and press "Look up": the form fills with the authors, title, journal, volume and pages. Check it, press "Add to list", and copy the finished list into your essay with its italics.
@@ -1527,19 +1576,6 @@ Checks a paper's in-text citations against its reference list and points to ever
 - **It finds:** citations with no entry, entries never cited, years and names that do not match, "et al." used wrongly, "and" and "&" in the wrong place, two entries by the same authors in one year without a and b, duplicates, entries out of order, entries without a year, and APA list details (a DOI written as `doi:`, "Retrieved from", the publisher's city, a hyphen in page ranges). A DOI link through a library login is flagged with the plain doi.org link to use instead. Numbered papers ([1], [2–4]) are checked for missing numbers, unused entries and order of first use.
 - **Where it looks:** the reference list is the last References, Works Cited or Bibliography heading, up to an Appendix or Acknowledgements heading; with no heading, the run of references at the end.
 - **Limits:** footnote citations (Chicago notes, OSCOLA) are not matched to the list; only the list itself is checked, and the result says so. MLA citations that give only a page are matched to a name in the same sentence. Nothing is looked up online, so a DOI or a source is never checked against a database. Papers up to 60 MB.
-
-#### **Job tracker**
-
-Keeps the jobs you are going for, where each stands, and the resume you sent.
-
-1. Press "Track my jobs" (the Jobs tab).
-2. Press "+ Add a job", or save a tailored copy from the Tailor tab.
-3. Each job gets a card: its stage (Saved, Applied, Interview, Offer or Closed), Job title, Company, Link to the ad, Applied on (filled with today's date when you press Applied) and Notes.
-4. "Check my resume against this ad" opens the Check tab with the ad. "Link a copy of my resume" keeps the version you sent.
-
-**Example.** Two weeks into a job search you have eight applications. The tracker shows three at Applied, one at Interview, and which tailored resume each company got, so you can reread it before the interview.
-
-- **Limits:** the jobs stay in this browser, on this device.
 
 ## Audio and video
 
@@ -1633,34 +1669,6 @@ Converts pasted or opened JSON, YAML, TOML, XML, CSV, TSV or JSON Lines into any
 - **Kept:** nesting, lists, numbers, true, false and empty values. XML attributes become `@name` keys and repeated elements become lists. CSV and TSV come in as a list of rows, with numbers typed. SQL inserts come with a CREATE TABLE.
 - **Lost:** comments (YAML, TOML and XML). TOML has no empty value, so empty values are dropped going into TOML.
 - **Tips:** picking the same format on both sides tidies it. Files up to 20 MB; for bigger files, use Convert any file.
-
-#### **Write a document**
-
-A page you edit by eye, for people who do not want to learn LaTeX: headings, lists, tables and formulas with buttons. Save as PDF, Word, PowerPoint or LaTeX.
-
-1. Open Text and code, then Write a document.
-2. Type, and use the buttons: Title, Heading, Bold, Bullets, Numbers, Quote, Table (with Row and Column buttons), Picture and Formula.
-3. The formula box takes calculator-style typing (`a/b`, `x^2`, `sqrt(x)`, `pi`, `<=`), the buttons, or LaTeX, and shows the result before it is placed.
-4. To change an existing file, open a Word, PDF, LaTeX, Markdown, web page, OpenDocument, e-book or text file.
-5. Save as PDF, Word (formulas arrive as real equations), PowerPoint, LaTeX, Markdown, web page, OpenDocument or e-book.
-
-**Example.** A maths teacher writes a one-page worksheet with three fractions and a table, then saves it as both PDF (to print) and Word (to share with a colleague).
-
-- **Limits:** a PDF opened here is laid out again when saved, so it will not look like the original pages. To change a PDF and keep its look, use the [PDF editor](#pdf-editor). Pictures up to 8 MB.
-- **Tips:** the page is kept in this browser between visits.
-
-#### **LaTeX editor**
-
-Write LaTeX and see the pages as you type. Save as PDF or Word.
-
-1. Open Text and code, then LaTeX editor.
-2. Start from an article, a resume, a problem set or a letter, or open a `.tex` file.
-3. Type or paste LaTeX on the left. The right side shows the pages of the PDF you would download, redrawn as you type.
-4. The buttons above the box drop in a heading, list, table, fraction, sum, integral or matrix at the cursor.
-5. Download PDF, Word or the `.tex`.
-
-- **Limits:** no TeX engine runs here; the file is read, not compiled. A line under the preview names any command that was not understood. Packages, `\input` files, bibliography files and TikZ drawings are not run. Files up to 2 MB.
-- **Tips:** for a full LaTeX install with every package, use a desktop TeX or Overleaf. The text is kept in this browser between visits.
 
 #### **Word and character count**
 

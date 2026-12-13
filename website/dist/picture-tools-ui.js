@@ -6,6 +6,7 @@ import { openImage } from './heic.js';
 import { checkImage } from './images.js';
 import { saveAll, formatBytes } from './files.js';
 import { saveBlob } from './island.js';
+import { dropCard } from './stage.js';
 
 const ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif,.heic,.heif';
 const toBlob = (canvas, type, quality = 0.92) => new Promise((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('This picture is too big for the browser to save. Try fewer or smaller pictures.')), type, quality));
@@ -52,8 +53,8 @@ async function thumb(bitmap, longest = 900) {
 
 export function imageJoinPage({ el, button, note, onDrop }) {
   let items = [], busy = false, round = 0;
-  const hint = 'Add two or more pictures. They are joined in the order shown.';
-  const status = note(hint);
+  const hint = 'Two or more pictures: JPG, PNG, WebP or HEIC. They are joined in the order shown.';
+  const status = note('');
   const list = el('ol', { class: 'join-list' });
   const input = el('input', { type: 'file', accept: ACCEPT, multiple: true, hidden: true, onchange: () => { add([...input.files]); input.value = ''; } });
   const way = el('select', {}, new Option('Side by side', 'side'), new Option('One under another', 'stack'), new Option('Grid', 'grid'));
@@ -67,7 +68,9 @@ export function imageJoinPage({ el, button, note, onDrop }) {
   const pick = button('Add pictures', () => input.click(), { primary: true });
   const run = button('Join and save', () => join(), { primary: true });
   const options = el('div', { class: 'dev-row', hidden: true }, el('label', {}, 'Layout ', way), columnsLabel, el('label', {}, 'Gap ', gap), colourLabel, el('label', {}, 'Save as ', format));
-  const runRow = el('div', { class: 'dev-row', hidden: true }, run);
+  const runRow = el('div', { class: 'dev-row bottom-action', hidden: true }, run);
+  const card = dropCard(pick, hint, { many: true });
+  card.append(input);
 
   const say = (text, bad = false) => { status.textContent = text; status.classList.toggle('dev-bad', bad); };
   const settings = () => ({ way: way.value, columns: Number(columns.value), gap: gap.value });
@@ -87,8 +90,8 @@ export function imageJoinPage({ el, button, note, onDrop }) {
     const ready = items.length >= 2;
     options.hidden = runRow.hidden = preview.hidden = !ready;
     columnsLabel.hidden = way.value !== 'grid'; colourLabel.hidden = gap.value === 'none';
-    pick.className = items.length ? 'text-button' : 'primary'; pick.textContent = items.length ? 'Add more' : 'Add pictures';
-    if (!ready) { if (!busy) say(items.length ? 'Add at least one more picture.' : hint); return; }
+    card.compact(items.length > 0, 'Add more');
+    if (!ready) { if (!busy) say(items.length ? 'Add at least one more picture.' : ''); return; }
     const layout = joinLayout(items, settings());
     paint(preview, layout, items.map((item) => item.small), Math.min(1, 1200 / layout.width, 2400 / layout.height));
     if (!busy) say('The result will be ' + layout.width.toLocaleString() + ' × ' + layout.height.toLocaleString() + ' pixels' + (layout.shrunk ? ', made smaller so it fits in the browser.' : '.'));
@@ -133,14 +136,14 @@ export function imageJoinPage({ el, button, note, onDrop }) {
   }
   for (const control of [way, columns, gap, colour]) control.addEventListener('input', draw);
   onDrop?.((first, all) => add(all || [first]));
-  return [el('div', { class: 'dev-row' }, pick, input), status, list, options, preview, runRow];
+  return [card, status, list, options, preview, runRow];
 }
 
 const PRESETS = [['3x1', '3 across (wide post)'], ['2x1', '2 across'], ['3x3', '3 × 3 grid'], ['3x2', '3 across, 2 down'], ['1x2', '2 down'], ['pages', 'Pages from a long screenshot'], ['custom', 'Your own numbers']];
 export function imageSplitPage({ el, button, note, onDrop }) {
   let file = null, bitmap = null, busy = false, round = 0;
-  const hint = 'Choose one picture to cut into equal tiles, or a long screenshot to cut into pages.';
-  const status = note(hint);
+  const hint = 'One picture to cut into equal tiles, or a long screenshot to cut into pages.';
+  const status = note('');
   const input = el('input', { type: 'file', accept: ACCEPT, hidden: true, onchange: () => { if (input.files[0]) load(input.files[0]); input.value = ''; } });
   const preset = el('select', {}, PRESETS.map(([value, label]) => new Option(label, value)));
   const across = el('input', { type: 'number', min: 1, max: 10, value: 3, class: 'text-input dev-num', 'aria-label': 'Tiles across' });
@@ -150,7 +153,9 @@ export function imageSplitPage({ el, button, note, onDrop }) {
   const pick = button('Choose a picture', () => input.click(), { primary: true });
   const run = button('Cut and save', () => cut(), { primary: true });
   const options = el('div', { class: 'dev-row', hidden: true }, el('label', {}, 'Cut into ', preset), own);
-  const runRow = el('div', { class: 'dev-row', hidden: true }, run);
+  const runRow = el('div', { class: 'dev-row bottom-action', hidden: true }, run);
+  const card = dropCard(pick, hint);
+  card.append(input);
 
   const say = (text, bad = false) => { status.textContent = text; status.classList.toggle('dev-bad', bad); };
   const grid = () => {
@@ -178,7 +183,7 @@ export function imageSplitPage({ el, button, note, onDrop }) {
     const mine = ++round;
     try { checkImage(next); const opened = await openImage(next); if (mine !== round) { opened.close(); return; } bitmap?.close(); bitmap = opened; file = next; }
     catch (error) { say(/JPG, PNG|over 40 MB/.test(error.message) ? error.message : 'Couldn’t open ' + next.name + '. It may be damaged.', true); return; }
-    pick.className = 'text-button'; pick.textContent = 'Choose a different picture';
+    card.compact(true, 'Choose a different picture');
     draw();
   }
   async function cut() {
@@ -201,5 +206,5 @@ export function imageSplitPage({ el, button, note, onDrop }) {
   }
   for (const control of [preset, across, down]) control.addEventListener('input', draw);
   onDrop?.((first) => load(first));
-  return [el('div', { class: 'dev-row' }, pick, input), status, options, preview, runRow];
+  return [card, status, options, preview, runRow];
 }

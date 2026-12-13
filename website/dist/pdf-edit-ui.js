@@ -10,24 +10,41 @@ import { ocrLanguage, ocrLanguagePicker } from './ocr-note.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const TOOLS = [
-  ['select', 'Select', 'Move, resize or change what you added'],
-  ['edit', 'Edit text', 'Click any text on the page to change it'],
-  ['text', 'Add text', 'Click where the text should start'],
-  ['list', 'List', 'Click where the list should start. Enter adds the next point'],
-  ['formula', 'Formula', 'Build a formula and place it'],
-  ['table', 'Table', 'Click where the table should go'],
-  ['image', 'Picture', 'Place a picture or logo'],
-  ['sign', 'Sign', 'Draw your signature and place it'],
-  ['draw', 'Pen', 'Draw freehand'],
-  ['highlight', 'Highlight', 'Drag over what to highlight'],
-  ['whiteout', 'Cover', 'Drag a box over something. Words under it are taken out of the file; pictures are only covered'],
-  ['rect', 'Box', 'Drag to draw a box'],
-  ['ellipse', 'Circle', 'Drag to draw a circle'],
-  ['line', 'Line', 'Drag to draw a line'],
-  ['arrow', 'Arrow', 'Drag to draw an arrow'],
-  ['check', 'Tick', 'Click to place a tick'],
-  ['cross', 'Cross', 'Click to place a cross'],
+  ['select', 'Select', 'Move, resize or change what you added', 'ed-select'],
+  ['edit', 'Edit text', 'Click any text on the page to change it', 'ed-retype'],
+  ['text', 'Add text', 'Click where the text should start', 'ed-text'],
+  ['list', 'List', 'Click where the list should start. Enter adds the next point', 'ed-list'],
+  ['formula', 'Formula', 'Build a formula and place it', 'ed-formula'],
+  ['table', 'Table', 'Click where the table should go', 'table'],
+  ['image', 'Picture', 'Place a picture or logo', 'image'],
+  ['sign', 'Sign', 'Draw your signature and place it', 'ed-sign'],
+  ['draw', 'Pen', 'Draw freehand', 'pen'],
+  ['highlight', 'Highlight', 'Drag over what to highlight', 'ed-highlight'],
+  ['whiteout', 'Cover', 'Drag a box over something. Words under it are taken out of the file; pictures are only covered', 'ed-cover'],
+  ['rect', 'Box', 'Drag to draw a box', 'ed-box'],
+  ['ellipse', 'Circle', 'Drag to draw a circle', 'ed-circle'],
+  ['line', 'Line', 'Drag to draw a line', 'ed-line'],
+  ['arrow', 'Arrow', 'Drag to draw an arrow', 'ed-arrow'],
+  ['check', 'Tick', 'Click to place a tick', 'check'],
+  ['cross', 'Cross', 'Click to place a cross', 'close'],
 ];
+// The rail: Select on its own, then the tools in labelled groups. On a phone
+// each group is one button in a bar along the bottom that opens a sheet.
+const GROUPS = [
+  ['text', 'Text', ['edit', 'text', 'list', 'table', 'formula'], 'ed-text'],
+  ['insert', 'Insert', ['image', 'sign'], 'image'],
+  ['draw', 'Draw', ['draw', 'highlight', 'whiteout'], 'pen'],
+  ['shapes', 'Shapes', ['rect', 'ellipse', 'line', 'arrow'], 'ed-box'],
+  ['marks', 'Marks', ['check', 'cross'], 'check'],
+];
+// An icon from the page's sprite.
+function glyph(name) {
+  const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('viewBox', '0 0 24 24');
+  const use = document.createElementNS(SVG, 'use'); use.setAttribute('href', '#' + name); svg.append(use);
+  return svg;
+}
+// A button with an icon before its words.
+function withIcon(b, name) { b.prepend(glyph(name)); return b; }
 const DRAGGED = ['highlight', 'whiteout', 'rect', 'ellipse', 'line', 'arrow'];
 const MAX_PAGES = 300, MAX_BYTES = 150_000_000;
 let nextId = 1, ownCount = 0;
@@ -180,7 +197,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
       }
       await loadFace('sans');
       entry.hidden = true; work.hidden = false;
-      entryStatus.hidden = true;
+      entryStatus.hidden = true; nameNow();
       if (first) { const room = (pagesBox.clientWidth || work.clientWidth || 900) - 26; S.zoom = Math.max(0.4, Math.min(1.25, Math.floor(room / S.pages[0].vw * 20) / 20)); zoomLabel.textContent = Math.round(S.zoom * 100) + '%'; }
       drawAll(); syncButtons();
       say(first ? S.pages.length + (S.pages.length === 1 ? ' page' : ' pages') + '. Pick a tool, then click on a page.' : 'Added ' + reader.numPages + (reader.numPages === 1 ? ' page' : ' pages') + ' at the end.');
@@ -234,11 +251,11 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
       if (t) { base.style.left = (t === 90 ? bh : t === 180 ? bw : 0) * S.zoom + 'px'; base.style.top = (t === 180 ? bh : t === 270 ? bw : 0) * S.zoom + 'px'; base.style.transform = 'rotate(' + t + 'deg)'; }
       const layer = el('div', { class: 'pe-layer' }, base);
       sheet.append(layer);
-      const bar = el('div', { class: 'pe-pagebar' }, el('span', {}, 'Page ' + (n + 1) + ' of ' + S.pages.length),
+      const bar = el('div', { class: 'pe-pagebar', role: 'group', 'aria-label': 'Page ' + (n + 1) }, el('span', { class: 'pe-pagenum' }, 'Page ' + (n + 1) + ' of ' + S.pages.length),
         button('Up', () => movePage(n, -1), { tip: 'Move this page up' }), button('Down', () => movePage(n, 1), { tip: 'Move this page down' }),
         button('Turn', () => turnPage(n), { tip: 'Turn this page a quarter to the right' }), button('Blank after', () => blankAfter(n), { tip: 'Add an empty page after this one' }),
         button('Delete page', () => deletePage(n), { tip: 'Take this page out' }));
-      bar.querySelectorAll('button').forEach((b) => b.classList.add('small'));
+      bar.querySelectorAll('button').forEach((b, k) => { withIcon(b, ['ed-up', 'ed-down', 'ed-turn', 'ed-blank', 'ed-trash'][k]); b.classList.add('small'); });
       const holder = el('div', { class: 'pe-holder' }, bar, sheet);
       if (observer) observer.observe(sheet); else paint(sheet);
       return holder;
@@ -248,6 +265,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     for (const p of S.pages) if (!p.blank) drawShifts(p);
     showLines();
     syncButtons();
+    if (S.pages.length) nameNow();
   }
   const layerOf = (key) => pagesBox.querySelector('.pe-sheet[data-key="' + key + '"] .pe-layer');
   const baseLayerOf = (key) => pagesBox.querySelector('.pe-sheet[data-key="' + key + '"] .pe-base');
@@ -1821,22 +1839,40 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   const toolButtons = new Map();
   function setTool(id) {
     if (id === 'edit' && S.retry) { S.lines.delete(S.retry); S.retry = null; }
-    if (id === 'image') { pictureInput.click(); return; }
+    if (id === 'image') { openSheet(''); pictureInput.click(); return; }
     if (id === 'formula') { openFormula(); id = 'select'; }
     if (id === 'sign') { formulaPanel.hidden = true; padBox.hidden = false; clearPad(); pad.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); id = 'select'; }
     S.tool = id;
+    if (rail.dataset.open) openSheet('');
     for (const [name, b] of toolButtons) b.setAttribute('aria-pressed', String(name === id));
+    for (const b of dock.querySelectorAll('[data-group]')) b.classList.toggle('pe-has-tool', !!GROUPS.find((g) => g[0] === b.dataset.group)?.[2].includes(id));
     pagesBox.dataset.tool = id;
     if (id !== 'select' && id !== 'edit') select(null);
     showLines(); syncProps();
     const hint = TOOLS.find((t) => t[0] === id)?.[2];
     if (hint && S.pages.length) say(id === 'edit' ? 'Click a framed line or paragraph to change it.' : hint + '.');
   }
-  const toolbar = el('div', { class: 'pe-tools', role: 'toolbar', 'aria-label': 'Tools' }, TOOLS.map(([id, label, tip]) => { const b = button(label, () => setTool(id), { tip }); b.setAttribute('aria-pressed', String(id === 'select')); toolButtons.set(id, b); return b; }));
-  const undoBtn = button('Undo', undo, { tip: 'Undo (Ctrl Z)' }), redoBtn = button('Redo', redo, { tip: 'Redo (Ctrl Shift Z)' });
-  const zoomOut = button('−', () => zoom(-0.25), { tip: 'Zoom out' }), zoomIn = button('+', () => zoom(0.25), { tip: 'Zoom in' }), zoomLabel = el('span', { class: 'pe-zoom' }, '125%');
+  const toolButton = ([id, label, tip, mark]) => { const b = withIcon(button(label, () => setTool(id), { tip }), mark); b.className = 'pe-tool'; b.setAttribute('aria-pressed', String(id === 'select')); toolButtons.set(id, b); return b; };
+  const byId = new Map(TOOLS.map((t) => [t[0], t]));
+  // Phone: which group's sheet is open (the rail shows only that group).
+  const openSheet = (name) => {
+    rail.dataset.open = name || '';
+    for (const b of dock.querySelectorAll('[data-group]')) b.setAttribute('aria-expanded', String(b.dataset.group === name));
+    if (name) rail.querySelector('.pe-group-' + name + ' button')?.focus({ preventScroll: true });
+  };
+  const rail = el('nav', { class: 'pe-rail', 'aria-label': 'Editing tools' },
+    el('div', { class: 'pe-tools pe-group-select', role: 'toolbar', 'aria-label': 'Select' }, toolButton(byId.get('select'))),
+    GROUPS.map(([key, title, ids]) => el('div', { class: 'pe-tools pe-group-' + key, role: 'toolbar', 'aria-label': title },
+      el('h3', { class: 'pe-rail-head' }, title), ids.map((id) => toolButton(byId.get(id))))));
+  const dock = el('div', { class: 'pe-dock', role: 'toolbar', 'aria-label': 'Tool groups' },
+    withIcon(button('Select', () => { openSheet(''); setTool('select'); }, { tip: 'Move, resize or change what you added' }), 'ed-select'),
+    [...GROUPS, ['file', 'More', [], 'ed-more']].map(([key, title, , mark]) => { const b = withIcon(button(title, () => openSheet(rail.dataset.open === key ? '' : key)), mark); b.dataset.group = key; b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-haspopup', 'true'); return b; }));
+  for (const b of dock.querySelectorAll('button')) b.className = 'pe-dock-button';
+  const undoBtn = withIcon(button('Undo', undo, { tip: 'Undo (Ctrl Z)' }), 'ed-undo'), redoBtn = withIcon(button('Redo', redo, { tip: 'Redo (Ctrl Shift Z)' }), 'ed-redo');
+  const zoomOut = button('−', () => zoom(-0.25), { tip: 'Zoom out' }), zoomIn = button('+', () => zoom(0.25), { tip: 'Zoom in' }), zoomLabel = el('span', { class: 'pe-zoom', 'aria-live': 'polite' }, '125%');
+  for (const b of [zoomOut, zoomIn]) { b.className = 'icon-button small'; b.setAttribute('aria-label', b === zoomIn ? 'Zoom in' : 'Zoom out'); }
   function zoom(by) { S.zoom = Math.max(0.4, Math.min(3, Math.round((S.zoom + by) * 20) / 20)); zoomLabel.textContent = Math.round(S.zoom * 100) + '%'; drawAll(); }
-  const saveBtn = button('Download PDF', save, { primary: true });
+  const saveBtn = withIcon(button('Download PDF', save, { primary: true }), 'ed-save');
   function syncButtons() { undoBtn.disabled = !S.undo.length; redoBtn.disabled = !S.redo.length; saveBtn.disabled = !S.pages.length; syncProps(); }
 
   // Shown once a page turns out to be a scan. Another language reads again the scanned pages nothing was changed on.
@@ -1941,13 +1977,40 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   document.addEventListener('keydown', onKey);
 
   // ---------- Layout ----------
-  const entry = el('div', { class: 'pe-entry' }, button('Choose a PDF', () => pdfInput.click(), { primary: true }), note('Or drop one anywhere on this page. It opens here and is never uploaded.'));
-  entry.querySelector('button').classList.add('large');
+  const entry = el('div', { class: 'pe-entry stage-drop office-entry' },
+    el('span', { class: 'drop-icon', 'aria-hidden': 'true' }, glyph('arrow-up')),
+    button('Choose a PDF', () => pdfInput.click(), { primary: true }),
+    el('p', { class: 'drop-or' }, 'or drop it here'),
+    el('p', { class: 'drop-limit' }, 'One PDF, up to 150 MB and 300 pages. It opens here and is never uploaded.'));
+  entry.querySelector('.primary').classList.add('large');
+  entry.addEventListener('click', (event) => { if (!event.target.closest('button')) pdfInput.click(); });
+  const docName = el('strong', { class: 'pe-docname' }), docPages = el('span', { class: 'pe-docpages num' });
+  const nameNow = () => { docName.textContent = S.names[0] || 'document.pdf'; docPages.textContent = S.pages.length + (S.pages.length === 1 ? ' page' : ' pages'); };
+  const leave = () => { if (!S.dirty || confirmOnce()) { work.hidden = true; entry.hidden = false; entryStatus.hidden = false; Object.assign(S, { pages: [], items: [] }); pagesBox.replaceChildren(); say(''); } };
+  const toWrite = () => { handToWrite(new File([S.sources[0]], S.names[0] || 'document.pdf', { type: 'application/pdf' })); location.hash = '#write'; };
+  const fileTools = () => [
+    withIcon(button('Add pages', () => pdfInput.click(), { tip: 'Add the pages of another PDF at the end. Move them with Up and Down' }), 'plus'),
+    withIcon(button('Edit as a document', toWrite, { tip: 'Open the words in Write, where everything re-flows freely. The pages are laid out again when you save' }), 'edit'),
+    withIcon(button('Open another PDF', leave, { tip: 'Close this one and choose a different PDF' }), 'arrow-up'),
+  ];
+  const railFile = el('div', { class: 'pe-tools pe-group-file', role: 'group', 'aria-label': 'File' }, el('h3', { class: 'pe-rail-head' }, 'File'), fileTools());
+  for (const b of railFile.querySelectorAll('button')) { b.className = 'pe-tool'; b.addEventListener('click', () => openSheet('')); }
+  rail.append(railFile);
+  const selectionTools = el('span', { class: 'pe-group pe-picked' }, withIcon(duplicateBtn, 'ed-copy'), withIcon(deleteBtn, 'ed-trash'));
+  for (const b of [duplicateBtn, deleteBtn]) b.classList.add('small');
+  // The bar keeps one height whatever is selected, so the pages under it never jump during a drag.
+  const propsBar = el('div', { class: 'pe-bar pe-props', role: 'toolbar', 'aria-label': 'Look of the selected thing' }, el('span', { class: 'pe-props-hint' }, 'Click something you added to change how it looks.'), textProps, shapeProps, tableProps, selectionTools);
   const work = el('div', { class: 'pe-work', hidden: true },
-    el('div', { class: 'pe-top' }, toolbar, scanLanguage,
-      el('div', { class: 'pe-bar' }, textProps, shapeProps, tableProps, el('span', { class: 'pe-group' }, duplicateBtn, deleteBtn), el('span', { class: 'pe-group' }, undoBtn, redoBtn), el('span', { class: 'pe-group' }, zoomOut, zoomLabel, zoomIn)), status, flowBar),
-    padBox, formulaPanel, pagesBox,
-    el('div', { class: 'dev-row pe-foot' }, saveBtn, button('Edit as a document', () => { handToWrite(new File([S.sources[0]], S.names[0] || 'document.pdf', { type: 'application/pdf' })); location.hash = '#write'; }, { tip: 'Open the words in Write, where everything re-flows freely. The pages are laid out again when you save' }), button('Add pages from another PDF', () => pdfInput.click(), { tip: 'They go at the end. Move them with Up and Down' }), button('Open a different PDF', () => { if (!S.dirty || confirmOnce()) { work.hidden = true; entry.hidden = false; entryStatus.hidden = false; Object.assign(S, { pages: [], items: [] }); pagesBox.replaceChildren(); say(''); } })));
+    el('div', { class: 'pe-top' },
+      el('div', { class: 'pe-bar pe-head' },
+        el('span', { class: 'pe-doc' }, el('span', { class: 'fb', 'data-kind': 'pdf', 'aria-hidden': 'true' }, 'PDF'), el('span', { class: 'pe-doc-text' }, docName, docPages)),
+        el('span', { class: 'pe-group pe-history' }, undoBtn, redoBtn),
+        el('span', { class: 'pe-group pe-zoombox', role: 'group', 'aria-label': 'Zoom' }, zoomOut, zoomLabel, zoomIn),
+        saveBtn),
+      propsBar, status, scanLanguage, flowBar),
+    el('div', { class: 'pe-body' }, rail,
+      el('div', { class: 'pe-main' }, padBox, formulaPanel, pagesBox)),
+    dock);
   let asked = 0;
   const confirmOnce = () => { if (Date.now() - asked < 6000) return true; asked = Date.now(); say('You have changes that aren’t saved. Click again to leave them.', true); return false; };
   onDrop?.((file) => { if (/^image\//.test(file.type) && S.pages.length) placePicture(file); else addPdf(file, { first: !S.pages.length }); });

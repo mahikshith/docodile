@@ -53,6 +53,33 @@ export function nextSteps(id) {
   return [...counts].sort((a, b) => b[1] - a[1]).map(([step]) => stepLink(step)).filter(Boolean).slice(0, LIMIT);
 }
 
+// What usually comes next, picked by hand for tools where the kind of file
+// that comes out does not say enough.
+const NEXT = {
+  'word-to-pdf': ['pdf-compress', 'pdf-merge', 'pdf-sign'], 'pdf-to-word': ['word-to-pdf', 'word-humanize', 'pdf-compress'],
+  'pdf-compress': ['pdf-merge', 'pdf-sign', 'pdf-protect'], 'pdf-merge': ['pdf-compress', 'pdf-organize', 'pdf-numbers'],
+  'pdf-split': ['pdf-merge', 'pdf-compress', 'pdf-organize'], 'pdf-sign': ['pdf-compress', 'pdf-protect', 'pdf-merge'],
+  'pdf-edit': ['pdf-compress', 'pdf-sign', 'pdf-merge'], ocr: ['images-to-docx', 'scan-pages', 'pdf-compress'],
+  'scan-pages': ['ocr', 'pdf-compress', 'pdf-merge'], 'images-to-pdf': ['pdf-compress', 'pdf-merge', 'pdf-organize'],
+  invoice: ['quote', 'receipt', 'invoice-to-excel'], quote: ['invoice', 'receipt', 'invoice-to-excel'], receipt: ['invoice', 'quote', 'invoice-to-excel'],
+  'invoice-to-excel': ['invoice', 'excel-to-csv', 'ocr'], cite: ['cite-check', 'write', 'latex'], 'cite-check': ['cite', 'write', 'light-edit'],
+  write: ['cite', 'latex', 'light-edit'], latex: ['write', 'cite', 'pdf-compress'], resume: ['resume-check', 'cover-letter', 'resume-tailor'],
+  'audio-convert': ['audio-cut', 'audio-join', 'audio-volume'], 'audio-cut': ['audio-join', 'audio-volume', 'audio-convert'],
+  'audio-join': ['audio-cut', 'audio-volume', 'audio-convert'], 'audio-volume': ['audio-cut', 'audio-join', 'audio-convert'],
+  'word-humanize': ['word-to-pdf', 'pdf-compress', 'writing-check'], presentations: ['convert', 'pdf-compress', 'writing-check'],
+  'video-to-audio': ['audio-cut', 'audio-volume', 'audio-convert'], metadata: ['pdf-sanitize', 'image-compress', 'pdf-protect'],
+  'qr-make': ['qr-read', 'barcode', 'favicon'], 'qr-read': ['qr-make', 'ocr', 'barcode'],
+  archives: ['convert', 'metadata', 'pdf-merge'], 'light-edit': ['writing-check', 'word-humanize', 'clean-text'],
+};
+// Otherwise: the usual next jobs for the kind of file the tool gives back.
+const BY_KIND = {
+  pdf: ['pdf-compress', 'pdf-merge', 'pdf-sign', 'pdf-to-word'], word: ['word-to-pdf', 'word-humanize', 'pdf-compress'],
+  image: ['image-compress', 'image-resize', 'images-to-pdf', 'ocr'], audio: ['audio-cut', 'audio-join', 'audio-volume', 'audio-convert'],
+  video: ['video-to-audio', 'audio-cut'], excel: ['excel-to-csv', 'data-convert', 'convert'], slides: ['presentations', 'convert'],
+  text: ['light-edit', 'dev-count', 'convert'], code: ['data-convert', 'dev-json', 'convert'], zip: ['archives', 'convert'], book: ['convert', 'ebook'],
+};
+const kindOut = (card) => card?.flow ? (card.flow.out[0] || card.flow.in[0])?.kind : null;
+
 // What the column lists for a tool: { title, items: [{ href, title, tip, flow, icon }] }.
 export function asideLinks(id) {
   const cards = allCards(), here = '#' + id;
@@ -61,7 +88,12 @@ export function asideLinks(id) {
     const route = /^#convert\?from=(\w+)&to=(\w+)$/.exec(item.href);
     return { ...item, flow: card ? card.flow : route ? readFlow(route[1] + '>' + route[2]) : null, icon: card?.icon || 'swap' };
   };
-  const next = nextSteps(id);
+  const mine = cards.find((c) => c.href === here);
+  const wanted = [...(NEXT[id] || []), ...(BY_KIND[kindOut(mine)] || [])];
+  const picked = [...new Set(wanted)].filter((t) => t !== id).map((t) => cards.find((c) => c.href === '#' + t)).filter(Boolean)
+    .map((card) => ({ href: card.href, title: card.title, tip: card.description.split(/(?<=\.)\s/)[0] }));
+  const steps = nextSteps(id).filter((s) => s.href !== here && !picked.some((p) => p.href === s.href));
+  const next = [...picked, ...steps].slice(0, LIMIT);
   if (next.length) return { title: 'Often next', items: next.map(dress) };
   const group = categoryOf(here);
   const more = (group?.cards || []).filter((card) => card.href !== here).slice(0, LIMIT).map((card) => ({ href: card.href, title: card.title, tip: card.description.split(/(?<=\.)\s/)[0] }));

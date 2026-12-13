@@ -955,7 +955,6 @@ select { margin-left:8px; padding:5px 10px; background:var(--soft); border:1px s
 .pe-pen { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible; }
 .pe-sign { display:grid; gap:10px; justify-items:start; padding:14px; border:1px solid var(--border); border-radius:var(--r-md); background:var(--surface); }
 .pe-pad { width:min(560px,100%); height:auto; border:1px dashed var(--faint); border-radius:var(--r-sm); background:#fff; touch-action:none; cursor:crosshair; }
-@media (max-width:820px) { .pe-top { top:56px; } .pe-tools, .pe-bar { flex-wrap:nowrap; overflow-x:auto; padding-bottom:2px; } .pe-tools button, .pe-bar > * { flex:none; } }
 .pe-text.pe-justify { text-align:justify; }
 .pe-text.pe-own { font-kerning:none; font-variant-ligatures:none; }
 /* The file's own font is the weight and slant it is: the browser must not thicken or slant it again. */
@@ -2138,3 +2137,242 @@ dialog::backdrop { background:rgba(12, 14, 18, .45); }
 @media (hover: hover) { .target-words .touch-note { display:none; } }
 @media (max-width: 759px) { .done-body > .done-preview { order:5; max-height:320px; } }
 @media (max-width: 640px) { .target-grid.top { grid-template-columns:minmax(0, 1fr); } }
+
+/* ==========================================================================
+   Part 3 (December 2026): the complex tools, phones and motion.
+   ========================================================================== */
+
+/* ---------- PDF editor: once a file is open the page belongs to it ----------
+   The header and back button step aside, a slim bar holds the file name,
+   Undo and Redo, zoom and Download PDF, the tools sit in a rail on the left
+   in labelled groups, and each page carries its own small bar. */
+#dev-view:has(.pe-work:not([hidden])) { max-width:none; padding:var(--s3) var(--s4) var(--s6); }
+#dev-view:has(.pe-work:not([hidden])) > :is(.back-link, .tool-heading) { display:none; }
+#dev-view:has(.pe-work:not([hidden])) > .dev-panel { padding:0; border:0; background:none; box-shadow:none; overflow:visible; }
+#dev-view:has(.pe-work:not([hidden])) .dev-panel > .dev-note:last-child { max-width:880px; margin:var(--s4) auto 0; text-align:center; color:var(--faint); }
+.pe-entry.stage-drop.office-entry { margin:0; }
+.pe-work { gap:var(--s3); }
+.pe-top { grid-template-columns:minmax(0, 1fr); top:64px; gap:0; padding:0; border-radius:var(--r-lg); overflow:hidden; box-shadow:var(--shadow-rest); }
+.pe-top > :not(.pe-head) { margin:0 var(--s4); }
+.pe-top > .pe-flow { margin-bottom:var(--s3); }
+.pe-top > .ocr-language { margin-bottom:var(--s2); }
+.pe-head { display:flex; flex-wrap:nowrap; align-items:center; gap:var(--s3); min-height:56px; padding:var(--s2) var(--s3) var(--s2) var(--s4); border-bottom:1px solid var(--border); }
+.pe-doc { display:flex; align-items:center; gap:var(--s3); min-width:0; margin-right:auto; }
+.pe-doc .fb { color:#fff; background:var(--c); box-shadow:none; width:26px; height:33px; font-size:8px; padding-bottom:5px; }
+.pe-doc .fb::after { background:rgba(255, 255, 255, .42); }
+.pe-doc-text { display:flex; flex-direction:column; min-width:0; line-height:1.25; }
+.pe-docname { font-size:var(--fs-body); font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pe-docpages { color:var(--muted); font-size:var(--fs-small); }
+.pe-head .pe-group { flex-wrap:nowrap; gap:var(--s1); }
+.pe-history .text-button { min-height:36px; padding:6px 14px 6px 10px; }
+.pe-zoombox { padding:0 var(--s2); border-left:1px solid var(--border); border-right:1px solid var(--border); }
+.pe-zoom { min-width:48px; font-size:var(--fs-small); }
+.pe-head .primary { min-height:42px; padding:9px 20px 9px 16px; }
+.pe-work :is(button, .pe-dock) > svg { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+.pe-props { height:48px; flex-wrap:nowrap; overflow:hidden; padding:var(--s2) 0; gap:var(--s2) var(--s4); }
+.pe-props .pe-group { flex-wrap:nowrap; }
+.pe-props-hint { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--faint); font-size:var(--fs-small); }
+.pe-props:has(> .pe-group:not([hidden]):not(.pe-picked)) > .pe-props-hint { display:none; }
+.pe-props .pe-picked { margin-left:auto; }
+.pe-top > .pe-status { min-height:22px; margin-top:-4px; margin-bottom:var(--s2); color:var(--muted); font-size:var(--fs-small); }
+.pe-top > .pe-status.dev-bad { color:var(--danger); }
+.pe-props .text-button { min-height:34px; padding:5px 13px; }
+.pe-body { display:grid; grid-template-columns:184px minmax(0, 1fr); gap:var(--s4); align-items:start; }
+.pe-rail { position:sticky; top:208px; display:grid; gap:var(--s1); max-height:calc(100vh - 220px); overflow:auto; padding:var(--s3) var(--s2); border:1px solid var(--border); border-radius:var(--r-lg); background:var(--surface); box-shadow:var(--shadow-rest); scrollbar-width:thin; }
+.pe-rail .pe-tools { display:grid; gap:1px; flex-wrap:nowrap; }
+.pe-rail-head { margin:0; padding:0 var(--s2); color:var(--faint); font:600 var(--fs-micro)/18px var(--sans); letter-spacing:.04em; text-transform:uppercase; }
+.pe-tool { display:flex; align-items:center; gap:10px; width:100%; min-height:32px; padding:4px 12px 4px 10px; border:0; border-radius:var(--r-pill); background:transparent; color:var(--ink); font:500 var(--fs-small)/1.2 var(--sans); text-align:left; cursor:pointer; transition:background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease); }
+.pe-tool svg { color:var(--muted); }
+.pe-tool:hover { background:var(--sunken); }
+.pe-tool[aria-pressed="true"] { background:var(--ink); color:var(--page); font-weight:600; }
+.pe-tool[aria-pressed="true"] svg { color:var(--green-500); }
+.pe-group-file { padding-top:var(--s3); border-top:1px solid var(--border); }
+.pe-main { display:grid; gap:var(--s3); min-width:0; }
+.pe-pages { padding:var(--s5) var(--s4) var(--s6); border-radius:var(--r-lg); background:var(--sunken); gap:var(--s6); }
+.pe-holder { gap:var(--s2); }
+.pe-pagebar { gap:2px; padding:3px 4px 3px 12px; border:1px solid var(--border); border-radius:var(--r-pill); background:var(--surface); box-shadow:var(--shadow-rest); }
+.pe-pagenum { margin-right:var(--s2); color:var(--muted); font-weight:600; font-variant-numeric:tabular-nums; }
+.pe-pagebar .text-button.small { min-height:30px; padding:3px 10px 3px 8px; gap:5px; border-color:transparent; background:transparent; box-shadow:none; font-weight:500; }
+.pe-pagebar .text-button.small:hover:not(:disabled) { border-color:var(--border-strong); background:var(--surface); }
+.pe-pagebar .text-button.small:last-child { color:var(--danger); }
+.pe-pagebar svg { width:15px; height:15px; }
+.pe-sign { border-radius:var(--r-lg); padding:var(--s4); }
+.pe-dock { display:none; }
+/* Narrower laptops: the rail keeps its icons and words, the bar wraps less. */
+@media (max-width: 1100px) {
+  .pe-history .text-button { width:40px; padding:0; gap:0; font-size:0; }
+}
+/* Phone and small tablets: the rail becomes a bar of groups along the
+   bottom; each group opens a sheet above it with that group's tools. */
+@media (max-width: 760px) {
+  #dev-view:has(.pe-work:not([hidden])) { padding:var(--s2) var(--s2) calc(88px + env(safe-area-inset-bottom)); }
+  .pe-top { top:56px; border-radius:var(--r-md); }
+  .pe-top > :not(.pe-head) { margin:0 var(--s3); }
+  .pe-head { gap:var(--s2); min-height:56px; padding:6px 8px 6px 10px; }
+  .pe-doc .fb { display:none; }
+  .pe-docname { font-size:var(--fs-small); }
+  .pe-docpages { font-size:var(--fs-micro); }
+  .pe-history .text-button { width:44px; min-height:44px; padding:0; gap:0; font-size:0; }
+  .pe-zoombox { display:none; }
+  .pe-head .primary { min-height:44px; padding:8px 14px; font-size:var(--fs-small); }
+  .pe-head .primary svg { display:none; }
+  .pe-props { height:108px; flex-wrap:wrap; align-content:center; gap:var(--s2); }
+  .pe-props .pe-group { gap:4px; min-width:0; }
+  .pe-props .text-button,.pe-bar select,.pe-num,.pe-bar input[type="color"] { min-height:44px; }
+  .pe-props .text-button { padding:4px 10px; }
+  .pe-props select { max-width:110px; }
+  .pe-props .pe-num { width:56px; }
+  .pe-props .pe-colour { font-size:0; gap:0; }
+  .pe-props .pe-picked .text-button { width:44px; padding:0; gap:0; font-size:0; }
+  .pe-props-hint { white-space:normal; line-height:1.3; }
+  .pe-body { grid-template-columns:minmax(0, 1fr); }
+  .pe-rail { position:fixed; left:var(--s2); right:var(--s2); top:auto; bottom:calc(76px + env(safe-area-inset-bottom)); z-index:60; max-height:60vh; padding:var(--s3); border-radius:var(--r-lg); box-shadow:var(--shadow-raised); }
+  .pe-rail:not([data-open="text"]):not([data-open="insert"]):not([data-open="draw"]):not([data-open="shapes"]):not([data-open="marks"]):not([data-open="file"]) { display:none; }
+  .pe-rail > .pe-tools { display:none; }
+  .pe-rail[data-open="text"] > .pe-group-text,.pe-rail[data-open="insert"] > .pe-group-insert,.pe-rail[data-open="draw"] > .pe-group-draw,.pe-rail[data-open="shapes"] > .pe-group-shapes,.pe-rail[data-open="marks"] > .pe-group-marks,.pe-rail[data-open="file"] > .pe-group-file { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:var(--s2); animation:stage-in var(--t-panel) var(--ease) both; }
+  .pe-rail-head { grid-column:1 / -1; font-size:var(--fs-small); }
+  .pe-rail .pe-tool { min-height:52px; border:1px solid var(--border); border-radius:var(--r-md); font-size:var(--fs-body); }
+  .pe-dock { position:fixed; left:0; right:0; bottom:0; z-index:61; display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:2px; padding:6px 4px calc(6px + env(safe-area-inset-bottom)); border-top:1px solid var(--border); background:var(--surface); box-shadow:0 -6px 20px -12px rgba(20, 22, 26, .3); }
+  .pe-dock-button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-height:56px; padding:4px 2px; border:0; border-radius:var(--r-md); background:transparent; color:var(--muted); font:600 var(--fs-micro)/1.1 var(--sans); }
+  .pe-dock-button svg { width:22px; height:22px; }
+  .pe-dock-button[aria-expanded="true"],.pe-dock-button.pe-has-tool { color:var(--ink); background:var(--sunken); }
+  .pe-dock-button.pe-has-tool svg { color:var(--green); }
+  .pe-pages { padding:var(--s3) var(--s2) var(--s5); gap:var(--s5); border-radius:var(--r-md); }
+  .pe-pagebar { flex-wrap:wrap; border-radius:var(--r-md); }
+  .pe-pagebar .text-button.small { min-height:40px; }
+  .pe-pagebar .text-button.small { width:44px; min-height:44px; padding:0; gap:0; font-size:0; }
+  .pe-tools button,.pe-bar > * { flex:initial; }
+}
+@media (min-width: 761px) { .pe-dock { display:none !important; } }
+/* The signature pad and the formula builder open where you are, held under the bar, not at the top of the file. */
+.pe-main > .pe-sign { position:sticky; top:var(--pe-under, 208px); z-index:6; box-shadow:var(--shadow-raised); }
+@media (max-width: 760px) { .pe-main > .pe-sign { position:fixed; top:auto; left:var(--s2); right:var(--s2); bottom:calc(78px + env(safe-area-inset-bottom)); z-index:60; max-height:calc(100vh - 170px); overflow:auto; } }
+
+/* ---------- Invoice, quote and receipt makers ----------
+   Starting points at the head of the form; the preview on the right with one
+   primary button under it and every other output in one row below a line. */
+.inv-main { display:grid; gap:var(--s3); min-width:0; align-content:start; }
+.inv-formhead { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s2) var(--s3); }
+.inv-formhead h2 { margin:0 auto 0 0; font:600 var(--fs-sub)/26px var(--sans); letter-spacing:0; }
+.inv-starts { display:flex; flex-wrap:wrap; gap:var(--s2); }
+.inv-status:empty { display:none; }
+.inv-side { position:sticky; top:84px; display:grid; gap:var(--s3); }
+.inv-side .inv-pages { max-height:calc(100vh - 360px); min-height:260px; border-radius:var(--r-lg); }
+.inv-actions { display:grid; gap:var(--s3); padding:var(--s4); border:1px solid var(--border); border-radius:var(--r-lg); background:var(--surface); }
+.inv-actions > .primary { width:100%; }
+.inv-outputs { display:flex; flex-wrap:wrap; gap:var(--s2); padding-top:var(--s3); border-top:1px solid var(--border); }
+.inv-repeat { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s2); }
+.inv-repeat label { display:inline-flex; align-items:center; gap:var(--s2); color:var(--muted); font-size:var(--fs-small); }
+.inv-repeat select { min-height:32px; padding:4px 8px; border:1px solid var(--border); border-radius:var(--r-sm); background:var(--sunken); color:var(--ink); font-size:var(--fs-small); }
+.inv-more { margin:0; }
+.inv-form { max-height:calc(100vh - 200px); }
+@media (max-width: 900px) {
+  .inv-side { position:static; }
+  .inv-side .inv-pages { max-height:520px; }
+}
+
+/* ---------- Citation generator: look it up first, then fill in, then add ---------- */
+.cite-lookup { gap:var(--s2); padding:var(--s4); border:1px solid color-mix(in srgb, var(--green-500) 45%, var(--border)); border-radius:var(--r-lg); background:color-mix(in srgb, var(--green-100) 45%, var(--surface)); }
+.cite-lookup-label { font-size:var(--fs-body) !important; font-weight:600; color:var(--ink) !important; }
+.cite-lookup-row input.cite-lookup-box { min-height:52px; padding:10px 16px; border:1px solid var(--border-strong); border-radius:var(--r-pill); background:var(--surface); font-size:var(--fs-body); }
+.cite-lookup-note { color:var(--muted); }
+.cite-kind { padding-top:var(--s2); }
+.cite-side { top:84px; }
+.cite-actions { display:grid; gap:var(--s2); padding:var(--s4); border:1px solid var(--border); border-radius:var(--r-lg); background:var(--surface); }
+.cite-actions > .primary { width:100%; min-height:52px; }
+.cite-actions-more { display:flex; flex-wrap:wrap; gap:var(--s2); justify-content:center; }
+.cite-actions-more .text-button { min-height:36px; }
+@media (max-width: 640px) { .cite-lookup-row { flex-wrap:wrap; } .cite-lookup-row .text-button { width:100%; } }
+/* The tool's own panel must not be a scroll box, or sticky side columns stick inside it. */
+#dev-view > .dev-panel { overflow:visible; }
+
+/* ---------- Phone: the main action stays in reach ----------
+   On a phone the primary button of a tool page sits in a bar fixed to the
+   bottom of the screen, and the page leaves room for it. */
+@media (max-width: 640px) {
+  .bottom-action > .primary:first-child,.primary.bottom-primary,.stage[data-stage="loaded"] > .stage-run { position:fixed; z-index:50; margin:0; }
+  .stage[data-stage="loaded"] > .stage-run {
+    left:0; right:0; bottom:0;
+    padding:var(--s3) var(--s4) calc(var(--s3) + env(safe-area-inset-bottom));
+    border-top:1px solid var(--border); border-radius:0; background:var(--surface);
+    box-shadow:0 -8px 24px -14px rgba(20, 22, 26, .35);
+  }
+  .bottom-action > .primary:first-child,.primary.bottom-primary { left:var(--s3); right:var(--s3); bottom:calc(var(--s3) + env(safe-area-inset-bottom)); min-height:52px; font-size:var(--fs-body); padding:12px 22px; border:0; border-radius:var(--r-pill); width:auto; box-shadow:0 0 0 var(--s3) var(--page), 0 10px 26px -6px rgba(20, 22, 26, .55); }
+  .stage[data-stage="loaded"] > .stage-run .primary { width:100%; }
+  .tool-page:has(.bottom-action),.tool-page:has(.bottom-primary:not([hidden])),.tool-page:has(.stage[data-stage="loaded"] > .stage-run) { padding-bottom:calc(96px + env(safe-area-inset-bottom)); }
+  /* Touch targets: 44 px or more. */
+  .tool-page :is(.text-button, .chip, .segment, select, input[type="text"], input[type="number"], input[type="search"]) { min-height:44px; }
+  .tool-page .icon-button { width:44px; height:44px; }
+  .tool-page > .back-link { min-height:44px; }
+}
+
+/* ---------- Read text from scans: the text is the result ---------- */
+.ocr-output { display:grid; gap:var(--s4); padding:var(--s5); border-top:0; }
+.ocr-found { display:flex; align-items:flex-start; gap:var(--s4); flex-wrap:wrap; }
+.ocr-found > div { flex:1; min-width:220px; }
+.ocr-found h2 { margin:0; font:600 var(--fs-sub)/26px var(--sans); letter-spacing:0; }
+.ocr-found h2:focus { outline:none; }
+.ocr-check { margin:var(--s1) 0 0; color:var(--muted); font-size:var(--fs-small); }
+.ocr-output .ocr-text { width:100%; min-height:240px; margin:0; padding:var(--s3) var(--s4); border:1px solid var(--border-strong); border-radius:var(--r-md); background:var(--sunken); color:var(--ink); font:var(--fs-body)/1.55 var(--sans); resize:vertical; }
+.ocr-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s3); }
+.ocr-more { display:flex; flex-wrap:wrap; gap:var(--s2); }
+.ocr-keeps { margin:0; color:var(--muted); font-size:var(--fs-small); }
+.stage-drop .ocr-language { color:var(--muted); font-size:var(--fs-small); }
+.sample-button { margin-top:var(--s2); }
+.sample-button svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; color:var(--green); }
+.sample-slot:empty { display:none; }
+
+/* ---------- File tools not built on the stage: the same drop zone, and
+   once a result is showing it shrinks to one row, so the result sits where
+   the file went in. ---------- */
+:is(.panel:is(:has(> .office-output:not([hidden]):not(.stage-options)), :has(> #scan-pages:not([hidden])), :has(> #imgedit-stage:not([hidden]))) > .stage-drop.office-entry, .file-drop.compact) {
+  min-height:0; flex-direction:row; flex-wrap:wrap; justify-content:flex-start; gap:var(--s2) var(--s3); padding:var(--s3) var(--s4); border-style:solid; border-width:1px; border-color:var(--border); background:var(--surface);
+}
+:is(.panel:is(:has(> .office-output:not([hidden]):not(.stage-options)), :has(> #scan-pages:not([hidden])), :has(> #imgedit-stage:not([hidden]))) > .stage-drop.office-entry, .file-drop.compact) :is(.drop-icon, .drop-limit) { display:none; }
+:is(.panel:is(:has(> .office-output:not([hidden]):not(.stage-options)), :has(> #scan-pages:not([hidden])), :has(> #imgedit-stage:not([hidden]))) > .stage-drop.office-entry, .file-drop.compact) .primary { min-height:40px; padding:8px 18px; font-size:var(--fs-small); background:var(--surface); color:var(--ink); border:1px solid var(--border-strong); box-shadow:none; }
+:is(.panel:is(:has(> .office-output:not([hidden]):not(.stage-options)), :has(> #scan-pages:not([hidden])), :has(> #imgedit-stage:not([hidden]))) > .stage-drop.office-entry, .file-drop.compact) .drop-or { margin:0; color:var(--muted); font-size:var(--fs-small); }
+.office-output { padding:var(--s5); }
+.dev-panel > .file-drop { margin:0; }
+.invr-after { display:grid; gap:var(--s3); padding-top:var(--s2); }
+.invr-layout { display:grid; gap:6px; max-width:520px; color:var(--muted); font-size:var(--fs-small); font-weight:600; }
+.dev-panel > .file-drop:not(.compact) { min-height:240px; }
+.dev-panel > .file-drop.compact + .dev-note:empty { display:none; }
+.office-output > h2 { margin:0 0 var(--s3); font:600 var(--fs-sub)/26px var(--sans); letter-spacing:0; }
+.office-output .image-buttons { display:flex; flex-wrap:wrap; gap:var(--s2); }
+.office-entry #office-filename { margin:0; font-weight:600; }
+
+/* ---------- Write a document: one toolbar in labelled groups, the table
+   buttons only while the cursor is in a table, and one Download PDF with
+   the other kinds of file as small buttons beside it. ---------- */
+.pe-top.write-top { gap:var(--s2); padding:var(--s2); }
+.pe-top.write-top > * { margin:0; }
+.pe-top.write-top > .dev-note:empty { display:none; }
+.write-tools { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s2); }
+.write-group { display:flex; flex-wrap:wrap; align-items:center; gap:4px; padding-right:var(--s2); border-right:1px solid var(--border); }
+.write-group:last-child, .write-group:has(+ .write-table[hidden]) { padding-right:0; border-right:0; }
+.write-group .text-button.small { gap:5px; border-color:transparent; background:var(--sunken); box-shadow:none; font-weight:500; }
+.write-group .text-button.small > svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.write-group .write-b { font-weight:700; } .write-group .write-i { font-style:italic; } .write-group .write-u { text-decoration:underline; text-underline-offset:3px; }
+.write-group .text-button.small:hover:not(:disabled) { border-color:var(--border-strong); background:var(--surface); }
+.write-table { padding:2px 6px; border:0; border-radius:var(--r-pill); background:var(--green-100); }
+.write-label { padding:0 4px; color:var(--green); font-size:var(--fs-small); font-weight:600; }
+.write-starts { gap:var(--s2); }
+.write-saves { align-items:center; gap:var(--s3); }
+.write-more { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+@media (max-width:640px) {
+  .pe-top.write-top { position:static; }
+  .write-group { padding-right:0; border-right:0; }
+  .write-group .text-button.small { min-height:44px; padding:4px 12px; }
+  .write-doc { padding:28px 22px; min-height:420px; }
+}
+
+/* ---------- Motion: each change of the stage fades in with a small rise,
+   the Done tick draws itself, and cards lift on hover (above). Under
+   prefers-reduced-motion all of it is off (the rule near the top). ---------- */
+.stage[data-stage="loaded"] > :is(.stage-files, .stage-options, .stage-run),
+.panel > :is(.office-output:not(.stage-options), #scan-pages, #imgedit-stage):not([hidden]),
+.stage-drop.office-entry, .file-drop.compact, .file-drop.compact ~ :is(.join-list, .invr-list, .audio-controls, .audio-wave, .pic-preview):not([hidden]) {
+  animation:stage-in var(--t-panel) var(--ease) backwards;
+}
+.done-tick svg { stroke-dasharray:1; stroke-dashoffset:0; animation:tick-draw .42s var(--ease) .18s both; }
+@keyframes tick-draw { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }

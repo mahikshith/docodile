@@ -232,3 +232,50 @@ export function segmentSelects(root) {
   }
   return () => pairs.forEach((sync) => sync());
 }
+
+// "Try with a sample file": small files made for the site (dist/samples/,
+// no author, producer or date inside) that open through the same path as a
+// dropped file, so a first-time visitor can see a tool work before trusting
+// it with their own file.
+const SAMPLES = {
+  pdf: [['sample.pdf', 'application/pdf']],
+  pdfs: [['sample.pdf', 'application/pdf'], ['sample-2.pdf', 'application/pdf']],
+  docx: [['sample.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']],
+  photo: [['sample-photo.jpg', 'image/jpeg']],
+  scan: [['sample-scan.png', 'image/png']],
+};
+export async function sampleFiles(kind) {
+  return Promise.all((SAMPLES[kind] || []).map(async ([name, type]) => {
+    const response = await fetch(new URL('./samples/' + name, import.meta.url));
+    if (!response.ok) throw new Error('The sample file could not be loaded.');
+    return new File([await response.blob()], name, { type });
+  }));
+}
+export function sampleButton(kind, onFiles, label = 'Try with a sample file') {
+  const b = el('button', 'text-button small sample-button'); b.type = 'button';
+  b.append(icon('sample'), label);
+  b.dataset.tip = 'A small file made for this site, so you can see what happens';
+  b.addEventListener('click', async (event) => {
+    event.stopPropagation();
+    b.disabled = true;
+    try { onFiles(await sampleFiles(kind)); } catch (error) { b.textContent = error.message; }
+    b.disabled = false;
+  });
+  return b;
+}
+
+// The same drop zone for pages built in script (audio, picture and invoice
+// tools on the dev view): an icon, the big button, "or drop it here" and one
+// line on what fits. card.compact(true, 'Add more') shrinks it to one quiet
+// row once files are in, so the work sits where the file went in.
+export function dropCard(pick, limit, { many = false } = {}) {
+  const card = el('div', 'stage-drop office-entry file-drop');
+  const mark = el('span', 'drop-icon'); mark.setAttribute('aria-hidden', 'true'); mark.append(icon('arrow-up'));
+  pick.classList.add('primary', 'large'); pick.classList.remove('text-button');
+  const first = pick.textContent;
+  card.append(mark, pick, el('p', 'drop-or', many ? 'or drop them here' : 'or drop it here'));
+  if (limit) card.append(el('p', 'drop-limit', limit));
+  card.addEventListener('click', (event) => { if (!event.target.closest('button, a, input, select, label')) pick.click(); });
+  card.compact = (on, label) => { card.classList.toggle('compact', on); pick.textContent = on ? label : first; };
+  return card;
+}

@@ -126,9 +126,10 @@ function route() {
     heading.querySelector('.flow')?.remove();
     if (mine?.flow) heading.prepend(flowMark(mine.flow, mine.icon));
   }
+  // A group with a page of its own (Invoices) is where its tools go back to.
   for (const back of document.querySelectorAll('.back-link')) {
-    back.href = home ? '#' + home.id : '#home';
-    back.lastChild.textContent = home ? ' ' + home.heading : ' All tools';
+    back.href = owner?.back ? owner.back.href : home ? '#' + home.id : '#home';
+    back.lastChild.textContent = owner?.back ? ' ' + owner.back.label : home ? ' ' + home.heading : ' All tools';
   }
   $('tool-view').hidden = !ready || separate;
   $('office-view').hidden = !office;

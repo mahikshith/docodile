@@ -13,7 +13,7 @@ import * as island from './island.js';
 import { routeNote } from './notes.js';
 import { routeLink, fileBadge } from './catalog.js';
 import { fileBadgeMark, icon } from './flow.js';
-import { createStage, fileKindName } from './stage.js';
+import { createStage, fileKindName, sampleButton } from './stage.js';
 import { noteBlock, linksBlock, asideLinks } from './aside.js';
 import { COMMON_FORMATS, mostUsed, benefit, filterFormats } from './convert-pick.js';
 
@@ -126,7 +126,7 @@ function choose(id) {
   if (matchMedia('(max-width: 900px)').matches) $('convert-stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-let away = false;
+let away = false, convertSample = null;
 export function showConvert(tool) {
   if (!tool) { if (active && !away) { away = true; generation++; closeSheet(); } return; }
   // Back on the page after a finished job: start fresh rather than show an old result.
@@ -147,6 +147,10 @@ export function showConvert(tool) {
     changePanel();
     render();
   }
+  // One-route pages from a PDF or a Word file offer a sample to try first.
+  const kind = only && { pdf: 'pdf', docx: 'docx' }[only.from];
+  if (!convertSample) { convertSample = el('span', 'sample-slot'); document.querySelector('#convert-stage .convert-drop').append(convertSample); }
+  if (convertSample.dataset.kind !== (kind || '')) { convertSample.dataset.kind = kind || ''; convertSample.replaceChildren(...(kind ? [sampleButton(kind, (list) => loadConvert(list))] : [])); }
   $('convert-description').textContent = focused() ? tool.description : 'Drop a file or pick its format, then click what it should become. ' + conversionCount() + ' conversions, all on this device.';
 }
 

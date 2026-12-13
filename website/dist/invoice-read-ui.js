@@ -2,6 +2,7 @@
 // read against a picture of each one, then save everything as a spreadsheet.
 // The reading is in invoice-read.js; this file is the page.
 import { saveBlob } from './island.js';
+import { dropCard } from './stage.js';
 import { readInvoice, rowsFromItems, rowsFromOcr, rowsFromText, audit, invoiceBooks, appendToBook, toMakerInvoice, findCopies, boxOnPage, accountingFiles, ACCOUNTING } from './invoice-read.js';
 import { note as logNote } from './log.js';
 import { loadMemory, saveMemory, forgetAll, learn, applyMemory } from './invoice-learn.js';
@@ -23,9 +24,9 @@ export function invoiceReadPage({ el, button, note, onDrop }) {
   // What it was taught by your corrections, per supplier: this browser only.
   const storage = (() => { try { return window.localStorage; } catch { return null; } })();
   let memory = loadMemory(storage);
-  const status = el('p', { class: 'dev-note', role: 'status' }, 'Works on PDFs with text, scans, phone photos and e-invoices (XRechnung, ZUGFeRD, Peppol). Many at once is fine.');
+  const status = el('p', { class: 'dev-note', role: 'status' });
   const say = (text, bad = false) => { status.textContent = text; status.classList.toggle('dev-bad', bad); };
-  const list = el('div', { class: 'invr-list' }), after = el('div', { class: 'dev-row invr-after' });
+  const list = el('div', { class: 'invr-list' }), after = el('div', { class: 'invr-after' });
   const chooser = el('input', { type: 'file', accept: '.pdf,image/*,.txt,.xml', multiple: true, hidden: true, onchange: () => { add([...chooser.files]); chooser.value = ''; } });
   const book = el('input', { type: 'file', accept: '.xlsx', hidden: true, onchange: () => { if (book.files[0]) addTo(book.files[0]); book.value = ''; } });
 
@@ -186,6 +187,7 @@ export function invoiceReadPage({ el, button, note, onDrop }) {
     refresh = [];
     list.replaceChildren(...results.map(card));
     after.hidden = !results.length; booksBar.hidden = !results.length;
+    drop.compact(results.length > 0, 'Add more invoices');
   }
 
   const stamp = () => new Date().toISOString().slice(0, 10);
@@ -250,12 +252,15 @@ export function invoiceReadPage({ el, button, note, onDrop }) {
   const forget = button('Forget what I taught it', () => { memory = forgetAll(storage); forget.hidden = true; say('Forgotten. Invoices are read as they come from now on.'); }, { tip: 'Your corrections to supplier names, customers, currencies and date order' });
   forget.hidden = !memory.suppliers.length;
   each.addEventListener('change', () => { perPage = each.checked; });
-  const bar = el('div', { class: 'dev-row' }, chooser, book, button('Choose invoices', () => chooser.click(), { primary: true }),
+  const drop = dropCard(button('Choose invoices', () => chooser.click(), { primary: true }), 'PDFs with text, scans, phone photos and e-invoices (XRechnung, ZUGFeRD, Peppol). Many at once is fine.', { many: true });
+  drop.append(chooser, book);
+  const bar = el('div', { class: 'dev-row invr-options' },
     el('label', {}, 'Dates like 03/04/2026 ', select([['auto', 'Work it out'], ['dmy', 'Day first'], ['mdy', 'Month first']], order, (v) => { order = v; reread(); })),
     el('label', { class: 'inv-tick' }, each, 'Each page is its own invoice'), ocrLanguagePicker(), forget);
-  after.append(button('Save to Excel', saveExcel, { primary: true }), select(LAYOUTS, layout, (v) => { layout = v; }), button('Add to my Excel file', () => book.click(), { tip: 'Choose a file saved here before: the new invoices are added under the old ones' }), button('CSV', saveCsv), button('Clear', () => { thumbs.flat().forEach((u) => u && URL.revokeObjectURL(u)); thumbs = []; results = []; draw(); say('Cleared.'); }));
+  after.append(el('label', { class: 'invr-layout' }, el('span', {}, 'Excel layout'), select(LAYOUTS, layout, (v) => { layout = v; })),
+    el('div', { class: 'dev-row bottom-action' }, button('Save to Excel', saveExcel, { primary: true }), button('Add to my Excel file', () => book.click(), { tip: 'Choose a file saved here before: the new invoices are added under the old ones' }), button('CSV', saveCsv), button('Clear', () => { thumbs.flat().forEach((u) => u && URL.revokeObjectURL(u)); thumbs = []; results = []; draw(); say('Cleared.'); })));
   booksRow();
   after.hidden = true; booksBar.hidden = true;
   onDrop?.((file, files) => add(files?.length ? [...files] : [file]));
-  return [bar, status, list, after, booksBar, note('Read by rules, not by an AI: labels are found by their words in English, German, French, Spanish, Italian, Dutch and Portuguese, and the sums are checked against each other. Nothing is uploaded.')];
+  return [drop, bar, status, list, after, booksBar, note('Read by rules, not by an AI: labels are found by their words in English, German, French, Spanish, Italian, Dutch and Portuguese, and the sums are checked against each other. Nothing is uploaded.')];
 }

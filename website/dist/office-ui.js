@@ -15,7 +15,7 @@ export function showOffice(tool) {
   $('office-description').textContent = tool.description;
   $('office-input').accept = tool.accept;
   $('office-options').hidden = tool.id === 'metadata';
-  $('office-limits').textContent = tool.accept.toUpperCase().replaceAll('.', '').replaceAll(',', ', ') + ' · up to 10 MB · or drop it here';
+  $('office-limits').textContent = tool.accept.toUpperCase().replaceAll('.', '').replaceAll(',', ', ') + ', up to 10 MB';
   updateAction();
 }
 

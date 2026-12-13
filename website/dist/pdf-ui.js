@@ -6,7 +6,7 @@ import { jpegOrientation } from './image-meta.js';
 import { isHeic, openImage } from './heic.js';
 import * as more from './conv-pdf-pages.js';
 import { termsFrom } from './redact.js';
-import { createStage, segmentSelects } from './stage.js';
+import { createStage, segmentSelects, sampleButton } from './stage.js';
 
 const $ = (id) => document.getElementById(id);
 let active = null, items = [], pages = [], last = null, generation = 0, onPolish = null;
@@ -27,6 +27,10 @@ const WORKING = { 'pdf-merge': 'Joining the PDFs', 'pdf-compress': 'Shrinking th
 
 const stage = createStage($('pdf-stage'), { onStartOver: () => { items = []; pages = []; last = null; render(); }, onPick: () => $('pdf-input').click() });
 const syncSegments = segmentSelects($('pdf-options'));
+// The commonest jobs offer a small sample file to try first.
+const SAMPLE = { 'pdf-merge': 'pdfs', 'pdf-compress': 'pdf', 'pdf-split': 'pdf' };
+const samples = Object.fromEntries([...new Set(Object.values(SAMPLE))].map((kind) => [kind, sampleButton(kind, (files) => loadPdf(files))]));
+document.querySelector('#pdf-stage .stage-drop').append(...Object.values(samples));
 // Status from the engines: "Page 3 of 12" moves the bar to a quarter.
 function step(text) {
   const m = /(\d+) of (\d+)/.exec(text);
@@ -47,6 +51,7 @@ export function showPdf(tool) {
   $('pdf-title').textContent = tool.title;
   $('pdf-description').textContent = tool.description;
   $('pdf-hint').textContent = HINT[tool.id] || 'One PDF, up to 100 MB';
+  for (const [kind, b] of Object.entries(samples)) b.hidden = SAMPLE[tool.id] !== kind;
   document.querySelector('#pdf-stage .drop-or').textContent = MULTI[tool.id] ? 'or drop them here' : 'or drop it here';
   $('pdf-input').multiple = !!MULTI[tool.id];
   $('pdf-input').accept = PHOTOS[tool.id] ? 'image/jpeg,image/png,image/webp,image/gif,image/bmp,.heic,.heif' : '.pdf,application/pdf';

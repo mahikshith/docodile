@@ -376,16 +376,34 @@ export function invoicePage({ el, button, note, pickFile, onDrop, kind = 'invoic
   }
 
   const opener = pickFile('.json,.xml,.xlsx,.xlsm,.ods,.csv,.tsv', open);
-  const bar = el('div', { class: 'dev-row inv-bar' }, opener,
-    button('Download PDF', savePdf, { primary: true }), button('Excel', saveExcel, { tip: 'The invoice and its lines as a spreadsheet' }), button('Email it', email, { tip: 'Downloads the PDF and opens your mail app with the message written' }),
-    button('Next ' + (kind === 'invoice' ? 'invoice' : kind), next, { tip: 'A copy with the next number and today’s date' }), button('New', () => { inv = fresh(); changed(true); say('A new ' + (kind === 'invoice' ? 'invoice' : kind) + ' with your details.'); }),
-    button('Open', () => opener.click(), { tip: 'An invoice saved here, an e-invoice (.xml), or an Excel or CSV sheet of lines or of many invoices' }));
+  const word = kind === 'invoice' ? 'invoice' : kind;
+  // Starting points sit at the head of the form: New, Next, Open and an example.
+  const head = el('div', { class: 'inv-formhead inv-bar' }, opener,
+    el('h2', {}, 'Your ' + word),
+    el('div', { class: 'inv-starts' },
+      button('New', () => { inv = fresh(); changed(true); say('A new ' + word + ' with your details.'); }, { tip: 'Start an empty ' + word + ' with your details kept' }),
+      button('Next ' + word, next, { tip: 'A copy with the next number and today’s date' }),
+      button('Open', () => opener.click(), { tip: 'An invoice saved here, an e-invoice (.xml), or an Excel or CSV sheet of lines or of many invoices' }),
+      button('Show an example', () => { const keepFrom = inv.from.name ? inv.from : null; inv = sampleInvoice(now()); if (keepFrom) inv.from = keepFrom; changed(true); say('An example to look at. “New” clears it.'); }, { tip: 'Fill the form with a made-up ' + word + ' to see how it looks' })));
+  for (const b of head.querySelectorAll('.inv-starts button')) b.classList.add('small');
   const einvButton = button('E-invoice', () => einv.start(), { tip: 'XRechnung, Peppol, ZUGFeRD data: the file a public office or a business in Europe may ask for' });
-  const more = el('div', { class: 'dev-row' }, button('Save to reopen later', saveFile, { tip: 'A small file you can open here again' }), einvButton,
-    button('Remind me', remind, { tip: 'A calendar file for the due date' }),
-    (() => { const node = el('select', { 'aria-label': 'How often' }, EVERY.map(([id, name]) => el('option', { value: id }, name))); node.value = every; node.addEventListener('change', () => { every = node.value; }); return node; })(),
-    button('Repeat this ' + (kind === 'invoice' ? 'invoice' : kind), repeatThis, { tip: 'Keep it as a template; it shows under Due to send when the next one is due' }),
-    button('Sample sheet for many invoices', sampleSheet, { tip: 'Fill it in, then Open it: every invoice number becomes a PDF' }), button('Show an example', () => { const keepFrom = inv.from.name ? inv.from : null; inv = sampleInvoice(now()); if (keepFrom) inv.from = keepFrom; changed(true); say('An example to look at. “New” clears it.'); }));
+  const everySel = (() => { const node = el('select', { 'aria-label': 'How often' }, EVERY.map(([id, name]) => el('option', { value: id }, name))); node.value = every; node.addEventListener('change', () => { every = node.value; }); return node; })();
+  // Under the preview: one primary button, then every other way out in one row.
+  const saveBtn = button('Download PDF', savePdf, { primary: true });
+  saveBtn.classList.add('large');
+  const actions = el('div', { class: 'inv-actions bottom-action' },
+    saveBtn,
+    el('div', { class: 'inv-outputs', role: 'group', 'aria-label': 'Other ways to save it' },
+      button('Excel', saveExcel, { tip: 'The ' + word + ' and its lines as a spreadsheet' }), einvButton,
+      button('Email it', email, { tip: 'Downloads the PDF and opens your mail app with the message written' }),
+      button('Save to reopen later', saveFile, { tip: 'A small file you can open here again' })),
+    el('div', { class: 'inv-repeat' },
+      el('label', {}, el('span', {}, 'Repeat'), everySel),
+      button('Repeat this ' + word, repeatThis, { tip: 'Keep it as a template; it shows under Due to send when the next one is due' }),
+      button('Remind me', remind, { tip: 'A calendar file for the due date' })),
+    el('p', { class: 'inv-more' }, button('Sample sheet for many invoices', sampleSheet, { tip: 'Fill it in, then Open it: every invoice number becomes a PDF' })));
+  for (const b of actions.querySelectorAll('.inv-outputs button, .inv-repeat button')) b.classList.add('small');
+  actions.querySelector('.inv-more button').className = 'link-button';
 
   onScreen = () => form.isConnected;
   receive = (given) => { inv = normalize(given, now()); changed(true); say('Opened what was read from your file. Check it, then download.'); };
@@ -394,5 +412,5 @@ export function invoicePage({ el, button, note, pickFile, onDrop, kind = 'invoic
   paintDue();
   // The site can build this page twice in one move between tools, so what was handed over stays on offer for a moment.
   if (waiting) { const given = waiting; setTimeout(() => { if (waiting === given) waiting = null; }, 2000); receive(given); } else setTimeout(draw, 0);
-  return [bar, status, dueBox, el('div', { class: 'inv-two' }, form, el('div', { class: 'inv-side' }, pages)), more, note('Your details, customers and items are remembered in this browser only. Nothing is uploaded.')];
+  return [el('div', { class: 'inv-two' }, el('div', { class: 'inv-main' }, head, status, dueBox, form), el('div', { class: 'inv-side' }, pages, actions)), note('Your details, customers and items are remembered in this browser only. Nothing is uploaded.')];
 }

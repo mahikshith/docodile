@@ -68,10 +68,11 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
   // The only thing on the site that goes online, and only when pressed: the number typed here, nothing else.
   const lookBox = el('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: '10.1037/rev0000126, 978-0-14-044913-6 or a few words of the title', 'aria-label': 'DOI, ISBN or title', class: 'cite-lookup-box' });
   const lookButton = button('Look up', () => lookUp(), { tip: 'Fill the form from the DOI or ISBN, or search by title' });
+  lookButton.classList.add('large');
   lookBox.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); lookUp(); } });
   const lookRow = el('div', { class: 'cite-lookup' },
-    el('label', { class: 'inv-field' }, el('span', {}, 'DOI, ISBN or title'), el('div', { class: 'cite-lookup-row' }, lookBox, lookButton)),
-    el('p', { class: 'dev-note cite-lookup-note' }, 'Look up sends only what you type in this box to Crossref, DataCite or Open Library. Everything else stays on your device.'));
+    el('label', { class: 'inv-field' }, el('span', { class: 'cite-lookup-label' }, 'Look it up: DOI, ISBN or title'), el('div', { class: 'cite-lookup-row' }, lookBox, lookButton)),
+    el('p', { class: 'dev-note cite-lookup-note' }, 'The fast way: it fills the form for you. Look up sends only what you type in this box to Crossref, DataCite or Open Library. Everything else stays on your device.'));
   // Title search: up to five articles and five books, each a button that fills the form with what already came back.
   const results = el('div', { class: 'cite-results', 'aria-live': 'polite' });
   results.hidden = true;
@@ -197,18 +198,19 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
     styleSel.value = store.style;
     typeSel.value = rec.type;
     const fields = fieldsFor(rec.type, store.style);
-    const parts = [];
+    // Title first, then the people, then the rest: the title is what people know.
+    const parts = [], people = [], titled = [];
     shortBox = null;
     for (const f of fields) {
-      if (ROLE[f]) parts.push(personRows(f));
+      if (ROLE[f]) people.push(personRows(f));
       else if (f === 'title') {
         const keepCase = el('input', { type: 'checkbox' });
         keepCase.checked = !!rec.keepCase;
         keepCase.addEventListener('change', () => { if (keepCase.checked) rec.keepCase = true; else delete rec.keepCase; changed(); });
         titleBox = text('title', { rows: 2, class: 'cite-title' });
-        parts.push(el('div', { class: 'inv-field inv-wide' }, el('label', { class: 'inv-field' }, el('span', {}, BY_TYPE.title[rec.type] || 'Title'), titleBox),
+        titled.push(el('div', { class: 'inv-field inv-wide' }, el('label', { class: 'inv-field' }, el('span', {}, BY_TYPE.title[rec.type] || 'Title'), titleBox),
           el('div', { class: 'cite-title-help' }, el('label', { class: 'inv-tick' }, keepCase, 'Keep my capitals'), el('span', { class: 'dev-note' }, 'Put a name in {braces} to keep its capitals. *Stars* make italics.')), capsBox));
-        if (['mla9', 'chicago17-notes', 'chicago17-author-date'].includes(store.style)) parts.push(field(LABELS.shortTitle, text('shortTitle', { placeholder: 'Optional' }), 'inv-wide'));
+        if (['mla9', 'chicago17-notes', 'chicago17-author-date'].includes(store.style)) titled.push(field(LABELS.shortTitle, text('shortTitle', { placeholder: 'Optional' }), 'inv-wide'));
       }
       else if (f === 'issued') parts.push(dateBox('issued', 'Date published'));
       else if (f === 'accessed') parts.push(accessedBox());
@@ -230,7 +232,7 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
       else if (f === 'annotation') parts.push(field('Annotation (for an annotated bibliography)', text('annotation', { rows: 4, maxlength: String(MAX_ANNOTATION), spellcheck: 'true', class: 'cite-annotation' }), 'inv-wide'));
       else parts.push(field(BY_TYPE[f]?.[rec.type] || LABELS[f] || f, text(f, HINTS[f] && !BY_TYPE[f]?.[rec.type] ? { placeholder: HINTS[f] } : {}), f === 'url' || f === 'doi' || f === 'prompt' || f === 'title' ? 'inv-wide' : ''));
     }
-    form.replaceChildren(lookRow, el('div', { class: 'inv-grid' }, field('Style', styleSel), field('Source type', typeSel)), el('div', { class: 'inv-grid' }, parts));
+    form.replaceChildren(lookRow, el('div', { class: 'inv-grid cite-kind' }, field('Style', styleSel), field('Source type', typeSel)), el('div', { class: 'inv-grid' }, titled, people, parts));
   }
   styleSel.addEventListener('change', () => { store.style = styleSel.value; keep(); renderForm(); refresh(); renderList(); });
   typeSel.addEventListener('change', () => { rec.type = typeSel.value; changed(); renderForm(); });
@@ -610,7 +612,7 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
 
   const root = el('div', { class: 'cite-page' },
     status,
-    el('div', { class: 'cite-two' }, form, el('div', { class: 'cite-side' }, preview, missingBox, el('div', { class: 'dev-row cite-actions' }, primary, cancel, clear))),
+    el('div', { class: 'cite-two' }, form, el('div', { class: 'cite-side' }, preview, missingBox, el('div', { class: 'cite-actions bottom-action' }, primary, el('div', { class: 'cite-actions-more' }, cancel, clear)))),
     el('section', { class: 'cite-list-box', 'aria-label': 'Your list' }, el('div', { class: 'cite-list-head' }, listHead, listControls), nameRow, saves, empty, listBox, el('h4', { class: 'cite-sub' }, 'Import from Zotero, Mendeley or EndNote'), importRow),
     note('Lists are kept in this browser only.'));
   dropZone(root, openFiles);

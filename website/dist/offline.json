@@ -1,5 +1,5 @@
 {
- "version": "c6c7a03f48a1",
+ "version": "c7a06b948455",
  "shell": [
   "./",
   "./.nojekyll",
@@ -133,6 +133,11 @@
   "./resume-tailor.js",
   "./resume-ui.js",
   "./rtf-read.js",
+  "./samples/sample-2.pdf",
+  "./samples/sample-photo.jpg",
+  "./samples/sample-scan.png",
+  "./samples/sample.docx",
+  "./samples/sample.pdf",
   "./scan-ui.js",
   "./scan.js",
   "./search.js",

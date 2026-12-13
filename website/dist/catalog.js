@@ -44,14 +44,14 @@ const FLOWS = {
   'images-to-docx': 'img>docx', 'images-to-pptx': 'img>pptx', ocr: 'img>txt', 'pdf-attach': 'pdf+any>pdf', 'pdf-compare': 'pdf+pdf', 'pdf-nup': 'pdf+pdf>pdf', 'pdf-polish': 'pdf',
   'image-compress': 'img>img.small', 'image-resize': 'img>img.small', 'image-join': 'img+img>img', 'image-split': 'img>img+img', favicon: 'img>ico',
   'audio-join': 'audio+audio>audio', 'video-to-audio': 'mp4>mp3', 'excel-to-csv': 'xlsx>csv', convert: 'any', archives: 'any+any>zip', ebook: 'docx>epub', 'data-convert': 'json>yaml',
-  'word-humanize': 'docx', presentations: 'pptx', spreadsheets: 'xlsx', 'text-file': 'txt', metadata: 'any', 'qr-read': 'img>txt', 'qr-make': 'txt>img', latex: 'txt>pdf', write: 'txt>docx', cite: 'txt>docx', 'cite-check': 'docx>txt', invoice: 'txt>pdf', receipt: 'txt>pdf', quote: 'txt>pdf', 'invoice-to-excel': 'pdf+pdf>xlsx', barcode: 'txt>img', offline: '',
+  'word-humanize': 'docx', presentations: 'pptx', spreadsheets: 'xlsx', 'text-file': 'txt', metadata: 'any', 'qr-read': 'img>txt', 'qr-make': 'txt>img', latex: 'txt>pdf', write: 'txt>docx', cite: 'txt>docx', 'cite-check': 'docx>txt', invoice: 'form>pdf', receipt: 'form>pdf', quote: 'form>pdf', 'invoice-to-excel': 'pdf+pdf>xlsx', barcode: 'txt>img', offline: '',
 };
 // The icon on the corner of a card's file, where the tool's own icon doesn't say what happens to it.
-const CARD_ICON = { 'word-humanize': 'sparkle', presentations: 'sparkle', spreadsheets: 'sparkle', 'text-file': 'sparkle', 'pdf-polish': 'sparkle', 'pdf-header-footer': 'layout', 'image-convert': 'swap', 'audio-convert': 'swap', 'audio-cut': 'split' };
+const CARD_ICON = { 'pdf-reverse': 'reverse', 'pdf-page-size': 'page-size', 'pdf-crop': 'crop', 'pdf-straighten': 'straighten', 'word-humanize': 'sparkle', presentations: 'sparkle', spreadsheets: 'sparkle', 'text-file': 'sparkle', 'pdf-polish': 'sparkle', 'pdf-header-footer': 'layout', 'image-convert': 'swap', 'audio-convert': 'swap', 'audio-cut': 'split' };
 // The kind of file a group's tools work on, when a tool has no entry above.
 const GROUP_FILE = { organize: 'pdf', edit: 'pdf', protect: 'pdf', compress: 'pdf', 'to-pdf': 'pdf', 'from-pdf': 'pdf', images: 'img', media: 'audio' };
-const KIND = { pdf: 'pdf', docx: 'word', odt: 'word', rtf: 'word', tex: 'text', xlsx: 'excel', ods: 'excel', csv: 'excel', tsv: 'excel', pptx: 'slides', epub: 'book', cbz: 'book', md: 'text', txt: 'text', html: 'text', srt: 'text', vtt: 'text', any: 'any', img: 'image', audio: 'audio', mp4: 'video', mov: 'video', mkv: 'video', webm: 'video' };
-const BADGE = { docx: 'DOC', xlsx: 'XLS', pptx: 'PPT', img: 'IMG', audio: '♪', any: 'FILE', md: 'MD', tgz: 'TGZ', jsonl: 'JSON', tbz2: 'TAR', txz: 'TAR', heic: 'HEIC', weba: 'WEBA' };
+const KIND = { form: 'any', pdf: 'pdf', docx: 'word', odt: 'word', rtf: 'word', tex: 'text', xlsx: 'excel', ods: 'excel', csv: 'excel', tsv: 'excel', pptx: 'slides', epub: 'book', cbz: 'book', md: 'text', txt: 'text', html: 'text', srt: 'text', vtt: 'text', any: 'any', img: 'image', audio: 'audio', mp4: 'video', mov: 'video', mkv: 'video', webm: 'video' };
+const BADGE = { form: 'FORM', docx: 'DOC', xlsx: 'XLS', pptx: 'PPT', img: 'IMG', audio: '♪', any: 'FILE', md: 'MD', tgz: 'TGZ', jsonl: 'JSON', tbz2: 'TAR', txz: 'TAR', heic: 'HEIC', weba: 'WEBA' };
 const fileKind = (f) => KIND[f] || (IMAGES.includes(f) || ['svg', 'ico', 'tiff'].includes(f) ? 'image' : AUDIO.includes(f) ? 'audio' : ARCHIVES.includes(f) ? 'zip' : 'code');
 export function fileBadge(spec) {
   const [format, size] = spec.split('.');
@@ -86,7 +86,11 @@ export const categories = [
   },
   {
     id: 'resume', title: 'Resume and cover letter', blurb: 'Build it, beat the bots, send it. All in this tab.',
-    cards: [T('resume'), T('resume-templates'), T('resume-check'), T('resume-tailor'), T('cover-letter'), T('cite'), T('cite-check'), T('resume-jobs')],
+    cards: [T('resume'), T('resume-templates'), T('resume-check'), T('resume-tailor'), T('cover-letter'), T('resume-jobs')],
+  },
+  {
+    id: 'writing-tools', title: 'Writing tools', blurb: 'Write a document, cite your sources and check them, or typeset in LaTeX.',
+    cards: [T('write'), T('cite'), T('cite-check'), T('latex')],
   },
   {
     id: 'to-pdf', title: 'Convert to PDF', blurb: 'Clean PDFs with real, selectable text.',
@@ -118,11 +122,16 @@ export const categories = [
   },
   {
     id: 'office', title: 'Documents and data', blurb: 'Word, PowerPoint, Excel, Markdown, e-books and more, into each other.',
-    cards: [T('convert', 'Convert any file'), T('invoice'), T('quote'), T('receipt'), T('invoice-to-excel'), R('docx', 'md'), R('md', 'docx'), R('pptx', 'docx'), R('docx', 'pptx'), R('rtf', 'docx'), R('tex', 'docx'), R('docx', 'tex'), R('md', 'tex'), T('excel-to-csv'), R('csv', 'xlsx'), R('json', 'xlsx'), T('ebook')],
+    cards: [T('convert', 'Convert any file'), R('docx', 'md'), R('md', 'docx'), R('pptx', 'docx'), R('docx', 'pptx'), R('rtf', 'docx'), R('tex', 'docx'), R('docx', 'tex'), R('md', 'tex'), T('excel-to-csv'), R('csv', 'xlsx'), R('json', 'xlsx'), T('ebook')],
+  },
+  {
+    id: 'invoices', title: 'Invoices and receipts', blurb: 'Make invoices, quotes and receipts, or read a pile of them into Excel.',
+    back: { href: '#invoices', label: 'Invoices' },
+    cards: [T('invoice'), T('quote'), T('receipt'), T('invoice-to-excel')],
   },
   {
     id: 'developer', title: 'Text and developer tools', blurb: 'Data formats, Base64, hashes, tokens, IDs, QR codes and text helpers.',
-    cards: [T('data-convert'), T('write'), T('latex'), T('dev-count'), T('dev-diff'), T('dev-case'), T('dev-base64'), T('dev-hash'), T('dev-jwt'), T('dev-json'), T('dev-password'), T('dev-uuid'), T('dev-time'), T('dev-url'), T('dev-regex'), T('dev-sql'), T('dev-color'), T('dev-cron'), T('dev-chmod'), T('dev-base'), T('dev-bytes'), T('dev-lorem'), T('dev-entities'), T('qr-make'), T('qr-read'), T('barcode'), R('json', 'yaml', 'code'), R('yaml', 'json', 'code'), R('json', 'csv', 'code'), R('csv', 'json', 'code'), R('xml', 'json', 'code'), R('json', 'xml', 'code'), R('toml', 'json', 'code'), R('csv', 'sql', 'code')],
+    cards: [T('data-convert'), T('dev-count'), T('dev-diff'), T('dev-case'), T('dev-base64'), T('dev-hash'), T('dev-jwt'), T('dev-json'), T('dev-password'), T('dev-uuid'), T('dev-time'), T('dev-url'), T('dev-regex'), T('dev-sql'), T('dev-color'), T('dev-cron'), T('dev-chmod'), T('dev-base'), T('dev-bytes'), T('dev-lorem'), T('dev-entities'), T('qr-make'), T('qr-read'), T('barcode'), R('json', 'yaml', 'code'), R('yaml', 'json', 'code'), R('json', 'csv', 'code'), R('csv', 'json', 'code'), R('xml', 'json', 'code'), R('json', 'xml', 'code'), R('toml', 'json', 'code'), R('csv', 'sql', 'code')],
   },
   {
     id: 'media', title: 'Audio and video', blurb: 'Convert sound files, or pull the sound out of a video.',
@@ -138,9 +147,9 @@ export const categories = [
 // use this one list, so a tool sits in the same place everywhere.
 export const SECTIONS = [
   { id: 'pdf', title: 'PDF', heading: 'PDF tools', blurb: 'Merge, split, compress, convert, sign and protect PDFs.', groups: ['organize', 'compress', 'to-pdf', 'from-pdf', 'edit', 'protect'] },
-  { id: 'files', title: 'Convert', heading: 'Convert files', blurb: 'Word, Excel, PowerPoint, e-books, data and archives, into each other.', groups: ['office', 'archives'] },
+  { id: 'files', title: 'Convert', heading: 'Convert files', blurb: 'Word, Excel, PowerPoint, e-books, data and archives, into each other.', groups: ['office', 'invoices', 'archives'] },
   { id: 'images', title: 'Images', heading: 'Image tools', blurb: 'Convert, shrink, crop and clean up photos.', groups: ['images'] },
-  { id: 'writing', title: 'Writing and resume', heading: 'Writing and resume', blurb: 'Clean up AI-sounding text and build a resume that gets read.', groups: ['humanize', 'resume'] },
+  { id: 'writing', title: 'Writing and resume', heading: 'Writing and resume', blurb: 'Clean up AI-sounding text and build a resume that gets read.', groups: ['humanize', 'resume', 'writing-tools'] },
   { id: 'audio', title: 'Audio and video', heading: 'Audio and video', blurb: 'Convert, cut and join sound, or pull it out of a video.', groups: ['media'] },
   { id: 'text', title: 'Text and code', heading: 'Text and code helpers', blurb: 'Counters, converters, QR codes and handy checks.', groups: ['developer'] },
 ].map((s) => ({ ...s, groups: s.groups.map((id) => categories.find((c) => c.id === id)) }));
@@ -154,6 +163,7 @@ export const FILTERS = {
   ...Object.fromEntries(SECTIONS.map((s) => [s.id, { title: s.title, heading: s.heading, section: s.id }])),
   humanize: { title: 'Humanize', category: 'humanize' },
   resumes: { title: 'Resume', category: 'resume' },
+  invoices: { title: 'Invoices', category: 'invoices' },
   word: { title: 'Word', formats: ['docx'] },
   excel: { title: 'Excel', formats: ['xlsx', 'csv'] },
   powerpoint: { title: 'PowerPoint', formats: ['pptx'] },

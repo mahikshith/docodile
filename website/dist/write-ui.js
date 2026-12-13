@@ -7,6 +7,7 @@ import { convertFile, readDocument, DOCUMENT_FORMATS } from './convert.js';
 import { toHtmlBody, inertHtml } from './conv-doc.js';
 import { plainToTex, FORMULA_PIECES } from './pdf-edit.js';
 import { saveBlob } from './island.js';
+import { icon } from './flow.js';
 
 const KEY = 'whitewash-write', MAX_DRAFT = 1_500_000;
 const START = '<h1>Title</h1><p>Start writing here, or open a file to change it.</p>';
@@ -153,15 +154,28 @@ export function writePage({ el, button, note, pickFile, onDrop }) {
 
   // ---------- Layout ----------
   const B = (label, fn, tip) => { const b = button(label, fn, { tip }); b.addEventListener('mousedown', (event) => event.preventDefault()); return b; };
+  const cls = (b, name) => { b.classList.add(name); return b; };
+  const withIcon = (b, name) => { b.prepend(icon(name)); return b; };
+  const G = (label, ...buttons) => el('div', { class: 'write-group', role: 'group', 'aria-label': label }, buttons.map((b) => { b.classList.add('small'); return b; }));
+  const tableBar = el('div', { class: 'write-group write-table', role: 'group', 'aria-label': 'Table', hidden: true }, el('span', { class: 'write-label' }, 'Table'),
+    [B('Row +', () => grow('row'), 'Add a row under this one'), B('Row −', () => grow('no-row'), 'Remove this row'), B('Column +', () => grow('column'), 'Add a column after this one'), B('Column −', () => grow('no-column'), 'Remove this column')].map((b) => { b.classList.add('small'); return b; }));
   const tools = el('div', { class: 'pe-top write-top' },
-    el('div', { class: 'pe-tools', role: 'toolbar', 'aria-label': 'Formatting' },
-      B('Title', () => run('formatBlock', 'h1'), 'The document’s title'), B('Heading', () => run('formatBlock', 'h2'), 'A section heading'), B('Small heading', () => run('formatBlock', 'h3'), 'A heading inside a section'), B('Text', () => run('formatBlock', 'p'), 'Ordinary text'),
-      B('Bold', () => run('bold'), 'Bold (Ctrl B)'), B('Italic', () => run('italic'), 'Italic (Ctrl I)'), B('Underline', () => run('underline'), 'Underline (Ctrl U)'),
-      B('Bullets', () => run('insertUnorderedList'), 'A list with bullets'), B('Numbers', () => run('insertOrderedList'), 'A numbered list'), B('Quote', () => run('formatBlock', 'blockquote'), 'A quotation'),
-      B('Formula', openFormula, 'Build a formula'), B('Table', table, 'Add a table'), B('Picture', () => picture.click(), 'Add a picture'), B('Line', () => insert('<hr><p><br></p>', { block: true }), 'A line across the page'),
-      B('Undo', () => run('undo'), 'Undo (Ctrl Z)'), B('Redo', () => run('redo'), 'Redo (Ctrl Y)')),
-    el('div', { class: 'pe-bar' }, el('span', { class: 'pe-group' }, 'In a table:', B('Row +', () => grow('row'), 'Add a row under this one'), B('Row −', () => grow('no-row'), 'Remove this row'), B('Column +', () => grow('column'), 'Add a column after this one'), B('Column −', () => grow('no-column'), 'Remove this column'))),
+    el('div', { class: 'write-tools', role: 'toolbar', 'aria-label': 'Formatting' },
+      G('History', withIcon(B('Undo', () => run('undo'), 'Undo (Ctrl Z)'), 'ed-undo'), withIcon(B('Redo', () => run('redo'), 'Redo (Ctrl Y)'), 'ed-redo')),
+      G('Kind of text', B('Title', () => run('formatBlock', 'h1'), 'The document’s title'), B('Heading', () => run('formatBlock', 'h2'), 'A section heading'), B('Small heading', () => run('formatBlock', 'h3'), 'A heading inside a section'), B('Text', () => run('formatBlock', 'p'), 'Ordinary text')),
+      G('Style', cls(B('Bold', () => run('bold'), 'Bold (Ctrl B)'), 'write-b'), cls(B('Italic', () => run('italic'), 'Italic (Ctrl I)'), 'write-i'), cls(B('Underline', () => run('underline'), 'Underline (Ctrl U)'), 'write-u')),
+      G('Lists', B('Bullets', () => run('insertUnorderedList'), 'A list with bullets'), B('Numbers', () => run('insertOrderedList'), 'A numbered list'), B('Quote', () => run('formatBlock', 'blockquote'), 'A quotation')),
+      G('Insert', B('Formula', openFormula, 'Build a formula'), B('Table', table, 'Add a table'), B('Picture', () => picture.click(), 'Add a picture'), B('Line', () => insert('<hr><p><br></p>', { block: true }), 'A line across the page')),
+      tableBar),
     status);
+  // The table buttons show only while the cursor is in a table.
+  const watchTable = () => {
+    if (!page.isConnected) { document.removeEventListener('selectionchange', watchTable); return; }
+    const at = document.getSelection()?.anchorNode;
+    const cell = at && page.contains(at) && (at.nodeType === 1 ? at : at.parentElement)?.closest('td, th');
+    tableBar.hidden = !cell;
+  };
+  document.addEventListener('selectionchange', watchTable);
   let draft = '';
   try { draft = localStorage.getItem(KEY) || ''; } catch { /* private mode */ }
   fill(draft || START);
@@ -170,9 +184,9 @@ export function writePage({ el, button, note, pickFile, onDrop }) {
   if (waiting) { const file = waiting; waiting = null; open(file); }
   const [first, ...rest] = SAVES;
   return [
-    el('div', { class: 'dev-row' }, button('Open a file', () => fileInput.click(), { tip: 'Word, PDF, LaTeX, Markdown, web page, OpenDocument, e-book or text' }), button('Start again', () => { if (page.textContent.trim().length < 80 || again()) { fill(START); name = 'document'; keep(); say(''); } }, { tip: 'Clear the page' })),
+    el('div', { class: 'dev-row write-starts' }, ...[button('Open a file', () => fileInput.click(), { tip: 'Word, PDF, LaTeX, Markdown, web page, OpenDocument, e-book or text' }), button('Start again', () => { if (page.textContent.trim().length < 80 || again()) { fill(START); name = 'document'; keep(); say(''); } }, { tip: 'Clear the page' })].map((b) => { b.classList.add('small'); return b; })),
     tools, panel, page,
-    el('div', { class: 'dev-row' }, button(first[1], () => save(first[0]), { primary: true }), el('span', { class: 'dev-note' }, 'or save as'), rest.map(([to, label]) => button(label, () => save(to)))),
+    el('div', { class: 'dev-row write-saves bottom-action' }, button(first[1], () => save(first[0]), { primary: true }), el('div', { class: 'write-more', role: 'group', 'aria-label': 'Save as another kind of file' }, el('span', { class: 'dev-note' }, 'Or save as'), rest.map(([to, label]) => { const b = button(label, () => save(to)); b.classList.add('small'); return b; }))),
     fileInput, picture,
     note('Kept in this browser between visits and never uploaded. Word, LaTeX, Markdown and web pages get real formulas; PDF, PowerPoint and OpenDocument get them as sharp pictures.')];
   function again() { if (Date.now() - asked < 6000) return true; asked = Date.now(); say('This clears what you wrote. Click Start again once more to do it.', true); return false; }

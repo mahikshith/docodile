@@ -2,7 +2,7 @@ import { convertImage, compressToSize, formatBytes, uniqueNames } from './images
 import { replaceEntry, writeZip } from './office-zip.js';
 import { dropZone } from './files.js';
 import * as island from './island.js';
-import { createStage, segmentSelects } from './stage.js';
+import { createStage, segmentSelects, sampleButton } from './stage.js';
 import { fileKind } from './actions.js';
 
 const $ = (id) => document.getElementById(id);
@@ -27,7 +27,10 @@ function settings() {
 }
 
 let away = false;
+let sample = null;
 export function showImages(tool) {
+  if (!sample) { sample = sampleButton('photo', (files) => loadImages(files)); document.querySelector('#image-stage .stage-drop').append(sample); }
+  if (tool) sample.hidden = !['image-convert', 'image-compress', 'image-resize'].includes(tool.id);
   if (!tool) { if (active && !away) { away = true; generation++; } return; }
   if (away && ['done', 'error', 'working'].includes(stage.state)) { sources = []; results = []; stage.empty(); }
   away = false;

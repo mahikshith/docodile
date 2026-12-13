@@ -1,6 +1,6 @@
 # Design
 
-1 November 2026, revised 13 December 2026 (landing page, Tools panel, palette search, tokens, orb buttons, new logo). Replaces the tool-directory design from 18 October.
+1 November 2026, revised 13 December 2026 (landing page, Tools panel, palette search, tokens, orb buttons, new logo; then every tool page on the stage's rules). Replaces the tool-directory design from 18 October.
 
 ## Why it changed
 
@@ -63,7 +63,27 @@ Every PDF tool, the image tools, Convert, every one-route conversion and the hom
 
 Results never appear in a dark toast over the top bar. The small status pill (`island.js`) now sits at the bottom centre and is only used where the page itself does not show the result (tools not yet on the stage); a page claims the result by cancelling the `whitewash:progress`, `whitewash:done` or `whitewash:fail` event. `island.toast(title)` is for one-word confirmations such as Copied.
 
-Tools that keep their own layout: Write, the PDF editor, invoice, quote and receipt, citations and the resume builder. The other single tools (text and code, image edits, OCR, archives, audio, metadata, data) use the compact header and container but not yet the stage.
+## Tools outside the stage (13 December 2026)
+
+The other tool pages now look and behave like the stage, so a person who has used one tool knows them all:
+
+- **Same drop zone.** OCR (now on `createStage`), the metadata wiper, archives, Scan pages, image edits, Office tools and the dev-view file tools (Cut, Join and Volume for audio, Join and Split pictures, Invoices to Excel, favicon, Read a QR code) open with the dashed drop zone: an icon, one large button, "or drop it here" and one line on what fits. Script-built pages get it from `dropCard(button, limit)` in `stage.js`; once a file is in, `card.compact(true, 'Choose another')` shrinks it to one quiet row (`.file-drop.compact`), and the markup-built pages shrink theirs by `:has()` when their result shows. The work and the result sit where the file went in.
+- **Try with a sample file.** Merge, Compress, Split, Word to PDF, PDF to Word, Convert, Compress and Resize images and OCR offer a small file made for the site (`dist/samples/`: a two-page PDF with a drawn picture, a second one-page PDF, a short Word file, a drawn landscape JPG and a page of typed notes as a PNG; no author, producer or date inside, each under 50 KB). `sampleButton(kind, onFiles)` fetches it and hands it to the same function a dropped file goes to.
+- **One primary action.** Paste-and-edit and file tools keep one dark pill that names the action, with other outputs as small secondary buttons beside or under it.
+- **Phone.** The primary button of a tool page sits in a pill fixed to the bottom of the screen (`.bottom-action > .primary:first-child`, `.bottom-primary`, and the stage's run bar), and the page leaves room for it. Touch targets are at least 44 px. Toolbars wrap; none scroll sideways. The side panel sits below the stage. The converter's format list is a full-screen sheet.
+- **Motion.** Each new state (Loaded, an output, a compacted drop zone and what follows it) fades in with a 4 px rise over 200 ms; the Done tick draws itself after the circle pops; cards lift 2 px on hover. All of it is off under reduced motion.
+
+Pages with their own layout, tidied to the same rules:
+
+- **PDF editor** (`pdf-edit-ui.js`). Before a file: the drop zone. With a file the page goes full width under a slim bar: file badge, name and page count, Undo and Redo, zoom, and Download PDF on the right. A second fixed-height row holds the settings of the selected thing (or a hint), so nothing jumps while you drag. A left rail lists the tools as icon-and-word buttons in labelled groups: Text (Edit text, Add text, List, Table, Formula), Insert (Picture, Sign), Draw (Pen, Highlight, Cover), Shapes (Box, Circle, Line, Arrow), Marks (Tick, Cross), and File (Add pages, Edit as a document, Open another PDF). Each page has its own bar: Up, Down, Turn, Blank after, Delete page. On a phone the rail becomes a bottom bar of the groups; each opens a sheet of large tiles, and the page bars show icons only.
+- **Invoice, quote and receipt** (`invoice-ui.js`). The form header holds New, Next invoice, Open and Show an example. The side column holds the preview and one Download PDF, then under a divider Excel, E-invoice, Email it and Save to reopen later, then Repeat. Back buttons go to the Invoices page (`#invoices`, the "Invoices and receipts" group in Convert, `back` in `catalog.js`).
+- **Citation generator** (`cite-ui.js`). Look it up (DOI, ISBN or title) first and large, then Style and Source type, then Title, then the people, then the rest. The preview sits on the right with Add to list as the full-width primary under it.
+- **Write** (`write-ui.js`). Open a file and Start again as small buttons; one toolbar in labelled groups (history, kind of text, style, lists, insert); the table buttons appear only while the cursor is in a table; Download PDF, then "Or save as" small buttons.
+- **Resume builder.** Unchanged layout; on a phone Download PDF is the bottom pill.
+
+**Often next** (`asideLinks` in `aside.js`) is a hand-set map for the common tools (Word to PDF leads to Compress, Merge, Sign; PDF to Word to Compress and Word to PDF), then tools that take what this one makes, then the use-case steps; at most three.
+
+**Shelf names.** The six sections stay. Inside them, Writing and resume has a "Writing tools" group (Write, Citation generator, Citation checker, LaTeX), so citations no longer sit under "Resume and cover letter", and Convert has "Invoices and receipts" with its own page.
 
 ## One-click Humanize
 

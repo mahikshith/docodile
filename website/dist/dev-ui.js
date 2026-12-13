@@ -4,6 +4,7 @@ import * as dev from './dev-tools.js';
 import { saveBlob } from './island.js';
 import { openImage } from './heic.js';
 import { dropZone } from './files.js';
+import { dropCard } from './stage.js';
 import { buildIco, manifest, snippet, fitSquare, ICON_FILES, ICO_SIZES } from './favicon.js';
 import { replaceEntry, writeZip } from './office-zip.js';
 import { audioCutPage } from './audio-cut-ui.js';
@@ -41,6 +42,7 @@ function copyButton(get, label = 'Copy') {
     catch { b.textContent = 'Select and copy it by hand'; }
     setTimeout(() => { b.textContent = label; }, 1400);
   }, { tip: 'Copy to the clipboard' });
+  b.classList.add('copy-button');
   return b;
 }
 const note = (text, bad) => el('p', { class: 'dev-note' + (bad ? ' dev-bad' : '') }, text);
@@ -55,6 +57,9 @@ export function showDev(tool) {
   if (current === tool.id) return;
   current = tool.id;
   $('dev-body').replaceChildren(...(BUILD[tool.id] || (() => []))());
+  // A paste page that works as you type still gets one main button: Copy.
+  const body = $('dev-body');
+  if (!body.querySelector('.primary')) body.querySelector('.copy-button')?.classList.replace('text-button', 'primary');
   $('dev-body').querySelector('textarea, input')?.focus({ preventScroll: true });
 }
 
@@ -338,10 +343,11 @@ async function readQr(file) {
 }
 
 function qrReadPage() {
-  const output = area({ rows: 4, readOnly: true, 'aria-label': 'What the code says' }), status = note('Choose a photo or screenshot with a QR code, drop it here, or paste it.');
+  const output = area({ rows: 4, readOnly: true, 'aria-label': 'What the code says' }), status = note('');
   const open = el('a', { class: 'text-button', target: '_blank', rel: 'noopener noreferrer', hidden: true }, 'Open the link');
   const read = async (file) => {
     status.textContent = 'Reading…'; status.classList.remove('dev-bad'); open.hidden = true;
+    card.compact(true, 'Choose another');
     try {
       const value = await readQr(file);
       if (value === null) { output.value = ''; status.textContent = 'No QR code found. Try a sharper, closer picture.'; status.classList.add('dev-bad'); return; }
@@ -353,7 +359,9 @@ function qrReadPage() {
   const file = pickFile('image/*,.heic,.heif', read);
   const paste = (event) => { if (current !== 'qr-read') return; const item = [...(event.clipboardData?.files || [])][0]; if (item) read(item); };
   document.addEventListener('paste', paste);
-  return [el('div', { class: 'dev-row' }, button('Choose a picture', () => file.click(), { primary: true }), file), status, output, el('div', { class: 'dev-row' }, copyButton(() => output.value), open)];
+  const card = dropCard(button('Choose a picture', () => file.click(), { primary: true }), 'A photo or screenshot with a QR code. You can also paste one.');
+  card.append(file);
+  return [card, status, output, el('div', { class: 'dev-row' }, copyButton(() => output.value), open)];
 }
 
 // ---------- Favicon set ----------
@@ -381,7 +389,7 @@ const pngBytes = (canvas) => new Promise((resolve, reject) => canvas.toBlob(asyn
 
 function faviconPage() {
   let picture = null, name = 'favicon';
-  const status = note('Choose a square logo or picture, at least 512 pixels across. SVG gives the sharpest small icons.');
+  const status = note('');
   const pad = el('select', {}, new Option('None', '0'), new Option('Small', '0.06'), new Option('Medium', '0.12'));
   const fill = el('input', { type: 'color', value: '#ffffff', 'aria-label': 'Background colour' });
   const app = el('input', { class: 'text-input', placeholder: 'Site name (optional)', 'aria-label': 'Site name' });
@@ -403,7 +411,7 @@ function faviconPage() {
       const small = Math.min(picture.width, picture.height);
       status.textContent = picture.svg ? 'Using ' + file.name + '.' : small < 512 ? file.name + ' is ' + picture.width + ' × ' + picture.height + '. The big icons may look soft.' : 'Using ' + file.name + '.';
       if (!picture.svg && picture.width !== picture.height) status.textContent += ' It isn’t square, so it’s centred with empty sides.';
-      save.disabled = false; draw();
+      save.disabled = false; card.compact(true, 'Choose another'); draw();
     } catch (error) { status.textContent = error.message || 'Couldn’t read that picture.'; status.classList.add('dev-bad'); }
   };
   const build = async () => {
@@ -424,7 +432,9 @@ function faviconPage() {
   for (const input of [pad, fill]) input.addEventListener('input', draw);
   const file = pickFile('image/png,image/jpeg,image/webp,image/svg+xml,.svg,.heic,.heif', read);
   draw();
-  return [el('div', { class: 'dev-row' }, button('Choose a picture', () => file.click(), { primary: true }), file), status, previews,
+  const card = dropCard(button('Choose a picture', () => file.click(), { primary: true }), 'A square logo or picture, at least 512 pixels across. SVG gives the sharpest small icons.');
+  card.append(file);
+  return [card, status, previews,
     el('div', { class: 'dev-row' }, el('label', { 'data-tip': 'Space around the picture' }, 'Margin ', pad), el('label', { 'data-tip': 'iPhones fill see-through parts with black, so pick a colour' }, 'Background ', fill), app),
     el('div', { class: 'dev-row' }, save),
     el('p', { class: 'dev-note' }, 'Put the files in your site’s top folder, then paste this into the page’s <head>:'), code, el('div', { class: 'dev-row' }, copyButton(() => code.value))];

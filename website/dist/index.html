@@ -201,7 +201,7 @@
     <div class="input-toolbar"><label for="draft">Your text</label><span id="document-name"></span><button id="upload" data-tip="Open a .txt or .md file" class="text-button">Open a file</button></div>
     <textarea id="draft" placeholder="Paste your draft here…" spellcheck="false" maxlength="100000" aria-describedby="input-count"></textarea>
     <div class="input-bottom"><span id="input-count">0 words</span><button id="undo-replace" data-tip="Put your last text back" class="text-button" hidden>Undo</button><button id="clear" data-tip="Empty the text box" class="text-button">Clear</button></div>
-    <div class="primary-row"><button id="run" class="primary" disabled>Polish it</button></div>
+    <div class="primary-row bottom-action"><button id="run" class="primary" disabled>Polish it</button></div>
     <details id="options" class="options"><summary>Options</summary><div class="options-content"><label>Format <select id="format"><option value="txt">Plain text</option><option value="md">Markdown</option></select></label><div id="cleanup-settings" class="options-content"><label><input type="checkbox" id="spaces" checked> Turn non-breaking spaces into normal ones</label><label><input type="checkbox" id="soft-hyphens" checked> Remove hidden hyphens</label><label><input type="checkbox" id="zero-width"> Remove zero-width spaces <small>Can join words in some languages.</small></label><label><input type="checkbox" id="punctuation"> Plain punctuation <small>Swaps em dashes, curly quotes and … for keyboard versions.</small></label></div><label for="locks">Never change these phrases</label><textarea id="locks" rows="2" maxlength="2000" placeholder="One per line"></textarea><small>Up to 50. Case matters.</small></div></details>
     <section id="output" class="output" aria-labelledby="output-title" hidden><div class="output-header"><h2 id="output-title">Result</h2><span id="edit-count"></span><button id="copy" data-tip="Copy the result" class="text-button">Copy</button><button id="download" data-tip="Save the result as a file" class="text-button">Download</button></div><div id="result" class="result" tabindex="0"></div><div id="character-report" class="character-report" hidden></div><details id="changes-panel" class="changes-panel"><summary id="changes-title">See changes</summary><div class="review-actions"><button id="keep-all" data-tip="Accept every change" class="text-button">Keep all</button><button id="reject-all" data-tip="Undo every change" class="text-button">Undo all</button></div><div id="changes"></div></details></section>
     <div class="output-empty"><svg aria-hidden="true"><use href="#sparkle"/></svg><p>Paste or open a draft, then press Humanize it. The cleaned version shows up here with every change marked.</p></div>
@@ -212,7 +212,7 @@
   <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
   <div class="tool-heading"><h1 id="office-title"></h1><p id="office-description"></p></div>
   <section class="panel office-workspace" aria-label="Document workspace">
-    <div class="office-entry"><p id="office-filename" hidden></p><button id="office-action" class="primary large">Choose a file</button><p id="office-limits"></p><button id="office-another" data-tip="Start again with a new file" class="text-button" hidden>Choose another file</button></div>
+    <div class="stage-drop office-entry"><span class="drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#arrow-up"/></svg></span><p id="office-filename" hidden></p><button id="office-action" class="primary large">Choose a file</button><p class="drop-or">or drop it here</p><p id="office-limits" class="drop-limit"></p><button id="office-another" data-tip="Start again with a new file" class="text-button" hidden>Choose another file</button></div>
     <details id="office-options" class="options"><summary>Options</summary><div class="options-content"><label>Edits <select id="office-mode"><option value="humanize">Humanize (filler, AI phrases, hidden characters)</option><option value="polish">Only cut wordy phrases</option><option value="clean">Only fix odd characters</option></select></label><label><input type="checkbox" id="office-punctuation"> Plain punctuation</label><label for="office-locks">Never change these phrases</label><textarea id="office-locks" rows="2" maxlength="2000" placeholder="One per line"></textarea></div></details>
     <section id="office-output" class="office-output" hidden><h2 id="office-summary" tabindex="-1"></h2><p id="office-scope"></p><details id="office-review"><summary id="office-review-title">See changes</summary><div id="office-changes"></div></details></section>
     <p id="office-error" class="office-error" role="alert" hidden></p>
@@ -240,7 +240,7 @@
   <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
   <div class="tool-heading"><h1 id="imgedit-title"></h1><p id="imgedit-description"></p></div>
   <section class="panel" aria-label="Picture editor">
-    <div class="office-entry"><button id="imgedit-pick" class="primary large">Choose images</button><p>JPG, PNG, WebP, GIF, BMP, AVIF or HEIC · up to 50 at once · or drop them here</p></div>
+    <div class="stage-drop office-entry"><span class="drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#arrow-up"/></svg></span><button id="imgedit-pick" class="primary large">Choose images</button><p class="drop-or">or drop them here</p><p class="drop-limit">JPG, PNG, WebP, GIF, BMP, AVIF or HEIC, up to 50 at once.</p></div>
     <div id="imgedit-stage" class="imgedit-stage" hidden><canvas id="imgedit-canvas" aria-label="Preview of the first image"></canvas><p id="imgedit-count" class="marks-note"></p></div>
     <div id="imgedit-options" class="image-settings" hidden>
       <label data-edit="crop">Shape <select id="imgedit-aspect"><option value="free">Any shape</option><option value="1:1">Square</option><option value="4:5">4:5 portrait post</option><option value="4:3">4:3</option><option value="3:2">3:2 photo</option><option value="16:9">16:9 wide</option><option value="9:16">9:16 story</option><option value="a4">A4 page</option></select></label>
@@ -264,7 +264,7 @@
       <label data-edit="frame">Corners <select id="imgedit-corners"><option value="square">Square</option><option value="soft">Slightly round</option><option value="round">Round</option><option value="circle">Circle (profile photo)</option></select></label>
       <label>Save as <select id="imgedit-format"><option value="keep">Same as original</option><option value="image/jpeg">JPG</option><option value="image/png">PNG</option><option value="image/webp">WebP</option></select></label>
     </div>
-    <div class="primary-row" id="imgedit-run-row" hidden><button id="imgedit-run" class="primary">Save</button></div>
+    <div class="primary-row bottom-action" id="imgedit-run-row" hidden><button id="imgedit-run" class="primary">Save</button></div>
     <section id="imgedit-output" class="office-output" hidden aria-live="polite"><h2 id="imgedit-summary"></h2><div class="image-buttons"><button class="primary" id="imgedit-download">Save again</button></div></section>
     <p id="imgedit-error" class="office-error" role="alert" hidden></p>
     <p class="image-note">The same change goes on every image you add. Location and camera data are dropped.</p>
@@ -427,7 +427,7 @@
   <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
   <div class="tool-heading"><h1 id="wipe-title"></h1><p id="wipe-description"></p></div>
   <section class="panel" aria-label="Metadata wiper">
-    <div class="office-entry"><button id="wipe-pick" class="primary large">Choose files</button><p>Photos, PDFs, Word, PowerPoint and Excel files, MP3 and other sound files, MP4 and MOV videos · up to 100 at once · or drop them here</p></div>
+    <div class="stage-drop office-entry"><span class="drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#arrow-up"/></svg></span><button id="wipe-pick" class="primary large">Choose files</button><p class="drop-or">or drop them here</p><p class="drop-limit">Photos, PDFs, Word, PowerPoint and Excel files, MP3 and other sound files, MP4 and MOV videos. Up to 100 at once.</p></div>
     <div class="image-settings"><label><input type="checkbox" id="wipe-keep-color" checked> Keep colour profiles so photos look the same</label><label><input type="checkbox" id="wipe-neutral"> Rename to file-1, file-2…</label></div>
     <section id="wipe-output" class="office-output" hidden aria-live="polite"><h2 id="wipe-summary"></h2><div id="wipe-results" class="wipe-results"></div><div class="image-buttons"><button class="primary" id="wipe-download">Save again</button><button class="text-button" id="wipe-again" data-tip="Clean more files">Wipe more files</button></div></section>
     <p id="wipe-error" class="office-error" role="alert" hidden></p>
@@ -439,7 +439,7 @@
   <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
   <div class="tool-heading"><h1 id="archive-title"></h1><p id="archive-description"></p></div>
   <section class="panel" aria-label="Archives">
-    <div class="office-entry"><button id="archive-pick" class="primary large">Choose files</button><p>One archive to open (ZIP, 7Z, RAR, TAR, TAR.GZ, GZ and more), or any files to pack · up to 300 MB · or drop them here</p></div>
+    <div class="stage-drop office-entry"><span class="drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#arrow-up"/></svg></span><button id="archive-pick" class="primary large">Choose files</button><p class="drop-or">or drop them here</p><p class="drop-limit">One archive to open (ZIP, 7Z, RAR, TAR, TAR.GZ, GZ and more), or any files to pack. Up to 300 MB.</p></div>
     <section id="archive-output" class="office-output" hidden aria-live="polite">
       <h2 id="archive-summary"></h2>
       <ul id="archive-list" class="image-results file-list"></ul>
@@ -454,16 +454,15 @@
 <main id="ocr-view" class="tool-page" hidden>
   <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
   <div class="tool-heading"><h1 id="ocr-title"></h1><p id="ocr-description"></p></div>
-  <section class="panel" aria-label="Read text from scans">
-    <div class="office-entry"><button id="ocr-pick" class="primary large">Choose a scan or photo</button><p>JPG, PNG, WebP or a scanned PDF · up to 50 pages · or drop it here</p><div id="ocr-language" class="pick-row"></div></div>
-    <section id="ocr-output" class="office-output" hidden aria-live="polite">
-      <h2 id="ocr-summary"></h2>
+  <section id="ocr-stage" class="panel" aria-label="Read text from scans">
+    <div class="stage-drop office-entry"><span class="drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#arrow-up"/></svg></span><button id="ocr-pick" class="primary large">Choose a scan or photo</button><p class="drop-or">or drop it here</p><p class="drop-limit">JPG, PNG, WebP or a scanned PDF, up to 50 pages. Each language downloads 5 to 7 MB once.</p><div id="ocr-language" class="pick-row"></div></div>
+    <section id="ocr-output" class="office-output stage-options ocr-output" aria-live="polite">
+      <div class="ocr-found"><span class="done-tick" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#check"/></svg></span><div><h2 id="ocr-summary" tabindex="-1"></h2><p class="ocr-check">Check names and numbers. You can fix the text in the box before you save it.</p></div><span id="ocr-language-again"></span></div>
       <textarea id="ocr-text" class="ocr-text" rows="12" spellcheck="false" aria-label="Text found"></textarea>
-      <div class="image-buttons"><button class="primary" id="ocr-docx" data-tip="Editable Word file with the layout kept">Save as Word</button><button class="text-button" id="ocr-md" data-tip="Headings and lists as Markdown">Save as Markdown</button><button class="text-button" id="ocr-save" data-tip="Just the text, as a .txt file">Save as .txt</button><button class="text-button" id="ocr-copy" data-tip="Copy the text">Copy</button><button class="text-button" id="ocr-pdf" data-tip="The scan with selectable text">Save searchable PDF</button><button class="text-button" id="ocr-polish" data-tip="Clean the text in the editor">Polish this text</button></div>
-      <p>Word and Markdown keep the headings, lists and tables from the scan. Copy and .txt use the text above, with any edits you made.</p>
+      <div class="ocr-actions bottom-action"><button class="primary" id="ocr-docx" data-tip="Editable Word file with the layout kept">Save as Word</button><div class="ocr-more" role="group" aria-label="Other ways to save it"><button class="text-button small" id="ocr-pdf" data-tip="The scan with selectable text">Searchable PDF</button><button class="text-button small" id="ocr-md" data-tip="Headings and lists as Markdown">Markdown</button><button class="text-button small" id="ocr-save" data-tip="Just the text, as a .txt file">Plain text</button><button class="text-button small" id="ocr-copy" data-tip="Copy the text">Copy</button><button class="text-button small" id="ocr-polish" data-tip="Clean the text in the editor">Polish this text</button></div></div>
+      <p class="ocr-keeps">Word and Markdown keep the headings, lists and tables from the scan. Copy and Plain text use the text above, with any edits you made.</p>
     </section>
-    <p id="ocr-error" class="office-error" role="alert" hidden></p>
-    <p class="image-note">Downloads 5 to 7 MB once for each language. Check names and numbers.</p>
+    <p id="ocr-error" class="office-error stage-keep" role="alert" hidden></p>
   </section>
   <input id="ocr-input" type="file" multiple hidden accept="image/jpeg,image/png,image/webp,image/bmp,image/gif,.heic,.heif,.pdf,application/pdf">
 </main>
@@ -471,7 +470,7 @@
   <a class="back-link" href="#home"><span aria-hidden="true">←</span> All tools</a>
   <div class="tool-heading"><h1 id="scan-title"></h1><p id="scan-description"></p></div>
   <section class="panel" aria-label="Scan pages">
-    <div class="office-entry"><div class="pick-row"><button id="scan-pick" class="primary large">Add photos</button><button id="scan-camera" class="text-button" type="button" data-tip="Use the phone camera" hidden>Take a photo</button></div><p>Photos of paper on a darker surface work best · JPG, PNG, HEIC · up to 30 pages · or drop them here</p></div>
+    <div class="stage-drop office-entry"><span class="drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#arrow-up"/></svg></span><div class="pick-row"><button id="scan-pick" class="primary large">Add photos</button><button id="scan-camera" class="text-button large" type="button" data-tip="Use the phone camera" hidden>Take a photo</button></div><p class="drop-or">or drop them here</p><p class="drop-limit">Photos of paper on a darker surface work best. JPG, PNG or HEIC, up to 30 pages.</p></div>
     <div id="scan-pages" class="scan-grid" hidden></div>
     <div id="scan-options" class="image-settings" hidden>
       <label>Look <select id="scan-look"><option value="colour">Clean colour</option><option value="grey">Clean grey</option><option value="bw">Black and white</option><option value="original">As photographed</option></select></label>
@@ -479,7 +478,7 @@
       <label class="check" data-tip="Reads the words so you can search and copy them. Downloads 5 to 7 MB once for each language"><input type="checkbox" id="scan-ocr"> Make the text searchable</label>
       <span id="scan-language"></span>
     </div>
-    <div class="primary-row" id="scan-run-row" hidden><button id="scan-run" class="primary">Make PDF</button></div>
+    <div class="primary-row bottom-action" id="scan-run-row" hidden><button id="scan-run" class="primary">Make PDF</button></div>
     <section id="scan-output" class="office-output" hidden aria-live="polite"><h2 id="scan-summary"></h2><div class="image-buttons"><button class="primary" id="scan-download">Save again</button></div></section>
     <p id="scan-error" class="office-error" role="alert" hidden></p>
     <p class="image-note">Drag the corners if the edge finder missed. Nothing leaves your device.</p>
@@ -521,7 +520,7 @@
     <div class="tool-heading"><h1 id="resume-title"></h1><p id="resume-description"></p></div>
     <div class="resume-actions">
       <span class="resume-history" id="resume-history" hidden><button id="resume-undo" class="icon-btn" type="button" aria-label="Undo" data-tip="Undo (Ctrl+Z)" disabled>↶</button><button id="resume-redo" class="icon-btn" type="button" aria-label="Redo" data-tip="Redo (Ctrl+Shift+Z)" disabled>↷</button></span>
-      <button id="resume-download" class="primary small" type="button" hidden>Download PDF</button>
+      <button id="resume-download" class="primary small bottom-primary" type="button" hidden>Download PDF</button>
       <details id="resume-more" class="resume-more" hidden><summary class="text-button">More ▾</summary>
         <div class="resume-menu">
           <div class="menu-group"><span>Download as</span><button class="text-button" type="button" data-resume-save="docx">Word</button><button class="text-button" type="button" data-resume-save="md">Markdown</button><button class="text-button" type="button" data-resume-save="tex">LaTeX</button><button class="text-button" type="button" data-resume-save="txt">Plain text</button><button class="text-button" type="button" data-resume-save="json">JSON backup</button><button class="text-button" type="button" data-resume-save="html">Web page</button></div>
@@ -773,7 +772,7 @@
 <symbol id="arrow-up" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
 <symbol id="arrow-right" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
 <symbol id="bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
-<symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10" pathLength="1"/></symbol>
 <symbol id="back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
 <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
 <symbol id="menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
@@ -782,6 +781,33 @@
 <symbol id="star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
 <symbol id="invoice" viewBox="0 0 24 24"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4"/></symbol>
 <symbol id="scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 10h8M8 14h5"/></symbol>
+<symbol id="ed-select" viewBox="0 0 24 24"><path d="M6 3l13 7.5-5.6 1.5-2.4 5.5z"/><path d="m13.5 13 4 5"/></symbol>
+<symbol id="ed-text" viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14M9 19h6"/></symbol>
+<symbol id="ed-retype" viewBox="0 0 24 24"><path d="M4 7V5h10v2M9 5v13M7 18h4M15 12h5M17.5 9v10M15.5 19h4"/></symbol>
+<symbol id="ed-list" viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10"/><circle cx="5" cy="6" r="1.2"/><circle cx="5" cy="12" r="1.2"/><circle cx="5" cy="18" r="1.2"/></symbol>
+<symbol id="ed-formula" viewBox="0 0 24 24"><path d="M18 5H6.5l6 7-6 7H18"/></symbol>
+<symbol id="ed-sign" viewBox="0 0 24 24"><path d="M3 20h18M4 16c2.5-7 5-10 6.5-8.5S8 15 10 15.5s3.5-4.5 5-4 0 3 2 3 2.5-1.5 3-2"/></symbol>
+<symbol id="ed-highlight" viewBox="0 0 24 24"><path d="m14.5 4 5.5 5.5-7 7H7.5V11zM7.5 16.5 5 19M4 21h16"/></symbol>
+<symbol id="ed-cover" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="m7 17 6-10M12.5 17l6-10"/></symbol>
+<symbol id="ed-box" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1.5"/></symbol>
+<symbol id="ed-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></symbol>
+<symbol id="ed-line" viewBox="0 0 24 24"><path d="M5 19 19 5"/></symbol>
+<symbol id="ed-arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M10 5h9v9"/></symbol>
+<symbol id="ed-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+<symbol id="ed-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+<symbol id="ed-turn" viewBox="0 0 24 24"><path d="M19.5 12A7.5 7.5 0 1 1 17 6.4M19.5 3.5v4.5H15"/></symbol>
+<symbol id="ed-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4h5v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol>
+<symbol id="ed-blank" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM12 10v6M9 13h6"/></symbol>
+<symbol id="ed-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+<symbol id="ed-down" viewBox="0 0 24 24"><path d="M12 4v14M6 12l6 6 6-6"/></symbol>
+<symbol id="ed-up" viewBox="0 0 24 24"><path d="M12 20V6M6 12l6-6 6 6"/></symbol>
+<symbol id="ed-save" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+<symbol id="ed-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></symbol>
+<symbol id="reverse" viewBox="0 0 24 24"><path d="M8 4v16M4.5 16.5 8 20l3.5-3.5M16 20V4M12.5 7.5 16 4l3.5 3.5"/></symbol>
+<symbol id="page-size" viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6"/></symbol>
+<symbol id="crop" viewBox="0 0 24 24"><path d="M7 2v15h15M2 7h15v15"/></symbol>
+<symbol id="straighten" viewBox="0 0 24 24"><path d="M3 21h18"/><path d="m6.5 5.5 9.5-2 2.2 10.5-9.5 2z"/></symbol>
+<symbol id="sample" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h3"/></symbol>
 <symbol id="pdf" viewBox="0 0 24 24"><path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></symbol>
 <symbol id="docodile" viewBox="0 0 64 64"><mask id="docodile-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><g fill="#fff"><path d="M15 25 L45 25 L56 36 L56 42 Q56 49 49 49 L15 49 Q8 49 8 42 L8 32 Q8 25 15 25 Z"/><circle cx="20.5" cy="25" r="8.5"/></g><path d="M45 25 L45 33 Q45 36 48 36 L56 36" fill="none" stroke="#000" stroke-width="1.8" stroke-linejoin="round"/><circle cx="22" cy="24" r="3.1" fill="#000"/><path d="M56 40 L52 40 L49.5 43.6 L47 40 L43 40 L40.5 43.6 L38 40 L34 40 L31.5 43.6 L29 40 L23 40 Q19.5 40 18 36.5" fill="none" stroke="#000" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/></mask><rect width="64" height="64" fill="currentColor" mask="url(#docodile-cut)"/></symbol>
 </defs></svg>

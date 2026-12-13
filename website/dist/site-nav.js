@@ -17,16 +17,16 @@ const PICKS = {
   pdf: ['pdf-merge', 'pdf-compress', 'pdf-edit', 'pdf-sign', 'pdf-split'],
   files: ['convert', 'word-to-pdf', 'pdf-to-word', 'excel-to-csv', 'archives'],
   images: ['image-convert', 'image-compress', 'image-resize', 'image-crop', 'image-blur'],
-  writing: ['light-edit', 'resume', 'cite', 'cover-letter', 'resume-check'],
+  writing: ['light-edit', 'resume', 'write', 'cite', 'cover-letter'],
   audio: ['audio-convert', 'video-to-audio', 'audio-cut', 'audio-join', 'audio-volume'],
-  text: ['write', 'latex', 'data-convert', 'qr-make', 'dev-count'],
+  text: ['data-convert', 'qr-make', 'dev-count', 'dev-diff', 'dev-json'],
 };
 const NOUN = { pdf: 'PDF tools', files: 'conversion tools', images: 'image tools', writing: 'writing tools', audio: 'audio and video tools', text: 'text and code tools' };
 const ICONS = { pdf: 'pdf', files: 'swap', images: 'image', writing: 'edit', audio: 'audio', text: 'code' };
 // Shortcuts that cut across sections. Each tool still lives in its own section.
 const SHORTCUTS = [
   { id: 'scan', title: 'Scan and read text', icon: 'scan', blurb: 'Photos of paper into clean PDFs and real text.', tools: ['ocr', 'scan-pages', 'pdf-straighten', 'qr-read', 'invoice-to-excel'], main: { href: '#ocr', label: 'Read text from a photo' } },
-  { id: 'invoices', title: 'Invoices', icon: 'invoice', blurb: 'Make invoices, quotes and receipts, or read them into Excel.', tools: ['invoice', 'quote', 'receipt', 'invoice-to-excel'], main: { href: '#invoice', label: 'Make an invoice' } },
+  { id: 'invoices', title: 'Invoices', icon: 'invoice', blurb: 'Make invoices, quotes and receipts, or read them into Excel.', tools: ['invoice', 'quote', 'receipt', 'invoice-to-excel'], main: { href: '#invoices', label: 'All 4 invoice tools' } },
 ];
 
 const titleOf = (id) => allCards().find((c) => c.href === '#' + id)?.title || tools.find((t) => t.id === id)?.title || id;

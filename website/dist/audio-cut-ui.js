@@ -3,6 +3,7 @@
 // Built by dev-ui.js, which passes its small DOM helpers in.
 import { formatTime, parseTime, clampRange, peaks, fadeGain, cutFormat, cutName } from './audio-cut.js';
 import { saveBlob } from './island.js';
+import { dropCard } from './stage.js';
 
 const WAVE_LIMIT = 300_000_000; // bigger files are cut by typed times, without a waveform
 const FORMATS = [['keep', 'Same as original'], ['mp3', 'MP3'], ['m4a', 'M4A'], ['wav', 'WAV'], ['ogg', 'OGG'], ['flac', 'FLAC']];
@@ -10,7 +11,7 @@ const FORMATS = [['keep', 'Same as original'], ['mp3', 'MP3'], ['m4a', 'M4A'], [
 export function audioCutPage({ el, button, note, pickFile, onDrop }) {
   let file = null, duration = 0, buffer = null, outline = null, range = { start: 0, end: 0 };
   let context = null, playing = null, dragging = null, generation = 0;
-  const status = note('Choose a song, voice note or video. MP3, M4A, WAV, FLAC, OGG, MP4 and more.');
+  const status = note('');
   const canvas = el('canvas', { class: 'audio-wave', width: 900, height: 140, 'aria-label': 'Waveform. Drag the edges to choose the part to keep', hidden: true });
   const start = el('input', { class: 'text-input time-input', 'aria-label': 'Start time', inputMode: 'decimal' });
   const end = el('input', { class: 'text-input time-input', 'aria-label': 'End time', inputMode: 'decimal' });
@@ -23,7 +24,7 @@ export function audioCutPage({ el, button, note, pickFile, onDrop }) {
   const controls = el('div', { class: 'audio-controls', hidden: true },
     el('div', { class: 'dev-row' }, el('label', {}, 'From ', start), el('label', {}, 'to ', end), length, play),
     el('div', { class: 'dev-row' }, el('label', {}, 'Fade in ', fadeIn), el('label', {}, 'Fade out ', fadeOut), el('label', {}, 'Save as ', format)),
-    el('div', { class: 'dev-row' }, save));
+    el('div', { class: 'dev-row bottom-action' }, save));
 
   const x = (t) => (t / duration) * canvas.width;
   function draw() {
@@ -111,6 +112,7 @@ export function audioCutPage({ el, button, note, pickFile, onDrop }) {
       range = { start: 0, end: duration };
       canvas.hidden = !outline; controls.hidden = false; play.disabled = !buffer;
       status.textContent = next.name + (info.video ? ' (only the sound is kept)' : '') + (outline ? '. Drag the blue edges, or type the times.' : '. Type the times to keep.');
+      card.compact(true, 'Choose another');
       show();
     } catch (error) { if (version === generation) { status.textContent = error.message || 'Couldn’t read that file.'; status.classList.add('dev-bad'); } }
   }
@@ -133,5 +135,7 @@ export function audioCutPage({ el, button, note, pickFile, onDrop }) {
 
   onDrop(read);
   const input = pickFile('audio/*,video/mp4,video/quicktime,video/webm,video/x-matroska,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav,.weba,.mkv,.mov', read);
-  return [el('div', { class: 'dev-row' }, button('Choose audio', () => input.click(), { primary: true }), input), status, canvas, controls];
+  const card = dropCard(button('Choose audio', () => input.click(), { primary: true }), 'A song, voice note or video: MP3, M4A, WAV, FLAC, OGG, MP4 and more.');
+  card.append(input);
+  return [card, status, canvas, controls];
 }
