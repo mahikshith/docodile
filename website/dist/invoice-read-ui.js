@@ -5,12 +5,15 @@ import { saveBlob } from './island.js';
 import { readInvoice, rowsFromItems, rowsFromOcr, rowsFromText, audit, invoiceBooks, appendToBook, toMakerInvoice, findCopies, boxOnPage } from './invoice-read.js';
 import { loadMemory, saveMemory, forgetAll, learn, applyMemory } from './invoice-learn.js';
 import { handToInvoice } from './invoice-ui.js';
+import { readEinvoice, makerFromEinvoice } from './einvoice.js';
 import { ocrLanguage, ocrLanguagePicker } from './ocr-note.js';
 
 const MAX_FILES = 100, MAX_BYTES = 30_000_000;
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const LAYOUTS = [['book', 'One Excel file: a sheet of invoices and a sheet of lines'], ['flat', 'One Excel file, one sheet: a row per line'], ['tabs', 'One Excel file, a tab per invoice'], ['each', 'A separate Excel file per invoice']];
 const MAX_PICTURES = 8;
+// The names a ZUGFeRD, Factur-X or XRechnung PDF gives its attached XML.
+const EINVOICE_NAMES = ['factur-x.xml', 'zugferd-invoice.xml', 'xrechnung.xml'];
 const NAMES = { number: 'The invoice number', date: 'The date', due: 'The due date', currency: 'The currency', total: 'The total', subtotal: 'The subtotal', tax: 'The tax', taxRate: 'The tax rate', seller: 'Who it is from', buyer: 'Who it is billed to', lines: 'The lines (no table headings were found)' };
 const FIELDS = [['seller', 'From'], ['number', 'Number'], ['date', 'Date', 'date'], ['due', 'Due', 'date'], ['buyer', 'Billed to'], ['po', 'PO number'], ['currency', 'Currency'], ['subtotal', 'Subtotal', 'num'], ['tax', 'Tax', 'num'], ['total', 'Total', 'num']];
 
@@ -19,24 +22,31 @@ export function invoiceReadPage({ el, button, note, onDrop }) {
   // What it was taught by your corrections, per supplier: this browser only.
   const storage = (() => { try { return window.localStorage; } catch { return null; } })();
   let memory = loadMemory(storage);
-  const status = el('p', { class: 'dev-note', role: 'status' }, 'Works on PDFs with text, scans and phone photos. Many at once is fine.');
+  const status = el('p', { class: 'dev-note', role: 'status' }, 'Works on PDFs with text, scans, phone photos and e-invoices (XRechnung, ZUGFeRD, Peppol). Many at once is fine.');
   const say = (text, bad = false) => { status.textContent = text; status.classList.toggle('dev-bad', bad); };
   const list = el('div', { class: 'invr-list' }), after = el('div', { class: 'dev-row invr-after' });
-  const chooser = el('input', { type: 'file', accept: '.pdf,image/*,.txt', multiple: true, hidden: true, onchange: () => { add([...chooser.files]); chooser.value = ''; } });
+  const chooser = el('input', { type: 'file', accept: '.pdf,image/*,.txt,.xml', multiple: true, hidden: true, onchange: () => { add([...chooser.files]); chooser.value = ''; } });
   const book = el('input', { type: 'file', accept: '.xlsx', hidden: true, onchange: () => { if (book.files[0]) addTo(book.files[0]); book.value = ''; } });
 
   // One file in: one invoice out, or one per page when the box is ticked.
   async function readFile(file, tell) {
     const name = file.name || 'invoice', ext = (name.split('.').pop() || '').toLowerCase();
     let pages = [], via = 'text', pictures = [];
+    if (ext === 'xml' || /xml/.test(file.type)) {
+      const got = readEinvoice(new Uint8Array(await file.arrayBuffer()));
+      if (!got) throw new Error('isn’t an e-invoice (UBL or CII)');
+      return [{ ...got, file: name, source: [], pictures: [] }];
+    }
     if (ext === 'txt') pages = (await file.text()).split('\f').map(rowsFromText);
     else if (ext === 'pdf' || file.type === 'application/pdf') {
       const bytes = new Uint8Array(await file.arrayBuffer()), { textPages, renderPages } = await import('./conv-pdf.js');
       const text = await textPages(bytes.slice());
+      const attached = await einvoiceInPdf(bytes);
       // Pictures of the first pages, so a field can be shown where it was read. Their size gives each page's size in points.
       let drawn = [];
       try { drawn = (await renderPages(bytes.slice(), { scale: 0.9, type: 'image/jpeg', quality: 0.8, pages: Array.from({ length: Math.min(text.length, MAX_PICTURES) }, (_, i) => i + 1) })).images; } catch { drawn = []; }
       pictures = drawn.map((d) => d.blob);
+      if (attached) return [{ ...attached, file: name, source: [], pictures }];
       if (text.reduce((n, p) => n + p.items.reduce((m, i) => m + i.str.trim().length, 0), 0) >= 40 * Math.min(text.length, 3)) pages = text.map((p, i) => rowsFromItems(p.items, drawn[i] ? { width: drawn[i].width / 0.9, height: drawn[i].height / 0.9 } : null));
       else {
         // No words in the file: it is a scan, so the pages are read as pictures.
@@ -57,6 +67,18 @@ export function invoiceReadPage({ el, button, note, onDrop }) {
     const sets = perPage && pages.length > 1 ? pages.map((p, i) => ({ pages: [p], file: name + ' p' + (i + 1), pictures: pictures[i] ? [pictures[i]] : [] })) : [{ pages, file: name, pictures }];
     return sets.map((set) => ({ ...readOne(set.pages), file: set.file, source: set.pages, via, pictures: set.pictures }));
   }
+  // A ZUGFeRD or Factur-X PDF carries the invoice as data: that is read in place of the printed page.
+  async function einvoiceInPdf(bytes) {
+    const { pdfAttachments } = await import('./conv-pdf.js');
+    let files = [];
+    try { files = await pdfAttachments(bytes.slice()); } catch { return null; }
+    const known = (f) => EINVOICE_NAMES.includes(f.name.toLowerCase());
+    for (const f of [...files.filter(known), ...files.filter((f) => !known(f) && /\.xml$/i.test(f.name))]) {
+      const got = f.bytes.length <= MAX_BYTES ? readEinvoice(f.bytes) : null;
+      if (got) return got;
+    }
+    return null;
+  }
   // A reading with what was taught put in. `read` keeps the fields as they came off the paper, to learn from.
   function readOne(pages) {
     const r = readInvoice(pages, { dates: order });
@@ -65,8 +87,8 @@ export function invoiceReadPage({ el, button, note, onDrop }) {
 
   async function add(files) {
     if (busy) return;
-    files = files.filter((f) => /\.(pdf|png|jpe?g|webp|heic|heif|bmp|gif|tiff?|txt)$/i.test(f.name) || /^image\/|pdf/.test(f.type));
-    if (!files.length) { say('Use PDFs or pictures of invoices (JPG, PNG, WebP, HEIC).', true); return; }
+    files = files.filter((f) => /\.(pdf|png|jpe?g|webp|heic|heif|bmp|gif|tiff?|txt|xml)$/i.test(f.name) || /^image\/|pdf/.test(f.type));
+    if (!files.length) { say('Use PDFs, e-invoices (XML) or pictures of invoices (JPG, PNG, WebP, HEIC).', true); return; }
     if (results.length + files.length > MAX_FILES) { say('Up to ' + MAX_FILES + ' invoices at a time. Save these to Excel, then add the rest to the same file with “Add to my Excel file”.', true); return; }
     busy = true;
     let failed = 0;
@@ -148,15 +170,15 @@ export function invoiceReadPage({ el, button, note, onDrop }) {
     };
     const lines = el('tbody', {}, r.lines.map((line, i) => el('tr', {}, cell(line, 'description', false, i), cell(line, 'quantity', true, i), cell(line, 'rate', true, i), cell(line, 'amount', true, i),
       el('td', {}, el('button', { type: 'button', class: 'text-button inv-mini', 'aria-label': 'Remove line', onclick: () => { results[at].lines.splice(i, 1); results[at].where?.lines?.splice(i, 1); results[at] = audit(results[at]); draw(); } }, '✕')))));
-    const head = el('div', { class: 'invr-head' }, el('strong', {}, r.file), chip(r), el('span', { class: 'dev-note' }, r.via === 'scan' ? 'read from a scan' : r.via === 'photo' ? 'read from a photo' : ''));
+    const head = el('div', { class: 'invr-head' }, el('strong', {}, r.file), chip(r), el('span', { class: 'dev-note' }, r.via === 'scan' ? 'read from a scan' : r.via === 'photo' ? 'read from a photo' : r.via === 'einvoice' ? 'Read from the e-invoice data in the file.' : ''));
     const why = el('ul', { class: 'invr-why' }, reasons(r));
     caption.textContent = pageName(0);
     const link = img ? el('a', { class: 'invr-pic', href: urls[0], target: '_blank', rel: 'noopener', 'data-tip': 'Open the page full size' }, img, spot) : null;
-    const pic = link ? el('div', { class: 'invr-side' }, link, caption) : null;
+    const pic = link ? el('div', { class: 'invr-side' }, link, caption) : r.via === 'einvoice' ? el('div', { class: 'invr-side' }, el('div', { class: 'invr-xml' }, 'XML')) : null;
     return el('article', { class: 'invr-card' }, head, el('div', { class: 'invr-body' }, pic,
       el('div', { class: 'invr-main' }, el('div', { class: 'inv-grid invr-grid' }, FIELDS.map(input)), why,
         r.lines.length ? el('details', { class: 'inv-group' }, el('summary', {}, r.lines.length + (r.lines.length === 1 ? ' line' : ' lines')), el('div', { class: 'inv-scroll' }, el('table', { class: 'inv-lines' }, el('thead', {}, el('tr', {}, ['Description', 'Qty', 'Price', 'Amount', ''].map((h) => el('th', {}, h)))), lines))) : null,
-        el('div', { class: 'dev-row' }, button('Open in the invoice maker', () => { handToInvoice(toMakerInvoice(results[at])); location.hash = '#invoice'; }, { tip: 'Make your own copy of it, or change and re-issue it' }), button('Remove', () => { results.splice(at, 1); (thumbs.splice(at, 1)[0] || []).forEach((u) => URL.revokeObjectURL(u)); draw(); })))));
+        el('div', { class: 'dev-row' }, button('Open in the invoice maker', () => { handToInvoice(results[at].einvoice ? makerFromEinvoice(results[at]) : toMakerInvoice(results[at])); location.hash = '#invoice'; }, { tip: 'Make your own copy of it, or change and re-issue it' }), button('Remove', () => { results.splice(at, 1); (thumbs.splice(at, 1)[0] || []).forEach((u) => URL.revokeObjectURL(u)); draw(); })))));
   }
   function draw() {
     results.forEach((r, i) => { if (!thumbs[i]) thumbs[i] = (r.pictures || []).map((b) => URL.createObjectURL(b)); });
@@ -187,7 +209,7 @@ export function invoiceReadPage({ el, button, note, onDrop }) {
       say('Added ' + added + (added === 1 ? ' invoice' : ' invoices') + ' to a copy of ' + file.name + (skipped ? '; ' + skipped + ' already in it were left out' : '') + '. Your columns and their order are kept; colours and formulas in the old file are not.');
     } catch (error) { say(error.message || 'That Excel file couldn’t be read.', true); }
   }
-  function reread() { results = results.map((r) => r.source.length ? (({ taught, ...rest }) => ({ ...rest, ...readOne(r.source) }))(r) : r); draw(); }
+  function reread() { results = results.map((r) => r.source?.length ? (({ taught, ...rest }) => ({ ...rest, ...readOne(r.source) }))(r) : r); draw(); }
 
   const select = (options, value, set) => { const node = el('select', {}, options.map(([v, name]) => el('option', { value: v }, name))); node.value = value; node.addEventListener('change', () => set(node.value)); return node; };
   const each = el('input', { type: 'checkbox' });

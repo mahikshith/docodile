@@ -172,6 +172,15 @@ export async function loadForReading(bytes, options = {}) {
   catch (error) { throw new Error(/password/i.test(error?.message || error?.name) ? 'This PDF is password-protected. Unlock it first.' : 'This PDF looks damaged or isn’t a PDF.'); }
 }
 
+// Files attached to the PDF (a ZUGFeRD or Factur-X invoice carries its XML this way): [{ name, bytes }].
+export async function pdfAttachments(bytes) {
+  const doc = await loadForReading(bytes);
+  try {
+    const found = (await doc.getAttachments()) || {};
+    return Object.entries(found).map(([key, a]) => ({ name: String(a?.filename || key || ''), bytes: a?.content instanceof Uint8Array ? a.content : null })).filter((a) => a.bytes);
+  } catch { return []; } finally { await doc.destroy(); }
+}
+
 export async function textPages(bytes, onPage) {
   const doc = await loadForReading(bytes);
   const pages = [];
