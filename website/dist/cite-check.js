@@ -112,6 +112,10 @@ function yearsOf(raw) {
 // Every bracketed span on one line, with what is inside.
 function* parens(text, from, to) {
   for (let i = text.indexOf('(', from); i >= 0 && i < to; i = text.indexOf('(', i + 1)) {
+    // No closing bracket ahead: nothing more to find. One too far away: skip to where an opening bracket could reach it.
+    const close = text.indexOf(')', i + 1);
+    if (close < 0 || close >= to) return;
+    if (close - i >= 400) { i = close - 400; continue; }
     let j = i + 1, depth = 0;
     for (; j < to && j - i < 400; j++) {
       const c = text[j];
