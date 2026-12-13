@@ -180,7 +180,7 @@ export function summaryKind(text) {
 
 const HEADS = [
   ['code', /^(item (no|code|number)|sku|code|art ?nr|artikel ?nr|artikelnummer|product code|part (no|number)|hsn( sac)?|ref|pos|no|s no|sr no|sl no|line|position|référence|reference)$/],
-  ['description', /^(description|title|nazwa towaru|lp nazwa towaru|item|items|item description|product|products|product name|service|services|particulars|details|name|article|bezeichnung|beschreibung|leistung|artikel|désignation|designation|libellé|descripci[oó]n|concepto|descrizione|omschrijving|descri[cç][aã]o|description of (goods|services|work)( \w+){0,3}|goods|work|task|activity)$/],
+  ['description', /^(description|title|nazwa towaru|lp nazwa towaru|item|items|item description|product|products|product name|produkt|produkte|produit|produits|producto|productos|prodotto|prodotti|produto|produtos|producten|service|services|particulars|details|name|article|bezeichnung|beschreibung|leistung|artikel|désignation|designation|libellé|descripci[oó]n|concepto|descrizione|omschrijving|descri[cç][aã]o|description of (goods|services|work)( \w+){0,3}|goods|work|task|activity)$/],
   ['quantity', /^(qty|quantity|qnty|hoeveelheid|nombre|ilość|hours|hrs|units|count|menge|anzahl|quantité|qté|cantidad|cant|quantità|aantal|qtd|pcs|days|nos)$/],
   ['unit', /^(unit|uom|einheit|unité|unidad)$/],
   ['rate', /^(rate|price|vk preis|verkaufspreis|prijs per stuk|stukprijs|cena|unit price|unit cost|cost|price each|each|einzelpreis|preis|e preis|stückpreis|prix( unitaire)?|p u( h ?t)?|precio( unitario)?|prezzo( unitario)?|prijs|stuksprijs|pre[cç]o( unit[aá]rio)?|unit rate|hourly rate|mrp|net price|list price)$/],
@@ -629,6 +629,109 @@ export function invoiceBooks(list, layout = 'book') {
     return [{ name: 'invoices.xlsx', sheets: [{ name: 'Invoice lines', rows }] }];
   }
   return [{ name: 'invoices.xlsx', sheets: [{ name: 'Invoices', rows: [INVOICE_COLUMNS, ...list.map(invoiceRow)] }, { name: 'Lines', rows: [READ_LINE_COLUMNS, ...list.flatMap(lineRows)] }] }];
+}
+
+// ---------- Files an accounting package imports ----------
+// Supplier invoices as the CSV that Xero's "Import bills" and QuickBooks Online's "Import bills" take.
+// Xero's headings are its template's, in its order, and must not be renamed; QuickBooks lets the person
+// match columns by hand, so its headings are the field names its import screen shows.
+// Xero's optional Total is left empty: Xero adds the bill up itself, and a figure that differed by a cent from its sum is a risk with no gain.
+export const ACCOUNTING = [['xero', 'Xero bills'], ['quickbooks', 'QuickBooks bills']];
+export const XERO_BILL_COLUMNS = ['*ContactName', 'EmailAddress', 'POAddressLine1', 'POAddressLine2', 'POAddressLine3', 'POAddressLine4', 'POCity', 'PORegion', 'POPostalCode', 'POCountry', '*InvoiceNumber', '*InvoiceDate', '*DueDate', 'Total', 'InventoryItemCode', 'Description', '*Quantity', '*UnitAmount', '*AccountCode', '*TaxType', 'TaxAmount', 'TrackingName1', 'TrackingOption1', 'TrackingName2', 'TrackingOption2', 'Currency'];
+export const quickbooksBillColumns = (vendor = 'Supplier') => ['Bill no.', vendor, 'Bill Date', 'Due Date', 'Account', 'Line Description', 'Line Amount', 'Line Tax Code', 'Line Tax Amount', 'Currency'];
+const ACCOUNTING_LIMITS = { xero: { lines: 500, bills: Infinity }, quickbooks: { lines: 1000, bills: 100 } };
+
+// What one bill is made of, every amount before tax: its lines when they add up to the amount before tax,
+// else one line for the whole bill; shipping as a line; a discount as a line below zero, or (where the
+// package takes no line below zero) taken off a single line. Tax is the paper's, shared over the lines.
+// Whether a package that multiplies quantity by price itself lands on the paper's amount: the price has at
+// most four decimals (what the packages keep), and the product is not on a half cent, where rounding rules differ.
+function timesTo(q, r, a) {
+  if (Math.abs(r * 1e4 - Math.round(r * 1e4)) > 1e-6 || Math.abs(q * 1e4 - Math.round(q * 1e4)) > 1e-6) return false;
+  const hundred = Math.round(q * r * 1e8) / 1e6, part = Math.abs(hundred) % 1;
+  return Math.abs(part - 0.5) > 1e-4 && Math.round(hundred) === Math.round(a * 100);
+}
+export function billItems(result, { negative = true } = {}) {
+  const v = (x) => x === null || x === undefined || x === '' || !Number.isFinite(Number(x)) ? null : Number(x);
+  const f = result.fields, total = v(f.total), tax = v(f.tax) || 0, ship = v(f.shipping) || 0, disc = v(f.discount) || 0;
+  if (total === null) return null;
+  // The amount before tax, shipping and discount, worked back from the total, which is what is owed: a paper
+  // whose own sums are a cent apart still gives a bill of exactly its total.
+  const net = round2(total - tax - ship + disc);
+  const lines = result.lines.filter((l) => v(l.amount) !== null), sum = round2(lines.reduce((n, l) => n + v(l.amount), 0));
+  const whole = !lines.length || !near(sum, net, 0.011 * Math.max(1, lines.length)) || (disc && !negative) || lines.some((l) => !negative && v(l.amount) < 0);
+  const label = 'Invoice ' + (f.number || '');
+  let items = whole ? [{ description: label.trim(), quantity: 1, unit: disc && !negative ? round2(net - disc) : net, amount: disc && !negative ? round2(net - disc) : net, rate: v(f.taxRate) }]
+    : lines.map((l) => { const q = v(l.quantity), r = v(l.rate), a = v(l.amount), fits = q !== null && r !== null && q !== 0 && timesTo(q, r, a); return { description: String(l.description || label).replace(/\s*\n\s*/g, ' ').slice(0, 4000), quantity: fits ? q : 1, unit: fits ? r : a, amount: a, rate: v(l.tax) ?? v(f.taxRate) }; });
+  if (!whole) { const off = round2(net - sum); if (off) items[items.length - 1] = { ...items[items.length - 1], quantity: 1, unit: round2(items[items.length - 1].amount + off), amount: round2(items[items.length - 1].amount + off) }; }
+  if (ship) items.push({ description: 'Shipping', quantity: 1, unit: ship, amount: ship, rate: v(f.taxRate) });
+  if (disc && negative) items.push({ description: 'Discount', quantity: 1, unit: -disc, amount: -disc, rate: v(f.taxRate) });
+  // Tax per line: by its own rate where one is known, and the cents that are left go on the largest line, so the bill's tax is the paper's.
+  // A paper that shows no tax gets a tax of 0 on every line, so the package does not add its own on top of the total.
+  {
+    const known = items.every((i) => i.rate !== null);
+    let parts = known ? items.map((i) => round2(i.amount * i.rate / 100)) : null;
+    if (!parts || !near(parts.reduce((n, x) => n + x, 0), tax, 0.011 * items.length + 0.011)) { const base = round2(items.reduce((n, i) => n + Math.max(0, i.amount), 0)); parts = items.map((i) => base > 0 && i.amount > 0 ? round2(tax * i.amount / base) : 0); } // no rate fits: shared by size over the lines above zero
+    const off = round2(tax - parts.reduce((n, x) => n + x, 0));
+    if (off) { let big = 0; items.forEach((i, k) => { if (Math.abs(i.amount) > Math.abs(items[big].amount)) big = k; }); parts[big] = round2(parts[big] + off); }
+    items = items.map((i, k) => ({ ...i, tax: parts[k] }));
+  }
+  return items;
+}
+
+// `options`: account (Xero: the account's code; QuickBooks: its name), tax (the tax rate's name there),
+// dates 'dmy' or 'mdy' (as the package is set), vendor (QuickBooks calls a supplier a vendor in the US).
+// Gives { files: [{ name, rows }], bills, lines, left: [{ file, number, why }], gross (amounts hold their tax),
+// mixed (bills with more than one tax rate: one tax name was typed, so those lines need a look),
+// untaxed (bills whose paper shows no tax: written with a tax of 0) }.
+export function accountingFiles(list, target = 'xero', options = {}) {
+  const xero = target !== 'quickbooks', limit = ACCOUNTING_LIMITS[xero ? 'xero' : 'quickbooks'];
+  const day = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return !m ? '' : options.dates === 'mdy' ? m[2] + '/' + m[3] + '/' + m[1] : m[3] + '/' + m[2] + '/' + m[1]; };
+  const account = String(options.account ?? '').trim(), taxName = String(options.tax ?? '').trim();
+  const head = xero ? XERO_BILL_COLUMNS : quickbooksBillColumns(options.vendor || (options.dates === 'mdy' ? 'Vendor' : 'Supplier'));
+  const money = (n) => n === null || n === undefined ? '' : (Math.round(n * 100) / 100).toFixed(2);
+  // QuickBooks with no tax code (a US book, where tax paid is part of the cost): amounts with their tax in them.
+  const gross = !xero && !taxName;
+  // Words come from other people's invoices and the file may be opened in a spreadsheet first, where a cell
+  // that starts with = + - or @ is run as a formula: such a start is taken off, and line breaks become spaces.
+  const safe = (t) => String(t ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/^[\s=+\-@]+/, '').trim();
+  const left = [], bills = [], seen = new Map();
+  let mixed = 0, untaxed = 0;
+  for (const r of list) {
+    if (!r || !r.fields || r.problem || r.status === 'empty') { left.push({ file: r?.file || '', number: '', why: 'not read as an invoice' }); continue; }
+    const f = r.fields, out = (why) => left.push({ file: r.file || '', number: f.number || '', why });
+    if (f.kind === 'Credit note') { out('a credit note'); continue; }
+    if (f.kind && f.kind !== 'Invoice') { out('not an invoice'); continue; }
+    const seller = safe(f.seller), number = safe(f.number);
+    if (!seller) { out('no supplier name'); continue; }
+    if (!number) { out('no invoice number'); continue; }
+    if (!day(f.date)) { out('no date'); continue; }
+    const items = billItems(r, { negative: xero });
+    if (!items) { out('no total'); continue; }
+    if (Number(f.total) < 0) { out('a total below zero'); continue; }
+    // Both packages make one bill of the rows that share a number, so two suppliers' bills with the same number
+    // would be merged: the second goes into a file of its own round.
+    // The same supplier's same number is the same invoice read twice: it goes in once.
+    const key = number.toLowerCase(), earlier = seen.get(key) || [], round = earlier.length;
+    if (earlier.some((e) => sameInvoice(e, f))) { out('the same invoice twice'); continue; }
+    seen.set(key, [...earlier, f]);
+    const rows = items.map((i) => xero
+      ? [seller, safe(f.email), '', '', '', '', '', '', '', '', number, day(f.date), day(f.due) || day(f.date), '', '', safe(i.description) || 'Invoice ' + number, String(i.quantity), String(i.unit), account, taxName, money(i.tax), '', '', '', '', safe(f.currency)]
+      : [number, seller, day(f.date), day(f.due) || day(f.date), account, safe(i.description) || 'Invoice ' + number, money(gross ? i.amount + i.tax : i.amount), taxName, gross ? '' : money(i.tax), safe(f.currency)]);
+    if (new Set(items.map((i) => i.rate).filter((x) => x !== null)).size > 1) mixed++;
+    if (f.tax === null || f.tax === undefined || f.tax === '') untaxed++;
+    bills.push(Object.assign(rows, { round }));
+  }
+  // Each package asks for files of a limited size; a bill is never cut in two.
+  const files = [];
+  let rows = [], count = 0;
+  const close = () => { if (rows.length) files.push(rows); rows = []; count = 0; };
+  for (let round = 0; bills.some((b) => b.round === round); round++) {
+    for (const b of bills.filter((x) => x.round === round)) { if (rows.length && (rows.length + b.length > limit.lines || count + 1 > limit.bills)) close(); rows.push(...b); count++; }
+    close();
+  }
+  const base = (xero ? 'xero-bills' : 'quickbooks-bills');
+  return { files: files.map((body, i) => ({ name: base + (files.length > 1 ? '-' + (i + 1) : '') + '.csv', rows: [head, ...body] })), bills: bills.length, lines: bills.reduce((n, b) => n + b.length, 0), left, gross, mixed, untaxed };
 }
 
 // ---------- The same invoice twice ----------

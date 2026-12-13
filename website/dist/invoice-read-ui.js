@@ -2,7 +2,8 @@
 // read against a picture of each one, then save everything as a spreadsheet.
 // The reading is in invoice-read.js; this file is the page.
 import { saveBlob } from './island.js';
-import { readInvoice, rowsFromItems, rowsFromOcr, rowsFromText, audit, invoiceBooks, appendToBook, toMakerInvoice, findCopies, boxOnPage } from './invoice-read.js';
+import { readInvoice, rowsFromItems, rowsFromOcr, rowsFromText, audit, invoiceBooks, appendToBook, toMakerInvoice, findCopies, boxOnPage, accountingFiles, ACCOUNTING } from './invoice-read.js';
+import { note as logNote } from './log.js';
 import { loadMemory, saveMemory, forgetAll, learn, applyMemory } from './invoice-learn.js';
 import { handToInvoice } from './invoice-ui.js';
 import { readEinvoice, makerFromEinvoice } from './einvoice.js';
@@ -184,7 +185,7 @@ export function invoiceReadPage({ el, button, note, onDrop }) {
     results.forEach((r, i) => { if (!thumbs[i]) thumbs[i] = (r.pictures || []).map((b) => URL.createObjectURL(b)); });
     refresh = [];
     list.replaceChildren(...results.map(card));
-    after.hidden = !results.length;
+    after.hidden = !results.length; booksBar.hidden = !results.length;
   }
 
   const stamp = () => new Date().toISOString().slice(0, 10);
@@ -201,6 +202,39 @@ export function invoiceReadPage({ el, button, note, onDrop }) {
     saveBlob(new Blob(['﻿' + writeDelimited(flat.sheets[0].rows)], { type: 'text/csv' }), 'invoices-' + stamp() + '.csv');
     say('Saved a CSV with a row per line.');
   }
+  // For Xero or QuickBooks: their own import layout. What the person types here (account, tax name) is kept
+  // in this browser for next time and is never put in a status line.
+  const BOOKS_KEY = 'whitewash-invoice-accounting';
+  const books = (() => { try { const got = JSON.parse(storage?.getItem(BOOKS_KEY) || '{}'); return got && typeof got === 'object' ? got : {}; } catch { return {}; } })();
+  const usDates = /^en-(US|CA|PH)$/i.test(typeof navigator === 'object' ? navigator.language || '' : '');
+  const booksOf = (target) => ({ account: '', tax: '', dates: usDates ? 'mdy' : 'dmy', ...(books[target] && typeof books[target] === 'object' ? books[target] : {}) });
+  let booksTarget = books.target === 'quickbooks' ? 'quickbooks' : 'xero';
+  const keepBooks = (change) => { books.target = booksTarget; books[booksTarget] = { ...booksOf(booksTarget), ...change }; try { storage?.setItem(BOOKS_KEY, JSON.stringify(books)); } catch { /* storage full or off: the boxes still work for this visit */ } };
+  async function saveBooks() {
+    if (!results.length) return;
+    const o = booksOf(booksTarget), xero = booksTarget === 'xero', name = xero ? 'Xero' : 'QuickBooks';
+    if (!String(o.account).trim() || (xero && !String(o.tax).trim())) { say(xero ? 'Type the account code and the tax rate’s name as they are in your Xero, then save.' : 'Type the account’s name as it is in your QuickBooks, then save.', true); return; }
+    const { writeDelimited } = await import('./conv-data.js'), got = accountingFiles(results, booksTarget, o);
+    const why = [...new Set(got.left.map((x) => x.why))].join(', ');
+    if (!got.files.length) { say('Nothing to save for ' + name + (why ? ': ' + got.left.length + ' left out (' + why + ').' : '.'), true); return; }
+    const { saveAll } = await import('./files.js');
+    const file = await saveAll(got.files.map((f) => ({ blob: new Blob([writeDelimited(f.rows)], { type: 'text/csv' }), name: f.name })), booksTarget + '-bills-' + stamp() + '.zip');
+    logNote('invoice', 'Saved bills for an accounting package', { for: booksTarget, bills: got.bills, lines: got.lines, files: got.files.length, left: got.left.length });
+    say('Saved ' + file.name + ' for ' + name + ': ' + got.bills + (got.bills === 1 ? ' bill, ' : ' bills, ') + got.lines + (got.lines === 1 ? ' line' : ' lines') + (got.files.length > 1 ? ', in ' + got.files.length + ' files to import one after another' : '') + '. ' + (got.gross ? 'Amounts have their tax in them, as no tax code was typed.' : 'Amounts are before tax: pick ' + (xero ? '“Tax Exclusive” when Xero asks.' : '“Exclusive” when QuickBooks asks.'))
+      + (got.mixed && !got.gross ? ' ' + got.mixed + (got.mixed === 1 ? ' bill has' : ' bills have') + ' more than one tax rate: set the rate of those lines in ' + name + '.' : '')
+      + (got.untaxed && !got.gross ? ' ' + got.untaxed + (got.untaxed === 1 ? ' bill shows' : ' bills show') + ' no tax on the paper, so ' + (got.untaxed === 1 ? 'it has' : 'they have') + ' a tax of 0.' : '') + (got.left.length ? ' ' + got.left.length + ' left out (' + why + ').' : ''));
+  }
+  function booksRow() {
+    const o = booksOf(booksTarget), xero = booksTarget === 'xero';
+    const box = (key, label, hint) => { const node = el('input', { type: 'text', autocomplete: 'off', placeholder: hint, 'aria-label': label }); node.value = o[key] || ''; node.addEventListener('input', () => keepBooks({ [key]: node.value.slice(0, 120) })); return el('label', { class: 'invr-books-field' }, el('span', {}, label), node); };
+    booksBar.replaceChildren(el('span', { class: 'invr-books-title' }, 'For accounting software'),
+      select(ACCOUNTING, booksTarget, (v) => { booksTarget = v; keepBooks({}); booksRow(); }),
+      box('account', xero ? 'Account code' : 'Account', xero ? '429' : 'Purchases'),
+      box('tax', xero ? 'Tax rate name' : 'Tax code (if you use tax)', xero ? '20% (VAT on Expenses)' : ''),
+      el('label', { class: 'invr-books-field' }, el('span', {}, 'Dates'), select([['dmy', 'Day first'], ['mdy', 'Month first']], o.dates, (v) => keepBooks({ dates: v }))),
+      button(xero ? 'Save for Xero' : 'Save for QuickBooks', saveBooks, { tip: xero ? 'A CSV in the layout of Xero’s “Import bills”' : 'A CSV for QuickBooks Online’s “Import bills”' }));
+  }
+  const booksBar = el('div', { class: 'dev-row invr-books' });
   async function addTo(file) {
     try {
       const { readXlsx, writeXlsx } = await import('./conv-data.js');
@@ -220,7 +254,8 @@ export function invoiceReadPage({ el, button, note, onDrop }) {
     el('label', {}, 'Dates like 03/04/2026 ', select([['auto', 'Work it out'], ['dmy', 'Day first'], ['mdy', 'Month first']], order, (v) => { order = v; reread(); })),
     el('label', { class: 'inv-tick' }, each, 'Each page is its own invoice'), ocrLanguagePicker(), forget);
   after.append(button('Save to Excel', saveExcel, { primary: true }), select(LAYOUTS, layout, (v) => { layout = v; }), button('Add to my Excel file', () => book.click(), { tip: 'Choose a file saved here before: the new invoices are added under the old ones' }), button('CSV', saveCsv), button('Clear', () => { thumbs.flat().forEach((u) => u && URL.revokeObjectURL(u)); thumbs = []; results = []; draw(); say('Cleared.'); }));
-  after.hidden = true;
+  booksRow();
+  after.hidden = true; booksBar.hidden = true;
   onDrop?.((file, files) => add(files?.length ? [...files] : [file]));
-  return [bar, status, list, after, note('Read by rules, not by an AI: labels are found by their words in English, German, French, Spanish, Italian, Dutch and Portuguese, and the sums are checked against each other. Nothing is uploaded.')];
+  return [bar, status, list, after, booksBar, note('Read by rules, not by an AI: labels are found by their words in English, German, French, Spanish, Italian, Dutch and Portuguese, and the sums are checked against each other. Nothing is uploaded.')];
 }

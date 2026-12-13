@@ -1261,6 +1261,12 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
 @media (max-width:900px) { .inv-two { grid-template-columns:1fr; } .inv-form { max-height:none; overflow:visible; padding-right:0; } .inv-pages { max-height:520px; } .inv-labels { grid-template-columns:repeat(2, minmax(0,1fr)); } .invr-body { grid-template-columns:1fr; } .invr-pic { max-width:220px; } }
 @media (max-width:520px) { .inv-grid { grid-template-columns:1fr; } }
 .invr-side { display:grid; gap:4px; }
+.invr-books { align-items:end; border-top:1px solid var(--border); padding-top:12px; }
+.invr-books[hidden] { display:none; }
+.invr-books-title { font-weight:650; font-size:13.5px; align-self:center; }
+.invr-books-field { display:grid; gap:3px; font-size:12.5px; color:var(--muted); }
+.invr-books-field input, .invr-books select { min-height:36px; padding:7px 10px; border:1px solid var(--border); border-radius:10px; background:var(--page); color:var(--ink); font:inherit; font-size:14px; box-sizing:border-box; }
+.invr-books-field input { width:170px; max-width:100%; }
 .invr-xml { display:grid; place-items:center; aspect-ratio:3 / 4; border:1px dashed var(--border); border-radius:8px; color:var(--muted); font-weight:650; font-size:14px; }
 .invr-pic { position:relative; display:block; }
 .invr-spot { position:absolute; box-sizing:border-box; border:2px solid #d98a00; border-radius:3px; background:color-mix(in srgb, #d98a00 18%, transparent); pointer-events:none; min-width:6px; min-height:6px; }
