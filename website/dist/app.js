@@ -376,7 +376,7 @@ $('help').addEventListener('click', () => dialog('Help', [
   'Text files: .txt or .md, up to 400 KB. Office files: .docx, .pptx or .xlsx, up to 10 MB. Password-protected, signed and macro files won’t open.',
   'Office files keep their formatting. Only body text, slide text and long spreadsheet cells get edited. Formulas, numbers, header rows, notes and footnotes are left alone. Shorter wording can move line breaks, so give the copy a quick look.',
   'Remove file info clears author, company, app and date fields. Comments, tracked changes and images inside the file stay.',
-  'Images: JPG, PNG, WebP, GIF, BMP or AVIF, up to 40 MB each and 50 at a time. Saved copies drop location and camera data. GIFs lose their animation.',
+  'Images: JPG, PNG, WebP, GIF, BMP, AVIF or HEIC (iPhone photos), up to 40 MB each and 50 at a time. Saved copies drop location and camera data. GIFs lose their animation.',
   'Nothing here can prove who wrote a text or remove AI watermarks. Be wary of any tool that says it can.',
 ]));
 $('close-dialog').addEventListener('click', () => $('info-dialog').close());
