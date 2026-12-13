@@ -1,5 +1,5 @@
 {
- "version": "5adc43e687d0",
+ "version": "55fdd1842729",
  "shell": [
   "./",
   "./.nojekyll",
@@ -47,6 +47,7 @@
   "./favicon.js",
   "./files.js",
   "./flow.js",
+  "./font-cmap.js",
   "./font-trim.js",
   "./fonts/OFL.txt",
   "./fonts/bricolage-grotesque.woff2",

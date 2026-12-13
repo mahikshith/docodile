@@ -48,6 +48,34 @@ function loadFace(name) {
 
 // The pieces of a line's text (as lineText writes it) and where each was drawn:
 // [{ from, to, x, width }], `from` and `to` indices into the trimmed text.
+// A line with a wide empty stretch in it is several things to change, not one: a name on the left and a date on the
+// right, the cells of a table row. Each piece keeps its own type size; the last one is marked as ending where the
+// line ends, so it can stay flush right when it is changed. Lines read from a scan are left whole.
+const WIDE_GAP = 2.5;
+// Word files give the hyphen three characters at once (hyphen, soft hyphen, hyphen): that is one hyphen.
+const HYPHENS = /[-\u2010\u2011]?\u00AD[\u2010\u2011-]|-[\u2010\u2011]/g;
+const tidy = (raw) => raw.spans?.some((s) => s.text.includes('\u00AD') || /-[\u2010\u2011]/.test(s.text)) ? { ...raw, spans: raw.spans.map((s) => ({ ...s, text: s.text.replace(HYPHENS, '-') })) } : raw;
+function splitWide(raw) {
+  if (raw.ink || !raw.spans || raw.spans.length < 2) return [raw];
+  const spans = raw.spans.filter((s) => s.text.trim()).sort((a, b) => a.x - b.x);
+  if (spans.length < 2) return [raw];
+  const parts = [[spans[0]]];
+  let end = spans[0].x + spans[0].width;
+  for (const s of spans.slice(1)) {
+    if (s.x - end > Math.max(s.size, raw.size) * WIDE_GAP) parts.push([s]); else parts[parts.length - 1].push(s);
+    end = Math.max(end, s.x + s.width);
+  }
+  if (parts.length < 2) return [raw];
+  // The blanks between words go with the piece they are in.
+  const blanks = raw.spans.filter((s) => !s.text.trim());
+  return parts.map((part, k) => {
+    const x = part[0].x, right = Math.max(...part.map((s) => s.x + s.width)), weight = new Map();
+    for (const s of part) weight.set(s.size, (weight.get(s.size) || 0) + s.text.length);
+    const size = [...weight].sort((a, b) => b[1] - a[1])[0][0], main = part.find((s) => s.size === size);
+    const all = [...part, ...blanks.filter((b) => b.x > x && b.x + b.width < right)].sort((a, b) => a.x - b.x);
+    return { ...raw, x, width: right - x, size, y: Number.isFinite(main.y) ? main.y : raw.y, spans: all, ...(k < parts.length - 1 ? { limit: parts[k + 1][0].x - size } : { flush: true, floor: Math.max(...parts[k - 1].map((s) => s.x + s.width)) + size }) };
+  });
+}
 function letterSpans(raw) {
   const out = [];
   let text = '';
@@ -61,9 +89,20 @@ function letterSpans(raw) {
   return out.map((p) => ({ ...p, from: p.from - lead, to: p.to - lead }));
 }
 
+// A paragraph's lines as one text: a word broken with a hyphen at a line's end is joined again.
+function joinLines(parts) {
+  let text = '';
+  parts.forEach((t, k) => { if (!k) text = t; else if (/[a-z]-$/.test(text) && /^[a-z]/.test(t)) text = text.slice(0, -1) + t; else text += ' ' + t; });
+  return text;
+}
+// Pinned lines: how far a line's gaps may change before it is not pinned (shares of the space).
+// A line in the file's own font whose words' places were read may start tighter or looser (TeX shrinks
+// and stretches lines, and stretches more after a sentence); the file's own places are written for it anyway.
+const PIN_NARROW = 0.25, PIN_WIDE = 0.6, PIN_TIGHT = 0.4, PIN_LOOSE = 1;
+
 export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   // `own` holds the file's own fonts a changed paragraph can be written with (by id; items keep only the id, so undo keeps them), `ownFonts` the search for each, by PDF and pdf.js font.
-  const S = { sources: [], readers: [], names: [], pages: [], items: [], blobs: new Map(), tool: 'select', selected: null, zoom: 1.25, undo: [], redo: [], lines: new Map(), scans: new Set(), reading: null, dirty: false, own: new Map(), ownFonts: new Map() };
+  const S = { sources: [], readers: [], names: [], pages: [], items: [], blobs: new Map(), tool: 'select', selected: null, zoom: 1.25, undo: [], redo: [], lines: new Map(), scans: new Set(), reading: null, dirty: false, own: new Map(), ownFonts: new Map(), glyphs: new Map() };
   const status = note(''), entryStatus = note('');
   status.classList.add('pe-status');
   const say = (text, bad = false) => { for (const n of [status, entryStatus]) { n.textContent = text; n.classList.toggle('dev-bad', bad); } };
@@ -91,7 +130,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const reader = await loadForReading(bytes, { fontExtraProperties: true });
       if (S.pages.length + reader.numPages > MAX_PAGES) { await reader.destroy(); say('This editor takes up to ' + MAX_PAGES + ' pages. Split the PDF first.', true); return; }
-      if (first) { for (const r of S.readers) r.destroy(); Object.assign(S, { sources: [], readers: [], names: [], pages: [], items: [], selected: null, undo: [], redo: [], dirty: false }); S.lines.clear(); S.scans.clear(); S.blobs.clear(); S.own.clear(); S.ownFonts.clear(); scanLanguage.hidden = true; }
+      if (first) { for (const r of S.readers) r.destroy(); Object.assign(S, { sources: [], readers: [], names: [], pages: [], items: [], selected: null, undo: [], redo: [], dirty: false }); S.lines.clear(); S.scans.clear(); S.blobs.clear(); S.own.clear(); S.ownFonts.clear(); S.glyphs.clear(); scanLanguage.hidden = true; }
       else remember();
       const src = S.sources.length;
       S.sources.push(bytes); S.readers.push(reader); S.names.push(file.name);
@@ -246,11 +285,16 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
       node.style.color = item.color || '#000000';
       node.style.width = item.wrap ? px(item.w) : 'auto';
       node.classList.toggle('pe-wrap', !!item.wrap); node.classList.toggle('pe-justify', !!item.justify);
+      layPins(node, item);
     } else {
       if (item.type === 'table') { node.style.fontSize = px(item.size); node.style.color = item.color || '#000000'; node.style.borderColor = item.stroke || '#000000'; }
       node.style.width = px(Math.max(1, Math.abs(item.w)) + pad * 2); node.style.height = px(Math.max(1, Math.abs(item.h) + shrinkOf(item)) + pad * 2);
       node.style.opacity = String(item.opacity ?? 1);
-      if (item.type === 'whiteout') node.style.backgroundColor = item.fill || '#ffffff';
+      if (item.type === 'whiteout') {
+        const fill = item.fill || '#ffffff', rows = item.group ? coverRows(item) : null, H = Math.max(1, item.h + shrinkOf(item)), at = (v) => Math.max(0, Math.min(100, (v - item.y) / H * 100)).toFixed(3) + '%';
+        node.style.backgroundColor = rows ? 'transparent' : fill;
+        node.style.backgroundImage = rows && rows.length ? 'linear-gradient(to bottom, ' + rows.map(([a, b]) => 'transparent ' + at(a) + ', ' + fill + ' ' + at(a) + ', ' + fill + ' ' + at(b) + ', transparent ' + at(b)).join(', ') + ')' : '';
+      }
       if (item.type === 'highlight') node.style.backgroundColor = item.fill || '#ffe14d';
     }
   }
@@ -261,9 +305,14 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     let node;
     if (item.type === 'text') {
       node = el('div', { class: 'pe-item pe-text', 'data-id': item.id, spellcheck: 'false', role: 'textbox', 'aria-label': 'Text on the page' });
-      node.textContent = item.text;
-      node.addEventListener('input', () => { item.text = node.innerText.replace(/\n$/, ''); S.dirty = true; if (item.band && Math.abs(heightOf(node, item.page) - (item.hNow ?? item.h0)) > 0.5) reflow(item.page); sayLacking(item); });
-      node.addEventListener('blur', () => { node.removeAttribute('contenteditable'); if (!item.text.replace(/^(\u2022|\d+[.)])\s*$/, '').trim()) { removeItem(item.id, false); return; } if (item.links) measureLinks(item, node); });
+      fillText(node, item);
+      // While a word is being composed (an input method), the box is left alone; it is looked at when the word is done.
+      let composing = false;
+      const changed = () => { if (item.pins) syncPins(item, node); else item.text = node.innerText.replace(/\n$/, ''); S.dirty = true; if (item.band && Math.abs(heightOf(node, item.page) - (item.hNow ?? item.h0)) > 0.5) reflow(item.page); sayLacking(item); };
+      node.addEventListener('input', (event) => { if (composing || event.isComposing) return; changed(); });
+      node.addEventListener('compositionstart', () => { composing = true; });
+      node.addEventListener('compositionend', () => { composing = false; changed(); });
+      node.addEventListener('blur', () => { if (unsettled?.node === node) settleLine(); node.removeAttribute('contenteditable'); if (!item.text.replace(/^(\u2022|\d+[.)])\s*$/, '').trim()) { removeItem(item.id, false); return; } if (item.links) measureLinks(item, node); });
       // In a list, Enter starts the next point: a bullet, or the next number.
       node.addEventListener('keydown', (event) => {
         if (event.key !== 'Enter' || event.shiftKey || !getSelection().rangeCount) return;
@@ -273,7 +322,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
         event.preventDefault();
         document.execCommand('insertText', false, '\n' + (mark[2] ? Number(mark[2]) + 1 + mark[3] + ' ' : '\u2022 '));
       });
-      node.addEventListener('paste', (event) => { event.preventDefault(); const text = (event.clipboardData.getData('text/plain') || '').replace(/\r/g, ''); const sel = getSelection(); if (!sel.rangeCount) return; sel.deleteFromDocument(); sel.getRangeAt(0).insertNode(document.createTextNode(text)); sel.collapseToEnd(); item.text = node.innerText.replace(/\n$/, ''); });
+      node.addEventListener('paste', (event) => { event.preventDefault(); const text = (event.clipboardData.getData('text/plain') || '').replace(/\r/g, ''); const sel = getSelection(); if (!sel.rangeCount) return; sel.deleteFromDocument(); sel.getRangeAt(0).insertNode(document.createTextNode(text)); sel.collapseToEnd(); changed(); });
     } else if (item.type === 'image') {
       node = el('div', { class: 'pe-item pe-image', 'data-id': item.id });
       const blob = S.blobs.get(item.blob);
@@ -369,7 +418,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
       const band = [lefts.length ? Math.max(...lefts) : 0, rights.length ? Math.min(...rights) : pw];
       const column = col.lines, edge = col.x1;
       let last = null;
-      for (const raw of [...column].sort((a, b) => a.y - b.y || a.x - b.x)) {
+      for (const raw of column.map(tidy).flatMap(splitWide).sort((a, b) => a.y - b.y || a.x - b.x)) {
         const spans = raw.spans.filter((s) => s.text.trim());
         if (!spans.length) continue;
         const fonts = new Map(), ids = new Map();
@@ -379,13 +428,14 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
         const line = { x: raw.x, y: raw.y, width: raw.width, size: raw.size, ink: raw.ink, text: lineText(raw), xs: letterSpans(raw), font, fid, b: spans.every((s) => s.b), i: spans.every((s) => s.i), mono: spans.every((s) => s.mono), serif: spans.filter((s) => s.serif || looksSerif(s.font)).length * 2 > spans.length, color: spans[0].color || '', paper: raw.paper };
         const prev = last?.lines[last.lines.length - 1], step = prev ? line.y - prev.y : 0;
         // The same type, the same pitch, a full line above and no new indent or bullet: the paragraph goes on.
-        const follows = prev && Math.abs(prev.size - line.size) < Math.max(0.6, line.size * 0.12) && prev.b === line.b && prev.mono === line.mono
+        const follows = prev && !last.piece && raw.limit === undefined && !raw.flush && Math.abs(prev.size - line.size) < Math.max(0.6, line.size * 0.12) && prev.b === line.b && prev.mono === line.mono
           && step > line.size * 0.6 && step < line.size * 1.75 && (last.lines.length < 2 || Math.abs(step - last.pitch) < line.size * 0.18)
           && prev.x + prev.width + (line.text.trim().split(' ')[0].length + 1) * line.width / Math.max(1, line.text.length) > edge - line.size * 0.5
           && line.x < last.left + line.size * 0.6 && line.x > last.left - line.size * (last.lines.length < 2 ? 3 : 0.6)
           && !/^\s*([•◦▪●○■–-]|\(?\d{1,3}[.)])\s/.test(line.text);
         if (follows) { last.lines.push(line); last.pitch = step; last.left = last.lines.length === 2 ? line.x : Math.min(last.left, line.x); last.x = Math.min(last.x, line.x); last.width = Math.max(...last.lines.map((l) => l.x + l.width)) - last.x; }
-        else blocks.push(last = { x: line.x, left: line.x, width: line.width, pitch: 0, band, edge, lines: [line] });
+        // A piece of a split line: nothing joins it, it may grow as far as the next piece, and the last piece ends flush right.
+        else blocks.push(last = { x: line.x, left: line.x, width: line.width, pitch: 0, band, edge: Math.min(edge, raw.limit ?? Infinity), lines: [line], ...(raw.flush ? { flush: true, floor: raw.floor } : {}), ...(raw.limit !== undefined || raw.flush ? { piece: true } : {}) });
       }
     }
     for (const block of blocks) {
@@ -532,6 +582,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   }
   async function replaceBlock(p, block, n) {
     remember();
+    const placing = block.scan ? null : glyphsOf(p);
     const first = block.lines[0], last = block.lines[block.lines.length - 1];
     const font = faceFor(first.font, { serif: first.serif, mono: first.mono });
     await loadFace(font);
@@ -559,8 +610,9 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     const ink = block.scan && block.lines.every((l) => l.ink) ? [Math.min(...block.lines.map((l) => l.ink[0])), Math.min(...block.lines.map((l) => l.ink[1])), Math.max(...block.lines.map((l) => l.ink[2])), Math.max(...block.lines.map((l) => l.ink[3]))] : null;
     const area = ink ? { x: Math.min(ink[0], block.x - 1.5), y: Math.min(ink[1], first.y - first.size * 0.98), w: Math.max(ink[2], block.x + block.width + 1.5) - Math.min(ink[0], block.x - 1.5), h: Math.max(ink[3], last.y + first.size * 0.32) - Math.min(ink[1], first.y - first.size * 0.98) } : { x: block.x - 1.5, y: first.y - first.size * 0.98, w: block.width + 3, h: last.y - first.y + first.size * 1.3 };
     addItem({ page: p.key, type: 'whiteout', group, ...tie, from: p.key + ':' + n, ...area, fill });
-    addItem({ page: p.key, type: 'text', group, ...tie, cut: block.cut, h0: block.lines.length * lead * first.size, size0: first.size, ...(block.justify ? { justify: true } : {}), ...(own ? { ownFont: ownId, useOwn: true, font0: font, bold0: !!first.b, italic0: !!first.i, ...(Math.abs(track) > 0.0002 ? { track } : {}) } : {}), ...(links.length ? { links } : {}), from: p.key + ':' + n, text, x: block.x, y: top, size: first.size, font, bold: first.b, italic: first.i, color: /^[0-9a-f]{6}$/i.test(first.color) ? '#' + first.color : '#000000', lead, wrap: true, w: own && many ? fitWidth(block, own, font, track) : (many ? block.width : Math.max(block.width, block.edge - block.x)) + 1 }, { edit: true });
+    addItem({ page: p.key, type: 'text', group, ...tie, cut: block.cut, h0: block.lines.length * lead * first.size, size0: first.size, ...(block.justify ? { justify: true } : {}), ...(own ? { ownFont: ownId, useOwn: true, font0: font, bold0: !!first.b, italic0: !!first.i, ...(Math.abs(track) > 0.0002 ? { track } : {}) } : {}), ...(links.length ? { links } : {}), from: p.key + ':' + n, text, x: block.x, y: top, size: first.size, font, bold: first.b, italic: first.i, color: /^[0-9a-f]{6}$/i.test(first.color) ? '#' + first.color : '#000000', lead, wrap: true, w: block.justify ? block.width + 0.5 : own && many ? fitWidth(block, own, font, track) : (many ? block.width : Math.max(block.width, block.edge - block.x)) + 1 }, { edit: true });
     const made = S.items[S.items.length - 1];
+    if (placing) await pinLines(block, made, await placing);
     made.asWas = stateOf(made);
     reflow(p.key);
     say((many ? 'Type to change this paragraph. It re-wraps, and what is under it moves to make room.' : 'Type to change this line.') + ' ' + fontLine(made));
@@ -592,7 +644,15 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     const table = ownTable(info);
     if (!table) return null;
     const n = ++ownCount, test = 'DocoOwnTest' + n, family = 'DocoOwn' + n;
-    const data = info.data instanceof Uint8Array ? info.data : new Uint8Array(info.data);
+    let data = info.data instanceof Uint8Array ? info.data : new Uint8Array(info.data);
+    // pdf.js files each glyph under a private code and gives the real letter to whichever glyph asked first (an "f"
+    // can end up drawing the "ft" ligature). The edit box's copy of the font gets a character map where every letter
+    // the page can write draws the glyph its code draws; when the browser won't take that copy, the font is used as it came.
+    try {
+      const { withLetters } = await import('./font-cmap.js');
+      const fixed = withLetters(data, [...table.codes].filter(([ch, [code]]) => ch !== ' ' && Number.isInteger(info.toFontChar[code])).map(([ch, [code]]) => [ch.codePointAt(0), info.toFontChar[code]]));
+      if (fixed) { await new FontFace(test + 'Check', fixed).load(); data = fixed; }
+    } catch { /* the font as pdf.js made it */ }
     const probe = new FontFace(test, data);
     await probe.load();
     document.fonts.add(probe);
@@ -691,6 +751,252 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     else say(fontLine(item));
   }
 
+
+  // ---------- Pinned lines ----------
+  // An opened paragraph keeps each of its lines as it was ("pinned"): its own
+  // block in the edit box, at its own offset (an indent stays), not wrapped,
+  // its word gaps fitted so it is as wide as it was. Only from the first line
+  // that cannot hold (or that the person pushes out of shape) do the words
+  // flow again, as one wrapping block, the tail. `item.pins` holds the lines
+  // ({ t, t0, dx, w, room, ws, at, last }), `item.tail` the tail's text,
+  // `item.tailDx` where the tail starts; `item.text` is always the whole text.
+  const boxes = new WeakMap();
+  // Where every glyph of a page was drawn, in its base frame (once per page).
+  function glyphsOf(p) {
+    const key = p.src + ':' + p.index;
+    if (!S.glyphs.has(key)) S.glyphs.set(key, (async () => {
+      const pdfjs = await libs.pdfjs(), { walkOps } = await import('./pdf-extract.js');
+      const page = await S.readers[p.src].getPage(p.index + 1), placed = [];
+      const fontOf = (id) => { try { return page.commonObjs.has(id) ? page.commonObjs.get(id) : null; } catch { return null; } };
+      walkOps(await page.getOperatorList(), pdfjs.OPS, page.getViewport({ scale: 1 }).transform, fontOf, placed);
+      return placed;
+    })().catch(() => []));
+    return S.glyphs.get(key);
+  }
+  // Where each word of a line starts, from the drawn glyphs, as offsets from the line's x; null when they don't match its words.
+  function wordStarts(line, placed) {
+    const size = line.size, t = line.text.trim();
+    const mine = placed.filter((g) => Math.abs(g.from[1] - line.y) < size * 0.35 && Math.abs(g.to[1] - g.from[1]) < size * 0.02 && g.from[0] > line.x - size * 0.3 && g.from[0] < line.x + line.width + size * 0.1).sort((a, b) => a.from[0] - b.from[0]);
+    const starts = [];
+    let end = null, cut = true;
+    for (const g of mine) {
+      if (g.space) { cut = true; continue; }
+      if (cut || end === null || g.from[0] - end > size * 0.15) starts.push(g.from[0]);
+      cut = false; end = end === null ? g.to[0] : Math.max(end, g.to[0]);
+    }
+    if (starts.length !== t.split(' ').length || Math.abs(starts[0] - line.x) > size * 0.3) return null;
+    return starts.map((x) => Math.round((x - line.x) * 1000) / 1000);
+  }
+  // Widths of text as the edit box sets it (in points), and of its space.
+  function measurer(item) {
+    const face = FACES[item.font] || FACES.sans, own = ownOf(item);
+    const probe = el('span', { 'aria-hidden': 'true', class: own ? 'pe-own' : '' });
+    Object.assign(probe.style, { position: 'absolute', left: '-9999px', top: '0', visibility: 'hidden', whiteSpace: 'pre', fontSize: '100px', fontFamily: (own ? '"' + own.family + '", ' : '') + '"' + face.css + '", ' + face.generic, fontWeight: item.bold ? '700' : '400', fontStyle: item.italic ? 'italic' : 'normal', letterSpacing: own && item.track ? item.track + 'em' : '', wordSpacing: own?.gap ? own.gap + 'em' : '' });
+    document.body.append(probe);
+    const width = (t) => { probe.textContent = t; return probe.getBoundingClientRect().width / 100 * item.size; };
+    return { width, space: width('a a') - width('aa'), done: () => probe.remove() };
+  }
+  // Pins the lines of a paragraph just opened, from the first, while each can be fitted to its own width.
+  async function pinLines(block, item, placed) {
+    const node = nodeOf(item.id), lines = block.lines.map((l) => l.text.trim());
+    if (!node || item.text !== joinLines(lines) || item.pins) return;
+    const M = measurer(item), right = block.x + block.width, many = lines.length > 1, pins = [];
+    // The strip of the page each line owns: from half-way between it and the line above to half-way to the line below.
+    const all = block.lines, edge = (a, b) => ((all[a].y + all[a].size * 0.3) + (all[b].y - all[b].size * 0.9)) / 2;
+    const stripOf = (k) => [k ? edge(k - 1, k) : all[0].y - all[0].size * 0.98, k < all.length - 1 ? edge(k, k + 1) : all[k].y + all[0].size * 0.32];
+    for (const [k, l] of block.lines.entries()) {
+      const t = lines[k], n = (t.match(/ /g) || []).length, nat = M.width(t), share = n ? (l.width - nat) / n / M.space : 0;
+      // A look-alike font that runs wide, or a table row read as a paragraph: this line and the rest flow. A line in the
+      // file's own font whose words' places were read may be stretched further (TeX stretches loose lines, and more after a sentence).
+      const at = wordStarts(l, placed), sure = at && ownOf(item);
+      if (!t || !(M.space > 0) || share < -(sure ? PIN_TIGHT : PIN_NARROW) || share > (sure ? PIN_LOOSE : PIN_WIDE) || (!n && Math.abs(l.width - nat) > M.space * PIN_NARROW)) break;
+      // A line that held tighter or looser than the usual limits may stay that way when it is changed.
+      // The last piece of a split line ends where the line ends: it grows and shrinks to the left, as far as the piece before it.
+      const flush = !many && block.flush && Number.isFinite(block.floor);
+      pins.push({ t, t0: t, dx: l.x - block.x, w: l.width, room: flush ? right - block.floor : (many ? right : Math.max(right, block.edge)) - l.x + 0.5, ...(flush ? { flush: true } : {}), ws: n ? (l.width - nat) / n / item.size : 0, ...(share < -PIN_NARROW ? { narrow: -share } : {}), ...(share > PIN_WIDE ? { loose: share } : {}), ...(at ? { at } : {}), ...(k === lines.length - 1 ? { last: true } : {}), strip: stripOf(k) });
+    }
+    M.done();
+    if (!pins.length) return;
+    const rest = lines.slice(pins.length);
+    Object.assign(item, { pins, tail: rest.length ? joinLines(rest) : '' }, rest.length ? { tailDx: block.lines[pins.length].x - block.x } : {});
+    item.keep0 = keepKey(item);
+    const typing = document.activeElement === node;
+    fillText(node, item);
+    if (typing) caretAt(node, item, item.pins.length + (item.tail ? 1 : 0) - 1, Infinity);
+  }
+  // The edit box's contents: one block per pinned line, then the tail; or plain text when nothing is pinned.
+  function fillText(node, item) {
+    if (!item.pins?.length) { boxes.delete(node); node.textContent = item.text; return; }
+    const els = item.pins.map((pin) => el('div', { class: 'pe-pin' }, pin.t));
+    const tail = item.tail ? el('div', { class: 'pe-tail' }, item.tail) : null;
+    node.replaceChildren(...els, ...(tail ? [tail] : []));
+    boxes.set(node, { els, tail });
+    layPins(node, item);
+  }
+  function layPins(node, item) {
+    const box = boxes.get(node);
+    if (box && item.pins) {
+      const gap = ownOf(item)?.gap || 0, kept = keptPins(item);
+      box.els.forEach((d, k) => { const pin = item.pins[k]; if (!pin) return; d.style.marginLeft = px(pin.dx); d.style.wordSpacing = (gap + (pin.ws || 0)) + 'em'; d.classList.toggle('pe-kept', !!kept[k]); });
+      if (box.tail) box.tail.style.marginLeft = px(item.tailDx || 0);
+    }
+    // The cover under the paragraph leaves the kept lines open.
+    const cover = item.group && S.items.find((i) => i.type === 'whiteout' && i.group === item.group), under = cover && nodeOf(cover.id);
+    if (under) place(under, cover);
+  }
+  // A pinned line nobody changed is left in the file as it is: not covered, not taken out and not written again, so
+  // whatever it holds (italics, a formula, a link, its exact spacing) stays. It shows through the edit box, whose own
+  // letters for that line are not painted. That holds while the paragraph is where it was and looks as it did.
+  const keepKey = (item) => JSON.stringify([item.x, item.y, item.size, item.font, !!item.bold, !!item.italic, item.color, item.lead, !!item.useOwn]);
+  const keptPins = (item) => item?.pins?.length && item.keep0 && item.keep0 === keepKey(item) ? item.pins.map((pin) => Array.isArray(pin.strip) && pin.t.replace(/\s+$/, '') === pin.t0) : [];
+  // The parts of a changed paragraph's cover that are painted, top and bottom in the base frame: all of it but the kept lines' strips. null: the whole cover.
+  function coverRows(cover) {
+    const t = cover.group && S.items.find((i) => i.type === 'text' && i.group === cover.group), kept = keptPins(t);
+    if (!kept.some(Boolean)) return null;
+    const top = cover.y, bottom = cover.y + Math.max(1, cover.h + shrinkOf(cover)), rows = [];
+    let from = top;
+    t.pins.forEach((pin, k) => {
+      if (!kept[k]) return;
+      const a = Math.max(top, Math.min(bottom, pin.strip[0])), b = Math.max(top, Math.min(bottom, pin.strip[1]));
+      if (a - from > 0.05) rows.push([from, a]);
+      from = Math.max(from, b);
+    });
+    if (bottom - from > 0.05) rows.push([from, bottom]);
+    return rows;
+  }
+  // Everything back to one wrapping text: for changes to the box as a whole.
+  function dropPins(item) {
+    if (!item?.pins) return;
+    delete item.pins; delete item.tail; delete item.tailDx;
+    const node = nodeOf(item.id);
+    if (node) { fillText(node, item); layPins(node, item); }
+  }
+  const blockText = (b) => { let t = ''; const walk = (n) => { for (const c of n.childNodes) { if (c.nodeType === 3) t += c.nodeValue; else if (c.nodeName === 'BR') t += '\n'; else walk(c); } }; walk(b); return t; };
+  const wholeText = (item) => joinLines([...item.pins.map((pin) => pin.t), ...(item.tail ? [item.tail] : [])]);
+  // Puts the caret in block k (a pinned line, or the tail after them) at offset `at`.
+  function caretAt(node, item, k, at) {
+    const box = boxes.get(node), b = box ? (box.els[k] || box.tail || box.els[box.els.length - 1]) : node;
+    if (!b) return;
+    const range = document.createRange(), t = b.firstChild;
+    if (t && t.nodeType === 3) range.setStart(t, Math.max(0, Math.min(t.nodeValue.length, at))); else { range.selectNodeContents(b); range.collapse(at <= 0); }
+    range.collapse(true);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+  }
+  // After each change in a box with pinned lines: the line typed in is looked at, and it, or a line the browser
+  // merged or split, and everything after it re-wraps as the tail when it no longer holds.
+  function syncPins(item, node) {
+    const box = boxes.get(node);
+    if (!box || !item.pins?.length) { delete item.pins; delete item.tail; delete item.tailDx; boxes.delete(node); item.text = node.innerText.replace(/\n$/, ''); return; }
+    const m = item.pins.length, expected = [...box.els, ...(box.tail ? [box.tail] : [])];
+    const kids = [...node.childNodes].filter((c) => !(c.nodeType === 3 && !c.nodeValue));
+    const plain = (d) => [...d.childNodes].every((c) => c.nodeType === 3) && !d.textContent.includes('\n');
+    let cut = -1;
+    for (let k = 0; k < Math.max(kids.length, expected.length); k++) if (kids[k] !== expected[k] || (k < m && !plain(kids[k]))) { cut = Math.min(k, m); break; }
+    if (cut >= 0) { if (cut > 0 && box.els[cut - 1].textContent !== item.pins[cut - 1].t) cut--; }
+    else {
+      if (box.tail) item.tail = blockText(box.tail);
+      const k = item.pins.findIndex((pin, i) => box.els[i].textContent !== pin.t);
+      if (k >= 0) { item.pins[k].t = box.els[k].textContent; if (!holds(item, k)) cut = k; else { layPins(node, item); if (unsettled && unsettled.pin !== item.pins[k]) settleLine(); unsettled = item.pins?.[k] ? { item, node, pin: item.pins[k] } : null; } }
+    }
+    if (cut >= 0) rewrap(item, node, cut, kids);
+    item.text = item.pins ? wholeText(item) : node.innerText.replace(/\n$/, '');
+  }
+  // Whether pinned line k still holds after a change, refitting its gaps when it does. While the caret is in the
+  // line only a line that has grown too long gives way; once the caret leaves it (`settleLine`), a line that is now
+  // so short that the next word fits behind it, or whose justified gaps would be too wide, gives way too.
+  // (A word typed over letter by letter is shorter for a moment: the paragraph must not re-wrap on its first letter.)
+  function holds(item, k, settle = false) {
+    const pin = item.pins[k], t = pin.t;
+    if (!t.trim()) return false;
+    const M = measurer(item), n = (t.match(/ /g) || []).length, nat = M.width(t), sp = M.space, size = item.size, full = item.justify && !pin.last;
+    let ok = nat - (pin.narrow || PIN_NARROW) * n * sp <= pin.room;
+    if (ok && settle) {
+      const next = (item.pins[k + 1] ? item.pins[k + 1].t : item.tail || '').trimStart().split(/[ \n]/)[0];
+      const gap = full ? sp : sp + (pin.ws || 0) * size, line = full ? nat : nat + n * (pin.ws || 0) * size;
+      if (next && !/-$/.test(t) && line + gap + M.width(next) <= pin.room) ok = false;
+      if (full && n && (pin.w - nat) / n / sp > (pin.loose || PIN_WIDE)) ok = false;
+    }
+    if (ok && n) {
+      if (full) pin.ws = (pin.w - nat) / n / size;
+      else if (nat + n * pin.ws * size > pin.room) pin.ws = (pin.room - nat) / n / size;
+    }
+    if (ok) pin.width = n ? nat + n * pin.ws * size : nat;
+    if (ok && pin.flush) pin.dx = pin.w - pin.width;
+    M.done();
+    return ok;
+  }
+  // The line last typed in is looked at again once the caret has left it.
+  let unsettled = null;
+  function settleLine() {
+    const u = unsettled;
+    unsettled = null;
+    if (!u || !u.node.isConnected || !u.item.pins || find(u.item.id) !== u.item) return;
+    const { item, node } = u, box = boxes.get(node), k = item.pins.findIndex((pin) => pin === u.pin);
+    if (!box || k < 0 || holds(item, k, true)) { layPins(node, item); return; }
+    rewrap(item, node, k, [...node.childNodes].filter((c) => !(c.nodeType === 3 && !c.nodeValue)));
+    item.text = item.pins ? wholeText(item) : node.innerText.replace(/\n$/, '');
+    if (item.band) reflow(item.page);
+  }
+  const onSelection = () => {
+    if (!work.isConnected) { document.removeEventListener('selectionchange', onSelection); return; }
+    if (!unsettled) return;
+    const sel = getSelection(), el0 = boxes.get(unsettled.node)?.els[unsettled.item.pins?.indexOf(unsettled.pin)];
+    if (!el0 || !sel.rangeCount || !el0.contains(sel.focusNode)) settleLine();
+  };
+  document.addEventListener('selectionchange', onSelection);
+  // Pinned lines from `cut` on, and the tail, become one wrapping tail; the caret stays where it was.
+  function rewrap(item, node, cut, kids) {
+    const box = boxes.get(node), sel = getSelection(), focus = sel.rangeCount ? [sel.focusNode, sel.focusOffset] : [null, 0];
+    // The text of everything from the cut on, in pieces: our blocks join like lines, blocks the browser made (Enter) as new lines.
+    const pieces = [];
+    let caret = null;
+    const start = kids.findIndex((c) => c === box.els[cut]);
+    const from = start >= 0 ? start : cut;
+    for (const [i, kid] of kids.entries()) {
+      if (i < from) { if (focus[0] && (kid === focus[0] || kid.contains(focus[0]))) caret = { pin: i }; continue; }
+      if (kid.nodeType === 1 || !pieces.length) pieces.push({ text: '', join: !pieces.length ? '' : box.els.includes(kid) || kid === box.tail ? 'line' : 'nl' });
+      const piece = pieces[pieces.length - 1];
+      if (focus[0] === node && focus[1] === i) caret = { piece: pieces.length - 1, at: piece.text.length };
+      const walk = (n) => {
+        if (n.nodeType === 3) { if (n === focus[0]) caret = { piece: pieces.length - 1, at: piece.text.length + focus[1] }; piece.text += n.nodeValue; return; }
+        if (n.nodeName === 'BR') { piece.text += '\n'; return; }
+        n.childNodes.forEach((c, j) => { if (n === focus[0] && focus[1] === j) caret = { piece: pieces.length - 1, at: piece.text.length }; walk(c); });
+        if (n === focus[0] && focus[1] >= n.childNodes.length) caret = { piece: pieces.length - 1, at: piece.text.length };
+      };
+      walk(kid);
+    }
+    let tail = '', at = null;
+    pieces.forEach((q, i) => {
+      if (i && q.join === 'line' && /[a-z]-$/.test(tail) && /^[a-z]/.test(q.text)) tail = tail.slice(0, -1);
+      else if (i) tail += q.join === 'line' ? ' ' : '\n';
+      if (caret?.piece === i) at = Math.min(tail.length + caret.at, tail.length + q.text.length);
+      tail += q.text;
+    });
+    const caretPin = caret && caret.pin !== undefined ? caret.pin : -1, offset = caretPin >= 0 ? sel.focusOffset : 0;
+    const was = item.pins;
+    if (cut === 0) { delete item.pins; delete item.tail; delete item.tailDx; item.text = tail; }
+    else { item.pins = was.slice(0, cut).map((pin, k) => ({ ...pin, t: box.els[k].textContent })); item.tail = tail; item.tailDx = was[cut]?.dx ?? item.tailDx ?? 0; }
+    fillText(node, item);
+    if (document.activeElement !== node) return;
+    if (!item.pins) { const t = node.firstChild; if (t && at !== null) { const r = document.createRange(); r.setStart(t, Math.min(at, t.nodeValue.length)); r.collapse(true); sel.removeAllRanges(); sel.addRange(r); } return; }
+    if (caretPin >= 0 && caretPin < cut) caretAt(node, item, caretPin, offset);
+    else caretAt(node, item, item.pins.length, at ?? 0);
+  }
+  // The box's text as `item.text` has it, and where each of its letters is in the box (for links).
+  function textMap(node, item) {
+    const box = item?.pins?.length ? boxes.get(node) : null, segs = [];
+    let all = '';
+    (box ? [...box.els, ...(box.tail ? [box.tail] : [])] : [node]).forEach((b, k) => {
+      const texts = [], walker = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+      for (let t = walker.nextNode(); t; t = walker.nextNode()) texts.push(t);
+      const value = texts.map((t) => t.nodeValue).join('');
+      if (k) { if (/[a-z]-$/.test(all) && /^[a-z]/.test(value)) all = all.slice(0, -1); else all += ' '; }
+      for (const t of texts) { segs.push({ node: t, at: all.length }); all += t.nodeValue; }
+    });
+    const spot = (i) => { const t = segs.findLast((x) => x.at <= i) || segs[0]; return [t.node, Math.max(0, Math.min(t.node.nodeValue.length, i - t.at))]; };
+    return { all, spot, empty: !segs.length };
+  }
+
   // ---------- Links on a changed paragraph ----------
   // Each link on the paragraph remembers its Rect in the file and the words
   // under it (which occurrence of them in the paragraph). When the lines are
@@ -751,15 +1057,12 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   function measureLinks(item, node) {
     const p = pageOf(item.page);
     if (!p || !node.isConnected) return;
-    const texts = [], walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-    let all = '';
-    for (let t = walker.nextNode(); t; t = walker.nextNode()) { texts.push({ node: t, at: all.length }); all += t.nodeValue; }
-    const spot = (i) => { const t = texts.findLast((x) => x.at <= i) || texts[0]; return [t.node, Math.min(t.node.nodeValue.length, i - t.at)]; };
+    const { all, spot, empty } = textMap(node, item);
     const box = node.getBoundingClientRect(), z = S.zoom, turn = (p.turn || 0) % 360;
     // A point on screen in the item's own frame, whichever way its page is turned.
     const local = (X, Y) => turn === 90 ? [(Y - box.top) / z, (box.right - X) / z] : turn === 180 ? [(box.right - X) / z, (box.bottom - Y) / z] : turn === 270 ? [(box.bottom - Y) / z, (X - box.left) / z] : [(X - box.left) / z, (Y - box.top) / z];
     for (const l of item.links) {
-      const at = []; for (let i = all.indexOf(l.words); i >= 0 && texts.length; i = all.indexOf(l.words, i + 1)) at.push(i);
+      const at = []; for (let i = all.indexOf(l.words); i >= 0 && !empty; i = all.indexOf(l.words, i + 1)) at.push(i);
       if (!at.length) { l.at = null; continue; }
       const start = at[Math.min(l.nth, at.length - 1)], range = document.createRange();
       range.setStart(...spot(start)); range.setEnd(...spot(start + l.words.length));
@@ -775,7 +1078,20 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   // The height of a text box in the base frame, whichever way its page is turned.
   const heightOf = (node, key) => { const r = node.getBoundingClientRect(), p = pageOf(key); return (p && p.turn % 180 ? r.width : r.height) / S.zoom; };
   // The lines a wrapped text box shows, read from the browser's own layout so the saved file breaks in the same places.
-  function shownLines(node, p) {
+  function shownLines(node, p, item = null) {
+    // Pinned lines one each, with their offset and width (and their words' places while a line is as it was), then the tail's lines.
+    const box = item?.pins?.length ? boxes.get(node) : null;
+    if (box) {
+      const lines = [], ends = [], pinned = [], kept = keptPins(item);
+      item.pins.forEach((pin, k) => {
+        const t = (box.els[k]?.textContent ?? pin.t).replace(/\s+$/, ''), same = t === pin.t0;
+        lines.push(t); ends.push(false);
+        pinned.push({ dx: pin.dx, w: same ? pin.w : pin.width ?? pin.w, ...(same && pin.at ? { at: pin.at } : {}), ...(same && kept[k] ? { keep: true } : {}) });
+      });
+      if (box.tail) { const rest = shownLines(box.tail, p); lines.push(...rest.lines); ends.push(...rest.ends); }
+      else ends[ends.length - 1] = true;
+      return { lines, ends, pinned, tailDx: item.tailDx || 0 };
+    }
     const out = [], ends = [];
     const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
@@ -969,7 +1285,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
   function shrinkToFit(p) {
     remember();
     const grown = editsOn(p.key).filter((e) => deltaOf(e) > 0);
-    for (const e of grown) e.size0 ??= e.size;
+    for (const e of grown) { e.size0 ??= e.size; dropPins(e); }
     for (let guard = 0; guard < 400 && overflowOf(p); guard++) {
       const can = grown.filter((e) => e.size > e.size0 * 0.7 + 0.01);
       if (!can.length) break;
@@ -1172,7 +1488,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     const chosen = find(S.selected);
     // "From the file" puts the paragraph back in the file's own font, in its own style and with the stand-in it was measured with.
     if (key === 'font' && value === 'own') {
-      if (chosen?.ownFont && S.own.has(chosen.ownFont)) { remember(); Object.assign(chosen, { useOwn: true, font: chosen.font0 || chosen.font, bold: chosen.bold0, italic: chosen.italic0 }); mount(chosen); if (chosen.band) reflow(chosen.page); say(fontLine(chosen)); }
+      if (chosen?.ownFont && S.own.has(chosen.ownFont)) { remember(); dropPins(chosen); Object.assign(chosen, { useOwn: true, font: chosen.font0 || chosen.font, bold: chosen.bold0, italic: chosen.italic0 }); mount(chosen); if (chosen.band) reflow(chosen.page); say(fontLine(chosen)); }
       syncProps();
       return;
     }
@@ -1181,7 +1497,7 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     if (key === 'font') await loadFace(value);
     const it = find(S.selected);
     const applies = it && (it.type === 'text' ? ['font', 'size', 'bold', 'italic', 'color'].includes(key) : it.type === 'table' ? ['stroke'].includes(key) : ['stroke', 'fill', 'thick'].includes(key) && !['image', 'whiteout', 'highlight'].includes(it.type));
-    if (applies) { remember(); if (key === 'fill' && !value) delete it.fill; else it[key] = value; mount(it); if (it.band) reflow(it.page); }
+    if (applies) { remember(); if (['font', 'size', 'bold', 'italic'].includes(key)) dropPins(it); if (key === 'fill' && !value) delete it.fill; else it[key] = value; mount(it); if (it.band) reflow(it.page); }
     if (applies && it.ownFont && ['font', 'bold', 'italic'].includes(key)) { delete it.lacking; say(fontLine(it)); sayLacking(it); }
     syncProps();
   }
@@ -1346,16 +1662,20 @@ export function pdfEditPage({ el, button, note, pickFile, onDrop }) {
     saveBtn.disabled = true; say('Writing the PDF…');
     try {
       const order = new Map(S.pages.map((p, i) => [p.key, i]));
-      const items = S.items.filter((i) => order.has(i.page)).map((i) => {
+      const items = S.items.filter((i) => order.has(i.page)).flatMap((i) => {
         const p = pageOf(i.page), out = { ...i, page: order.get(i.page) };
         if (i.type === 'image') { const b = S.blobs.get(i.blob); out.bytes = b.bytes; out.mime = b.mime; }
-        if (i.type === 'text' && i.wrap) { const n = nodeOf(i.id); if (n) Object.assign(out, shownLines(n, i.band ? p : null)); }
+        if (i.type === 'text' && i.wrap) { const n = nodeOf(i.id); if (n) Object.assign(out, shownLines(n, i.band ? p : null, i)); }
         // The file's own font is found on the page the paragraph came from; the engine gets the letters it may write with it.
         const own = ownOf(i);
         if (own) Object.assign(out, { own: { name: own.name, page: order.get(i.page), two: own.two, codes: Object.fromEntries(own.kept), kern: own.kern, ...(own.space ? { space: own.space } : {}) }, base: own.base });
-        delete out.ownFont; delete out.links; delete out.lacking;
+        delete out.ownFont; delete out.links; delete out.lacking; delete out.pins; delete out.tail; delete out.keep0;
+        if (!out.pinned) delete out.tailDx;
         if (i.band) {
           // Kept in the page's base frame: moved by the edits above, then turned with the page.
+          const rows = i.type === 'whiteout' ? coverRows(i) : null;
+          // A cover with kept lines is written as the strips between them.
+          if (rows) return rows.map(([a, b]) => turnItem({ ...out, y: a + dyOf(i), h: b - a }, p.turn, ...baseSize(p)));
           out.y = i.y + dyOf(i); if (i.type === 'whiteout') out.h = Math.max(1, i.h + shrinkOf(i));
           return turnItem(out, p.turn, ...baseSize(p));
         }

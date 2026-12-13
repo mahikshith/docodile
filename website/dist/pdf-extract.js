@@ -35,7 +35,9 @@ export function imageBox(ctm) {
 // Follows the graphics and text state through an operator list. Returns where
 // every "show text" starts and ends on the page (with its colour and render
 // mode) and where every picture is painted. `base` is the viewport transform.
-export function walkOps({ fnArray, argsArray }, OPS, base, fontOf = () => null) {
+// With `placed` (an array), every glyph's advance on the page is added to it:
+// { from: [x, y], to: [x, y], size, space }.
+export function walkOps({ fnArray, argsArray }, OPS, base, fontOf = () => null, placed = null) {
   const shows = [], images = [], paths = [], glyphs = [];
   const I = [1, 0, 0, 1, 0, 0];
   let pending = [];
@@ -84,7 +86,11 @@ export function walkOps({ fnArray, argsArray }, OPS, base, fontOf = () => null) 
         for (const glyph of a[0] || []) {
           if (glyph && typeof glyph.unicode === 'string') glyphs.push(glyph.unicode);
           if (typeof glyph === 'number') advance += (vertical ? 1 : -1) * glyph * s.size / 1000;
-          else if (glyph && !vertical) advance += (glyph.width || 0) * unit + ((glyph.isSpace ? s.ws : 0) + s.cs) * s.dir;
+          else if (glyph && !vertical) {
+            const w = (glyph.width || 0) * unit;
+            if (placed) placed.push({ from: at(m, s.x + advance * s.hs, s.y + s.rise), to: at(m, s.x + (advance + w) * s.hs, s.y + s.rise), size: s.size * Math.hypot(m[2], m[3]), space: !!glyph.isSpace || (typeof glyph.unicode === 'string' && !!glyph.unicode && !glyph.unicode.trim()) });
+            advance += w + ((glyph.isSpace ? s.ws : 0) + s.cs) * s.dir;
+          }
         }
         const [x0, y0] = at(m, s.x, s.y + s.rise), [x1, y1] = vertical ? [x0, y0] : at(m, s.x + advance * s.hs, s.y + s.rise);
         shows.push({ k: k++, x0, y0, x1, y1, mode: s.mode, color: (s.mode & 3) === 1 ? s.stroke : s.fill, spacing: s.cs * s.hs * Math.hypot(m[0], m[1]) });

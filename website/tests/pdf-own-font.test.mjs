@@ -52,7 +52,7 @@ function boxes(bytes) {
   const dir = mkdtempSync(join(tmpdir(), 'own-'));
   try {
     writeFileSync(join(dir, 'a.pdf'), bytes);
-    return [...execFileSync('pdftotext', ['-bbox', join(dir, 'a.pdf'), '-']).toString().matchAll(/<word xMin="([\d.]+)" yMin="[\d.]+" xMax="([\d.]+)" yMax="[\d.]+">([^<]*)<\/word>/g)].map((m) => ({ text: m[3], x0: +m[1], x1: +m[2] }));
+    return [...execFileSync('pdftotext', ['-bbox', join(dir, 'a.pdf'), '-']).toString().matchAll(/<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="[\d.]+">([^<]*)<\/word>/g)].map((m) => ({ text: m[4], x0: +m[1], x1: +m[3], y0: +m[2] }));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 function pdffonts(bytes) {
@@ -347,4 +347,85 @@ test('a page with a changed paragraph and no link items leaves its links exactly
     { type: 'text', page: 0, x: 20, y: 40, text: 'Read the manual first', size: 12, font: 'sans', w: 260 },
   ]);
   assert.deepEqual(linksOn(await PDFDocument.load(out, { updateMetadata: false })), before);
+});
+
+// Pinned lines: a line the person did not re-wrap is drawn at its own offset,
+// its gaps fitted so it ends where it ended, or each word where it was.
+test('a pinned line starts at its offset and ends at its width, with own-font and stand-in runs, wider and narrower gaps', { skip: !poppler }, async () => {
+  const bytes = await type0();
+  const own = await ownOf(bytes, 'Hello'), l = await lineOf(bytes, 'Hello'), size = l.size, k = size / 1000;
+  const ownW = (s) => Array.from(s).reduce((sum, ch) => sum + own.codes[ch][1], 0) * k;
+  const scratch = await PDFDocument.create({ updateMetadata: false }), times = await scratch.embedFont(StandardFonts.TimesRoman);
+  // Line 0 holds a stand-in letter (Q): words "Hello", "Qband", "world".
+  const words0 = ownW('Hello') + times.widthOfTextAtSize('Q', size) + ownW('band') + ownW('world');
+  const words1 = ownW('band') + ownW('Hello');
+  const space = own.codes[' '][1] * k;
+  const x = l.x, wide = words0 + 2 * space + 30, tight = words1 + space * 0.6;
+  const lines = ['Hello Qband world', 'band Hello', 'Hello band', 'world band'];
+  const at = [0, 61.25];
+  const items = (await swap(bytes, lines.join(' '), own)).map((i) => i.type === 'text' ? { ...i, lines, ends: [false, false, false, true], pinned: [{ dx: 7, w: wide }, { dx: 0, w: tight }, { dx: 3, w: 999, at }, null], tailDx: 12, justify: true, lead: 1.4 } : i);
+  const report = {};
+  const out = await applyEdits([bytes], [{ index: 0 }], items, { report, libs: nodeLibs });
+  assert.equal(report.own, 1);
+  const found = boxes(out).sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0), word = (t, n = 0) => found.filter((b) => b.text === t)[n];
+  // Line 0: wider gaps (a positive share); starts 7 in, ends exactly `wide` later.
+  assert.ok(Math.abs(word('Hello').x0 - (x + 7)) < 0.05, word('Hello').x0 + ' vs ' + (x + 7));
+  assert.ok(Math.abs(word('world').x1 - (x + 7 + wide)) < 0.1, word('world').x1 + ' vs ' + (x + 7 + wide));
+  // Line 1: gaps narrower than the space (a negative share), even though the item is justified to 260.
+  assert.ok(Math.abs(word('band', 0).x0 - x) < 0.05);
+  assert.ok(Math.abs(word('Hello', 1).x1 - (x + tight)) < 0.1, word('Hello', 1).x1 + ' vs ' + (x + tight));
+  // Line 2: each word where it was.
+  assert.ok(Math.abs(word('Hello', 2).x0 - (x + 3)) < 0.05);
+  assert.ok(Math.abs(word('band', 1).x0 - (x + 3 + at[1])) < 0.05, word('band', 1).x0 + ' vs ' + (x + 3 + at[1]));
+  // Line 3, the tail's last line: at the tail's indent, not stretched.
+  assert.ok(Math.abs(word('world', 1).x0 - (x + 12)) < 0.05, word('world', 1).x0);
+  assert.ok(Math.abs(word('band', 2).x0 - (x + 12 + ownW('world') + space)) < 0.1);
+});
+
+test('a pinned line in a look-alike face lands and ends the same way', { skip: !poppler }, async () => {
+  const doc = await PDFDocument.create({ updateMetadata: false });
+  doc.addPage([400, 200]);
+  const bytes = await doc.save();
+  const helv = await doc.embedFont(StandardFonts.Helvetica), size = 11, w = (s) => helv.widthOfTextAtSize(s, size);
+  const lines = ['one two three four', 'five six seven'];
+  const natural0 = w('one') + w('two') + w('three') + w('four'), natural1 = w('five') + w('six') + w('seven');
+  const wide = natural0 + 3 * w(' ') * 1.5, tight = natural1 + 2 * w(' ') * 0.8;
+  const out = await applyEdits([bytes], [{ index: 0 }], [{ type: 'text', page: 0, x: 40, y: 40, text: lines.join(' '), lines, ends: [false, true], size, font: 'sans', w: 300, wrap: true, pinned: [{ dx: 14.5, w: wide }, { dx: 0, w: tight }] }], { libs: nodeLibs });
+  const found = boxes(out), word = (t) => found.find((b) => b.text === t);
+  // (Poppler measures the standard Helvetica with its own stand-in, so a word's start is compared, not its end.)
+  assert.ok(Math.abs(word('one').x0 - 54.5) < 0.05, word('one').x0);
+  assert.ok(Math.abs(word('four').x0 - (54.5 + wide - w('four'))) < 0.1, word('four').x0 + ' vs ' + (54.5 + wide - w('four')));
+  assert.ok(Math.abs(word('three').x0 - (54.5 + w('one') + w('two') + 2 * (wide - natural0) / 3)) < 0.1);
+  assert.ok(Math.abs(word('five').x0 - 40) < 0.05);
+  assert.ok(Math.abs(word('seven').x0 - (40 + tight - w('seven'))) < 0.1, word('seven').x0 + ' vs ' + (40 + tight - w('seven')));
+  assert.ok(Math.abs(word('six').x0 - (40 + w('five') + (tight - natural1) / 2)) < 0.1);
+});
+
+// A kept line: one the person left alone. Its place is not covered, so it is
+// still in the file, and it is not written again.
+test('a pinned line marked keep is not written, the lines around it are, and no font comes in for it', { skip: !poppler }, async () => {
+  const doc = await PDFDocument.create({ updateMetadata: false });
+  doc.addPage([400, 200]);
+  const bytes = await doc.save();
+  const lines = ['one two three', 'KEPT lïne ♞', 'five six'];
+  const report = {};
+  const out = await applyEdits([bytes], [{ index: 0 }], [{ type: 'text', page: 0, x: 40, y: 40, text: lines.join(' '), lines, ends: [false, false, true], size: 11, font: 'sans', w: 300, wrap: true, pinned: [{ dx: 0, w: 80 }, { dx: 0, w: 80, keep: true }, { dx: 5, w: 60 }] }], { libs: nodeLibs, report });
+  const found = boxes(out).map((b) => b.text);
+  assert.deepEqual(found.sort(), ['five', 'one', 'six', 'three', 'two']);
+  // Lines 0 and 2 stay on their own rows: the kept line's row is left empty, not closed up.
+  const ys = [...new Set(boxes(out).map((b) => Math.round(b.y0)))].sort((a, b) => a - b);
+  assert.equal(ys.length, 2);
+  assert.ok(Math.abs((ys[1] - ys[0]) - 2 * 11 * 1.2) < 1.5, 'two line heights apart: ' + ys.join(', '));
+  // The kept line's letters (ï, ♞) would have needed the full face; without them the standard one is enough.
+  const fonts = execFileSync('pdffonts', ['-'], { input: Buffer.from(out) }).toString();
+  assert.ok(!/TrueType|CID/.test(fonts), fonts);
+});
+
+test('a paragraph whose every line is kept writes nothing at all', { skip: !poppler }, async () => {
+  const doc = await PDFDocument.create({ updateMetadata: false });
+  doc.addPage([400, 200]);
+  const bytes = await doc.save();
+  const out = await applyEdits([bytes], [{ index: 0 }], [{ type: 'text', page: 0, x: 40, y: 40, text: 'one two', lines: ['one', 'two'], ends: [false, true], size: 11, font: 'sans', w: 300, wrap: true, pinned: [{ dx: 0, w: 20, keep: true }, { dx: 0, w: 20, keep: true }] }], { libs: nodeLibs });
+  assert.deepEqual(boxes(out), []);
+  assert.equal(execFileSync('pdffonts', ['-'], { input: Buffer.from(out) }).toString().split('\n').slice(2).filter((l) => l.trim()).length, 0);
 });

@@ -67,7 +67,8 @@ export function ownTable(font) {
   const map = font.toUnicode._map || font.toUnicode;
   const plain = typeof map.firstChar === 'number' && typeof map.lastChar === 'number' && !font.toUnicode._map;
   // Some producers map the space to several white-space characters (Word: tab, return, space); that is a space.
-  const unicodeOf = (code) => { const u = plain ? (code >= map.firstChar && code <= map.lastChar ? String.fromCharCode(code) : undefined) : map[code]; return typeof u === 'string' && u.length > 1 && !u.trim() ? ' ' : u; };
+  // Word also maps its hyphen to hyphen, soft hyphen and hyphen at once; that is a hyphen.
+  const unicodeOf = (code) => { const u = plain ? (code >= map.firstChar && code <= map.lastChar ? String.fromCharCode(code) : undefined) : map[code]; return typeof u === 'string' && u.length > 1 && !u.trim() ? ' ' : typeof u === 'string' && /^(?:[-\u2010\u2011]?\u00AD[\u2010\u2011-]|-[\u2010\u2011])$/.test(u) ? '-' : u; };
   const codes = new Map();
   const list = Object.keys(font.toFontChar).map(Number).filter((c) => Number.isInteger(c) && c >= 0 && c < (two ? 65536 : 256)).sort((a, b) => a - b);
   // pdf.js keeps no glyph for an empty outline, so the space has no entry there; it needs none.
@@ -213,6 +214,10 @@ export function turnItem(item, turn, width, height) {
 // baseline sits in a line, as the browser measured it for that font. A `link`
 // item ({ page, from: [x0, y0, x1, y1], x, y, w, h } or `drop`) moves the link
 // annotation whose Rect is `from` onto the box, or takes it away.
+// A text item's `pinned[k]` ({ dx, w, at, keep }) draws line k at x + dx with its
+// gaps fitted so it is w wide (or each word at x + dx + at[i]); lines without
+// one (the tail) start at x + `tailDx` when `pinned` is given. A line with
+// `keep` is not written at all: the caller left it uncovered in the file.
 export function applyEdits(sources, pages, items = [], options = {}) {
   const report = options.report || (options.report = {}), kinds = {};
   for (const item of items) kinds[item.type] = (kinds[item.type] || 0) + 1;
@@ -473,10 +478,11 @@ async function writeEdits(sources, pages, items = [], options = {}) {
         const advance = (ch) => has(codes, ch) ? codes[ch][1] : gap;
         const kernOf = (a, b) => { const k = has(kern, a + b) ? Number(kern[a + b]) : 0; return Number.isFinite(k) ? k : 0; };
         // A soft hyphen shows only where the browser broke the line at it.
-        const raw = (item.lines || text.split('\n')).map((line) => line.replace(/[\t\r]/g, ' ').replace(/\u00AD+$/, '-').replace(/\u00AD/g, ''));
+        // A line marked `keep` is still in the file as it was (its place was not covered), so it is not written again.
+        const raw = (item.lines || text.split('\n')).map((line, k) => Array.isArray(item.pinned) && item.pinned[k]?.keep === true ? '' : line.replace(/[\t\r]/g, ' ').replace(/\u00AD+$/, '-').replace(/\u00AD/g, ''));
         const others = Array.from(raw.join('')).filter((ch) => !isOwn(ch));
         // Only spaces left over: they are measured with the stand-in face, which is then not put in the file.
-        const { font, standard } = !others.length ? { font: null, standard: true } : await fontFor(item, !!own && !others.some((ch) => ch.trim()));
+        const { font, standard } = !others.length ? { font: null, standard: true } : await fontFor({ ...item, text: raw.join(' ') }, !!own && !others.some((ch) => ch.trim()));
         const face = FACES[item.font] || FACES.sans, base = own && Number.isFinite(item.base) ? item.base : face.base;
         const color = rgb(...hex(item.color));
         // Letters the stand-in has no shape for are left out rather than written as boxes.
@@ -510,15 +516,29 @@ async function writeEdits(sources, pages, items = [], options = {}) {
           const w = widthOf(line);
           // The baseline sits where the browser puts it: the font's own place in a line, plus half of any extra line height.
           const at = Y(item.y + k * lead + size * (base + ((item.lead || LINE) - LINE) / 2));
+          const words = line.trim().split(/ +/);
+          // A pinned line (one the person did not re-wrap) stays where it was: at its own offset, its words where they were
+          // (`at`, while its text is as it was) or its gaps fitted so it is exactly `w` wide, whatever `justify` says.
+          const pin = Array.isArray(item.pinned) ? item.pinned[k] : null;
+          if (pin && Number.isFinite(pin.dx)) {
+            const x0 = item.x + pin.dx;
+            if (Array.isArray(pin.at) && pin.at.length === words.length && pin.at.every(Number.isFinite)) { words.forEach((word, i) => put(word, x0 + pin.at[i], at)); return; }
+            const gap = words.length > 1 && Number.isFinite(pin.w) && pin.w > 0 ? (pin.w - words.reduce((sum, word) => sum + widthOf(word), 0)) / (words.length - 1) : 0;
+            if (gap > 0) { let x = x0; for (const word of words) { put(word, x, at); x += widthOf(word) + gap; } return; }
+            put(line.trim(), x0, at);
+            return;
+          }
+          // Lines after the pinned ones (the tail) may start further in: a hanging indent.
+          const ox = Array.isArray(item.pinned) && Number.isFinite(item.tailDx) ? item.tailDx : 0, room = (item.w || 0) - ox;
           // A justified line is set word by word, the spare width shared between the gaps. A paragraph's last line is left as it is.
-          const words = line.trim().split(/ +/), spare = (item.w || 0) - widthOf(words.join(' '));
-          if (item.justify && item.w && k < lines.length - 1 && !item.ends?.[k] && words.length > 1 && spare > -size && spare < item.w * 0.4) {
+          const spare = room - widthOf(words.join(' '));
+          if (item.justify && item.w && k < lines.length - 1 && !item.ends?.[k] && words.length > 1 && spare > -size && spare < room * 0.4) {
             const gap = widthOf(' ') + spare / (words.length - 1);
-            let x = item.x;
+            let x = item.x + ox;
             for (const word of words) { put(word, x, at); x += widthOf(word) + gap; }
             return;
           }
-          const x = item.align === 'center' ? item.x + ((item.w || w) - w) / 2 : item.align === 'right' ? item.x + (item.w || w) - w : item.x;
+          const x = ox + (item.align === 'center' ? item.x + ((item.w ? room : w) - w) / 2 : item.align === 'right' ? item.x + (item.w ? room : w) - w : item.x);
           put(line, x, at);
         });
         if (turned) page.pushOperators(popGraphicsState());
