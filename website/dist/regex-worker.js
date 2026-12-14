@@ -9,5 +9,9 @@ self.onmessage = ({ data: { id, pattern, flags, text } }) => {
       if (matches.length >= 1000) break;
     }
     self.postMessage({ id, matches });
-  } catch (error) { self.postMessage({ id, error: error.message }); }
+  } catch (error) {
+    // The browser's message repeats the pattern; the status line (and so the site's log) gets only the reason.
+    const reason = /: ([^:]+)$/.exec(String(error.message))?.[1];
+    self.postMessage({ id, error: reason ? 'That pattern isn’t valid: ' + reason.charAt(0).toLowerCase() + reason.slice(1) + '.' : 'That pattern isn’t valid.' });
+  }
 };

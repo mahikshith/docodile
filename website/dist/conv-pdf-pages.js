@@ -870,7 +870,7 @@ export function tidyLabels(ranges, pageCount) {
   const byStart = new Map();
   for (const r of ranges) {
     const start = Math.max(0, Math.min(pageCount - 1, Math.floor(Number(r.start) || 0)));
-    byStart.set(start, { start, style: r.style in LABEL_STYLES ? r.style : 'D', prefix: String(r.prefix || '').slice(0, 40), first: Math.max(1, Math.floor(Number(r.first) || 1)) });
+    byStart.set(start, { start, style: Object.hasOwn(LABEL_STYLES, r.style ?? '') ? r.style : 'D', prefix: String(r.prefix || '').slice(0, 40), first: Math.max(1, Math.floor(Number(r.first) || 1)) });
   }
   if (!byStart.has(0)) byStart.set(0, { start: 0, style: 'D', prefix: '', first: 1 });
   return [...byStart.values()].sort((a, b) => a.start - b.start);

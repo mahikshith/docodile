@@ -70,7 +70,9 @@ function xmlToValue(source, Parser) {
   const doc = new Parser().parseFromString(source, 'application/xml');
   const error = doc.getElementsByTagName('parsererror')[0];
   const root = doc.documentElement;
-  if (error || !root || root.nodeName === 'parsererror') throw new Error('That isn’t valid XML' + (error ? ': ' + (error.textContent || '').trim().split('\n')[0] : '.'));
+  // Only where the problem is: the browser's own message quotes the file's tag names, and status lines go to the site's log.
+  const at = /line (\d+)(?: at column (\d+))?/i.exec(error?.textContent || '');
+  if (error || !root || root.nodeName === 'parsererror') throw new Error('That isn’t valid XML' + (at ? ' (line ' + at[1] + (at[2] ? ', column ' + at[2] : '') + ')' : '') + '.');
   return { [root.nodeName]: element(root) };
 }
 
@@ -82,7 +84,8 @@ function element(node) {
   for (const child of Array.from(node.childNodes || [])) {
     if (child.nodeType === 1) {
       const name = child.nodeName, value = element(child);
-      if (!Object.hasOwn(out, name)) out[name] = value;
+      // defineProperty, so an element called __proto__ is kept as data, not taken as the object's prototype.
+      if (!Object.hasOwn(out, name)) Object.defineProperty(out, name, { value, writable: true, enumerable: true, configurable: true });
       else { if (!lists.has(name)) { out[name] = [out[name]]; lists.add(name); } out[name].push(value); }
     } else if (child.nodeType === 3 || child.nodeType === 4) text += child.nodeValue;
   }

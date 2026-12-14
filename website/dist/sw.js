@@ -3,6 +3,7 @@
 // The site's own files are copied on the first visit; the big engines are
 // copied when a tool first uses them, or all at once from "Use offline".
 const SHELL = 'ww-site-', ENGINES = 'ww-engines';
+const NEXT = new URL('./next/', self.registration.scope).pathname;
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -30,6 +31,8 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || request.headers.has('range')) return;
   const url = new URL(request.url);
   if (url.origin !== location.origin || url.pathname.endsWith('/sw.js')) return;
+  // The redesign preview at ./next/ is a separate site with its own offline copy: leave it alone.
+  if (url.pathname.startsWith(NEXT)) return;
   event.respondWith(networkFirst(request, url));
 });
 
@@ -37,7 +40,10 @@ async function networkFirst(request, url) {
   const engine = url.pathname.includes('/vendor/');
   try {
     const response = await fetch(request);
-    if (response.ok && response.type === 'basic') {
+    // A page visit is kept as the offline homepage only when it is the homepage: a link straight to
+    // offline.json or a script must not replace it.
+    const home = request.mode !== 'navigate' || (/\/(index\.html)?$/.test(url.pathname) && /text\/html/.test(response.headers.get('content-type') || ''));
+    if (response.ok && response.type === 'basic' && home) {
       const copy = response.clone();
       const name = engine ? ENGINES : (await caches.keys()).filter((n) => n.startsWith(SHELL)).pop();
       if (name) caches.open(name).then((cache) => cache.put(request.mode === 'navigate' ? './' : request, copy)).catch(() => {});

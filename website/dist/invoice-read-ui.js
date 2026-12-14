@@ -199,7 +199,7 @@ export function invoiceReadPage({ el, button, note, onDrop }) {
   }
   async function saveCsv() {
     const { writeDelimited } = await import('./conv-data.js'), [flat] = invoiceBooks(results, 'flat');
-    saveBlob(new Blob(['﻿' + writeDelimited(flat.sheets[0].rows)], { type: 'text/csv' }), 'invoices-' + stamp() + '.csv');
+    saveBlob(new Blob(['﻿' + writeDelimited(flat.sheets[0].rows, ',', { safe: true })], { type: 'text/csv' }), 'invoices-' + stamp() + '.csv');
     say('Saved a CSV with a row per line.');
   }
   // For Xero or QuickBooks: their own import layout. What the person types here (account, tax name) is kept
@@ -218,7 +218,7 @@ export function invoiceReadPage({ el, button, note, onDrop }) {
     const why = [...new Set(got.left.map((x) => x.why))].join(', ');
     if (!got.files.length) { say('Nothing to save for ' + name + (why ? ': ' + got.left.length + ' left out (' + why + ').' : '.'), true); return; }
     const { saveAll } = await import('./files.js');
-    const file = await saveAll(got.files.map((f) => ({ blob: new Blob([writeDelimited(f.rows)], { type: 'text/csv' }), name: f.name })), booksTarget + '-bills-' + stamp() + '.zip');
+    const file = await saveAll(got.files.map((f) => ({ blob: new Blob([writeDelimited(f.rows, ',', { safe: true })], { type: 'text/csv' }), name: f.name })), booksTarget + '-bills-' + stamp() + '.zip');
     logNote('invoice', 'Saved bills for an accounting package', { for: booksTarget, bills: got.bills, lines: got.lines, files: got.files.length, left: got.left.length });
     say('Saved ' + file.name + ' for ' + name + ': ' + got.bills + (got.bills === 1 ? ' bill, ' : ' bills, ') + got.lines + (got.lines === 1 ? ' line' : ' lines') + (got.files.length > 1 ? ', in ' + got.files.length + ' files to import one after another' : '') + '. ' + (got.gross ? 'Amounts have their tax in them, as no tax code was typed.' : 'Amounts are before tax: pick ' + (xero ? '“Tax Exclusive” when Xero asks.' : '“Exclusive” when QuickBooks asks.'))
       + (got.mixed && !got.gross ? ' ' + got.mixed + (got.mixed === 1 ? ' bill has' : ' bills have') + ' more than one tax rate: set the rate of those lines in ' + name + '.' : '')

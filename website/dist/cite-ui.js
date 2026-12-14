@@ -71,7 +71,7 @@ export function citePage({ el, button, note, pickFile, onDrop }) {
   lookBox.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); lookUp(); } });
   const lookRow = el('div', { class: 'cite-lookup' },
     el('label', { class: 'inv-field' }, el('span', {}, 'DOI, ISBN or title'), el('div', { class: 'cite-lookup-row' }, lookBox, lookButton)),
-    el('p', { class: 'dev-note cite-lookup-note' }, 'Look up sends only what you type in this box to Crossref or Open Library. Everything else stays on your device.'));
+    el('p', { class: 'dev-note cite-lookup-note' }, 'Look up sends only what you type in this box to Crossref, DataCite or Open Library. Everything else stays on your device.'));
   // Title search: up to five articles and five books, each a button that fills the form with what already came back.
   const results = el('div', { class: 'cite-results', 'aria-live': 'polite' });
   results.hidden = true;

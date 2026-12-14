@@ -366,7 +366,7 @@ const privacy = () => dialog('Privacy', [
   'Everything happens in this browser tab. Your text and files are never uploaded, there’s no account, and there are no analytics.',
   'Check it yourself: open your browser’s developer tools (F12), go to the Network tab, then humanize or convert a file. You’ll only see this site’s own scripts loading, never your file going out. The page’s security policy also blocks it from talking to any other server, with one exception: pressing Look up in the Citation generator sends the DOI, ISBN or title you typed, and nothing else, to Crossref, DataCite or Open Library.',
   'Or load the page, turn on airplane mode, and humanize some pasted text: it still works. Tools you have used once keep working offline too, and “Use offline” downloads the rest in one go.',
-  'This browser keeps your theme, your resume drafts, a copy of the site’s own files so it works offline, and a log of what the site did (Log, at the foot of the page; no file names or contents). None of it leaves your device. Reloading the page clears a text draft. The site host still sees ordinary page requests, like any website.',
+  'This browser keeps your theme, your drafts (resume, Write, LaTeX, invoices and their customers and items, citation lists), the OCR language you picked, what Invoices to Excel learned from your corrections and your accounting settings, a copy of the site’s own files so it works offline, and a log of what the site did (Log, at the foot of the page; no file names or contents). None of it leaves your device. Your browser’s “clear site data” removes all of it. The site host still sees ordinary page requests, like any website.',
 ]);
 $('privacy').addEventListener('click', privacy);
 $('trust-check')?.addEventListener('click', privacy);
@@ -376,7 +376,7 @@ $('help').addEventListener('click', () => dialog('Help', [
   'Text files: .txt or .md, up to 400 KB. Office files: .docx, .pptx or .xlsx, up to 10 MB. Password-protected, signed and macro files won’t open.',
   'Office files keep their formatting. Only body text, slide text and long spreadsheet cells get edited. Formulas, numbers, header rows, notes and footnotes are left alone. Shorter wording can move line breaks, so give the copy a quick look.',
   'Remove file info clears author, company, app and date fields. Comments, tracked changes and images inside the file stay.',
-  'Images: JPG, PNG, WebP, GIF, BMP or AVIF, up to 40 MB each and 50 at a time. Saved copies drop location and camera data. GIFs lose their animation.',
+  'Images: JPG, PNG, WebP, GIF, BMP, AVIF or HEIC (iPhone photos), up to 40 MB each and 50 at a time. Saved copies drop location and camera data. GIFs lose their animation.',
   'Nothing here can prove who wrote a text or remove AI watermarks. Be wary of any tool that says it can.',
 ]));
 $('close-dialog').addEventListener('click', () => $('info-dialog').close());

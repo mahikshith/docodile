@@ -683,7 +683,11 @@ dialog::backdrop { background:rgba(10,10,12,.45); backdrop-filter:blur(4px); }
 @media (prefers-reduced-motion:reduce) { .preview-body.is-loading { animation:none; } }
 
 /* Every conversion */
-.formats-search { margin:18px 0 8px; max-width:520px; }
+.formats-search { display:flex; align-items:center; gap:12px; height:52px; padding:0 18px; margin:18px 0 8px; max-width:520px; border:1px solid var(--border); border-radius:16px; background:var(--surface); box-shadow:var(--shadow); }
+.formats-search:focus-within { border-color:var(--ink); }
+.formats-search svg { width:20px; height:20px; flex:none; fill:none; stroke:var(--muted); stroke-width:2; }
+.formats-search input { flex:1; min-width:0; border:0; background:transparent; font:inherit; font-size:16px; color:var(--ink); outline:none; }
+.formats-search input::placeholder { color:var(--faint); }
 .fmt-group { margin-top:28px; }
 .fmt-group-title { margin:0 0 12px; font-size:20px; }
 .fmt-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:12px; }

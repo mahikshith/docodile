@@ -1,446 +1,2041 @@
 # How to use Docodile
 
-Everything runs in your browser tab. Files are never uploaded.
+Docodile is a free set of more than 150 file tools that run inside your web browser. It works on PDFs, Word, Excel and PowerPoint files, photos, sound, e-books, invoices, resumes and plain text. Your files are worked on by your own device and are never uploaded anywhere.
 
-**Contents:** [The homepage](#the-homepage) · [Finding your way around](#finding-your-way-around) · [PDF](#pdf) · [Convert](#convert) · [Images](#images) · [Writing and resume](#writing-and-resume) · [Audio and video](#audio-and-video) · [Text and code](#text-and-code) · [Using it offline](#using-it-offline) · [Preview](#preview) · [Limits](#limits-so-a-huge-job-cant-freeze-the-tab) · [When something looks wrong](#when-something-looks-wrong) · [The log](#the-log)
+This guide explains every tool: what it does, how to use it, an example, what you get, what is lost, and the limits. You do not need to read it from top to bottom. Use the contents below, or your browser's find (Ctrl F, or ⌘ F on a Mac) to jump to a tool by name.
 
-The six tool sections below follow the site: the same sections, groups and tool names as the homepage, the top bar and the list of every tool at the foot of each page. Each tool has its own entry, starting with its name in bold.
+## Contents
 
-## The homepage
+- [Getting started](#getting-started)
+  - [How to use any tool](#how-to-use-any-tool)
+  - [Three ways in](#three-ways-in)
+  - [Finding your way around](#finding-your-way-around)
+- [Before you start: what to know](#before-you-start-what-to-know)
+  - [Privacy: where your files go](#privacy-where-your-files-go)
+  - [What the browser keeps, and how to clear it](#what-the-browser-keeps-and-how-to-clear-it)
+  - [Working offline](#working-offline)
+  - [Which browsers work](#which-browsers-work)
+  - [Size and count limits](#size-and-count-limits)
+  - [Speed](#speed)
+  - [Accessibility](#accessibility)
+  - [What Docodile is not](#what-docodile-is-not)
+- The tools
+  - [PDF](#pdf): [Organize PDF](#organize-pdf) · [Compress and repair](#compress-and-repair) · [Convert to PDF](#convert-to-pdf) · [Convert from PDF](#convert-from-pdf) · [Edit and sign PDF](#edit-and-sign-pdf) · [Protect and privacy](#protect-and-privacy)
+  - [Convert](#convert): [Documents and data](#documents-and-data) · [Archives](#archives)
+  - [Images](#images)
+  - [Writing and resume](#writing-and-resume): [Humanize and remove AI slop](#humanize-and-remove-ai-slop) · [Resume and cover letter](#resume-and-cover-letter)
+  - [Audio and video](#audio-and-video)
+  - [Text and code](#text-and-code)
+- [Preview](#preview)
+- [Troubleshooting](#troubleshooting)
+- [Questions](#questions)
+- [Words you may meet](#words-you-may-meet)
+- [The log](#the-log)
 
-The homepage is every tool on one page. There are three ways in:
+## Getting started
 
-1. **Drop a file** on the big box (or anywhere on the page), or click **Choose a file**. The box turns into a list of one-click jobs for that file: the main ones first, then labelled rows such as Convert, Pages, Secure and Fix. Click one and the finished file goes to your downloads. Pointing at a job shows what you get, what is kept and what is dropped. The grid below narrows to every tool that takes that file.
-2. **Search.** Click Search tools in the top bar, or press `/` or Ctrl/⌘ K on any page. "pdf to word", "merge" and "compress" all work. Enter opens the first match; the down arrow moves into the results.
-3. **Browse.** Every tool is on the page, in six sections: PDF, Convert, Images, Writing and resume, Audio and video, Text and code. The links in the top bar open one section on its own. Each card starts with a small picture of what goes in and what comes out: two PDFs, an arrow and one PDF means "several files become one". Arrow keys move between tools.
+### How to use any tool
+
+1. **Open the tool.** Click its card on the homepage, find it with search, or drop a file on the homepage and pick a job.
+2. **Give it your file.** Press the big button at the top of the tool's page (it says what it wants, such as "Choose a PDF"), or drag the file onto the page. Many tools start working as soon as the file lands.
+3. **Save the result.** When the job is done, the file goes to your downloads, or you press the tool's save button. A green card says what was saved. Your original file is never changed.
+
+After any save, **Use it for another job** loads the new file straight into the next tool. For example, you can turn a Word file into a PDF, then add a password to that PDF, without downloading and choosing the file again. The same button is on the small status pill at the top of the screen.
+
+"Change file" swaps the file you are working on. "Start over" clears it.
+
+### Three ways in
+
+1. **Drop a file.** Drop it on the big box on the homepage (or anywhere on the page), or click "Choose a file". The box turns into a list of one-click jobs for that file: the main ones first, then rows such as Convert, Pages, Secure and Fix. Point at a job to see what you get, what is kept and what is dropped. Click it and the result goes to your downloads. The grid of tools below narrows to every tool that takes that kind of file.
+2. **Search.** Click "Search tools" in the top bar, or press Ctrl K (⌘ K on a Mac) or `/` on any page. Type everyday words: "pdf to word", "merge", "compress", "shrink photo". Enter opens the first match; the down arrow moves into the results.
+3. **Browse.** Every tool is on the homepage, in six sections: PDF, Convert, Images, Writing and resume, Audio and video, Text and code. The links in the top bar show one section on its own. Each card starts with a small picture of what goes in and what comes out: two PDFs, an arrow and one PDF means "several files become one". Arrow keys move between cards.
 
 The bottom of every page lists every tool by name, with About, Contact, Use cases, Every conversion, Use it offline, Privacy, Help and Log.
 
-When a job finishes, a green card says what was saved. **Use it for another job** loads that new file straight back in, so you can, for example, convert a Word file to PDF and then add a password without downloading and re-dropping it. The same button is on the status pill at the top of the screen after any tool saves a file.
-
-"Change file" swaps the file. "Start over" clears it.
-
-## Finding your way around
+### Finding your way around
 
 | You want to | Go to |
 | --- | --- |
 | Do anything with one file | The homepage. Drop the file and pick a job |
-| See every tool for one kind of file | Drop the file on the homepage: the grid narrows to the tools that take it. The six section links in the top bar (PDF, Convert, Images, Writing and resume, Audio and video, Text and code) each show one section |
-| See every format and both directions (EPUB to Word and Word to EPUB) | Every conversion, at the foot of every page: each format lists what it turns into and what turns into it |
+| See every tool for one kind of file | Drop the file on the homepage: the grid narrows to the tools that take it |
+| See one section only | The six links in the top bar |
+| See every format and both directions (EPUB to Word and Word to EPUB) | Every conversion, at the foot of every page |
 | Start from a real job (a visa form, expenses, a lease) | Use cases, at the foot of every page. Each card's numbered buttons open the tools in order |
 | Change the colours | The round button at the top right: Auto (follows your device), Light, Dark, Terminal, Amber, Midnight, Sepia or High contrast. The choice is kept in this browser |
-| Convert without a file in hand yet | Convert any file, in the Convert section. Pick the format you have, click the one you want, then choose the file. It converts as soon as you pick it |
-| Find a tool by name | Search (`/` on the homepage, Ctrl/⌘ K anywhere) |
-| Convert many files of one type | Convert (`#convert`), up to 50 files |
-| Read a scan or a photo of a page | "Read text from scans" in Edit and sign PDF |
+| Convert without a file in hand yet | Convert any file, in the Convert section. Pick the format you have, click the one you want, then choose the file |
+| Convert many files of one type | Convert any file, up to 50 files at once |
+| Read a scan or a photo of a page | Read text from scans, in Edit and sign PDF |
+
+## Before you start: what to know
+
+### Privacy: where your files go
+
+- **Your files stay on your device.** Every tool runs inside the browser tab. Nothing you drop, paste or type is uploaded. There is no account and there are no analytics.
+- **The one exception** is the "Look up" button in the Citation generator. When you press it, the DOI, ISBN or title you typed in that box (and nothing else) is sent to Crossref, DataCite or Open Library to find the details of the source. Nothing is sent until you press it, and no cookies go with it.
+- **You can check this yourself.** Open your browser's developer tools (F12), go to the Network tab, then convert a file. You will see only the site's own files loading, never your file going out. Or load the page, turn on airplane mode, and use a tool: it still works.
+- **The site host** still sees ordinary page requests, as with any website (that someone opened the page, not what they did with it).
+- **Files you save** carry no "made with Docodile" stamp: no producer, author or date is written into them.
+
+### What the browser keeps, and how to clear it
+
+Docodile has no server to store things on, so anything kept between visits is kept in your browser, on this device only:
+
+- your colour theme;
+- drafts: the resume (and its job list and cover letter), the Write page, the LaTeX editor, invoices with their customers and items, and citation lists;
+- the language you picked for reading scans;
+- what Invoices to Excel learned from your corrections (names, currency and date order for up to 200 suppliers, never amounts or numbers) and your accounting settings;
+- a copy of the site's own files so it works offline;
+- a log of what the site did (no file names, no file contents, nothing you typed; the last 300 lines).
+
+None of it leaves your device. Text pasted into Remove AI slop and the other paste tools is not kept: it is gone when you reload or close the tab.
+
+**To clear everything,** use your browser's "clear site data". In Chrome or Edge: click the icon to the left of the web address, open Site settings, and press Delete data. In Firefox: click the padlock, then Clear cookies and site data. This removes all drafts, so save anything you need first (for example, the resume's "JSON backup" or an invoice PDF).
+
+**To clear one thing:** "Start over" in the resume builder deletes the resume; "Delete list" removes a citation list; "Forget what I taught it" clears what Invoices to Excel learned; "Clear" in the Log empties the log; "Remove the offline copy" on the Use it offline page frees the space the offline copy takes.
+
+On a shared or work computer, clear the site data when you are done. Browser storage belongs to the web address, and other pages served from the same address can read it.
+
+### Working offline
+
+- After your first visit, the site itself opens with no internet in the same browser. Any tool you have used once keeps working offline too.
+- To make every tool work offline, open **Use it offline** (at the foot of every page, or in the PDF section) and press "Download everything". It is about 53 MB in all; the biggest part is the scan reader (about 25 MB, all seven languages). The page lists each group of tools with its size and whether it is ready.
+- **Install it as an app** if you like. In Chrome or Edge on a computer, use the install icon at the right of the address bar (or the browser menu, then Install). On Android, use the browser menu, then Add to Home screen or Install app. On an iPhone or iPad, use Safari's Share button, then Add to Home Screen (this has not been tested).
+- Offline needs the site to be opened over https (or on your own computer). If the page says "This browser can't keep an offline copy", try another browser.
+- When you are back online, the site loads the newest version first, so you never get stuck on an old copy.
+
+### Which browsers work
+
+- **Tested:** Chromium, the engine inside Google Chrome and Microsoft Edge (and Brave, Opera and others built on it), on a computer and at phone width.
+- **Not tested:** Firefox and Safari (including every browser on an iPhone or iPad, which all use Safari's engine). Most tools should work, but nobody has checked them all. If something fails there, try Chrome or Edge, and please report it.
+- Use an up-to-date browser. Old browsers cannot open Office files (they lack a built-in decompressor the site needs).
+
+### Size and count limits
+
+Everything runs in the tab's own memory, so the limits stop a job before it can freeze or crash the tab. When you go over one, the page says so and tells you what to do.
+
+| Tools | Limit |
+| --- | --- |
+| Most PDF tools | One PDF up to 100 MB |
+| Merge PDFs | Up to 200 PDFs, about 300 MB together on most devices (150 MB on phones with little memory, 600 MB on computers with more than 4 GB) |
+| PDF editor | 300 pages and 150 MB |
+| Images to PDF, Word or PowerPoint | Up to 500 photos |
+| Scan pages with your phone | Up to 30 photos, each under 60 megapixels |
+| Read text from scans | Up to 50 pages at once; seven languages |
+| Convert any file | Up to 50 files at once, 60 MB each; Office files up to 200 MB once unpacked; a TIFF up to 200 pages |
+| Picture tools | Up to 50 pictures at once, each up to 40 MB and 100 megapixels; Join pictures takes 30 |
+| Humanize a Word file, slides or a spreadsheet | One file up to 10 MB |
+| Remove AI slop and the other paste tools | 100,000 characters; text files up to 400 KB |
+| Audio tools | Files up to 1 GB; Join audio files takes 50 |
+| Archives | 300 MB in, 10,000 files, 1 GB once unpacked |
+| Metadata wiper | 100 files at once, 100 MB each; videos up to 4 GB |
+| Invoices to Excel | 100 files at once, 30 MB each |
+| Invoice maker | 500 lines an invoice |
+| Citation generator | 50 lists, 20,000 entries a list |
+| Citation checker | One paper up to 60 MB |
+| JSON, YAML, XML and more | Files up to 20 MB (bigger ones in Convert any file) |
+| LaTeX editor | A .tex file up to 2 MB |
+
+Empty files get a plain message instead of an empty result.
+
+### Speed
+
+Speed depends on your device, not on your internet connection, because the work happens on your device. A recent laptop does most jobs in a second or two. Big files take longer, and so does a phone. Some things are slow anywhere:
+
+- **Reading scans (OCR)** takes a few seconds a page on a computer (about 3 seconds on average in our tests) and longer on a phone. A 50-page scan can take several minutes.
+- **The first use** of some tools downloads the engine they need (the scan reader, the PDF engines, the sound encoders). After that they start at once, even offline.
+- A spreadsheet of more than about ten thousand rows takes 10 to 25 seconds to turn into a PDF.
+
+Keep the tab open and in front while a big job runs. Phones may pause tabs in the background.
+
+### Accessibility
+
+- Everything works with the keyboard: Ctrl K or `/` opens search, arrow keys move between tool cards, Tab moves between controls, and Esc closes a dialog.
+- The **High contrast** theme (round button at the top right) gives the strongest colours. Dark themes are there for night use.
+- Buttons and fields have names that screen readers announce. A full screen-reader test has not been done yet, so some pages may be awkward. Please report anything that gets in your way.
+- Drawing a signature, dragging a crop box and moving things in the PDF editor work best with a mouse, a finger or a pen.
+
+### What Docodile is not
+
+- **Not cloud storage.** Nothing is kept online. Save your results; clearing the browser deletes drafts.
+- **No accounts and no sharing.** There is nobody to sign in to and nothing is synced between devices. The resume's "Copy a share link" puts the whole resume inside the link itself.
+- **Not an AI rewriting service.** The humanize tools use a list of English phrase rules, not a language model. They cut filler and stock phrases; they do not rewrite your text in a new voice.
+- **Not an AI detector,** and nothing here can prove who wrote a text or remove AI watermarks. Be wary of any tool that says it can.
+- **Not legal, tax or accounting advice.** The invoice tools make correct-looking documents and add up the sums exactly, but whether an invoice meets the rules where you live is for you (or your accountant) to check. Tax rates are starting points that you can change.
+- **Not a certified digital signature.** "Sign a PDF" places a drawn signature on the page; it is not a certificate-based signature.
+- **Not a perfect copy machine.** Converting between formats keeps the content, but the look can change (see "Fonts look different after converting" in [Troubleshooting](#troubleshooting)).
 
 ## PDF
 
-Most PDF tools take one PDF of up to 100 MB: click the button at the top of the page or drop the file on it. The tools that need two files say which goes first. Compress a PDF, Optimise a PDF for the web, Repair a PDF, PDF to images, Save the pictures from a PDF, Reverse page order, Remove blank pages, Flatten a form, Remove comments and highlights and Make a PDF safe to open start as soon as the file lands; change a setting afterwards and press Redo with these settings. When a job finishes, the page says what was saved, and Save again downloads it once more. A job that makes several files saves them together in a ZIP.
+Most PDF tools work the same way. Press the button at the top of the page ("Choose a PDF") or drop the file on the page. Set the options, then press the tool's main button. The page says what was saved, and "Save again" downloads it once more. A job that makes several files saves them together in one ZIP.
+
+Some tools start as soon as the file lands, with sensible settings: Compress a PDF, Optimise a PDF for the web, Repair a PDF, PDF to images, Save the pictures from a PDF, Reverse page order, Remove blank pages, Flatten a form, Remove comments and highlights and Make a PDF safe to open. Change a setting afterwards and press "Redo with these settings".
+
+Things that apply to every PDF tool:
+
+- One PDF can be up to 100 MB.
+- A password-protected PDF must be unlocked first: the page says "This PDF is password-protected. Unlock it first." Use [Remove a password](#remove-a-password) (you need the password).
+- A PDF that will not open says "This PDF looks damaged or isn't a PDF". Try [Repair a PDF](#repair-a-pdf).
+- The saved file is named after yours, with a word added: `lease.pdf` becomes `lease-compressed.pdf`, `lease-signed.pdf` and so on.
 
 ### Organize PDF
 
-**Merge PDFs.** Click Choose PDFs and pick two or more, or drop them on the page. Each file shows its page count and size; ↑ and ↓ set the order, × takes a file out and Add more brings in others. Add a bookmark for each file is ticked, so the joined PDF has one bookmark per file, named after it. Press Merge PDFs to get one PDF, merged.pdf. Up to 200 PDFs at a time.
+#### **Merge PDFs**
 
-**Split a PDF.** Choose the PDF, then pick How: Pick pages, Each range its own file, Every few pages, By file size, At each bookmark, or Odd and even pages. With Pick pages, type pages in the Pages box (such as 1-3, 5) to save them as one PDF, or leave it empty to get every page as its own file. Each range its own file takes ranges such as 1-3, 4-10 and makes one file for each. Every few pages asks for Pages in each file (10 to start). By file size asks for Biggest file, from 2 MB to 50 MB (25 MB fits Gmail), and tells you if a single page is bigger than that on its own. Press Split PDF.
+Joins two or more PDFs into one, in the order you choose.
 
-**More PDF tools.** Stamp a PDF adds a boxed APPROVED, PAID, DRAFT or your own words, with today's date if you tick it. Split a PDF has a How menu: pick pages, each range its own file, every few pages, by file size (for email limits), at each bookmark, or odd and even pages. Cut pages in half turns scanned book spreads into single pages. Dark mode PDF makes white pages dark for night reading (pages become pictures).
+1. Press "Choose PDFs" and pick two or more, or drop them on the page. Each file shows its page count and size.
+2. Use ↑ and ↓ to set the order, × to take a file out, and "Add more" to bring in others.
+3. Leave "Add a bookmark for each file" ticked if you want the joined PDF to have one bookmark per file, named after it.
+4. Press "Merge PDFs".
 
-**Reorder and rotate pages.** Choose the PDF and every page shows as a small picture. Under each one, ← and → move it, ↻ turns it a quarter turn and × deletes it (↺ puts a deleted page back). Press Save PDF to get the new copy.
+**Example.** You have a cover letter, a CV and two certificates as four PDFs. Choose all four, move the cover letter to the top, press "Merge PDFs", and you get `merged.pdf` with the pages in that order and a bookmark for each part.
 
-**Mix fronts and backs.** Add the fronts PDF first, then the backs PDF, or drop both. Backs were scanned last page first is ticked; untick it if your scanner fed the backs in order. Press Mix into one PDF.
+- **You get:** one PDF, `merged.pdf`.
+- **Kept:** every page exactly as it was.
+- **Lost:** the files' own bookmarks and form fields.
+- **Limits:** up to 200 PDFs; about 300 MB together on most devices (150 MB on phones with little memory).
+- **Tips:** to take only some pages from a file, split it first, then merge.
 
-**More PDF page tools.** Mix fronts and backs takes two one-sided scans (fronts first, then backs) and makes one double-sided PDF; the backs are reversed by default because a scanner feeds them last page first. Remove blank pages renders each page small and drops the ones with almost no ink. Several pages per sheet, Make a booklet (print double-sided, flip on the short edge, fold) and Change page size lay pages out for printing. Add a header or footer fills in {page}, {total}, {date} and {name}. Add a letterhead puts the first page of a second PDF under every page. Fill in a PDF form lists the form's fields, and can flatten the answers. Make a PDF safe to open removes JavaScript, auto-run actions, launch and submit actions and attached files, and by default the document details.
+#### **Split a PDF**
 
-**Remove blank pages.** Choose the PDF and it starts at once. Each page is drawn small and checked for ink, leaving out a thin border where scanners leave shadows; a page with real words on it is never counted as blank. The summary lists the pages it took out. If no page is blank, or every page is, nothing is saved and the page says so. See also More PDF page tools, under Mix fronts and backs.
+Takes pages out of a PDF, or cuts it into several files.
 
-**Add blank pages.** In After pages, type the pages that should have an empty page after them, such as 0, 3, 5; 0 puts one before page 1. Press Add blank pages. A number past the last page is refused, with the numbers you can use.
+1. Choose the PDF.
+2. Pick **How**:
+   - **Pick pages:** type pages in the Pages box, such as `1-3, 5`, to save them as one PDF. Leave it empty to get every page as its own file. `8-` means page 8 to the end; `5-2` counts down.
+   - **Each range its own file:** type ranges such as `1-3, 4-10` and get one file for each.
+   - **Every few pages:** set Pages in each file (10 to start).
+   - **By file size:** pick Biggest file, from 2 MB to 50 MB (10 MB to start; 25 MB fits Gmail). The page tells you if one page is bigger than that on its own.
+   - **At each bookmark:** one file per chapter bookmark, named after it.
+   - **Odd and even pages:** two files.
+3. Press "Split PDF".
 
-**Reverse page order.** Choose the PDF and the copy with the last page first saves straight away.
+**Example.** A 60-page scanned contract is too big to email. Pick By file size, choose "25 MB · fits Gmail", press "Split PDF", and you get a ZIP with files named like `contract-pages-01-22.pdf`, each small enough to attach.
 
-**Several pages per sheet.** Pick Pages per sheet (2, 4, 6 or 9; 4 to start) and Paper (A4 or US Letter), then press Lay out pages. The summary says how many sheets that makes. See also More PDF page tools, under Mix fronts and backs.
+- **You get:** one PDF, or several in a ZIP.
+- **Kept:** the pages exactly as they were.
+- **Tips:** a wrong page number is refused with the number of pages the PDF has.
 
-**Make a booklet.** Pick Paper (A4 or US Letter) and press Make booklet. The pages are put in the order a folded booklet needs: print double-sided, flip on the short edge, then fold. See also More PDF page tools, under Mix fronts and backs.
+#### **Reorder and rotate pages**
 
-**Change page size.** Pick Paper, A4 or US Letter, and press Resize pages. Every page is fitted onto that size. See also More PDF page tools, under Mix fronts and backs.
+Shows every page as a small picture so you can move, turn or delete pages.
 
-**Crop margins.** Pick Margin to trim (5, 10, 15, 20 or 30 mm; 10 to start) and From: Every side, Top and bottom, or Left and right. Press Crop PDF and the same margin comes off every page.
+1. Choose the PDF.
+2. Under each page: ← and → move it, ↻ turns it a quarter turn, × deletes it (↺ puts a deleted page back).
+3. Press "Save PDF".
 
-**Straighten crooked scans.** Leave Tilt on Find it on each page to have each page measured, or pick Same angle on every page and type Degrees (−45 to 45; plus turns pages clockwise). Press Straighten pages. A tilt under a fifth of a degree is left alone, and if every page is already level nothing is saved.
+**Example.** A scanned form came out with page 3 upside down and page 4 before page 2. Turn page 3 twice, move page 4 along, press "Save PDF", and you get `form-edited.pdf` in the right order.
 
-**Straighten and more formats.** Straighten crooked scans measures each page's tilt from its lines of text and turns it level (or turns every page by an angle you set). PDF to TIFF makes one multi-page TIFF (LZW, 144 dpi) for fax and archive systems. PDF to CBZ makes a comic book file, and CBZ to PDF turns one back into a PDF, pages in name order.
+- **You get:** a new copy with the pages as shown.
+- **Kept:** every page's content; nothing is redrawn.
 
-**Cut pages in half.** Pick Cut: Into left and right, or Into top and bottom. Tick Right-hand page comes first for a book read from right to left. Press Cut pages in half and each page becomes two. See also More PDF tools, under Split a PDF.
+#### **Mix fronts and backs**
 
-**Make a PDF black and white.** Choose the PDF and press Make black and white. Each page is redrawn in grey as a picture, so its text can no longer be selected or searched. See also Tables to Excel, under PDF to Excel.
+Turns two one-sided scans (all the fronts, then all the backs) into one double-sided PDF.
 
-**Dark mode PDF.** Pick Look: Dark, colours kept; Plain negative; or Warm paper. Press Make dark version. The pages become pictures, so their text can't be selected. See also More PDF tools, under Split a PDF.
+1. Add the fronts PDF first, then the backs PDF, or drop both.
+2. "Backs were scanned last page first" is ticked, because a scanner usually feeds the turned-over pile in reverse. Untick it if your backs are in order.
+3. Press "Mix into one PDF".
 
-**Compare two PDFs.** Add the old version first, then the new one, or drop both, and press Compare. The page says how many pages changed and shows each of them, with added words in green and removed words in red with a line through; long unchanged stretches are shortened. It compares the words, not the layout or pictures, and saves no file. See also Tables to Excel, under PDF to Excel.
+**Example.** You scanned a 10-sheet double-sided letter on a one-sided scanner: fronts as `fronts.pdf`, then the pile turned over as `backs.pdf`. Mix them and you get `fronts-double-sided.pdf` with pages 1 to 20 in reading order.
 
-**Attach files to a PDF.** Choose the PDF; the page lists any files already inside it, and a Save button gets those out. Add files picks the files to tuck in (up to 50 MB each) and × takes one off the list. Press Attach and save. Your PDF reader shows them in its attachments panel.
+- **Tips:** if the backs come out in the wrong order, change the tick box and run it again.
 
-**Logos and attached files.** Add a logo or stamp puts a PNG or JPG picture in one of nine spots, on every page or only the first or last, at the size and strength you pick. Attach files to a PDF tucks any files inside it (they show in the reader's attachments panel) and lists the files already inside so you can save them.
+#### **Remove blank pages**
+
+Finds empty pages and drops them.
+
+1. Choose the PDF. It starts at once.
+2. Read the summary: it lists the pages it took out.
+
+**Example.** A 40-page scan has a blank back after every sheet. Choose it and you get `scan-no-blanks.pdf` with only the 20 pages that have something on them.
+
+- **How it decides:** each page is drawn small and checked for ink, leaving out a thin border where scanners leave shadows. Faint scanner noise still counts as blank; a page with real words on it is never counted as blank.
+- **Limits:** if no page is blank, or every page is, nothing is saved and the page says so.
+
+#### **Add blank pages**
+
+Puts empty pages where you need them, for example so a chapter starts on a right-hand page when printed.
+
+1. Choose the PDF.
+2. In After pages, type the pages that should have an empty page after them, such as `0, 3, 5`. `0` puts one before page 1.
+3. Press "Add blank pages".
+
+- **You get:** `yourfile-with-blanks.pdf`.
+- **Tips:** a number past the last page is refused, with the numbers you can use.
+
+#### **Reverse page order**
+
+Saves a copy with the last page first. Handy after a scanner fed the pile backwards.
+
+1. Choose the PDF. The reversed copy saves straight away.
+
+#### **Several pages per sheet**
+
+Puts 2, 4, 6 or 9 pages on each sheet, for handouts or to save paper.
+
+1. Choose the PDF.
+2. Pick Pages per sheet (4 to start) and Paper (A4 or US Letter).
+3. Press "Lay out pages". The summary says how many sheets that makes.
+
+**Example.** Slides for a talk are 24 pages. Pick 6 per sheet and A4, and you print 4 sheets instead of 24.
+
+- **Lost:** nothing from the pages, but everything is smaller; small print may be hard to read.
+
+#### **Make a booklet**
+
+Puts the pages in the order a folded booklet needs.
+
+1. Choose the PDF.
+2. Pick Paper (A4 or US Letter) and press "Make booklet".
+3. Print double-sided, flipping on the short edge, then fold the pile in half.
+
+**Example.** A 16-page programme for a school concert becomes 4 sheets. Printed and folded, the pages read 1 to 16.
+
+- **Tips:** if the pages come out upside down on the back, your printer flips on the long edge; change that setting in the print dialog.
+
+#### **Change page size**
+
+Fits every page onto A4 or US Letter.
+
+1. Choose the PDF, pick Paper, and press "Resize pages".
+
+**Example.** An American form in US Letter needs to print on A4 without being cut off. Pick A4 and every page is fitted onto it.
+
+- **Kept:** the content, scaled and centred on the new size. Pages keep their shape, so there may be white edges.
+
+#### **Crop margins**
+
+Trims the same margin off every page.
+
+1. Choose the PDF.
+2. Pick Margin to trim (5, 10, 15, 20 or 30 mm; 10 to start) and From: Every side, Top and bottom, or Left and right.
+3. Press "Crop PDF".
+
+- **Tips:** cropping hides the edges; check that nothing you need was near them.
+
+#### **Straighten crooked scans**
+
+Finds the tilt on each scanned page and turns it level.
+
+1. Choose the PDF.
+2. Leave Tilt on "Find it on each page" to have each page measured from its lines of text. Or pick "Same angle on every page" and type Degrees (−45 to 45; plus turns pages clockwise).
+3. Press "Straighten pages".
+
+- **Limits:** a tilt under a fifth of a degree is left alone. If every page is already level, nothing is saved.
+- **Tips:** if a page is still crooked (a page with little text is hard to measure), pick Same angle on every page and type the angle yourself.
+
+#### **Cut pages in half**
+
+Turns scanned book spreads (two pages side by side) into single pages.
+
+1. Choose the PDF.
+2. Pick Cut: Into left and right, or Into top and bottom.
+3. Tick "Right-hand page comes first" for a book read from right to left.
+4. Press "Cut pages in half".
+
+**Example.** You photocopied a paperback two pages at a time. Cut each sheet down the middle and you get `book-halves.pdf` with one book page per PDF page.
+
+#### **Make a PDF black and white**
+
+Redraws every page in grey, to save colour ink when printing.
+
+1. Choose the PDF and press "Make black and white".
+
+- **Lost:** the text becomes part of a picture, so it can no longer be selected, searched or copied. Keep the original.
+
+#### **Dark mode PDF**
+
+Turns white pages dark for reading at night.
+
+1. Choose the PDF.
+2. Pick Look: "Dark, colours kept", "Plain negative" or "Warm paper".
+3. Press "Make dark version".
+
+- **Lost:** pages become pictures, so their text cannot be selected or searched.
+
+#### **Compare two PDFs**
+
+Shows what changed between two versions, word by word.
+
+1. Add the old version first, then the new one, or drop both.
+2. Press "Compare".
+
+**Example.** A landlord sends a "slightly updated" lease. Compare the old and new PDFs: the page says how many pages changed and shows each one, with added words in green and removed words in red with a line through.
+
+- **You get:** a view on the page. No file is saved.
+- **Limits:** it compares the words, not the layout or pictures. Long unchanged stretches are shortened. A scanned PDF has no words to compare; run [Read text from scans](#read-text-from-scans) first and save a searchable PDF of each version.
+
+#### **Attach files to a PDF**
+
+Tucks other files inside a PDF, or saves the ones already in it.
+
+1. Choose the PDF. The page lists any files already inside it, and "Save the files inside" gets them out.
+2. Press "Add files" to pick files to tuck in (× takes one off the list).
+3. Press "Attach and save".
+
+**Example.** You send a report as a PDF and want the spreadsheet behind its charts to travel with it. Attach the `.xlsx`, and the reader sees it in their PDF reader's attachments panel.
+
+- **Limits:** each attached file up to 50 MB.
+- **Tips:** not every PDF reader shows attachments. If yours does not, open the file in another reader, or use this tool's "Save the files inside".
 
 ### Compress and repair
 
-**Compress a PDF.** Choose the PDF and it starts with Strength on Balanced · good for email. Light · photos stay sharp and Strong · smallest, softer photos are the other choices; pick one and press Redo with these settings. The summary gives the size before and after and how many photos were shrunk. Only the photos inside are re-saved: text, fonts and drawings stay sharp. If it can't get smaller, you get the original back.
+#### **Compress a PDF**
 
-**Optimise a PDF for the web.** Choose the PDF and it saves straight away, set up for fast web view: on a website, the first page shows while the rest is still downloading.
+Shrinks the photos inside a PDF so it is small enough to email. Text stays sharp.
 
-**Repair a PDF.** Choose a PDF that won't open or shows errors. It rebuilds the file's structure and saves the repaired copy straight away.
+1. Choose the PDF. It starts with Strength on "Balanced · good for email".
+2. If you want, pick "Light · photos stay sharp" or "Strong · smallest, softer photos" and press "Redo with these settings".
+
+**Example.** A 28 MB PDF of a house survey with photos will not attach to an email. Choose it, and `survey-compressed.pdf` comes out at a few MB. The summary gives the size before and after and how many photos were shrunk.
+
+- **Kept:** text, fonts and drawings, sharp and selectable.
+- **Lost:** photo detail, a little on Light, more on Strong.
+- **Limits:** only photos are re-saved. A PDF of plain text, or one already compressed, may not get smaller; then you get the original back. Pictures over 100 megapixels are skipped.
+- **Tips:** still too big? Try Strong, or [split it by file size](#split-a-pdf).
+
+#### **Optimise a PDF for the web**
+
+Sets a PDF up for "fast web view": on a website, the first page shows while the rest is still downloading.
+
+1. Choose the PDF. It saves straight away as `yourfile-web.pdf`.
+
+- **Tips:** this does not make the file much smaller. Use Compress a PDF for that.
+
+#### **Repair a PDF**
+
+Rebuilds the inside of a PDF that will not open or shows errors.
+
+1. Choose the PDF. The repaired copy saves straight away.
+
+- **Limits:** it rebuilds the file's structure. It cannot bring back pages or pictures whose data is missing.
 
 ### Convert to PDF
 
-**Word to PDF.** Drop the `.docx`, click PDF. You get a clean, reflowed PDF: text, heading sizes and colours, lists, tables with their column widths, pictures and footnotes. It is not a page-for-page copy of Word's layout. Text boxes and floating shapes become ordinary paragraphs, and charts are left out.
+#### **Word to PDF**
 
-The Word to PDF page converts as soon as you choose or drop a `.docx`. Convert Word to something else shows the other formats a Word file can become.
+Turns a Word `.docx` into a clean PDF with real, selectable text.
 
-**PowerPoint to PDF.** Drop the `.pptx`, click PDF. Each slide becomes one page that looks like the slide: backgrounds, pictures, shapes, tables and text in place.
+1. Press "Choose a Word file" or drop the `.docx`. It converts straight away.
+2. For other formats, press "Convert Word to something else".
 
-Animations, video and speaker notes are left out. Text is drawn in Noto Sans, so line breaks can shift a little from your fonts. Charts and SmartArt show the preview picture saved in the deck, or a plain box if the deck has none.
+**Example.** You need to send your CV as a PDF. Drop `cv.docx` and you get `cv.pdf` with the same headings, bullet points and table of skills.
 
-**Excel to PDF.** Drop an Excel file on the page, or press the Choose button and pick one, and each sheet comes out as a table. Cell values come through as shown; formulas leave their results, and formatting, charts and merged cells are dropped.
+- **Kept:** text, heading sizes and colours, bold, italic, underline, lists with their numbers, tables with their column widths and merged cells, pictures, footnotes, page breaks, equations, and the page size and margins. Calibri, Cambria, Times and Arial are set in free fonts with the same letter widths (Carlito, Caladea, Liberation), so page counts stay close.
+- **Lost:** headers and footers, text columns, charts and shapes. Text boxes and floating shapes become ordinary paragraphs.
+- **Tips:** this is a clean reflow, not a page-for-page copy of Word's layout. For an exact copy, use Word's own "Save as PDF" or print to PDF.
 
-**Images to PDF.** Click Choose photos (JPG, PNG, WebP, GIF, BMP or HEIC), or drop them. Make is set to One PDF. Photo size starts on Best fit, which leaves a small pile at full size and shrinks a big one so the file can be sent; Original keeps every photo as it is and Smaller, for email shrinks them all. Page size is Same as each image, A4 or US Letter, and Margin is None, Small or Large. Press Make PDF. Up to 500 photos.
+#### **PowerPoint to PDF**
 
-**Photos into one PDF, Word file or deck.** Open Images to PDF, Images to Word or Images to PowerPoint. Choose several photos at once, or on a phone tap "Take a photo" for each shot, and mix both. Use the arrows to reorder, then pick what to make: one PDF (one photo per page), one Word file (one photo per page) or one PowerPoint (one photo per slide, wide or shaped like the first photo). Phone photos stored sideways come out upright, and location and camera details are removed.
+Turns each slide into one PDF page that looks like the slide.
 
-**Scan pages with your phone.** Click Add photos, or on a phone Take a photo, and add up to 30 pages. Each page has Turn, Find edges, Whole photo, Move up and Remove. Set Look and Page size, then press Make PDF.
+1. Drop the `.pptx` (or open Convert any file, pick PowerPoint, then PDF).
 
-**Scan paper with your phone.** Open "Scan pages with your phone" and add photos of the pages (or tap "Take a photo" on a phone). Each photo shows the page edges it found; drag a corner if it missed, or press Whole photo. The page is cut out, flattened and cleaned: shadows and lamp colour are removed and the paper comes out white. Pick Clean colour, Clean grey, Black and white or As photographed, and A4, US Letter or the page's own shape. Tick "Make the text searchable" to read the words so you can search and copy them in the PDF; pick the language in the Language of the text box beside it.
+**Example.** A teacher wants to hand out a lesson deck. Drop `lesson.pptx` and you get one page per slide, at the slide's shape, with text you can select.
 
-**Markdown to PDF.** Choose or drop a `.md` file and it converts to PDF straight away. For a Word file, press Convert Markdown to something else and pick Word.
+- **Kept:** layout, backgrounds, theme colours, pictures, about 40 kinds of shape, tables, bullets, text sizes.
+- **Lost:** animations, video, speaker notes and clickable links. Text is drawn in Noto Sans, so line breaks can shift a little from your fonts. Charts and SmartArt show the preview picture saved in the deck, or a plain box if there is none.
 
-**Markdown to Word or PDF.** Drop the `.md` file, click Word or PDF. Headings, nested and numbered lists, task lists, tables, code blocks, quotes, links and bold/italic all carry over. Pictures embedded in the file as data links are kept. Pictures that are web links or separate files can't be fetched from a browser tab, so a "[Picture: …]" line marks where each one was.
+#### **Excel to PDF**
 
-**HTML to PDF**, **TXT to PDF**, **EPUB to PDF** and **RTF to PDF** work the same way: drop the file or press the Choose button, and you get a clean PDF with real, selectable text and working links. Headings, lists with their levels and numbers, tables, links, bold, italic, underline, strikethrough, code blocks, quotes and pictures come through, and formulas are drawn properly. Fonts, colours from style sheets and page layout are dropped, and the text is set in Noto Sans.
+Turns each sheet of a workbook into a table in a PDF.
 
-**LaTeX to PDF.** Drop a `.tex` file or press Choose a LaTeX file and it converts straight away. What comes through, and what can't, is the same for every LaTeX route:
+1. Drop the Excel file, or press the Choose button and pick one.
 
-**LaTeX to Word or PDF, and back.** Drop a `.tex` file and pick Word, PDF, a web page or Markdown. Sections, formulas, figures and tables get the numbers LaTeX would give them, references and citations are filled in, and the commands the file defines for itself are followed, so a resume built from its own commands comes out as lines and bullets. In Word the formulas are real equations. Pictures and other files the document pulls in can't be read from one file, so a "[Picture: …]" line marks each. Going the other way, any document saves as a plain LaTeX article with its pictures beside it; it is set up for pdfLaTeX, XeLaTeX and LuaLaTeX. No TeX engine runs here: the file is read, not compiled, so package tricks and TikZ drawings don't come through.
+- **Kept:** cell values as shown. Formulas leave their results.
+- **Lost:** formatting, charts and merged cells.
+- **Tips:** very long sheets (more than about ten thousand rows) take 10 to 25 seconds.
 
-**TIFF to PDF.** Drop a TIFF and you get a PDF with one page for each picture in it, so a scanned multi-page TIFF becomes a multi-page PDF. The pictures look as they did; camera details such as location are dropped.
+#### **Images to PDF**
+
+Puts photos or scans into one PDF, one per page.
+
+1. Press "Choose photos" (JPG, PNG, WebP, GIF, BMP or HEIC from iPhones), or drop them. On a phone, "Take a photo" adds a shot from the camera; you can mix both.
+2. Use the arrows to reorder.
+3. Make is set to One PDF. Photo size starts on **Best fit**: a small pile stays at full size, and a big one (more than 80 MB in all) is shrunk to 2,400 px on the long side so the file can be sent. **Original** keeps every photo exactly; **Smaller, for email** shrinks them all to 1,600 px.
+4. Pick Page size (Same as each image, A4 or US Letter) and Margin (None, Small or Large).
+5. Press "Make PDF".
+
+**Example.** You have three photos of the pages of a lease. Choose them, drag them into order, pick A4 and press "Make PDF". You get `photos.pdf`, three A4 pages, ready to email.
+
+- **Kept:** the pictures. Phone photos stored sideways come out upright.
+- **Lost:** location and camera details.
+- **Limits:** up to 500 photos.
+- **Tips:** for photos of paper with shadows and a desk around them, use [Scan pages with your phone](#scan-pages-with-your-phone) instead: it cuts out and cleans each page.
+
+#### **Scan pages with your phone**
+
+Turns photos of paper into a clean, flat PDF, like a scanner would.
+
+1. Press "Add photos", or on a phone "Take a photo", and add the pages.
+2. Each photo shows the page edges it found. Drag a corner if it missed, or press "Whole photo". Each page also has Turn, "Find edges", "Move up" and "Remove".
+3. Pick Look: Clean colour, Clean grey, Black and white or As photographed. Pick Page size: A4, US Letter or Same as the page.
+4. Tick "Make the text searchable" if you want to search and copy the words later, and pick the language of the text.
+5. Press "Make PDF".
+
+**Example.** You need to send a signed form but have no scanner. Photograph the two pages on a table, add both photos, pick Black and white and A4, and press "Make PDF". You get `scan.pdf`: the table is cut away, the shadows are gone and the paper is white.
+
+- **What it does to each page:** finds the sheet, undoes the angle, evens out shadows and lamp colour, and makes the paper white.
+- **Limits:** up to 30 photos, each under 60 megapixels. Searchable text uses the scan reader, which knows seven languages.
+- **Tips:** shoot from straight above, in even light, with the whole page in view and a darker surface around it.
+
+#### **Markdown to PDF**
+
+Turns a Markdown (`.md`) file, such as notes or a README, into a clean PDF.
+
+1. Press "Choose a Markdown file" or drop it. It converts straight away.
+2. For Word, press "Convert Markdown to something else" and pick Word.
+
+- **Kept:** headings, nested and numbered lists, task lists, tables, code blocks, quotes, links, bold and italic, and pictures stored inside the file.
+- **Lost:** pictures that are web links or separate files: a browser tab cannot fetch them, so a "[Picture: …]" line marks where each one was.
+
+#### **HTML to PDF**, **TXT to PDF** and **EPUB to PDF**
+
+These three (and RTF to PDF, below) work the same way: drop the file or press the Choose button, and you get a clean PDF with real, selectable text and working links.
+
+**Example.** You saved a long article as a web page and want to read it on a tablet. Drop the `.html` file and you get a tidy PDF without the site's menus and colours.
+
+- **Kept:** headings, lists with their levels and numbers, tables, links, bold, italic, underline, strikethrough, code blocks, quotes, pictures, and formulas, drawn properly.
+- **Lost:** fonts, colours from style sheets and page layout. The text is set in Noto Sans.
+#### **LaTeX to PDF**
+
+Reads a LaTeX `.tex` file and makes a PDF from it, without installing TeX.
+
+1. Drop the `.tex` file or press "Choose a LaTeX file". It converts straight away.
+
+- **Kept:** sections, formulas, figures and tables with the numbers LaTeX would give them, references and citations filled in, lists, links, footnotes, and the commands the file defines for itself (so a resume built from its own commands comes out as lines and bullets).
+- **Lost:** pictures and other files the document pulls in (a "[Picture: …]" line marks each), bibliography files, TikZ drawings, page layout and fonts. No TeX engine runs here: the file is read, not compiled, so special package commands leave only their words.
+- **Tips:** for a live preview while you write, use the [LaTeX editor](#latex-editor).
+
+#### **TIFF to PDF**
+
+Turns a TIFF picture into a PDF, with one page for each picture inside it, so a multi-page scan becomes a multi-page PDF.
+
+1. Drop the TIFF (or open Convert any file, pick TIFF, then PDF).
+
+- **Kept:** the pictures as they look.
+- **Lost:** camera details such as location.
+- **Limits:** up to 200 pages, each up to 100 megapixels.
+
+#### **RTF to PDF**
+
+Turns a Rich Text (`.rtf`) file into a clean PDF. It works like HTML to PDF above: headings, lists, tables, links and pictures come through; fonts and page layout are dropped, and the text is set in Noto Sans.
 
 ### Convert from PDF
 
-**PDF to Word.** Drop the PDF, click Word. The text is rebuilt into headings, paragraphs, lists and tables that you can edit. A scanned PDF is read with OCR automatically, which is slower.
+A PDF stores letters at positions on a page, not paragraphs and tables. Turning it back into an editable file means rebuilding that structure, so simple documents come out well and complicated layouts less so. A scanned PDF has no letters at all, only a picture; those pages are read with the scan reader (OCR), which is slower and can misread words. The language it reads in is the one picked on the Read text from scans page.
 
-The PDF to Word page converts as soon as you choose or drop the PDF. It keeps page size, margins, two columns, margin notes and justified text; formulas and drawn diagrams come as sharp pictures in their place, so they can't be edited. Fonts are swapped for the nearest Word has, and complex tables can come out as plain lines. A scanned page is read in the language picked on the Read text from scans page.
+#### **PDF to Word**
 
-**PDF to PowerPoint.** Drop the PDF, click PowerPoint. Each page becomes one slide. The text is real, editable text boxes in the same places; everything else on the page (pictures, lines, backgrounds) is one background picture.
+Rebuilds a PDF's text as an editable Word file.
 
-Drawings and tables stay part of the background picture, so only the text can be edited. Fonts fall back to ones on your computer.
+1. Press "Choose a PDF" or drop it. It converts straight away.
 
-**PDF to images.** Choose the PDF and every page is saved straight away as a JPG at High sharpness. Change Save as (JPG or PNG) or Sharpness (High, Normal or Print) and press Redo with these settings. Several pages come in a ZIP.
+**Example.** You need to update a two-page price list that only exists as a PDF. Drop it, open `pricelist.docx` in Word, and change the prices in the table.
 
-**Save the pictures from a PDF.** Choose the PDF and the pictures inside it are saved straight away, as they are stored in the file rather than as screenshots, in a ZIP. If a picture is stored in a way that can't be pulled out, the summary says how many were skipped; when none can be, use PDF to images instead.
+- **Kept:** headings, paragraphs, bold and italic, lists, simple tables, pictures in their place, page size, margins, two columns, margin notes and justified text. Formulas and drawn diagrams come as sharp pictures in their place.
+- **Lost:** formulas cannot be edited (they are pictures). Fonts are swapped for the nearest Word has. Complex tables can come out as plain lines. Links and running headers are dropped.
+- **Tips:** if a two-column paper puts a full-width abstract in the wrong place, move it by hand. For a scanned page, check the language box on the Read text from scans page first.
 
-**PDF to Excel.** Drop the PDF on the page or press Choose a PDF file and it converts straight away. A scanned PDF is read with OCR first, which is slower.
+#### **PDF to PowerPoint**
 
-**Tables to Excel.** Convert a PDF or Word file to Excel or CSV and every table in it becomes its own sheet, with numbers as numbers. Save the pictures from a PDF gives the original pictures (JPEGs untouched). Make a PDF black and white redraws each page in grey, so its text becomes a picture. Compare two PDFs shows the words that changed on each page; it ignores layout and pictures.
+Makes one slide per PDF page, with the text as boxes you can edit.
 
-**PDF to Markdown**, **PDF to TXT**, **PDF to HTML** and **PDF to EPUB** rebuild the PDF's text as an editable file: drop the PDF or press Choose a PDF file and it converts straight away. Headings, paragraphs, bold and italic, lists, simple tables and pictures come through, two-column pages are read in the right order, and formulas and drawn diagrams come as pictures. Plain text keeps only the words. A scanned PDF is read with OCR in the language picked on the Read text from scans page, which is slower and can misread words.
+1. Drop the PDF (or open Convert any file, pick PDF, then PowerPoint).
+
+**Example.** Someone sent slides as a PDF and you need to fix a typo on slide 7. Convert it, open the deck, and click into the text box on slide 7.
+
+- **Kept:** how each page looks, as a background picture, with the text on top as real text boxes in the same places, sizes and colours.
+- **Lost:** drawings and tables stay part of the background picture, so only the text can be edited. Fonts fall back to ones on your computer. Links are dropped.
+
+#### **PDF to images**
+
+Saves each page as a picture.
+
+1. Choose the PDF. Every page is saved straight away as a JPG at High sharpness.
+2. To change it, pick Save as (JPG or PNG) or Sharpness (High, Normal or Print) and press "Redo with these settings".
+
+**Example.** You want to post page 2 of a flyer on social media. Convert, open the ZIP, and use `flyer-page-2.jpg`.
+
+- **You get:** one picture per page; several come in a ZIP.
+- **Lost:** selectable text and links.
+
+#### **Save the pictures from a PDF**
+
+Saves the original pictures stored inside a PDF, not screenshots of the pages.
+
+1. Choose the PDF. The pictures are saved straight away, in a ZIP.
+
+- **Kept:** each picture as stored in the file. JPEGs come out untouched.
+- **Limits:** a picture stored in a way that cannot be pulled out is skipped; the summary says how many. If none can be, use PDF to images instead.
+
+#### **PDF to Excel**
+
+Puts every table in a PDF into a spreadsheet, each table on its own sheet.
+
+1. Drop the PDF or press "Choose a PDF file". It converts straight away.
+
+**Example.** Your bank statement is a PDF. Convert it, and the transactions table arrives in Excel with amounts as real numbers you can add up.
+
+- **Kept:** what each cell says. Numbers stay numbers.
+- **Lost:** everything outside the tables, merged cells and formatting.
+- **Tips:** a table that is a picture (a scan) is read with OCR first, which is slower. Check the numbers against the original; a misread digit is possible.
+
+#### **PDF to Markdown**, **PDF to TXT** and **PDF to HTML**
+
+These three (and PDF to EPUB, below) rebuild a PDF's text as an editable file. Drop the PDF or press "Choose a PDF file" and it converts straight away.
+
+**Example.** You want to read a PDF report on an e-reader. Convert it to EPUB, and the text reflows to fit the small screen.
+
+- **Kept:** headings, paragraphs, bold and italic, lists, simple tables and pictures. Two-column pages are read in the right order. Formulas and drawn diagrams come as pictures. Plain text (TXT) keeps only the words.
+- **Lost:** the page layout, fonts and links.
+- **Tips:** a scanned PDF is read with OCR in the language picked on the Read text from scans page.
+
+#### **PDF to EPUB**
+
+See PDF to Markdown just above. You get an e-book with a chapter for each main heading.
 
 ### Edit and sign PDF
 
-**PDF editor.** PDF › PDF editor, or drop a PDF and pick Edit PDF. One page holds everything: Edit text (click a framed line or paragraph and type; lines you don't touch stay exactly as they are in the file, the line you change keeps its place and width while your words fit, and from a line that gets too long the rest re-wraps and what sits under it in that column moves down or up to fit; a line with something on the left and something on the right, such as a job title and its dates or a label and what it stands for, is two frames; one that was set against the right edge, or a label set against the text after it, keeps its right end where it was and the rest keeps its left), Add text, List (Enter starts the next point), Formula (type it like on a calculator, `a/b`, `x^2`, `sqrt(x)`, or use the buttons, or LaTeX; double-click a placed formula to change it), Table (double-click a cell to type, Tab moves on, Row and Column buttons in the bar), Picture, Sign, Pen, Highlight, Cover, Box, Circle, Line, Arrow, Tick and Cross. Drag to move, pull the corner dot to resize, Delete removes, Ctrl Z undoes. Each page has Up, Down, Turn, Blank after and Delete page, and pages from another PDF can be added at the end. Nothing in the file changes until Download PDF, and the original is never touched. Words under a Cover, and the words of a paragraph you change, are taken out of the file, not just painted over: they can't be copied, searched or uncovered. Pictures under a Cover are only covered, so use Black out private info for a picture or a scan that shows something secret. Changed text is written with the file's own font when that font has the letters, so it looks the same and nothing is added to the file; the line under the tools says so ("Set in the file’s own font, Calibri.") and the font box shows "From the file: Calibri". A letter the file's font doesn't have (fonts in PDFs usually hold only the letters the document used) is set in the free font closest to it, and the line names it ("The file’s font has no Q or ß. Those are set in Carlito."). Picking another font, or Bold or Italic where the paragraph had none, switches to the free font; picking "From the file" switches back. When the file's font can't be used at all (a symbol font, a font that isn't in the file, a broken one) the paragraph gets the closest free font (Calibri becomes Carlito, Cambria Caladea, Arial Liberation Sans, Times Liberation Serif, Garamond EB Garamond; Lato, Open Sans and Roboto stay themselves). A link on a paragraph you change stays on its words; if you delete the words, the link goes too. When a changed paragraph pushes lines past the bottom of the page, a bar says so with two buttons: Continue on a new page (the lines that don't fit go, whole, to the top of a new page after it) and Shrink to fit (the changed text gets smaller, down to 70%). Things you added on top of the page, such as a highlight, a note or a signature, move with the text under them. Text can be changed on a turned page too. On a scan (a page that is only a picture) Edit text reads the page first ("Reading this page…") and then works the same way; the cover takes the paper's colour. Words in another style than the rest of their paragraph, such as a bold lead-in, italics, a name in two weights, a coloured link or a small raised footnote number, keep that style in a line you change and in the lines that re-wrap after it, each in its own font from the file when it has the letters; what you type goes into the style of the words it touches, as in a word processor. Limits: picking a font, size, Bold or Italic for the whole paragraph, or Shrink to fit, sets all of it in one style; letters typed at the very start of a line join the style of the first word there (in front of a bullet symbol that is the bullet's font, so they can come out in a stand-in font); the lines that re-wrap are broken by the browser, so in a file made by LaTeX (which breaks and hyphenates whole paragraphs at once) they can break in other places than before; letters the file drew as one shape (fi, fl in LaTeX) come back as separate letters; words in a comment or stamp put on the page by another program are covered but stay in the file; footnotes and the footer stay where they are, so text that grows into them is cut off unless you continue on a new page or shrink it (the bar says so); lines moved to a new page can't be changed there until the file is saved and reopened; reading a scan guesses serif or sans for the whole page and can misread words. Up to 300 pages and 150 MB.
+#### **PDF editor**
 
-**Sign a PDF.** Choose the PDF and draw your signature in the box with a mouse, finger or pen (Clear starts again). Pick the Page (the last page to start), set Size with the slider, and click the page picture where the signature should go. Press Sign and save. This is a drawn signature on the page, not a certificate-based digital signature.
+One page for changing a PDF: edit its text, add words, pictures, a signature, highlights and shapes, and move or delete pages.
 
-**Fill in a PDF form.** Choose the PDF and its fields appear as boxes, tick boxes and lists, named as in the file. Fill them in, tick Flatten it so the answers can't be changed if you want that, and press Save filled form. A PDF with no fillable fields says so; use Sign a PDF or the PDF editor to write on it instead. See also More PDF page tools, under Mix fronts and backs.
+1. Press "Choose a PDF", or drop a PDF on the homepage and pick Edit PDF.
+2. Pick a tool from the bar and use it on the page:
+   - **Edit text:** click a framed line or paragraph and type.
+   - **Add text:** click where the text should start.
+   - **List:** Enter starts the next point.
+   - **Formula:** type it like on a calculator (`a/b`, `x^2`, `sqrt(x)`), use the buttons, or type LaTeX. Double-click a placed formula to change it.
+   - **Table:** double-click a cell to type; Tab moves on; Row and Column buttons in the bar.
+   - **Picture, Sign, Pen, Highlight, Cover, Box, Circle, Line, Arrow, Tick and Cross.**
+3. Drag to move a thing, pull the corner dot to resize, Delete removes, Ctrl Z undoes.
+4. Each page has Up, Down, Turn, "Blank after" and "Delete page". "Add pages from another PDF" puts pages at the end.
+5. Press "Download PDF". Nothing changes until then, and your original is never touched.
 
-**Stamp a PDF.** Pick Stamp (Approved, Draft, Confidential, Paid, Copy, Final, Received, Urgent, Void or Not approved), or My own words… and type up to 40 characters in Words. Set Colour (red, green, blue or black), Where (seven spots), Pages (Every page, First page only or Last page only) and Size, and tick Add today's date under it if you want the date. Press Stamp the PDF. See also More PDF tools, under Split a PDF.
+**Example.** A job offer letter has the wrong start date. Choose the PDF, pick Edit text, click the sentence with the date, type the new one, and press "Download PDF". The rest of the letter stays exactly as it was.
 
-**Add a watermark.** Type the Text (DRAFT to start, up to 60 characters) and set Strength with the slider. Press Add watermark and the text goes across every page.
+**How editing text works.**
 
-**Add a logo or stamp.** Click Choose a picture and pick a PNG or JPG; a PNG with a see-through background looks best. Set Where (nine spots, Top right to start), Size (Small, Medium, Large or Huge), Pages (Every page, First page or Last page) and Strength, then press Add picture. See also Logos and attached files, under Attach files to a PDF.
+- Lines you do not touch stay exactly as they are in the file. The line you change keeps its place and width while your words fit. When a line gets too long, the rest of the paragraph re-wraps, and what sits under it in that column moves down (or up) to fit.
+- A line with something on the left and something on the right (a job title and its dates, a label and its value) is two separate frames.
+- Changed text is written in the file's own font when that font has the letters, so it looks the same. The line under the tools says so ("Set in the file's own font, Calibri."). PDFs usually hold only the letters the document used; a missing letter is set in the closest free font, and the line names it ("The file's font has no Q or ß. Those are set in Carlito.").
+- Bold words, italics, coloured links and small raised footnote numbers keep their style in the line you change. What you type takes the style of the words it touches.
+- When the file's font cannot be used at all, the paragraph gets the closest free font: Calibri becomes Carlito, Cambria becomes Caladea, Arial becomes Liberation Sans, Times becomes Liberation Serif, Garamond becomes EB Garamond.
+- If a changed paragraph pushes lines past the bottom of the page, a bar offers "Continue on a new page" (the lines that do not fit move to a new page after it) or "Shrink to fit" (the changed text gets smaller, down to 70%).
+- On a scan (a page that is only a picture), Edit text reads the page first ("Reading this page…") and then works the same way.
+- "Edit as a document" sends the words to [Write a document](#write-a-document), where everything re-flows freely. The pages are laid out again there, so they will not look like the original.
 
-**Add page numbers.** Pick Where (bottom middle, right or left, or top middle or right) and Style (1 / 12, 1, or Page 1 of 12), then press Add page numbers.
+**Privacy.** Words under a Cover, and the old words of a paragraph you change, are taken out of the file, not just painted over: they cannot be copied, searched or uncovered. Pictures under a Cover are only covered. For a picture or a scan that shows something secret, use [Black out private info](#black-out-private-info).
 
-**Add bookmarks and contents.** Choose the PDF. Its bookmarks are listed to change; if it has none, they are suggested from the headings. Each row has a title, a Page number and buttons to move it out (←), in (→), up (↑), down (↓) or remove it (×). Add bookmark adds a row, Find headings suggests them again and Clear all empties the list. Tick Add a contents page at the start for a linked contents page in front. Press Save bookmarks; saving an empty list removes every bookmark.
+- **Kept:** everything you do not change, including links on a paragraph you edit (if you delete the words, the link goes too). Things you added, such as a highlight or a signature, move with the text under them.
+- **Limits:** 300 pages and 150 MB. Picking a font, size, Bold or Italic for a whole paragraph, or Shrink to fit, sets all of it in one style. The lines that re-wrap are broken by the browser, so in a file made by LaTeX they can break in other places than before. Letter pairs the file drew as one shape (fi, fl) come back as separate letters. Words in a comment or stamp added by another program are covered but stay in the file. Footnotes and the footer stay where they are, so text that grows into them is cut off unless you continue on a new page or shrink it. Lines moved to a new page cannot be changed there until the file is saved and opened again. Reading a scan can misread words.
+- **Tips:** see "The PDF editor cannot change a line" in [Troubleshooting](#troubleshooting).
 
-**Bookmarks and contents.** Add bookmarks and contents reads a PDF's bookmarks so you can rename, reorder, nest or remove them. If it has none, it suggests them from the headings (text set bigger than the body). Tick Add a contents page and a linked contents page goes in front, with the bookmarks moved to match. Merge PDFs adds one bookmark per file unless you untick it.
+#### **Sign a PDF**
 
-**Set page labels.** Choose the PDF and set the page numbers your PDF reader shows in its page box; nothing is printed on the pages. Each range has From page, Style (1, 2, 3; i, ii, iii; I, II, III; a, b, c; A, B, C; or No number), Prefix (such as A-) and Start at. Add a range adds another, and Roman front pages sets i, ii, iii for the front pages, then 1, 2, 3. A line underneath shows how the pages will read. Press Save page labels.
+Draws your signature and places it on a page.
 
-**Add a header or footer.** Type the Text: {page}, {total}, {date} and {name} are filled in, and it starts as {name} · page {page} of {total}. Pick Where (top or bottom, left, middle or right) and tick Not on the first page if you want. Press Add to every page. See also More PDF page tools, under Mix fronts and backs.
+1. Choose the PDF.
+2. Draw your signature in the box with a mouse, finger or pen ("Clear" starts again).
+3. Pick the Page (the last page to start) and set Size with the slider.
+4. Click the page picture where the signature should go.
+5. Press "Sign and save".
 
-**Add a letterhead.** Add your PDF first, then the letterhead PDF, or drop both. The letterhead goes under every page; tick Put it on top instead to lay it over the pages. Press Add letterhead. See also More PDF page tools, under Mix fronts and backs.
+**Example.** A tenancy agreement asks for your signature on page 6. Draw it, pick page 6, click on the signature line in the picture, and save `agreement-signed.pdf`.
 
-**Bates numbering.** Type a Prefix (such as ACME), set Start at (1 to start) and Where (Bottom right to start), then press Add Bates numbers. The number has six digits after the prefix, ACME000001, and the summary gives the first and last.
+- **Limits:** this is a drawn signature on the page, not a certificate-based digital signature. Some offices require a certified signature; ask if you are unsure.
+- **Tips:** to add a date, initials on every page or several signatures, use the [PDF editor](#pdf-editor).
 
-**Read text from scans.** Click Choose a scan or photo and pick JPG, PNG, WebP or a scanned PDF, up to 50 pages, or drop them. Set Language of the text first; each language downloads 5 to 7 MB the first time. The text appears in a box you can fix by hand. Save as Word and Save as Markdown keep the headings, lists and tables; Save as .txt and Copy use the box with your changes; Save searchable PDF gives the scan with text you can select; Polish this text opens it in Remove AI slop. Picking another language reads the same pictures again.
+#### **Fill in a PDF form**
 
-**Scan or photo to Word.** Open "Read text from scans" and choose the picture. "Save as Word" and "Save as Markdown" keep the headings, columns, lists and simple tables found on the page. The text box, Copy and ".txt" give plain text you can fix first.
+Lets you type into a PDF form's fields and save it.
 
-**Flatten a form.** Choose the PDF and it saves straight away with the form's answers baked into the page, so nobody can change them.
+1. Choose the PDF. Its fields appear as boxes, tick boxes and lists, named as in the file.
+2. Fill them in.
+3. Tick "Flatten it so the answers can't be changed" if you want that.
+4. Press "Save filled form".
 
-**Remove comments and highlights.** Choose the PDF and it starts at once: notes, highlights and drawings are taken out. Keep links is ticked; untick it and press Redo with these settings to take links out too. If there is nothing to remove, the page says so.
+**Example.** A council sends a parking permit form as a fillable PDF. Fill in your name, address and car registration, tick Flatten, and save `permit-filled.pdf` to email back.
+
+- **Limits:** a PDF with no fillable fields says so. A printed form that was only scanned has no fields; use the [PDF editor](#pdf-editor) (Add text) or Sign a PDF to write on it.
+
+#### **Stamp a PDF**
+
+Adds a boxed stamp such as APPROVED or PAID, with the date if you want it.
+
+1. Choose the PDF.
+2. Pick Stamp (Approved, Draft, Confidential, Paid, Copy, Final, Received, Urgent, Void or Not approved), or "My own words…" and type up to 40 characters in Words.
+3. Set Colour (red, green, blue or black), Where (seven spots), Pages (Every page, First page only or Last page only) and Size.
+4. Tick "Add today's date under it" if you want the date.
+5. Press "Stamp the PDF".
+
+**Example.** You pay a supplier's invoice and want to file it as paid. Pick Paid, green, top right, first page only, tick the date, and save `invoice-stamped.pdf`.
+
+#### **Add a watermark**
+
+Puts text such as DRAFT or CONFIDENTIAL across every page.
+
+1. Choose the PDF.
+2. Type the Text (DRAFT to start, up to 60 characters) and set Strength with the slider.
+3. Press "Add watermark".
+
+- **Tips:** a watermark discourages copying but anyone with a PDF editor can remove it. It is not protection.
+
+#### **Add a logo or stamp**
+
+Puts your logo, seal or a stamp picture on the pages.
+
+1. Choose the PDF, then press "Choose a picture" and pick a PNG or JPG. A PNG with a see-through background looks best.
+2. Set Where (nine spots, Top right to start), Size (Small, Medium, Large or Huge), Pages (Every page, First page or Last page) and Strength.
+3. Press "Add picture".
+
+**Example.** You want your company logo at the top right of the first page of a quote. Pick the logo PNG, Top right, First page, Medium.
+
+#### **Add page numbers**
+
+Numbers every page.
+
+1. Choose the PDF.
+2. Pick Where (bottom middle, right or left, or top middle or right) and Style (`1 / 12`, `1`, or `Page 1 of 12`).
+3. Press "Add page numbers".
+
+- **Tips:** to skip the cover page or add your own words, use [Add a header or footer](#add-a-header-or-footer).
+
+#### **Add bookmarks and contents**
+
+Adds chapter links in the side panel of a PDF reader, and a contents page if you like.
+
+1. Choose the PDF. Its bookmarks are listed to change. If it has none, they are suggested from the headings (text set bigger than the body).
+2. Each row has a title, a Page number, and buttons to move it out (←), in (→), up (↑), down (↓) or remove it (×). "Add bookmark" adds a row, "Find headings" suggests them again, "Clear all" empties the list.
+3. Tick "Add a contents page at the start" for a linked contents page in front.
+4. Press "Save bookmarks".
+
+**Example.** A 120-page manual has no bookmarks. Choose it, check the suggested chapter titles, tick the contents page, and save: readers can now jump to any chapter.
+
+- **Tips:** saving an empty list removes every bookmark. A scan has no headings to find; add the rows by hand.
+
+#### **Set page labels**
+
+Sets the page numbers your PDF reader shows in its page box, such as i, ii, iii for the front pages and then 1, 2, 3. Nothing is printed on the pages.
+
+1. Choose the PDF.
+2. Each range has From page, Style (1, 2, 3; i, ii, iii; I, II, III; a, b, c; A, B, C; or No number), Prefix (such as `A-`) and Start at. "Add a range" adds another, and "Roman front pages" sets i, ii, iii for the front pages, then 1, 2, 3.
+3. A line underneath shows how the pages will read. Press "Save page labels".
+
+**Example.** A thesis has 8 front pages before chapter 1. With Roman front pages, typing "1" in the reader's page box goes to chapter 1, not the title page.
+
+#### **Add a header or footer**
+
+Puts the same text on every page, with page numbers, the date or the file name.
+
+1. Choose the PDF.
+2. Type the Text. `{page}`, `{total}`, `{date}` and `{name}` are filled in; it starts as `{name} · page {page} of {total}`.
+3. Pick Where (top or bottom, left, middle or right) and tick "Not on the first page" if you want.
+4. Press "Add to every page".
+
+**Example.** Type `Draft for board meeting · {date} · {page}/{total}`, bottom middle, not on the first page.
+
+#### **Add a letterhead**
+
+Puts your letterhead PDF under every page of another PDF.
+
+1. Add your PDF first, then the letterhead PDF, or drop both. The first page of the letterhead is used.
+2. Tick "Put it on top instead" to lay it over the pages.
+3. Press "Add letterhead".
+
+**Example.** You wrote a letter in a plain editor and saved it as PDF. Add your company's letterhead PDF and the letter comes out on headed paper.
+
+- **Tips:** if the letter's text runs into the letterhead's logo, give the letter bigger top margins and convert it again.
+
+#### **Bates numbering**
+
+Stamps legal page numbers such as ACME000001 on every page.
+
+1. Choose the PDF.
+2. Type a Prefix (such as ACME), set Start at (1 to start) and Where (Bottom right to start).
+3. Press "Add Bates numbers".
+
+- **You get:** six digits after the prefix. The summary gives the first and last number, so the next batch can start where this one ended.
+
+#### **Read text from scans**
+
+Turns scans and phone photos of text into real text you can edit, copy or search, or into a searchable PDF.
+
+1. Set **Language of the text** first: English, German, French, Spanish, Italian, Portuguese or Dutch.
+2. Press "Choose a scan or photo" and pick JPG, PNG, WebP, BMP, GIF, HEIC or a scanned PDF, or drop them.
+3. The text appears in a box you can fix by hand.
+4. Save it:
+   - "Save as Word" and "Save as Markdown" keep the headings, columns, lists and simple tables found on the page.
+   - "Save as .txt" and "Copy" use the text box, with your fixes.
+   - "Save searchable PDF" gives the scan with invisible text over it, so you can select and search the words.
+   - "Polish this text" opens it in Remove AI slop.
+
+**Example.** A photo of a printed recipe from a magazine. Choose it, check the text box, fix the one misread word, and press "Save as Word".
+
+- **Fixed before reading:** shadows, a tilt of up to about 20 degrees, a page on its side or upside down, and a sheet photographed on a desk. The summary says what was done.
+- **Lost:** bold and italic, pictures, tables with merged or multi-line cells.
+- **Limits:** up to 50 pages at once. Printed text only: handwriting reads poorly. Only the seven languages above (all use the Latin alphabet). The first time, the reader downloads about 4 MB plus 1 to 3 MB for the language.
+- **Tips:** picking another language reads the same pictures again. A German letter read as English loses its ä, ö, ü and ß. Use the original photo, not one a chat app has shrunk: tiny, dim pictures read badly.
+
+#### **Flatten a form**
+
+Bakes a form's answers into the page so nobody can change them.
+
+1. Choose the PDF. It saves straight away as `yourfile-flat.pdf`.
+
+- **Lost:** the fields can no longer be filled in or changed. Keep the original if you may need to change an answer.
+
+#### **Remove comments and highlights**
+
+Strips notes, highlights and drawings that people added to a PDF.
+
+1. Choose the PDF. It starts at once.
+2. "Keep links" is ticked. Untick it and press "Redo with these settings" to take links out too.
+
+**Example.** Before sending a contract to the other side, remove your team's sticky notes and highlights. If there is nothing to remove, the page says so.
 
 ### Protect and privacy
 
-**Add a password.** Type the Password and Type it again. Allow printing is ticked and Allow copying text is not; change them if you want. Press Add password. The PDF is locked with AES-256 and needs the password to open; the password can't be recovered, so keep it somewhere safe.
+#### **Add a password**
 
-**Stop printing or copying.** Untick what readers should block: Allow printing (ticked to start), Allow copying text and Allow changes. Press Save with limits. Anyone can open the PDF, and most readers then block what you untick, but other tools can remove these limits. For real protection, use Add a password.
+Locks a PDF so it needs a password to open.
 
-**Remove a password.** Choose the locked PDF, type its Password and press Unlock PDF. You get a copy that opens without it. A PDF with no password says so.
+1. Choose the PDF.
+2. Type the Password and Type it again.
+3. "Allow printing" is ticked and "Allow copying text" is not. Change them if you want.
+4. Press "Add password".
 
-**Black out private info.** Type words or names to hide, and tick emails, phone numbers or card, account and ID numbers. Every page with a match is redrawn as a picture with black boxes, so the hidden words are gone rather than covered; pages with no match keep their text. The saved file also drops the title, author, bookmarks and form data. Scanned pages have no text to search, so run Make PDF searchable first.
+**Example.** You email payslips to an accountant. Lock each one with a password you tell them by phone.
 
-On the page, type the words in Words to hide (one per line or separated by commas), and tick Email addresses and Phone numbers (both ticked to start) or Card, account and ID numbers. Press Black out and save. The summary says how many matches were hidden on which pages, with a picture of each changed page.
+- **You get:** the same PDF, locked with AES-256 encryption.
+- **Tips:** the password cannot be recovered by anyone, including Docodile. Keep it somewhere safe. Send the password a different way from the file.
 
-**Metadata wiper.** Click Choose files, or drop them: photos, PDFs, Word, PowerPoint and Excel files, MP3 and other sound files, and MP4 and MOV videos, up to 100 at once. Keep colour profiles so photos look the same is ticked; Rename to file-1, file-2… gives the copies plain names. Each file gets a card saying what was found and removed, and the copy is opened again to check it is clean. Several files come in a ZIP. What you can see or hear in the file, pixel watermarks such as SynthID, and the file name are not removed. Files other than sound and video can be up to 100 MB.
+#### **Stop printing or copying**
 
-**Wiping sound and video.** The Metadata wiper also takes MP3, M4A, FLAC and WAV files and MP4 or MOV videos. It removes tags (title, artist, comments, cover picture), the date, the camera or app name and, for phone videos, where the clip was filmed. Sound and picture aren't re-encoded, so quality is identical, and a video up to 4 GB is fine. Ogg and Opus files aren't supported yet.
+Makes a PDF anyone can open, but asks readers to block printing, copying or changes.
 
-**Make a PDF safe to open.** Choose the PDF and it starts at once. Also remove title, author and app details is ticked; tick Also remove web links to take out links too, then press Redo with these settings. The summary lists what was removed, or says nothing risky was found and saves a clean copy anyway. See also More PDF page tools, under Mix fronts and backs.
+1. Choose the PDF.
+2. Untick what readers should block: "Allow printing" (ticked to start), "Allow copying text" and "Allow changes".
+3. Press "Save with limits".
 
-**Edit title and author.** Choose the PDF and its Title, Author, Subject and Keywords appear in boxes. Change them and press Save details.
+- **Limits:** most readers obey these settings, but other tools can remove them. For real protection, use Add a password.
 
-**Use it offline.** This page shows how much of the site is already kept in this browser and lists each group of tools with its size. Download everything saves the rest in one go, and Remove the offline copy frees the space again. More in [Using it offline](#using-it-offline).
+#### **Remove a password**
+
+Makes a copy that opens without the password.
+
+1. Choose the locked PDF.
+2. Type its Password and press "Unlock PDF".
+
+- **Limits:** you need the password. This tool cannot guess or crack one. A PDF with no password says so.
+
+#### **Black out private info**
+
+Hides names, emails and numbers for good: the words under the box are gone, not just covered.
+
+1. Choose the PDF.
+2. Type the words in "Words to hide" (one per line, or separated by commas).
+3. Tick what to find: "Email addresses" and "Phone numbers" (both ticked to start), "Card, account and ID numbers".
+4. Press "Black out and save".
+
+**Example.** You share a bank statement with a landlord but want to hide your account number and your partner's name. Type the name, tick Card, account and ID numbers, and save `statement-redacted.pdf`. The summary shows each changed page.
+
+- **How it works:** every page with a match is redrawn as a picture with black boxes, so the hidden words cannot be copied back. Pages with no match keep their text.
+- **Lost:** the redrawn pages' text can no longer be selected. The saved file also drops the title, author, bookmarks and form data.
+- **Limits:** a scanned page has no text to search. Run [Read text from scans](#read-text-from-scans) and save a searchable PDF first. Always check the result: a name spelt differently from what you typed is not found.
+
+#### **Metadata wiper**
+
+Strips hidden details (location, camera, author, software, edit history, AI labels) from photos, PDFs, Office files, sound and video, then checks the copy is clean.
+
+1. Press "Choose files", or drop them.
+2. "Keep colour profiles so photos look the same" is ticked. Tick "Rename to file-1, file-2…" to give the copies plain names.
+3. Each file gets a card saying what was found and removed. Several files come in a ZIP.
+
+**Example.** Before selling a bike online, wipe the photos: the GPS position of your home is removed and the photos look exactly the same.
+
+- **Takes:** JPG, PNG, WebP and GIF photos; PDFs; Word, PowerPoint and Excel files; MP3, M4A, FLAC and WAV sound; MP4 and MOV video.
+- **Kept:** the content, untouched. Photos, sound and video are not re-compressed, so quality is identical.
+- **For sound and video:** removes tags (title, artist, comments, cover picture), the date, the camera or app name and, for phone videos, where the clip was filmed.
+- **Not removed:** what you can see or hear in the file, watermarks hidden in the pixels (such as SynthID), and the file name. In Office files, comments, tracked changes and pictures inside the file stay.
+- **Limits:** up to 100 files at once; each up to 100 MB, videos up to 4 GB. Ogg and Opus files are not supported yet.
+
+#### **Make a PDF safe to open**
+
+Removes scripts, auto-run actions and hidden attachments from a PDF you do not trust.
+
+1. Choose the PDF. It starts at once.
+2. "Also remove title, author and app details" is ticked. Tick "Also remove web links" and press "Redo with these settings" to take links out too.
+
+- **Removes:** JavaScript, actions that run when the file opens, launch and submit actions, and attached files.
+- **You get:** `yourfile-safe.pdf`. The summary lists what was removed, or says nothing risky was found (and saves a clean copy anyway).
+
+#### **Edit title and author**
+
+Changes what a PDF says about itself: the details a reader shows in File, Properties, and the title in a browser tab.
+
+1. Choose the PDF. Its Title, Author, Subject and Keywords appear in boxes.
+2. Change them and press "Save details".
+
+**Example.** Your CV PDF shows "Microsoft Word - Document1" as its title in the recruiter's browser tab. Change the Title to your name and save.
+
+#### **Use it offline**
+
+Keeps every tool on this device so it works with no internet.
+
+1. Open the page. It shows what is already kept in this browser, and lists each group of tools with its size.
+2. Press "Download everything" (about 53 MB in all).
+3. "Remove the offline copy" frees the space again.
+
+More in [Working offline](#working-offline).
 
 ## Convert
 
 ### Documents and data
 
-**Convert any file.** Under 1. What kind of file do you have?, pick the format, or drop a file anywhere on the page. The other side then shows every format it can become as a button: point at one to see what you get, what is kept and what is dropped, and click it. With no file yet, the file picker opens and the file converts as soon as you choose it. Up to 50 files of one type at a time, each up to 60 MB; several results come in a ZIP. A preview shows your file and then the result. Another file converts a different one.
+#### **Convert any file**
 
-**More files open now.** The converter reads RTF, TIFF (every page of a scanned TIFF becomes a PDF page) and ICO. Spreadsheets whose formulas were saved without results (common in files made by scripts) have simple sums worked out. Extract pictures now works on PDFs that store pictures as palettes, 1-bit scans or wrapped data.
+Turns a file into another format: Word, PDF, Markdown, Excel, EPUB, pictures, sound and more. About 250 routes in all.
 
-**Invoice maker.** Convert › Invoice maker. The form is on the left and the real PDF on the right, redrawn as you type. Pick the type (invoice, quote, estimate, proforma, receipt, credit note, purchase order, delivery note), one of eight looks, a colour and your logo. Lines take a description, quantity and price, with optional unit, discount and tax per line. Tax presets (UK VAT, India CGST + SGST, Canada GST + PST and others) are starting points: every rate can be changed, because rates move. Also: prices that already include tax, reverse charge, a discount on the whole invoice, shipping, a deposit already paid, rounding to 0.05, payment terms that work out the due date, 44 currencies, number and date styles, and every word on the page can be renamed. A scan-to-pay code can be printed for euro bank transfers (SEPA) or UPI. Download PDF writes real text (searchable, a few kilobytes); Excel gives the invoice and its lines as a workbook; Email it downloads the PDF and opens your mail app with the message written (a web page cannot attach the file for you). Next invoice copies this one with the next number and today's date. Open takes an invoice saved here, a sheet of lines (Excel or CSV, columns found by their headings), or a sheet of many invoices: rows that share an invoice number become one PDF each, in a ZIP. Sample sheet for many invoices shows the columns. Your details, customers and items are remembered in this browser only; there is no account, no cap and no watermark. Receipt maker and Quote maker (same section) open the same page with that type chosen, each with its own draft and its own numbers (REC-0001, QUO-0001 go on from the last one you downloaded). Under Tax, discount and payments, add a deposit and any part payments, each with a date and a note: each is a line on the PDF, followed by Balance due. Under Notes and how to pay, add a signature picture or draw one with the mouse or a finger; it is printed above the signature line and kept with the draft. Remind me downloads a calendar file (.ics) for the due date, with a reminder that morning. Repeat this invoice (every week, month, three months or year) keeps it as a template: a Due to send list at the top shows it when the next one is due, and a click fills in the next number and date; 31 January becomes 28 or 29 February and then 31 March. If the browser's storage is full, the open draft is kept first and the page says so. E-invoice (second row of buttons, for invoices and credit notes) opens an E-invoice section for the file a public office or a business in Europe may ask for: XRechnung (UBL or CII), Peppol BIS Billing 3.0, plain EN 16931 in UBL or in CII, or ZUGFeRD / Factur-X, which is one PDF that people read like any invoice and that carries the same data inside for the buyer's software (the usual choice between businesses in Germany and France; it is the form chosen for you when you are in France). It fills in what it can from the rest of the invoice (street, postcode, city and country split out of the addresses, your VAT ID, contact, IBAN) and asks for the rest: country pick lists, Leitweg-ID (called Buyer reference outside XRechnung), electronic addresses (an e-mail address, or a Peppol ID like 0088:1234567890123, which Peppol needs), delivery date, what lines without tax are (zero rated, exempt with a reason, reverse charge, sale to another EU country, export outside the EU, not subject to VAT) and how it is paid (SEPA or other bank transfer, cash, not stated). A Still needed list says what is missing and empties as you type; Download e-invoice saves the file (an .xml, or the PDF for ZUGFeRD / Factur-X) only when nothing is. The ZUGFeRD / Factur-X PDF looks like the PDF on the right, in the look, colour and logo you chose, and can be dropped into Invoices to Excel, which then reads the data inside it. The details are kept with the draft, and Open takes an e-invoice (.xml) back into the form. Limits: 500 lines an invoice; nothing is sent, so the repeat list and the calendar file are reminders only, with no automatic sending or online payments; an e-invoice has one tax rate per line and is not sent for you (Peppol needs an access point); the ZUGFeRD / Factur-X PDF is made at the EN 16931 level only; tax rules are yours to check.
+1. Under "1. What kind of file do you have?", pick the format, or drop a file anywhere on the page.
+2. Under "2. Pick what it becomes", every format it can become shows as a button. Point at one to see what you get, what is kept and what is dropped.
+3. Click it. With no file chosen yet, the file picker opens and the file converts as soon as you choose it.
+4. A preview shows your file and then the result. "Save again" downloads it again; "Another file" converts a different one.
 
-**Quote maker.** Opens the Invoice maker with Quote chosen as the type, its own draft and its own numbers (QUO-0001 and on). Fill it in the same way and press Download PDF. The Type box under Type and look can switch it to Invoice. Everything else is described under Invoice maker above.
+**Example.** A friend sent a book as an EPUB, and you want to print a chapter. Drop the EPUB, click PDF, and you get a clean PDF.
 
-**Receipt maker.** Opens the Invoice maker with Receipt chosen as the type, its own draft and its own numbers (REC-0001 and on). Add the payments under Tax, discount and payments and press Download PDF. Everything else is described under Invoice maker above.
+- **You get:** the new file. Several files come together in a ZIP.
+- **What is kept:** every route has its own note, shown when you point at the button. The general rule: content (words, headings, lists, tables, pictures) travels well; the look (fonts, exact layout) often does not. The [Every conversion](#finding-your-way-around) page lists each format's routes in both directions.
+- **Limits:** up to 50 files of one type at a time, each up to 60 MB. Office files may be up to 200 MB once unpacked. Sound and video files up to 1 GB, archives up to 300 MB. A TIFF up to 200 pages. A picture up to 100 megapixels.
+- **Also opens:** RTF, TIFF (every page of a scanned TIFF becomes a PDF page) and ICO. Spreadsheets whose formulas were saved without results (common in files made by scripts) have simple sums worked out.
+- **Tips:** the Every conversion page (at the foot of every page) is the quickest way to see whether a route exists.
 
-The invoice, quote and receipt pages work for any country: Paper (A4 or US Letter) is under Type and look, Currency under Number and dates, and the Numbers and Dates styles under Wording and number style.
+#### **Invoice maker**
 
-**Invoices to Excel.** Convert › Invoices to Excel, or drop a PDF and pick Invoice to Excel under Convert. Choose any number of invoice PDFs, scans, phone photos or e-invoices (up to 100 at a time, 30 MB each). An e-invoice (XRechnung, Peppol or other UBL or CII .xml), or a ZUGFeRD or Factur-X PDF with its XML attached (also the first ZUGFeRD version, used from 2014), is read from that data instead of the printed page, so every field is exact; its card says "Read from the e-invoice data in the file." Each one is read into a card beside a picture of its first page: who it is from, number, date, due date, who it is billed to, PO number, currency, subtotal, tax, total and the lines. The card says "Sums agree" when the lines add up and subtotal plus tax equals the total, and "Check this one" with the reason when they do not, when something was not found, or when a value is a best guess. Fix any field in the card and the check runs again. Click or tab into a field and a box shows where it was read on the page picture (the picture changes to the right page for lines and totals on later pages; a value you typed yourself has no box). Two invoices in one batch with the same supplier and number, or with no number but the same supplier, date and total, are both marked "Looks like a copy of…"; both stay until you remove one. When you correct who it is from, who it is billed to, the currency, or a date that was read the wrong way round, the page remembers that for this supplier (known by its tax ID, IBAN or name) and puts it right on the next invoice from them, marked "from your last correction". Only those choices are kept, in this browser, never amounts or numbers; Forget what I taught it clears them. Save to Excel has four layouts: one workbook with an Invoices sheet and a Lines sheet, one sheet with a row per line, one workbook with a tab per invoice, or a separate Excel file per invoice. Add to my Excel file takes a workbook saved here before and adds the new invoices under the old ones, keeping your column order and any columns you added, and leaving out invoices already in it. CSV is there too, and Open in the invoice maker turns what was read into an invoice you can change. For Xero or QuickBooks, use the row "For accounting software" under the cards: pick Xero bills or QuickBooks bills, type the account (for Xero its code, such as 429; for QuickBooks its name, such as Purchases) and the name of the tax rate exactly as it is in your books (for Xero something like "20% (VAT on Expenses)" or "Tax on Purchases"; QuickBooks users with no tax to claim leave it empty), choose whether your books write dates day first or month first, and press Save for Xero or Save for QuickBooks. You get a CSV to load at Xero's Bills › Import, or at QuickBooks Online's Import data › Bills, where you match its columns once. Each invoice becomes one bill with its lines, shipping as a line, and for Xero a discount as a line below zero (QuickBooks takes none, so there the bill is one line with the discount taken off). Amounts are before tax and each line carries the tax from the paper, so choose "Tax Exclusive" (Xero) or "Exclusive" (QuickBooks) when asked; with no tax code typed for QuickBooks the amounts have their tax in them. Every bill adds up to the total on the paper to the cent. Credit notes, invoices with no supplier, number, date or total, totals below zero and a second copy of the same invoice are left out, and the message says how many and why. Big batches come as several files in one zip (Xero takes 500 lines a file, QuickBooks 100 bills), to load one after another; two suppliers who used the same invoice number are put in different files, because both packages would join them into one bill. What you type in that row is kept in this browser for next time. It reads by rules, not by an AI: labels in English, German, French, Spanish, Italian, Dutch, Portuguese and Polish, decimal commas, dates in either order (03/04/2026 is settled by other dates on the page, or flagged), tables that run over several pages, long descriptions on several lines, subtotals inside the table. Limits: with no "From" or "Bill to" label, who it is from and for are worked out from the sender line over an address window, the firm named in the legal line at the foot, or the order of the address blocks at the top, and flagged as a guess when it comes to that; handwriting and badly lit photos read poorly; an invoice with an unusual layout may come back with only its total, marked to check.
+Makes an invoice, quote, estimate, proforma, receipt, credit note, purchase order or delivery note as a real PDF, with no sign-up and no watermark.
 
-**Word to Markdown**, **PowerPoint to Word**, **Word to PowerPoint** and **RTF to Word** each have a page that converts as soon as you choose or drop the file. Word to Markdown gives Markdown with any pictures saved beside it in a ZIP; formulas are written as LaTeX, and fonts, headers, footers, text boxes' positions and page margins are dropped. PowerPoint to Word turns slide titles into headings and keeps bullets with their levels, tables, pictures and speaker notes, but not the slide design (for a copy that looks like the slides, use PowerPoint to PDF). Word to PowerPoint makes a slide for each heading. RTF to Word keeps headings, lists, tables, links and pictures; fonts and page layout are dropped.
+1. Open Convert, then Invoice maker. The form is on the left and the real PDF on the right, redrawn as you type.
+2. Under **Type and look**, pick the type, one of eight looks, a colour, your logo and Paper (A4 or US Letter).
+3. Fill in your details and the customer's.
+4. Add lines: a description, quantity and price, with optional unit, discount and tax per line.
+5. Under **Tax, discount and payments**, pick a tax preset (UK VAT, India CGST + SGST, Canada GST + PST and others) and change any rate. Add a discount on the whole invoice, shipping, a deposit or part payments.
+6. Press "Download PDF".
 
-**Markdown to Word** is described under Markdown to PDF in the PDF section. **LaTeX to Word**, **Word to LaTeX** and **Markdown to LaTeX** are described under LaTeX to PDF: a LaTeX file comes into Word with real equations, and a Word or Markdown file goes out as a plain LaTeX article with its pictures beside it in a ZIP.
+**Example.** You are a freelance designer in the UK. Fill in your name and bank details once, add the client, add a line "Logo design, 1, £450", pick UK VAT 20%, and press "Download PDF". You get a one-page invoice of a few kilobytes, numbered INV-0001. Next month, "Next invoice" copies it with the next number and today's date.
 
-**Spreadsheets and data.** Drop an Excel, TSV, JSON or ODS file and it becomes CSV straight away, one CSV per sheet; a CSV file waits for you to pick. For another format, press Convert Excel to something else if only CSV shows, then click what it should become: Excel, CSV, TSV, JSON, ODS, a table in a PDF or Word file, and more. The file converts again each time you click. Cell values come through as shown; formulas leave their results, and formatting, charts and merged cells are dropped.
+**What else it does.**
 
-**CSV to Excel** and **JSON to Excel** each have a page that converts as soon as you drop the file. CSV to Excel gives a workbook with the table; JSON to Excel gives one from a list of records. Cell values come through as shown; there are no formulas, formatting or charts to keep.
+- **Prices and tax:** prices that already include tax, reverse charge, compound taxes, rounding to 0.05, payment terms that work out the due date. Sums are counted in whole cents, so they never drift.
+- **Money and words:** 44 currencies, number styles (1,234.56 or 1.234,56 and others) and date styles, under **Number and dates** and **Wording and number style**. Every word on the page can be renamed, so it works in any language.
+- **Payments:** add a deposit and any part payments, each with a date and a note; each is a line on the PDF, followed by Balance due.
+- **Pay by phone:** a scan-to-pay code for euro bank transfers (SEPA) or UPI.
+- **Signature:** under **Notes and how to pay**, add a signature picture or draw one; it is printed above the signature line.
+- **Other outputs:** "Excel" gives the invoice and its lines as a workbook. "Email it" downloads the PDF and opens your mail app with the message written (a web page cannot attach the file for you, so attach it yourself). "Remind me" downloads a calendar file (.ics) for the due date, with a reminder that morning.
+- **Repeat invoices:** "Repeat this invoice" (every week, month, three months or year) keeps it as a template. A Due to send list at the top shows it when the next one is due; a click fills in the next number and date (31 January becomes 28 or 29 February, then 31 March).
+- **Many at once:** "Open" takes an invoice saved here, a sheet of lines (Excel or CSV, columns found by their headings), or a sheet of many invoices: rows that share an invoice number become one PDF each, in a ZIP. "Sample sheet for many invoices" shows the columns.
+- **Memory:** your details, customers and items are remembered in this browser only. If the browser's storage is full, the open draft is kept first and the page says so.
 
-**E-books and subtitles.** Drop a Word, Markdown, web page, text or OpenDocument file and it becomes an EPUB straight away, with a chapter for each main heading. An EPUB can become a Word file, a PDF and more: drop it and click the format you want. For subtitles, drop an SRT or VTT file and pick the other format: every line keeps its timing, and styling and position tags are dropped. TXT gives just the spoken lines.
+**E-invoices.** For invoices and credit notes, the second row of buttons has **E-invoice**. It makes the file that public offices and many businesses in Europe ask for:
+
+- XRechnung (UBL or CII), Peppol BIS Billing 3.0, plain EN 16931 in UBL or CII, or ZUGFeRD / Factur-X (one PDF that people read like any invoice and that carries the same data inside for the buyer's software; the usual choice between businesses in Germany and France).
+- It fills in what it can from the invoice (street, postcode, city and country, your VAT ID, contact, IBAN) and asks for the rest: Leitweg-ID or Buyer reference, electronic addresses (an e-mail address, or a Peppol ID such as `0088:1234567890123`), delivery date, why a line has no tax, and how it is paid.
+- A **Still needed** list says what is missing and empties as you type. "Download e-invoice" saves the file (an `.xml`, or the PDF for ZUGFeRD / Factur-X) only when nothing is missing.
+- "Open" takes an e-invoice (`.xml`) back into the form.
+
+- **Limits:** 500 lines an invoice. Nothing is sent for you: the repeat list and the calendar file are reminders only, and there are no online payments. An e-invoice has one tax rate per line and is not delivered for you (Peppol needs an access point, a service you sign up to). The ZUGFeRD / Factur-X PDF is made at the EN 16931 level only. Opened files up to 20 MB.
+- **Tips:** tax rules and invoice requirements are yours to check. The presets are starting points, because rates change. Save the PDF you send: the browser copy is a draft, not an archive.
+
+#### **Quote maker**
+
+Opens the Invoice maker with Quote chosen, its own draft and its own numbers (QUO-0001 and on).
+
+1. Fill it in like an invoice and press "Download PDF".
+2. When the customer says yes, switch the Type box under Type and look to Invoice.
+
+**Example.** A plumber quotes for a new boiler: parts and labour as two lines, VAT added, valid for 30 days. When the job is done, the same details become the invoice.
+
+Everything else is described under [Invoice maker](#invoice-maker).
+
+#### **Receipt maker**
+
+Opens the Invoice maker with Receipt chosen, its own draft and its own numbers (REC-0001 and on).
+
+1. Fill in what was bought, add the payment under Tax, discount and payments, and press "Download PDF".
+
+**Example.** You sell a used sofa for €200 cash and the buyer wants a receipt. Add one line, add a payment of €200 dated today, and download.
+
+Everything else is described under [Invoice maker](#invoice-maker).
+
+#### **Invoices to Excel**
+
+Reads invoice PDFs, scans, phone photos and e-invoices, and puts the numbers, dates, totals and lines into one spreadsheet.
+
+1. Open Convert, then Invoices to Excel, or drop a PDF on the homepage and pick Invoice to Excel. Press "Choose invoices".
+2. Each invoice is read into a card beside a picture of its first page: who it is from, number, date, due date, who it is billed to, PO number, currency, subtotal, tax, total and the lines.
+3. Check each card. "Sums agree" means the lines add up and subtotal plus tax equals the total. "Check this one" gives the reason: the sums disagree, something was not found, or a value is a best guess.
+4. Fix any field by typing. Click a field and a box shows where it was read on the page picture.
+5. Press "Save to Excel" and pick a layout: one workbook with an Invoices sheet and a Lines sheet, one sheet with a row per line, one workbook with a tab per invoice, or a separate Excel file per invoice.
+
+**Example.** At the end of the month you have 23 supplier invoices as PDFs and phone photos. Choose them all, fix the two cards marked "Check this one", and save one workbook ready for your bookkeeping.
+
+**Other things it does.**
+
+- **E-invoices** (XRechnung, Peppol or other UBL or CII `.xml`) and ZUGFeRD or Factur-X PDFs are read from their data, not the printed page, so every field is exact. The card says "Read from the e-invoice data in the file."
+- **Copies:** two invoices with the same supplier and number (or the same supplier, date and total) are both marked "Looks like a copy of…". Both stay until you remove one.
+- **It learns:** when you correct who it is from, who it is billed to, the currency, or a date read the wrong way round, it remembers that for the supplier (known by its tax ID, IBAN or name) and puts it right next time, marked "from your last correction". Only those choices are kept, never amounts or numbers. "Forget what I taught it" clears them.
+- **"Add to my Excel file"** takes a workbook saved here before and adds the new invoices under the old ones, keeping your column order and extra columns, and leaving out invoices already in it.
+- **CSV** is there too. A cell that would start with `=`, `+`, `-` or `@` (other than a plain number) gets an apostrophe in front, so a spreadsheet shows it as text instead of running it as a formula.
+- **"Open in the invoice maker"** turns what was read into an invoice you can change.
+- **Xero and QuickBooks:** in the row "For accounting software", pick Xero bills or QuickBooks bills, type the account (for Xero its code, such as 429; for QuickBooks its name, such as Purchases) and the tax rate's name exactly as in your books, choose day-first or month-first dates, and press "Save for Xero" or "Save for QuickBooks". Load the CSV at Xero's Bills › Import, or QuickBooks Online's Import data › Bills. Choose "Tax Exclusive" (Xero) or "Exclusive" (QuickBooks) when asked. Credit notes, invoices with no supplier, number, date or total, totals below zero and duplicates are left out, and the message says how many and why.
+
+- **How it reads:** by rules, not by a language model. It knows labels in English, German, French, Spanish, Italian, Dutch, Portuguese and Polish, decimal commas, dates in either order, tables that run over several pages, and long descriptions on several lines.
+- **Limits:** up to 100 files at a time, 30 MB each. Handwriting and badly lit photos read poorly. An invoice with an unusual layout may come back with only its total, marked to check. With no "From" or "Bill to" label, the supplier and customer are worked out from the page and flagged as a guess. The Xero and QuickBooks files follow those programs' published import templates but have not been tried in a real Xero or QuickBooks account; check the first import.
+- **Tips:** always check cards marked "Check this one", and glance at the totals of the rest before you file them.
+
+#### **Word to Markdown**
+
+Turns a Word file into Markdown, with any pictures saved beside it in a ZIP.
+
+1. Choose or drop the `.docx`. It converts straight away.
+
+- **Kept:** headings, lists, tables, links, bold and italic, code, quotes and pictures. Formulas are written as LaTeX.
+- **Lost:** fonts, headers, footers, text box positions and page margins.
+
+#### **Markdown to Word**
+
+Turns a Markdown file into an editable Word file.
+
+1. Drop the `.md` file and click Word (or open Convert any file, pick Markdown, then Word).
+
+**Example.** You wrote meeting notes in Markdown and your manager wants Word. Convert, and the headings, bullets and tables arrive as real Word headings, lists and tables.
+
+- **Kept:** heading levels, nested and numbered lists (real Word numbering), task lists, tables, code blocks, quotes, links, bold, italic and pictures stored inside the file. LaTeX between dollar signs becomes real Word equations.
+- **Lost:** pictures that are web links or separate files (a "[Picture: …]" line marks each).
+
+#### **PowerPoint to Word**
+
+Turns a slide deck into a Word document: slide titles become headings.
+
+1. Choose or drop the `.pptx`. It converts straight away.
+
+**Example.** You want handout notes from a training deck. Convert it, and each slide's title, bullets and speaker notes become a section in Word.
+
+- **Kept:** slide titles as headings, bullets with their levels, tables, pictures and speaker notes.
+- **Lost:** the slide design and positions. For a copy that looks like the slides, use [PowerPoint to PDF](#powerpoint-to-pdf).
+
+#### **Word to PowerPoint**
+
+Makes a slide for each heading of a Word document.
+
+1. Choose or drop the `.docx`. It converts straight away.
+
+- **Kept:** headings as slide titles, bullets, tables, pictures and code.
+- **Lost:** design: the slides are plain, ready for you to apply a theme.
+
+#### **RTF to Word**
+
+Turns a Rich Text (`.rtf`) file into a Word file.
+
+1. Choose or drop the `.rtf`. It converts straight away.
+
+- **Kept:** headings, lists, tables, links and pictures.
+- **Lost:** fonts and page layout.
+
+#### **LaTeX to Word**
+
+Reads a `.tex` file into an editable Word file, with formulas as real Word equations.
+
+1. Drop the `.tex` file and click Word.
+
+**Example.** Your co-author does not use LaTeX. Convert your paper to Word so they can comment on it in Word, with every equation editable.
+
+- **Kept and lost:** the same as [LaTeX to PDF](#latex-to-pdf). Pictures and other files the document pulls in cannot be read from one file, so a "[Picture: …]" line marks each.
+
+#### **Word to LaTeX**
+
+Saves a Word document as a plain LaTeX article, with its pictures beside it in a ZIP.
+
+1. Drop the `.docx` and click LaTeX.
+
+- **You get:** a `.tex` file set up for pdfLaTeX, XeLaTeX and LuaLaTeX, ready to compile or to upload to Overleaf. Word equations become LaTeX.
+- **Lost:** fonts, headers, footers and page layout.
+- **Tips:** characters pdfLaTeX has no letter for are declared at the top of the file; if any print as a bold question mark, compile with XeLaTeX.
+
+#### **Markdown to LaTeX**
+
+Saves a Markdown file as a plain LaTeX article, with its pictures beside it in a ZIP. It works like Word to LaTeX above.
+
+#### **Spreadsheets and data**
+
+Turns Excel, CSV, TSV, JSON and ODS files into each other, or into a table in a PDF or Word file.
+
+1. Drop an Excel, TSV, JSON or ODS file and it becomes CSV straight away, one CSV per sheet. A CSV file waits for you to pick.
+2. For another format, press "Convert Excel to something else" if only CSV shows, then click what it should become: Excel, CSV, TSV, JSON, ODS, a table in a PDF or Word file, and more. It converts again each time you click.
+
+**Example.** A website exports your orders as CSV, but your accountant wants Excel. Drop the CSV, click Excel.
+
+- **Kept:** cell values as shown, every sheet, the header row. JSON gives a list of rows keyed by the header row, with numbers as numbers.
+- **Lost:** formulas (their last results stay), formatting, charts and merged cells.
+- **Tips:** a cell that starts with `=` in a CSV made here is kept exactly as it is. If the CSV came from someone you do not trust, be careful opening it in a spreadsheet program.
+
+#### **CSV to Excel**
+
+Turns a CSV file into an Excel workbook. Drop the file and it converts straight away. Cell values come through; there are no formulas, formatting or charts in a CSV to keep.
+
+#### **JSON to Excel**
+
+Turns a JSON list of records into an Excel workbook, one row per record. Drop the file and it converts straight away.
+
+**Example.** An app exports your contacts as JSON. Convert to Excel to read and sort them as a table.
+
+#### **E-books and subtitles**
+
+Makes an EPUB e-book from any document, turns an EPUB into other formats, and switches subtitles between SRT and VTT.
+
+1. Drop a Word, Markdown, web page, text or OpenDocument file and it becomes an EPUB straight away, with a chapter for each main heading.
+2. To go the other way, drop an EPUB and click the format you want (Word, PDF and more).
+3. For subtitles, drop an SRT or VTT file and pick the other format, or TXT for just the spoken lines.
+
+**Example.** You wrote a short story in Word and want to read it on your e-reader. Drop the `.docx`, and the EPUB has one chapter per heading.
+
+- **Kept (subtitles):** every line and its timing.
+- **Lost (subtitles):** styling and position tags.
 
 ### Archives
 
-**Open and make archives.** Click Choose files and pick one archive to open (ZIP, 7Z, RAR, TAR, TAR.GZ, GZ and more), or any files to pack, up to 300 MB in all. An opened archive lists its files, each with a Save button, and Save everything as offers the other formats. Files to pack go under Pack into: ZIP, TAR or TAR.GZ. RAR can be opened but not made, and password-protected archives aren't supported yet. An archive that would unpack to more than 1 GB is refused.
+#### **Open and make archives**
 
-**RAR to ZIP**, **7Z to ZIP** and **TAR.GZ to ZIP** each have a page that converts as soon as you drop the archive. You get the same files inside a ZIP, with every file and folder path. File dates are set to 1980 and permissions are dropped.
+Unpacks ZIP, 7Z, RAR and TAR files, switches between them, or packs any files into one.
+
+1. Press "Choose files".
+2. To open: pick one archive (ZIP, 7Z, RAR, TAR, TAR.GZ, TAR.BZ2, TAR.XZ or GZ). It lists its files, each with a Save button, and "Save everything as" offers the other formats.
+3. To pack: pick any files, then choose under "Pack into": ZIP, TAR or TAR.GZ.
+
+**Example.** Someone sent photos as a `.rar` file and your computer cannot open it. Open it here and save the photos you want, or save everything as a ZIP.
+
+- **Lost:** file dates (set to 1980) and permissions.
+- **Limits:** up to 300 MB in all and 10,000 files. An archive that would unpack to more than 1 GB is refused before unpacking. RAR can be opened but not made. Password-protected archives are not supported yet. A bare `.bz2` or `.xz` file (not a TAR) cannot be opened.
+
+#### **RAR to ZIP**, **7Z to ZIP** and **TAR.GZ to ZIP**
+
+Each of these has a page that converts as soon as you drop the archive. You get the same files inside a ZIP, with every file and folder path. File dates are set to 1980 and permissions are dropped. The limits are the same as above.
 
 ## Images
 
 ### Images
 
-Most picture tools take up to 50 pictures at once (JPG, PNG, WebP, GIF, BMP, AVIF, and HEIC from iPhones): click the button or drop them. The saved copies drop location and camera details.
+Most picture tools take up to 50 pictures at once: JPG, PNG, WebP, GIF, BMP, AVIF, and HEIC from iPhones. Each can be up to 40 MB and 100 megapixels. Press "Choose images" or drop them. The saved copies drop location and camera details. iPhone photos (HEIC) open everywhere a photo does; the first time, the reader downloads about 1.5 MB.
 
-**Convert images.** Choose or drop the pictures and they are converted straight away, to WebP to start. Change Save as (JPG, PNG, WebP or Same as original) or Quality and they are done again. Press Download, or Download all (.zip) for several. GIFs keep their first frame. Other picture formats, such as BMP, TIFF and ICO, are in Convert any file.
+The tools that change how a picture looks (crop, rotate, watermark, blur, looks, border) show the first picture as a preview, and the same change goes on every picture you added.
 
-**iPhone photos (HEIC).** HEIC and HEIF photos open everywhere a photo does: convert them to JPG or PNG, put them in a PDF, shrink them or read their text. The picture reader downloads about 1.5 MB the first time.
+#### **Convert images**
 
-**Compress images.** Choose JPG, PNG or WebP pictures and they are made smaller straight away, at up to 2560 px on the longest side. Change Longest side, Save as or Quality, or type a size limit in Aim for under (KB), and they are done again. Each result shows its size before and after. Press Download or Download all (.zip).
+Turns JPG, PNG and WebP pictures into each other, a whole batch at once.
 
-**Size limits, favicons and audio.** Compress images has an Aim for under box: type the limit a form gives you (in KB) and each photo is saved as the best-quality JPG (or WebP) that fits, made smaller only if it has to be; if it still can't fit, it says how close it got. Make a favicon set takes one logo (SVG is sharpest) and saves a ZIP with favicon.ico (16, 32 and 48 px), the PNG sizes phones and browsers ask for, an iPhone icon on the background colour you pick, a site.webmanifest and the HTML to paste into your page. Cut audio shows the sound as a wave: drag its two edges or type the times, play just that part, add a 1 or 3 second fade, and save as the original format or MP3, M4A, WAV, OGG or FLAC. Video files work too; only their sound is kept.
+1. Choose or drop the pictures. They are converted straight away, to WebP to start.
+2. Change Save as (JPG, PNG, WebP or Same as original) or Quality, and they are done again.
+3. Press "Download", or "Download all (.zip)" for several.
 
-**Resize images.** Choose the pictures and they are resized straight away so the Longest side is 1600 px. Type another Longest side, or change Save as or Quality, and they are done again. Press Download or Download all (.zip).
+**Example.** A website wants JPG, but your phone saved HEIC. Choose the photos, set Save as to JPG, and download them all in one ZIP.
 
-**Crop images.** Choose the pictures; the first one shows as a preview. Pick Shape (Any shape, Square, 4:5 portrait post, 4:3, 3:2 photo, 16:9 wide, 9:16 story or A4 page), then drag the box or its corners. Pick Save as and press Crop and save. The same crop goes on every picture.
+- **Lost:** camera details such as location. GIFs keep only their first frame. JPG has no see-through parts, so transparency is filled with white.
+- **Tips:** for BMP, TIFF, ICO and other formats, use [Convert any file](#convert-any-file).
 
-**Crop, turn or watermark pictures.** Crop images, Rotate and flip images and Watermark images each show the first picture as a preview, and the same change goes on every picture you add. Crop: pick a shape (square, 4:5, 16:9, A4 and more) and drag the box or its corners. Rotate: quarter turns, mirror, and a Straighten slider that trims the empty corners. Watermark: your text in a corner, across the middle or all over, in white or black, as strong as you like.
+#### **Compress images**
 
-**Rotate and flip images.** Turn left, Turn right, Flip sideways and Flip upside down change the preview, and Straighten levels a tilted horizon by up to 15 degrees; Trim the empty corners is ticked. Press Turn and save. See Crop, turn or watermark pictures, under Crop images.
+Makes photos and PNGs much smaller, using the MozJPEG and OxiPNG methods.
 
-**Watermark images.** Type the Text (© Your name to start), pick Where (a corner, Middle, Across the middle or All over), Size, Colour (white or black) and Strength, and press Add watermark and save. See Crop, turn or watermark pictures, under Crop images.
+1. Choose JPG, PNG or WebP pictures. They are made smaller straight away, at up to 2,560 px on the longest side.
+2. Change Longest side, Save as or Quality, or type a limit in "Aim for under" (KB), and they are done again. Each result shows its size before and after.
+3. Press "Download" or "Download all (.zip)".
 
-**Blur or hide part of a photo.** Choose the pictures, then drag over each face, number plate or bit of text on the preview. Hide with is Big pixels, Blur or Black box; for text, a black box is safest. Undo last and Clear all take areas off. Press Hide and save; the same areas are hidden on every picture you added.
+**Example.** A visa form says "photo, JPG, under 200 KB". Type 200 in "Aim for under". You get the best-quality JPG that fits, made smaller in pixels only if it has to be. If it still cannot fit, the page says how close it got.
 
-**Black and white and other looks.** Pick a Look (Original colours, Black and white, Sepia, Vivid, Faded or Negative) and move the Brightness, Contrast and Colour sliders while you watch the preview. Reset goes back to the picture as it was. Press Save with this look.
+- **Lost:** some detail, depending on Quality. Camera details such as location.
 
-**Audio and photo extras.** Join audio files plays up to 50 files one after another as one MP3, WAV or other format, in the order you set, with an optional gap. Make audio louder or quieter changes the volume by a set amount or turns it up as far as it goes without distortion. Black and white and other looks changes a photo's colours, with brightness, contrast and colour sliders. Add a border or round the corners frames a photo or cuts it to a circle for a profile picture (save as PNG to keep the corners see-through).
+#### **Resize images**
 
-**Add a border or round the corners.** Pick Border (None, Thin, Medium or Thick) and Border colour, and Corners (Square, Slightly round, Round or Circle (profile photo)). Press Add frame and save. Save as PNG to keep round corners see-through. See also Audio and photo extras, under Black and white and other looks.
+Makes pictures smaller in pixels (and so in file size).
 
-**Join pictures into one.** Click Add pictures and add two or more, up to 30; ↑ and ↓ set the order and Remove takes one out. Pick Layout (Side by side, One under another, or Grid with 2 to 5 across), Gap (None, Thin or Wide) and Gap colour, and Save as (JPG, PNG or WebP). Press Join and save.
+1. Choose the pictures. They are resized straight away so the Longest side is 1,600 px.
+2. Type another Longest side, or change Save as or Quality, and they are done again.
+3. Press "Download" or "Download all (.zip)".
 
-**Barcodes and picture layouts.** Make a barcode takes text or a product number and saves Code 128, EAN-13, UPC-A, EAN-8 or Code 39 as PNG or SVG. For shop barcodes you can leave the last digit off and it is worked out for you. Join pictures into one puts up to 30 pictures side by side, one under another or in a grid, with an optional coloured gap. Cut a picture into tiles makes equal pieces for a grid or wide post, or page-sized pieces from a long screenshot, saved together in a ZIP.
+**Example.** Twenty holiday photos of 4,000 px are too big to share. Resize them to 1,600 px and they stay sharp on any screen at a fraction of the size.
 
-**Cut a picture into tiles.** Click Choose a picture. Pick Cut into: 3 across (wide post), 2 across, 3 × 3 grid, 3 across, 2 down, 2 down, Pages from a long screenshot, or Your own numbers (Across and Down). The preview shows the cut lines. Press Cut and save; the pieces come in a ZIP. See also Barcodes and picture layouts, under Join pictures into one.
+- **Tips:** resizing never makes a picture bigger than it was.
 
-**Make a favicon set.** Click Choose a picture and pick a square logo at least 512 pixels across; SVG gives the sharpest small icons. Previews show it at 16 px, 32 px and on an iPhone. Set Margin, Background (the colour iPhones put behind see-through parts) and an optional site name, then press Save icons (ZIP). Copy the HTML shown and paste it into your page's head. See also Size limits, favicons and audio, under Compress images.
+#### **Crop images**
 
-**Images to Word.** The same page as Images to PDF, with Make set to One Word file: one photo per page. See Images to PDF in the PDF section.
+Cuts a picture to a square, a 16:9 frame or any box you draw.
 
-**Images to PowerPoint.** The same page as Images to PDF, with Make set to One PowerPoint: one photo per slide, with Slides set to Wide (16:9) or Shaped like the first photo. See Images to PDF in the PDF section.
+1. Choose the pictures. The first one shows as a preview.
+2. Pick Shape: Any shape, Square, 4:5 portrait post, 4:3, 3:2 photo, 16:9 wide, 9:16 story or A4 page.
+3. Drag the box or its corners.
+4. Pick Save as and press "Crop and save".
 
-**WebP to JPG**, **PNG to JPG**, **JPG to PNG**, **SVG to PNG** and **GIF to PNG** each have a page that converts as soon as you drop the picture. You get the picture at the same size in pixels. JPG has no see-through parts, so transparency is filled with white; animation and camera details such as location are dropped. **PNG to ICO** makes a Windows icon with six sizes, 16 to 256 px.
+**Example.** You need a square profile picture from a group photo. Pick Square, drag the box over your face, and save.
+
+- **Tips:** the same box goes on every picture you added, so crop pictures of different sizes one at a time.
+
+#### **Rotate and flip images**
+
+Turns sideways photos upright, mirrors them, or levels a tilted horizon.
+
+1. Choose the pictures.
+2. Use "↺ Turn left", "↻ Turn right", "Flip sideways" and "Flip upside down". The Straighten slider levels a tilted horizon by up to 15 degrees; "Trim the empty corners" is ticked.
+3. Press "Turn and save".
+
+**Example.** A photo of a whiteboard came out sideways and a bit crooked. Turn right once, move Straighten by 2 degrees, and save.
+
+#### **Watermark images**
+
+Puts your name or a © line on photos.
+
+1. Choose the pictures.
+2. Type the Text (© Your name to start).
+3. Pick Where (a corner, Middle, Across the middle or All over), Size, Colour (white or black) and Strength.
+4. Press "Add watermark and save".
+
+**Example.** A photographer shares proofs with a client: "© Ana Silva" across the middle at low strength, so the photos can be seen but not used.
+
+- **Tips:** a watermark can be cropped or painted out by a determined person. All over is the hardest to remove.
+
+#### **Blur or hide part of a photo**
+
+Pixelates faces, number plates or text, or covers them with a black box.
+
+1. Choose the pictures.
+2. Drag over each face, number plate or bit of text on the preview.
+3. Pick "Hide with": Big pixels, Blur or Black box. "Undo last" and "Clear all" take areas off.
+4. Press "Hide and save".
+
+**Example.** You post a photo of a parked car and want to hide its number plate. Drag over the plate, pick Black box, and save.
+
+- **Tips:** for text, a black box is safest: strong blur and big pixels can sometimes be partly undone. The same areas are hidden on every picture you added.
+
+#### **Black and white and other looks**
+
+Changes a photo's colours, with brightness, contrast and colour sliders.
+
+1. Choose the pictures.
+2. Pick a Look: Original colours, Black and white, Sepia, Vivid, Faded or Negative.
+3. Move the Brightness, Contrast and Colour sliders while you watch the preview. "Reset" goes back to the picture as it was.
+4. Press "Save with this look".
+
+#### **Add a border or round the corners**
+
+Frames a photo with a coloured border, rounds its corners, or cuts it to a circle for a profile picture.
+
+1. Choose the pictures.
+2. Pick Border (None, Thin, Medium or Thick) and Border colour, and Corners (Square, Slightly round, Round or Circle (profile photo)).
+3. Press "Add frame and save".
+
+- **Tips:** save as PNG to keep round corners see-through. JPG fills them with white.
+
+#### **Join pictures into one**
+
+Puts pictures side by side, one under another, or in a grid. Good for before-and-after shots.
+
+1. Press "Add pictures" and add two or more. ↑ and ↓ set the order and "Remove" takes one out.
+2. Pick Layout (Side by side, One under another, or Grid with 2 to 5 across), Gap (None, Thin or Wide) and Gap colour, and Save as (JPG, PNG or WebP).
+3. Press "Join and save".
+
+**Example.** You painted a room. Join the "before" and "after" photos side by side with a thin white gap to post one picture.
+
+- **Limits:** up to 30 pictures.
+
+#### **Cut a picture into tiles**
+
+Cuts a picture into equal pieces for a grid or wide post, or page-sized pieces from a long screenshot.
+
+1. Press "Choose a picture".
+2. Pick "Cut into": 3 across (wide post), 2 across, 3 × 3 grid, 3 across, 2 down, 2 down, Pages from a long screenshot, or Your own numbers (up to 10 across and 50 down).
+3. The preview shows the cut lines. Press "Cut and save". The pieces come in a ZIP.
+
+**Example.** A wide panorama for a social media carousel: pick "3 across (wide post)" and post the three tiles in order.
+
+#### **Make a favicon set**
+
+Makes every icon a website needs from one logo, with the HTML to paste.
+
+1. Press "Choose a picture" and pick a square logo at least 512 pixels across (PNG, JPG, WebP or SVG; SVG gives the sharpest small icons).
+2. Check the previews at 16 px, 32 px and on an iPhone.
+3. Set Margin, Background (the colour iPhones put behind see-through parts) and an optional site name.
+4. Press "Save icons (ZIP)", then copy the HTML shown into your page's `<head>`.
+
+- **You get:** `favicon.ico` (16, 32 and 48 px), PNG icons for browsers and Android (192 and 512 px), an iPhone icon (180 px) on your background colour, a `site.webmanifest`, and the HTML.
+
+#### **Images to Word**
+
+The same page as [Images to PDF](#images-to-pdf), with Make set to One Word file: one photo per page.
+
+**Example.** A teacher photographs 12 pages of handwritten worksheets and wants them in one Word file to print. Choose the photos, order them, and press "Make Word file".
+
+#### **Images to PowerPoint**
+
+The same page as [Images to PDF](#images-to-pdf), with Make set to One PowerPoint: one photo per slide. Slides is Wide (16:9) or Shaped like the first photo. Press "Make PowerPoint".
+
+**Example.** Photos from a team day become a slideshow for the Monday meeting, one per slide.
+
+#### **WebP to JPG**, **PNG to JPG**, **JPG to PNG**, **SVG to PNG** and **GIF to PNG**
+
+Each of these has a page that converts as soon as you drop the picture.
+
+- **You get:** the picture at the same size in pixels.
+- **Lost:** JPG has no see-through parts, so transparency is filled with white. Animation (a GIF keeps its first frame) and camera details such as location are dropped.
+
+**Example.** A website saved an image as WebP and your old photo program cannot open it. Drop it on WebP to JPG.
+
+#### **PNG to ICO**
+
+Makes a Windows icon (`.ico`) from a PNG, with six sizes from 16 to 256 px. Drop the PNG and it converts straight away. For a full website icon set, use [Make a favicon set](#make-a-favicon-set).
 
 ## Writing and resume
 
 ### Humanize and remove AI slop
 
-**Remove AI slop.** Paste your draft in Your text, or click Open a file for a `.txt` or `.md` file, and press Humanize it. The result shows with every change marked; See changes lists them with a tick box each, so you can untick any you don't want, and Keep all and Undo all do the lot. Copy and Download give the result. Under Options, set Format (Plain text or Markdown), the clean-up switches, and Never change these phrases (up to 50, one per line). Up to 100,000 characters.
+These tools tidy drafts, especially ones written with a chatbot. They use a list of English phrase rules, not a language model: they cut filler ("in order to" becomes "to"), stock phrases ("delve into", "it is important to note"), chatbot sign-offs and hidden characters. You see every change and can undo any of them.
 
-**Humanize a Word file.** Click Choose a Word file, or drop a `.docx` of up to 10 MB, and it runs straight away. The summary says how many edits were made and See changes lists them. Press Download the new copy. Body text and tables are edited; headers, footnotes, links, fields and tracked changes are left alone. Options sets Edits (Humanize, Only cut wordy phrases, or Only fix odd characters), Plain punctuation and phrases never to change; change one and press Run again.
+They keep your meaning, numbers, quotes, names, links and code exactly as they were. They do not add ideas, change facts or rewrite in a new voice. They cannot make text pass an AI detector, and nothing can prove who wrote a text.
 
-**Humanize.** Drop a document and click Humanize. Word, PowerPoint and Excel files come back as the same file with the wording cleaned.
+#### **Remove AI slop**
 
-**Humanize slides.** The same as Humanize a Word file, for a `.pptx` of up to 10 MB: Choose a slide deck, check See changes, then Download the new copy. The text on the slides is edited; speaker notes, layouts, fields and links are left alone.
+Cleans a pasted draft and shows every change.
 
-**Humanize a spreadsheet.** The same as Humanize a Word file, for an `.xlsx` of up to 10 MB: Choose a spreadsheet, check See changes, then Download the new copy. Only long text cells are edited; formulas, numbers, header rows and short cells are left alone.
+1. Paste your draft in Your text, or press "Open a file" for a `.txt` or `.md` file.
+2. Press "Humanize it".
+3. The result shows with every change marked. Open "See changes" to see them as a list with a tick box each: untick any you do not want. "Keep all" and "Undo all" do the lot.
+4. Press "Copy" or "Download".
 
-**Humanize a PDF.** Choose the PDF and its text is pulled out and opened in Remove AI slop, already humanized, with every change marked. The PDF itself isn't changed; copy or download the text from there.
+**Example.** A chatbot wrote you a cover letter that starts "I hope this message finds you well. In today's fast-paced world, it is important to note that…". Paste it, press "Humanize it", and the filler goes; your name, dates and the company's name stay as they were.
 
-**Polish a text file.** Click Choose a text file, or drop a `.txt` or `.md` file of up to 400 KB. It is polished straight away: wordy phrases and filler are cut, with every change marked. Press Download for the edited copy.
+- **Options:** Format (Plain text or Markdown); "Turn non-breaking spaces into normal ones"; "Remove hidden hyphens"; "Remove zero-width spaces" (off to start, because they can join words in some languages); "Plain punctuation" (swaps em dashes, curly quotes and … for keyboard versions); and "Never change these phrases" (up to 50, one per line).
+- **Limits:** up to 100,000 characters; text files up to 400 KB. Rules are written for English. The text is kept only until you reload or close the tab.
+- **Tips:** shorter wording can change the meaning of a careful sentence. Read the result before you send it.
 
-**Spot AI tells.** Paste the text and press Check it. You get a list of stock phrases worth a second look, each with where it is (the character number). Nothing is changed, and finding them proves nothing about who wrote the text.
+#### **Humanize a Word file**
 
-**Clean pasted text.** Paste the text and press Clean it. Odd spaces, hidden hyphens, citation markers and chatbot tracking links are taken out, with every change marked to keep or undo; emoji, accents and other scripts stay. Options has the switches for non-breaking spaces, hidden hyphens, zero-width spaces and Plain punctuation.
+Gives you the same `.docx` back, every style and table kept, with the filler gone.
 
-**Find hidden characters.** Paste the text and press Show them. You get each invisible character found, with its code, its name and how many times it appears, or "No hidden characters." Nothing is changed.
+1. Press "Choose a Word file", or drop a `.docx`. It runs straight away.
+2. The summary says how many edits were made, and "See changes" lists them.
+3. Press "Download the new copy". It is named like `report-cleaned.docx`.
+
+**Example.** A ten-page report drafted with a chatbot. Drop it, check the changes, and download a copy with the same headings, tables and pictures, minus the stock phrases.
+
+- **Edited:** body text and tables.
+- **Left alone:** headers, footnotes, links, fields, tracked changes and comments.
+- **Options:** Edits (Humanize; Only cut wordy phrases; or Only fix odd characters), Plain punctuation and phrases never to change. Change one and press "Run again".
+- **Limits:** up to 10 MB. Password-protected, digitally signed and macro (`.docm`) files, and old `.doc` files, will not open.
+- **Tips:** shorter sentences can move line breaks and page breaks. Give the copy a quick look.
+
+#### **Humanize slides**
+
+The same as Humanize a Word file, for a `.pptx` slide deck.
+
+1. Press "Choose a slide deck", check "See changes", then press "Download the new copy".
+
+- **Edited:** the text on the slides.
+- **Left alone:** speaker notes, layouts, fields and links.
+- **Limits:** up to 10 MB.
+
+#### **Humanize a spreadsheet**
+
+The same as Humanize a Word file, for an `.xlsx` spreadsheet.
+
+1. Press "Choose a spreadsheet", check "See changes", then press "Download the new copy".
+
+- **Edited:** only long text cells, such as comments or descriptions.
+- **Left alone:** formulas, numbers, header rows and short cells.
+- **Limits:** up to 10 MB.
+
+#### **Humanize a PDF**
+
+Pulls the text out of a PDF and opens it in Remove AI slop, already cleaned, with every change marked.
+
+1. Choose the PDF.
+2. Copy or download the text from there.
+
+- **Limits:** the PDF itself is not changed; a PDF's layout cannot be edited this way. For a cleaned Word file, convert the PDF to Word first, then use Humanize a Word file. A scanned PDF is read with OCR first, which is slower.
+
+#### **Polish a text file**
+
+Gives you an edited copy of a `.txt` or `.md` file.
+
+1. Press "Choose a text file", or drop a `.txt` or `.md` file. It is polished straight away, with every change marked.
+2. Press "Download" for the edited copy.
+
+- **Limits:** up to 400 KB. In Markdown, code blocks, headings, links, tables and similar lines are left alone.
+
+#### **Spot AI tells**
+
+Lists stock phrases in a text that are worth a second look.
+
+1. Paste the text and press "Check it".
+2. You get each phrase found, such as "delve into" or "I hope this helps", with where it is (the character number).
+
+- **Limits:** nothing is changed. This is not an AI detector and gives no score: finding these phrases proves nothing about who wrote the text.
+
+#### **Clean pasted text**
+
+Fixes odd spaces, hidden hyphens, citation markers and chatbot tracking links in pasted text.
+
+1. Paste the text and press "Clean it".
+2. Every change is marked so you can keep or undo it.
+
+**Example.** Text copied from a chatbot has `[1]` markers and links ending in `?utm_source=chatgpt.com`. Clean it, and both go.
+
+- **Kept:** emoji, accents and every other script.
+- **Options:** non-breaking spaces, hidden hyphens, zero-width spaces and Plain punctuation.
+
+#### **Find hidden characters**
+
+Lists the invisible characters in your text and how many of each.
+
+1. Paste the text and press "Show them".
+2. You get each invisible character, with its code, its name and how many times it appears, or "No hidden characters."
+
+**Example.** A form keeps rejecting a pasted account number. Paste it here to find the zero-width space hiding in the middle.
+
+- **Limits:** nothing is changed. Use Clean pasted text to remove what it finds.
 
 ### Resume and cover letter
 
-**Resume builder.** The builder has six tabs: Content, Design, Check, Tailor, Cover letter and Jobs; the other cards in this group open it on their tab. The preview of the real pages sits beside them, with Undo and Redo above. Download PDF saves the resume; More ▾ has Download as Word, Markdown, LaTeX, Plain text, JSON backup or Web page, Copy a share link (the resume travels inside the link, nothing is uploaded), Versions, Import a resume and Start over. When the resume runs to more than one page, Fit to one page shrinks the text and spacing until it fits, or says what to cut when it can't. For the US or elsewhere, set Paper (A4 or Letter), Dates and Language of headings and dates on the Design tab.
+All the resume tools are one builder with six tabs: Content, Design, Check, Tailor, Cover letter and Jobs. The cards in this group open it on their tab. Everything stays in this browser, saved between visits.
 
-**Resume.** Open Writing and resume › Resume builder. Pick a look first ("Like my file" keeps an imported PDF's columns, typeface, colour and section order as closely as our looks allow), then import a PDF, Word, text or JSON Resume file, or LinkedIn's data-export ZIP (Settings › Data privacy › Get a copy of your data), start from scratch, or edit the example; an imported resume lands in the look you picked. Content is a form for each section, with each bullet point on its own row (Enter starts the next one; arrows move it; ● switches a bullet off for this version only). Under each bullet a short note says what could be better (a weak start, no number, present tense for a past job) and which verbs to try. B, I and Link (or Ctrl+B, Ctrl+I, Ctrl+K) add bold, italics and links. The preview on the right redraws as you type, and clicking a line in it opens that entry in the form. Design switches between 21 templates without retyping (Big Tech is the one-page FAANG-style format, New grad puts education and projects first, Harvard is the careers-office classic, and Sidebar and Banner are two-column, so use them for people rather than upload portals), and sets font, size, margins, line spacing, heading capitals, page numbers and the language of headings and dates. Check gives a score out of 100 with numbered issues, pinned on the preview at the same numbers; Show me opens the field, and Ignore keeps an issue out of the score. Serious gaps (no name, no email) cap the score until they're fixed, and tips never count against it. Paste a job ad to see how well you match it: skills and soft skills are counted apart, pay and perks text is skipped, × hides a term that isn't true for you, and clicking a term highlights where your resume says it. Save a copy for this job keeps the tailored version apart from your main one. Jobs keeps the jobs you're going for, their stage and the copy you sent. Cover letter reuses your header. Download PDF, or Word, JSON, Markdown and text from More. Everything stays in this browser, saved between visits, and Start over deletes it.
+#### **Resume builder**
 
-**Resume and LaTeX.** The resume builder's Download as menu has LaTeX: a plain `.tex` file that compiles on its own and can go into Overleaf. Import takes a `.tex` resume too and reads it into the form like a PDF or Word file.
+Write or import your resume, pick a template, and download a PDF or Word file.
 
-**Resume templates.** Opens the resume builder on the Design tab. Pick a template from the grid: each says One column · ATS-safe or Two columns · for people. Below it, set Font, Text size, Margins, Line spacing, Space between sections, Paper (A4 or Letter), Dates (Mar 2021, 03/2021 or 2021), Heading capitals, Page numbers, Language of headings and dates, and Colour. Your words stay as they are when you switch.
+1. Press "Build my resume".
+2. **1. Pick a look.** "Like my file" keeps an imported PDF's columns, typeface, colour and section order as closely as the templates allow.
+3. **2. Bring your details.** "Import my resume" takes a PDF, Word, text or JSON Resume file, a LaTeX `.tex` resume, or LinkedIn's data-export ZIP (on LinkedIn: Settings, Data privacy, Get a copy of your data). Or "Start from scratch", or "See an example" to edit a filled-in one.
+4. On the **Content** tab, fill in each section. Each bullet point is its own row: Enter starts the next one, arrows move it, and ● switches a bullet off for this version only. B, I and Link (or Ctrl+B, Ctrl+I, Ctrl+K) add bold, italics and links.
+5. Under each bullet, a short note says what could be better (a weak start, no number, present tense for a past job) and which verbs to try.
+6. The preview of the real pages sits beside the form and redraws as you type. Click a line in it to open that entry. ↶ and ↷ undo and redo.
+7. Press "Download PDF". "More ▾" has Word, Markdown, LaTeX, Plain text, JSON backup and Web page, plus "Copy a share link", Versions, "Import a resume" and "Start over".
 
-**Resume ATS check.** Opens the resume builder on the Check tab. Check This resume, or press Check a file… for a PDF, Word or text resume. You get a score out of 100 with what to fix, and How software reads this file with What a parser reads (name, email, phone, jobs, education); Open in the builder brings a checked file into the form. Paste a job ad in Job ad (optional) to see which of its words your resume has. More under Resume builder.
+**Example.** You have an old resume as a PDF. Import it, check that every job landed in the right place, add your new job at the top, and press "Fit to one page" when it spills onto a second page. Download the PDF and a Word copy for agencies that ask for one.
 
-**Tailor a resume to a job.** Opens the resume builder on the Tailor tab. Paste the whole job ad. You get your match with the job and Suggested changes, each with Apply and Skip; a skill the ad wants comes with Yes, add it and Not true for me. Apply the safe ones does every reordering and rewording change at once. Save as my resume for this job keeps the copy and adds the job to Jobs, and Undo all tailoring goes back to the resume from before.
+- **Fit to one page** shrinks the text and spacing until it fits, or says what to cut when it cannot.
+- **Copy a share link** puts the whole resume inside the link itself; nothing is uploaded. Anyone with the link can read it, so share it with care.
+- **Paper and language:** on the Design tab, set Paper (A4 or Letter), Dates, and the language of headings and dates.
+- **Limits:** importing reads by rules, not a language model. Sidebars with centred text, skill bars and charts read poorly; check every field after an import.
+- **Tips:** save a "JSON backup" now and then. Clearing the browser deletes the resume, and the backup brings it back.
 
-**Tailor a resume.** In Resume, the Tailor tab takes a pasted job ad and lists changes: skills the ad asks for that you may have (it asks before adding any), wording that matches the ad, the order of bullets and skills, and what to trim on a second page. Apply or Skip each one; Undo all tailoring puts the resume back. It never invents experience.
+#### **Resume templates**
 
-**Cover letter.** Opens the resume builder on the Cover letter tab. It uses the header from your resume. Fill in Date, To, Greeting, Letter (a blank line between paragraphs) and Sign-off, then press Download letter PDF or Letter as Word.
+Opens the builder on the Design tab: 21 templates, and you can switch any time without retyping.
 
-**Citation generator.** Writing and resume › Citation generator. Pick a style (APA 7, MLA 9, Chicago notes, Chicago author-date, Harvard, IEEE, AMA 11, Vancouver or OSCOLA) and a type of source. There are 24, in five groups: written (book, chapter, journal, newspaper or magazine article, report, thesis, conference paper, encyclopedia or dictionary entry, preprint), online (web page, blog post, social media post), audio and video (video, podcast episode, film, TV episode), law (court case, act or statute) and other (software, app or AI chat, data set, presentation or lecture, artwork or image, interview). The form shows only what that style uses for that type. Authors go in one row each, family name and given names; tick Organisation for a body such as the World Health Organization; paste "A. Author and B. Author" into one box and it splits into rows. The entry and the in-text citation (with a box for the page) are drawn as you type, and anything the style wants that is missing is named under them; nothing blocks you. Titles are put into the style's capitals for you: put a name in {braces} to keep its capitals, or tick Keep my capitals; *stars* make italics. Add to list puts it in the list below, which is sorted and lettered (2020a, 2020b) the way the style does it, and re-formatted when you switch style. Each entry has Edit, Copy, Copy in-text (Copy footnote for Chicago notes) and Delete, with Undo. **Look up** at the top of the form takes a DOI or an ISBN: press it and the form fills from Crossref (then DataCite, for arXiv and Zenodo DOIs) or, for an ISBN, Open Library. Only the number you typed is sent, with no cookies and nothing else; it is the one thing on the site that goes online, and only when you press it. Check what came back, then Add to list. Drop or open a PDF of a paper and the form fills from the file itself, on this device: its built-in details first, then a DOI or arXiv number printed on the first pages or in the file name, then the first page (the biggest type is the title, the names under it the authors). What was guessed from the page is named ("Check the title and authors"); when a DOI was found, Look up the rest fills in the rest from it. Drop several PDFs at once and each becomes an entry in the list. A saved web page (.html) fills the form from the tags journals and news sites put in their pages. Paste or drop BibTeX, RIS, EndNote (.enw), PubMed (.nbib) or CSL-JSON from Zotero, Mendeley, EndNote, PubMed or Google Scholar to bring in many at once: the summary says how many came in, what was skipped and why, and which look like entries you already have (they are marked, not merged). Copy all puts the list on the clipboard with its italics; Word and PDF have a hanging indent and, for APA, MLA and Chicago, optional double spacing; Plain text, BibTeX and RIS are there too. Keep several lists (one per essay) with New list, Rename and Delete list. Lists stay in this browser only. Limits: Look up needs a connection and finds only what Crossref, DataCite or Open Library hold (Open Library lists translators as authors, so check those); a scanned PDF has no text, so only its built-in details are read; names in titles need braces to keep their capitals in APA and Harvard; up to 20,000 entries a list and 50 lists. If a style prints titles in sentence case (APA, Harvard) and you typed a capital on every word, the words that lost theirs appear as buttons under the title: press a name (Rome, Shakespeare) to keep its capital. A title you typed in sentence case keeps its names as they are. Quotation marks print curly. Dropping a .bib or .ris file on the homepage offers "Reference list", which opens it here. New list and Rename ask for the name in a box on the page, and a deleted list can be put back with Undo. A list of thousands of entries is drawn in batches, so the page keeps answering.
+1. Press "Pick a template" and choose one from the grid. Each says "One column · ATS-safe" or "Two columns · for people".
+2. Below it, set Font, Text size, Margins, Line spacing, Space between sections, Paper (A4 or Letter), Dates (Mar 2021, 03/2021 or 2021), Heading capitals, Page numbers, Language of headings and dates, and Colour.
 
-**Medicine and law.** AMA 11 and Vancouver number the list in the order you added the entries and print the journal's short name (N Engl J Med): type it in "Journal's short name", or leave it and a known journal is filled in for you. OSCOLA (UK law) gives the footnote and the bibliography entry, and its saved list has a Table of cases, a Table of legislation and a Bibliography. A court case and an act can be cited in every style: UK reports numbered by year print the year in square brackets ([2008] 1 AC 884), US cases print the Bluebook way that APA and Chicago use (347 U.S. 483 (1954)).
+**Which to pick.** Big Tech is the one-page format big tech firms expect. New grad puts education and projects first. Harvard is the careers-office classic. Sidebar and Banner are two-column: they look good to people, but upload portals (ATS) can read the columns in the wrong order, so use a one-column template when you apply online.
 
-**Annotated bibliography.** Type a note in the Annotation box of any entry. It is printed under the entry, indented, in the list, in Copy all, Word, PDF and plain text, and the list is headed Annotated Bibliography. Untick "With annotations" to save the plain list.
+#### **Resume ATS check**
 
-**Look up by DOI, ISBN or title.** Type a DOI, an ISBN or a few words of the title in the box at the top and press Look up. A DOI or ISBN fills the form; a title shows up to five articles and five books to pick from. This is the one thing on the site that goes online, and only when you press the button: what you typed in that box goes to Crossref, DataCite or Open Library and nothing else does. Check what comes back, then press Add to list.
+Gives your resume a score out of 100 with what to fix, shows what hiring software reads, and how well you match a job ad.
 
-**Pasted references in any style.** The import box on the Citation generator also takes a plain reference list copied from a paper, a web page or a Word file: APA, MLA, Chicago (notes or author-date), Harvard, IEEE, Vancouver, DIN 1505, GB/T 7714 or OSCOLA, US or UK forms, numbered or not. Each entry is read by rules (names, year, title, journal or book, volume, issue, pages, DOI, link), one per entry; headings, page numbers, words broken across lines and the `———.` same-author dash are handled. Pasted from a page with italics, the italic words tell the journal or book apart from the title. The summary says how many came in and how many need a look ("Added 12 entries from the pasted references. 3 need a look."), and each of those says what to check ("Check the title and journal") until you open it and press Save changes.
+1. Press "Check my resume". Check this resume, or press "Check a file…" for a PDF, Word or text resume.
+2. You get a score with numbered issues, pinned on the preview at the same numbers. "Show me" opens the field; "Ignore" keeps an issue out of the score.
+3. "How software reads this file" shows What a parser reads (name, email, phone, jobs, education). "Open in the builder" brings a checked file into the form.
+4. Paste a job ad in "Job ad (optional)" to see which of its words your resume has.
 
-**Citation checker.** Writing and resume › Citation checker. Open or drop your paper (Word, PDF, OpenDocument, RTF, text, Markdown or LaTeX) or paste it, pick the style or leave it on Find it for me, and press Check citations. Every in-text citation is matched against the reference list (the last References, Works Cited or Bibliography heading, up to an Appendix or Acknowledgements heading; with no heading, the run of references at the end). It lists, in two groups, what is in the text and what is in the list: citations with no entry, entries never cited, years and names that don't match, et al. used where it shouldn't be or missing where APA wants it, "and" and "&" in the wrong place, two entries by the same authors in one year without a, b, duplicates, entries out of order, entries without a year, and APA list details (DOI written as `doi:`, "Retrieved from", the publisher's city, a hyphen in page ranges, "and" before the last author). A DOI link that goes through a library login (`doi-org.ezproxy…`) is flagged with the plain doi.org link to use instead. Numbered papers ([1], [2–4], or (1) in Vancouver) are checked for numbers with no entry, entries never cited and numbers out of first-use order; a list in the sentence such as "(1) measured, (2) counted" is not taken for citations. Text copied from a PDF, with a line break in the middle of a sentence or a citation, is read as one line. A paper that cites in footnotes (law, history) has only its reference list checked (duplicates, order), and the result says so. Press a problem to jump to it in your paper, where each citation and entry is marked with a word saying what's wrong. Copy report and Save report give the list as plain text; Open the list in the Citation generator makes a new list named after the paper, ready to restyle or save. Nothing is uploaded and nothing is looked up online. Limits: footnote citations themselves (Chicago notes, OSCOLA) aren't matched to the list; MLA citations that give only a page are matched to a name in the same sentence and never flagged on their own.
+**Example.** A friend's resume, made in a design app, scores 41: the parser cannot find an email because it is inside a picture. Typing the email as text fixes it.
 
-**Job tracker.** Opens the resume builder on the Jobs tab. Press + Add a job, or save a tailored copy from the Tailor tab, and each job gets a card: its stage (Saved, Applied, Interview, Offer or Closed), Job title, Company, Link to the ad, Applied on (filled with today's date when you press Applied) and Notes. Check my resume against this ad opens the Check tab with the ad, and Link a copy of my resume keeps the version you sent. The jobs stay in this browser.
+- **How the score works:** serious gaps (no name, no email) cap the score until they are fixed; tips never count against it. In the job match, skills and soft skills are counted apart, pay and perks text is skipped, × hides a term that is not true for you, and clicking a term highlights where your resume says it.
+- **Limits:** the score is a guide based on common rules, not a promise of what any one employer's software will do.
+
+#### **Tailor a resume to a job**
+
+Suggests changes to fit your resume to one job ad. Nothing is made up.
+
+1. Open the Tailor tab and paste the whole job ad.
+2. You get your match with the job and Suggested changes, each with "Apply" and "Skip". A skill the ad wants comes with "Yes, add it" and "Not true for me".
+3. "Apply the … safe ones" does every reordering and rewording change at once (nothing is added or removed).
+4. "Save as my resume for …" keeps the tailored copy apart from your main resume and adds the job to Jobs. "Undo all tailoring" goes back to the resume from before.
+
+**Example.** An ad asks for "stakeholder management" and "SQL". You have used SQL, so press "Yes, add it"; you have not managed stakeholders, so press "Not true for me". Your bullets about reporting move up, and you save a copy named for that job.
+
+- **Suggestions cover:** skills the ad asks for that you may have (it asks before adding any), wording that matches the ad, the order of bullets and skills, and what to trim on a second page.
+- **Limits:** it never invents experience. What is left is writing only you can do.
+
+#### **Cover letter**
+
+Writes a cover letter that matches your resume.
+
+1. Press "Write my letter". It uses the header from your resume.
+2. Fill in Date, To, Greeting, Letter (a blank line between paragraphs) and Sign-off.
+3. Press "Download letter PDF" or "Letter as Word".
+
+**Example.** You apply to a bakery chain as a shift manager. The letter gets your name and contact line from the resume in the same template, so the two look like a set.
+
+#### **Citation generator**
+
+Cites books, articles, web pages, podcasts, AI chats, court cases and more in APA 7, MLA 9, Chicago (notes or author-date), Harvard, IEEE, AMA 11, Vancouver or OSCOLA, and builds the reference list.
+
+1. Open Writing and resume, then Citation generator.
+2. Pick a style and a type of source. There are 24 types in five groups: written (book, chapter, journal, newspaper or magazine article, report, thesis, conference paper, encyclopedia or dictionary entry, preprint), online (web page, blog post, social media post), audio and video (video, podcast episode, film, TV episode), law (court case, act or statute) and other (software, app or AI chat, data set, presentation or lecture, artwork or image, interview).
+3. Fill in the form. It shows only what that style uses for that type. Authors go one per row, family name and given names; tick Organisation for a body such as the World Health Organization. Paste "A. Author and B. Author" into one box and it splits into rows.
+4. The entry and the in-text citation (with a box for the page) are drawn as you type. Anything the style wants that is missing is named under them; nothing stops you.
+5. Press "Add to list". The list below is sorted and lettered (2020a, 2020b) the way the style does it, and reformatted when you switch style.
+6. Press "Copy all", or save as Word, PDF, plain text, BibTeX or RIS.
+
+**Example.** For an essay in APA, you cite a journal article. Type its DOI in the box at the top and press "Look up": the form fills with the authors, title, journal, volume and pages. Check it, press "Add to list", and copy the finished list into your essay with its italics.
+
+**Ways to fill the form.**
+
+- **Look up:** type a DOI, an ISBN or a few words of a title in the box at the top and press "Look up". A DOI or ISBN fills the form; a title shows up to five articles and five books to pick from. This is the only thing on the site that goes online, and only when you press the button: what you typed in that box goes to Crossref, DataCite (for arXiv and Zenodo DOIs) or Open Library, and nothing else does.
+- **A PDF of a paper:** drop or open it and the form fills from the file itself, on this device: its built-in details, then a DOI or arXiv number on the first pages, then the first page itself. What was guessed is named ("Check the title and authors"). Drop several PDFs at once and each becomes an entry.
+- **A saved web page** (`.html`) fills the form from the tags journals and news sites put in their pages.
+- **Many at once:** paste or drop BibTeX, RIS, EndNote (`.enw`), PubMed (`.nbib`) or CSL-JSON from Zotero, Mendeley, EndNote, PubMed or Google Scholar. The summary says how many came in, what was skipped and why, and which look like entries you already have (they are marked, not merged).
+- **A pasted reference list** copied from a paper, a web page or a Word file, in APA, MLA, Chicago, Harvard, IEEE, Vancouver, DIN 1505, GB/T 7714 or OSCOLA. Each entry is read by rules; the summary says how many need a look ("Added 12 entries from the pasted references. 3 need a look."), and each says what to check.
+- Dropping a `.bib` or `.ris` file on the homepage offers "Reference list", which opens it here.
+
+**Good to know.**
+
+- **Capitals:** titles are put into the style's capitals for you. Put a name in {braces} to keep its capitals, or tick "Keep my capitals". In APA and Harvard, if you typed a capital on every word, the words that lost theirs appear as buttons under the title: press a name (Rome, Shakespeare) to keep its capital. *Stars* make italics.
+- **Medicine and law:** AMA 11 and Vancouver number the list in the order you added the entries and print the journal's short name (type it in "Journal's short name", or a known journal is filled in for you). OSCOLA gives the footnote and the bibliography entry, with a Table of cases and a Table of legislation. Court cases and acts can be cited in every style.
+- **Annotated bibliography:** type a note in the Annotation box of any entry. It is printed under the entry, and the list is headed Annotated Bibliography. Untick "With annotations" to save the plain list.
+- **Several lists:** keep one per essay with "New list", "Rename" and "Delete list". A deleted list can be put back with Undo.
+- **Saving:** Word and PDF have a hanging indent and, for APA, MLA and Chicago, optional double spacing.
+
+- **Limits:** Look up needs a connection and finds only what Crossref, DataCite or Open Library hold (Open Library lists translators as authors, so check those). A scanned PDF has no text, so only its built-in details are read. Up to 20,000 entries a list and 50 lists. Lists stay in this browser only.
+- **Tips:** always check a looked-up or imported entry against the source. Databases have mistakes too.
+
+#### **Citation checker**
+
+Checks a paper's in-text citations against its reference list and points to every mismatch.
+
+1. Open Writing and resume, then Citation checker.
+2. Open or drop your paper (Word, PDF, OpenDocument, RTF, text, Markdown or LaTeX), or paste it.
+3. Pick the style, or leave it on "Find it for me", and press "Check citations".
+4. Press a problem to jump to it in your paper, where each citation and entry is marked with a word saying what is wrong.
+5. "Copy report" and "Save report" give the list as plain text. "Open the list in the Citation generator" makes a new list named after the paper, ready to restyle.
+
+**Example.** Before handing in a dissertation, check it: the report finds "(Smith, 2019)" in chapter 2 with no entry in the list, an entry for Okafor (2021) that is never cited, and "Jones et al." used for a source with two authors.
+
+- **It finds:** citations with no entry, entries never cited, years and names that do not match, "et al." used wrongly, "and" and "&" in the wrong place, two entries by the same authors in one year without a and b, duplicates, entries out of order, entries without a year, and APA list details (a DOI written as `doi:`, "Retrieved from", the publisher's city, a hyphen in page ranges). A DOI link through a library login is flagged with the plain doi.org link to use instead. Numbered papers ([1], [2–4]) are checked for missing numbers, unused entries and order of first use.
+- **Where it looks:** the reference list is the last References, Works Cited or Bibliography heading, up to an Appendix or Acknowledgements heading; with no heading, the run of references at the end.
+- **Limits:** footnote citations (Chicago notes, OSCOLA) are not matched to the list; only the list itself is checked, and the result says so. MLA citations that give only a page are matched to a name in the same sentence. Nothing is looked up online, so a DOI or a source is never checked against a database. Papers up to 60 MB.
+
+#### **Job tracker**
+
+Keeps the jobs you are going for, where each stands, and the resume you sent.
+
+1. Press "Track my jobs" (the Jobs tab).
+2. Press "+ Add a job", or save a tailored copy from the Tailor tab.
+3. Each job gets a card: its stage (Saved, Applied, Interview, Offer or Closed), Job title, Company, Link to the ad, Applied on (filled with today's date when you press Applied) and Notes.
+4. "Check my resume against this ad" opens the Check tab with the ad. "Link a copy of my resume" keeps the version you sent.
+
+**Example.** Two weeks into a job search you have eight applications. The tracker shows three at Applied, one at Interview, and which tailored resume each company got, so you can reread it before the interview.
+
+- **Limits:** the jobs stay in this browser, on this device.
 
 ## Audio and video
 
 ### Audio and video
 
-**Convert audio.** Drop a sound file, or pick its format and then the file, and click what it should become: MP3, WAV, FLAC, OGG, Opus or M4A. Title, artist, album and cover art come along. MP3, M4A and Opus are saved at 256 kbps; turning an MP3 into WAV or FLAC won't bring back quality it already lost.
+The audio tools take MP3, WAV, FLAC, OGG, Opus, M4A and AAC files, and the sound from MP4, MOV, MKV and WebM videos, up to 1 GB. They use the browser's own sound decoders, so what opens can depend on the browser. If a file will not open, the page says "This browser can't decode…"; try a current Chrome or Edge. Video is never re-encoded: only the sound is taken.
 
-**Cut audio.** Click Choose audio and pick a song, voice note or video. Set From and to by dragging on the wave or typing times; the line beside them says how long the part is. ▶ Play the part plays just that part. Pick Fade in and Fade out (None, 1 second or 3 seconds) and Save as (Same as original, MP3, M4A, WAV, OGG or FLAC), then press Cut and save. See also Size limits, favicons and audio, under Compress images.
+#### **Convert audio**
 
-**Join audio files.** Click Add sound files and add two or more, up to 50; ↑ and ↓ set the order and Remove takes one out. Pick Silence between (None, Half a second, 1 second or 2 seconds) and Save as (MP3, M4A, WAV, OGG or FLAC), then press Join and save. See also Audio and photo extras, under Black and white and other looks.
+Turns MP3, WAV, FLAC, OGG, Opus and M4A files into each other.
 
-**Make audio louder or quieter.** Click Choose a file. Under Make it, pick As loud as it goes, without distortion, or a set change from Much louder (+10 dB) to Much quieter (−10 dB). Pick Save as (Same as original, MP3, M4A, WAV, OGG or FLAC) and press Change volume and save. If the file is already as loud as it can go, nothing is changed and the page says so.
+1. Press "Choose audio" or drop a sound file (or pick its format first, then the file).
+2. Click what it should become: MP3, WAV, FLAC, OGG, Opus or M4A.
 
-**Video to MP3.** Drop an MP4, MOV, MKV or WebM video, or press the Choose button, and its sound is saved as an MP3 at 256 kbps straight away, with title and artist tags. The picture is dropped. For WAV, FLAC, OGG, Opus or M4A instead, press Convert MP4 to something else, or use Convert audio.
+**Example.** A voice recorder made a huge WAV file of a lecture. Convert it to MP3 and it becomes a fraction of the size, ready for your phone.
 
-**WAV to MP3**, **FLAC to MP3**, **M4A to MP3** and **MP4 to MP3** each have a page that converts as soon as you drop the file. You get an MP3 at 256 kbps that plays everywhere, with title, artist, album and cover art (title and artist from an MP4). From WAV or FLAC it is much smaller but not bit-identical; from an MP4 only the sound is kept.
+- **You get:** MP3, M4A (AAC) and Opus at 256 kbps; WAV as uncompressed 16-bit (big, but every editor opens it); FLAC lossless (about half the size of WAV).
+- **Kept:** title, artist, album and cover art.
+- **Tips:** turning an MP3 into WAV or FLAC will not bring back quality it already lost. Going from WAV or FLAC to MP3 makes the file much smaller, but it is not bit-for-bit the same.
+
+#### **Cut audio**
+
+Keeps just the part you want of a song, voice note or recording, with a fade if you like.
+
+1. Press "Choose audio" and pick a sound file or a video.
+2. The sound shows as a wave. Set the start and end by dragging the two edges, or type the times. The line beside them says how long the part is.
+3. "▶ Play the part" plays just that part.
+4. Pick Fade in and Fade out (None, 1 second or 3 seconds) and Save as (Same as original, MP3, M4A, WAV, OGG or FLAC).
+5. Press "Cut and save".
+
+**Example.** You want a 30-second ringtone from a song. Drag the edges round the chorus, play it, add a 1-second fade out, and save as M4A.
+
+- **Limits:** files over 300 MB are cut by typed times, without the wave picture. From a video, only the sound is kept.
+
+#### **Join audio files**
+
+Puts songs or recordings end to end in one file, in the order you choose.
+
+1. Press "Add sound files" and add two or more. ↑ and ↓ set the order and "Remove" takes one out.
+2. Pick "Silence between" (None, Half a second, 1 second or 2 seconds) and Save as (MP3, M4A, WAV, OGG or FLAC).
+3. Press "Join and save".
+
+**Example.** A podcast recorded in three parts: add intro, interview and outro, half a second between, and save one MP3.
+
+- **Limits:** up to 50 files.
+
+#### **Make audio louder or quieter**
+
+Turns a quiet recording up as far as it goes without distortion, or changes the volume by a set amount.
+
+1. Press "Choose a file".
+2. Under "Make it", pick "As loud as it goes, without distortion", or a set change: A little louder (+3 dB), Twice as loud (+6 dB), Much louder (+10 dB), or the same steps quieter.
+3. Pick Save as (Same as original, MP3, M4A, WAV, OGG or FLAC) and press "Change volume and save".
+
+**Example.** A phone recording of a talk is too quiet to hear on the bus. Pick "As loud as it goes, without distortion" and save.
+
+- **Limits:** if the file is already as loud as it can go, nothing is changed and the page says so. It turns everything up together, so background noise gets louder too.
+
+#### **Video to MP3**
+
+Pulls the sound out of an MP4, MOV, MKV or WebM video.
+
+1. Press "Choose a video" or drop it. The sound is saved as an MP3 at 256 kbps straight away.
+2. For WAV, FLAC, OGG, Opus or M4A, press "Convert MP4 to something else", or use Convert audio.
+
+**Example.** You filmed a school concert on your phone and want to listen to it in the car. Drop the MOV and you get an MP3.
+
+- **Kept:** the sound, with title and artist tags.
+- **Lost:** the picture.
+
+#### **WAV to MP3**, **FLAC to MP3**, **M4A to MP3** and **MP4 to MP3**
+
+Each of these has a page that converts as soon as you drop the file. You get an MP3 at 256 kbps that plays everywhere, with title, artist, album and cover art (title and artist from an MP4). From WAV or FLAC the MP3 is much smaller but not bit-for-bit the same. From an MP4 only the sound is kept.
 
 ## Text and code
 
 ### Text and developer tools
 
-Most of these tools work as you type and change nothing until you copy or save. Most results have a Copy button.
+Most of these tools work as you type and change nothing until you copy or save. Most results have a "Copy" button. Nothing you type is sent anywhere.
 
-**JSON, YAML, XML and more.** Paste on the left, or press Open file (up to 20 MB) or drop one. From is Auto to start, and the page says what it thinks the format is; pick To and the result shows on the right. ⇄ swaps the two sides. Copy and Download give the result.
+#### **JSON, YAML, XML and more**
 
-**Developer data.** Open "JSON, YAML, XML and more" and paste, or open a file. It guesses the format, and the result updates as you type. JSON, YAML, TOML, XML and JSON Lines keep their nesting. XML attributes become `@name` keys and repeated elements become lists. CSV and TSV come in as a list of rows, with numbers typed. Any of them can become SQL inserts with a CREATE TABLE. Picking the same format on both sides tidies it. Big files work the same way in Convert.
+Converts pasted or opened JSON, YAML, TOML, XML, CSV, TSV or JSON Lines into any of the others, or into SQL inserts.
 
-**Write a document.** Text and code › Write a document. A page you edit by eye, for people who do not want LaTeX: Title, Heading, Bold, Bullets, Numbers, Quote, Table (with Row and Column buttons), Picture and Formula. The formula box takes calculator-style typing (`a/b`, `x^2`, `sqrt(x)`, `pi`, `<=`), the buttons, or LaTeX, and shows the result before it is placed. Open a Word, PDF, LaTeX, Markdown, web page, OpenDocument, e-book or text file to change it, and save as PDF, Word (formulas arrive as real equations), PowerPoint, LaTeX, Markdown, web page, OpenDocument or e-book. A PDF opened here is laid out again when saved, so it will not look like the original pages; the PDF editor's Edit as a document button sends a PDF here. The page is kept in this browser between visits.
+1. Paste on the left, or press "Open file" or drop one.
+2. From is Auto to start, and the page says what format it thinks it is. Pick To, and the result shows on the right, updating as you type.
+3. ⇄ swaps the two sides. "Copy" and "Download" give the result.
 
-**LaTeX editor.** Text and code › LaTeX editor. Type or paste LaTeX on the left; the right side shows the pages of the PDF you would download and redraws as you type. Start from an article, a resume, a problem set or a letter, or open a `.tex` file. The buttons above the box drop in a heading, list, table, fraction, sum, integral or matrix at the cursor. A line under the preview names any command that was not understood. Download PDF, Word or the `.tex`. The text is kept in this browser between visits.
+**Example.** A config file is in YAML and a tool wants JSON. Paste the YAML, pick To: JSON, and copy.
 
-**Word and character count.** Type or paste text and you see Words, Characters, Without spaces, Sentences, Paragraphs, Reading time and Speaking time, updated as you type.
+- **Kept:** nesting, lists, numbers, true, false and empty values. XML attributes become `@name` keys and repeated elements become lists. CSV and TSV come in as a list of rows, with numbers typed. SQL inserts come with a CREATE TABLE.
+- **Lost:** comments (YAML, TOML and XML). TOML has no empty value, so empty values are dropped going into TOML.
+- **Tips:** picking the same format on both sides tidies it. Files up to 20 MB; for bigger files, use Convert any file.
 
-**Text and developer tools.** Word and character count, Compare two texts (changed lines and words marked), Change letter case, Base64 (text or any file, both ways), Hash text or files (SHA-256, SHA-1, SHA-512, MD5, with a checksum check), Decode a JWT (with an HS256 signature check if you give the secret), UUIDs and ULIDs, Unix time, URL encode/decode/parse, and a regular expression tester that stops a runaway pattern after a second. Make a QR code for a link, text or Wi-Fi login (PNG or SVG), or read one from a photo or screenshot.
+#### **Write a document**
 
-**Compare two texts.** Paste the original on the left and the changed version on the right. The page says how many lines differ and shows them, with the changed words marked inside each line. Two texts that are too different to line up are reported as such.
+A page you edit by eye, for people who do not want to learn LaTeX: headings, lists, tables and formulas with buttons. Save as PDF, Word, PowerPoint or LaTeX.
 
-**Change letter case.** Type or paste text and you get it in camelCase, PascalCase, snake_case, kebab-case, CONSTANT_CASE, dot.case, Title Case, Sentence case, lowercase and UPPERCASE, each with its own Copy button.
+1. Open Text and code, then Write a document.
+2. Type, and use the buttons: Title, Heading, Bold, Bullets, Numbers, Quote, Table (with Row and Column buttons), Picture and Formula.
+3. The formula box takes calculator-style typing (`a/b`, `x^2`, `sqrt(x)`, `pi`, `<=`), the buttons, or LaTeX, and shows the result before it is placed.
+4. To change an existing file, open a Word, PDF, LaTeX, Markdown, web page, OpenDocument, e-book or text file.
+5. Save as PDF, Word (formulas arrive as real equations), PowerPoint, LaTeX, Markdown, web page, OpenDocument or e-book.
 
-**Base64 encode and decode.** Pick Encode to Base64 or Decode from Base64, then paste. Tick URL-safe for links. Encode a file (or drop one) turns any file into Base64. When the decoded result is a file rather than text, the page names its type and Save as a file saves it.
+**Example.** A maths teacher writes a one-page worksheet with three fractions and a table, then saves it as both PDF (to print) and Word (to share with a colleague).
 
-**Hash text or files.** Paste text, or press Hash a file (or drop one), and you get its SHA-256, SHA-1, SHA-384, SHA-512 and MD5. Paste a published checksum in the box under it and the page says which one matches, or that none does. MD5 and SHA-1 are only for checking downloads, not for security.
+- **Limits:** a PDF opened here is laid out again when saved, so it will not look like the original pages. To change a PDF and keep its look, use the [PDF editor](#pdf-editor). Pictures up to 8 MB.
+- **Tips:** the page is kept in this browser between visits.
 
-**Decode a JWT.** Paste the token and you see its Header and Payload, and its times (such as when it expires) as dates; an expired token is marked. To check an HS256, HS384 or HS512 signature, type the secret and press Check signature.
+#### **LaTeX editor**
 
-**Tidy and check JSON.** Paste JSON and the tidied copy shows underneath. Layout is 2 spaces, 4 spaces, Tabs or One line (smallest), and Sort keys A to Z puts the keys in order. Broken JSON shows the line and column of the mistake, and Show the mistake jumps to it in your text.
+Write LaTeX and see the pages as you type. Save as PDF or Word.
 
-**More text and developer helpers.** Tidy and check JSON (it points to the exact mistake), Tidy SQL, Make a strong password, Colour converter, Explain a cron line, File permission calculator, Binary/hex/decimal, KB/MB/GB converter, Lorem ipsum and HTML entity encoder.
+1. Open Text and code, then LaTeX editor.
+2. Start from an article, a resume, a problem set or a letter, or open a `.tex` file.
+3. Type or paste LaTeX on the left. The right side shows the pages of the PDF you would download, redrawn as you type.
+4. The buttons above the box drop in a heading, list, table, fraction, sum, integral or matrix at the cursor.
+5. Download PDF, Word or the `.tex`.
 
-**Make a strong password.** A password is made as soon as the page opens. Set Length (4 to 256; 20 to start), tick the kinds of character (a-z, A-Z, 0-9, Symbols) and Skip look-alikes (l, 1, O, 0) if you want, and press Make another. The line underneath gives its strength in bits. It is made on this device and never sent anywhere.
+- **Limits:** no TeX engine runs here; the file is read, not compiled. A line under the preview names any command that was not understood. Packages, `\input` files, bibliography files and TikZ drawings are not run. Files up to 2 MB.
+- **Tips:** for a full LaTeX install with every package, use a desktop TeX or Overleaf. The text is kept in this browser between visits.
 
-**Make UUIDs and ULIDs.** Pick Kind (UUID v4 (random), UUID v7 (sorts by time) or ULID), How many (1 to 1,000) and Capitals if you want them, and press Make new ones. Copy takes the whole list.
+#### **Word and character count**
 
-**Unix time converter.** Type a time in seconds, milliseconds or as a date (such as 2024-05-01 14:30), or press Now. You get Unix seconds, Milliseconds, ISO 8601, UTC, your own time with its time zone, and how long ago or how far ahead it is.
+Type or paste text and you see Words, Characters, Without spaces, Sentences, Paragraphs, Reading time and Speaking time, updated as you type.
 
-**URL encode, decode and parse.** Paste a link or some text. Encode makes it safe to put in a link and Decode turns %20 and the like back into text. A full link is also split into its parts, with each ? parameter on its own line.
+**Example.** A college essay must be under 650 words. Paste it and watch the count as you trim.
 
-**Test a regular expression.** Type the pattern between the slashes, the flags beside it (gi to start), and the text to test against. Matches are highlighted and counted, and the first 50 are listed with their groups. A pattern that runs for more than a second is stopped.
+- **Limits:** words are counted between spaces, so the count is an estimate for languages written without spaces, such as Chinese.
 
-**Tidy SQL.** Paste SQL and the tidied copy shows underneath, one clause per line. Capital keywords is ticked. It lays out SELECT, INSERT, UPDATE, DELETE and joins, and never touches text inside quotes.
+#### **Compare two texts**
 
-**Colour converter.** Type a colour (such as #ff8800, rgb(255, 136, 0) or hsl(75, 90%, 60%)) or use the colour picker. You get HEX, RGB, HSL, HSV and CMYK, and how readable it is as text on white and on black.
+Paste the original on the left and the changed version on the right. The page says how many lines differ and shows them, with the changed words marked inside each line.
 
-**Explain a cron line.** Type a cron line (minute, hour, day of the month, month, weekday; shortcuts such as @daily work too), or press one of the examples such as Weekdays at 9. You get it in plain words and the next five times it runs, in your time zone.
+**Example.** Compare two versions of a contract clause pasted from emails to see exactly which words changed.
 
-**File permission calculator.** Type a number such as 755 or letters such as rwxr-xr-x, or tick Read, Change and Run for Owner, Group and Everyone else. You get the Number, the Letters, the chmod Command and a plain sentence for each.
+- **Limits:** two texts too different to line up are reported as such.
 
-**Binary, hex and decimal.** Type a whole number of any size and pick Written in (decimal, hex, binary or octal); 0x, 0b and 0o at the start set it for you. You get it in Decimal, Hex, Binary, Binary in bytes and Octal.
+#### **Change letter case**
 
-**KB, MB and GB converter.** Type a size with its unit, such as 1.5 GB, 700 MiB or 100 mbit. You get it in every unit and how long it takes to send. KB, MB and GB count in thousands, the way drives are sold; KiB, MiB and GiB count in 1,024s, the way Windows shows sizes.
+Type or paste text and you get it in camelCase, PascalCase, snake_case, kebab-case, CONSTANT_CASE, dot.case, Title Case, Sentence case, lowercase and UPPERCASE, each with its own Copy button.
 
-**Lorem ipsum filler text.** Set Paragraphs (up to 50) and Sentences in each (up to 20), untick Start with "Lorem ipsum" if you want, and press Make new text.
+**Example.** A heading typed in capitals, "ANNUAL REPORT 2026", becomes "Annual Report 2026" in Title Case.
 
-**HTML entity encoder.** Paste text or HTML. Encode turns < > & and quotes into safe HTML codes; tick Also encode accents and symbols (é → &#233;) for those too. Decode turns the codes back into characters.
+#### **Base64 encode and decode**
 
-**Make a QR code.** Under Make a code for, pick Text or link and type it, or Wi-Fi and fill in the network name, password and security. The code is drawn as you type. Save PNG or Save SVG (sharp at any size, for print). Keep it under about 2,000 characters.
+Turns text or any file into Base64, and back.
 
-**Read a QR code.** Press Choose a picture, drop a photo or screenshot, or paste one. What the code says appears in the box, with Copy, and a link gets an Open button. If no code is found, try a sharper, closer picture.
+1. Pick "Encode to Base64" or "Decode from Base64", then paste. Tick URL-safe for links.
+2. "Encode a file" (or drop one) turns any file into Base64.
+3. When the decoded result is a file rather than text, the page names its type and "Save as a file" saves it.
 
-**Make a barcode.** Pick Kind: Code 128 (letters and numbers), EAN-13 (shop products), UPC-A (US shop products), EAN-8 (small products) or Code 39 (older scanners). Type what it should say and the barcode is drawn as you type; Show the text underneath is ticked. Save PNG or Save SVG. Print it at least 3 cm wide so scanners can read it.
+#### **Hash text or files**
 
-**JSON to YAML**, **YAML to JSON**, **XML to JSON**, **JSON to XML** and **TOML to JSON** each have a page that converts as soon as you drop the file, and they keep the nesting. XML attributes become `@name` keys and repeated elements become lists. **JSON to CSV** turns a list of records into a table, one CSV per sheet. **CSV to JSON** gives a list of rows keyed by the header row, with numbers as numbers. **CSV to SQL** gives SQL inserts with a CREATE TABLE. For pasting rather than files, use JSON, YAML, XML and more.
+Gives the SHA-256, SHA-1, SHA-384, SHA-512 and MD5 of text or a file, and checks it against a checksum you paste.
 
-## Using it offline
+1. Paste text, or press "Hash a file" (or drop one).
+2. Paste a published checksum in the box under it, and the page says which one matches, or that none does.
 
-**Use it offline.** After your first visit the site opens with no internet, and any tool you have used once keeps working. Open "Use it offline" to download every tool at once (about 50 MB), or to remove that copy. Your browser's menu can also install it as an app.
+**Example.** You downloaded a program, and its website lists a SHA-256 checksum. Hash the download and paste the checksum: "matches" means the file arrived intact.
+
+- **Tips:** MD5 and SHA-1 are only for checking downloads, not for security.
+
+#### **Decode a JWT**
+
+Paste a token and you see its Header and Payload, and its times (such as when it expires) as dates; an expired token is marked. To check an HS256, HS384 or HS512 signature, type the secret and press "Check signature".
+
+- **Tips:** decoding happens on your device, but treat real tokens as passwords all the same.
+
+#### **Tidy and check JSON**
+
+Paste JSON and the tidied copy shows underneath.
+
+1. Pick Layout: 2 spaces, 4 spaces, Tabs or One line (smallest). Tick "Sort keys A to Z" to put the keys in order.
+2. Broken JSON shows the line and column of the mistake, and "Show the mistake" jumps to it in your text.
+
+**Example.** An app says "invalid JSON" with no hint. Paste it here: "line 14, column 3" points at a missing comma.
+
+#### **Make a strong password**
+
+A password is made as soon as the page opens.
+
+1. Set Length (4 to 256; 20 to start).
+2. Tick the kinds of character (a-z, A-Z, 0-9, Symbols), and "Skip look-alikes" (l, 1, O, 0) if you will type it by hand.
+3. Press "Make another" for a new one. The line underneath gives its strength in bits.
+
+- **Tips:** it is made on this device and never sent anywhere. Keep it in a password manager.
+
+#### **Make UUIDs and ULIDs**
+
+Pick Kind (UUID v4 (random), UUID v7 (sorts by time) or ULID), How many (1 to 1,000) and Capitals if you want them, and press "Make new ones". "Copy" takes the whole list.
+
+#### **Unix time converter**
+
+Type a time in seconds, milliseconds or as a date (such as `2024-05-01 14:30`), or press "Now". You get Unix seconds, Milliseconds, ISO 8601, UTC, your own time with its time zone, and how long ago or how far ahead it is.
+
+**Example.** A log line says `1767225600`. Paste it to see the date and time it stands for.
+
+#### **URL encode, decode and parse**
+
+Paste a link or some text. Encode makes it safe to put in a link, and Decode turns `%20` and the like back into text. A full link is also split into its parts, with each `?` parameter on its own line.
+
+**Example.** A long shopping link is full of tracking parameters. Paste it to see each one on its own line and work out which to remove.
+
+#### **Test a regular expression**
+
+Type the pattern between the slashes, the flags beside it (`gi` to start), and the text to test against. Matches are highlighted and counted, and the first 50 are listed with their groups.
+
+- **Limits:** a pattern that runs for more than a second is stopped, so a runaway pattern cannot freeze the tab.
+
+#### **Tidy SQL**
+
+Paste SQL and the tidied copy shows underneath, one clause per line. "Capital keywords" is ticked. It lays out SELECT, INSERT, UPDATE, DELETE and joins, and never touches text inside quotes.
+
+#### **Colour converter**
+
+Type a colour (such as `#ff8800`, `rgb(255, 136, 0)` or `hsl(75, 90%, 60%)`) or use the colour picker. You get HEX, RGB, HSL, HSV and CMYK, and how readable it is as text on white and on black.
+
+**Example.** Your brand orange is `#ff8800`. The converter shows it is hard to read as text on white, so use it for buttons, not small text.
+
+#### **Explain a cron line**
+
+Type a cron line (minute, hour, day of the month, month, weekday; shortcuts such as `@daily` work too), or press one of the examples such as "Weekdays at 9". You get it in plain words and the next five times it runs, in your time zone.
+
+**Example.** A server runs a backup at `30 2 * * 1`. Paste it to read when that is in plain words (half past two at night, on Mondays) and see the next five dates.
+
+#### **File permission calculator**
+
+Type a number such as `755` or letters such as `rwxr-xr-x`, or tick Read, Change and Run for Owner, Group and Everyone else. You get the Number, the Letters, the chmod Command and a plain sentence for each.
+
+#### **Binary, hex and decimal**
+
+Type a whole number of any size and pick "Written in" (decimal, hex, binary or octal); `0x`, `0b` and `0o` at the start set it for you. You get it in Decimal, Hex, Binary, Binary in bytes and Octal.
+
+#### **KB, MB and GB converter**
+
+Type a size with its unit, such as `1.5 GB`, `700 MiB` or `100 mbit`. You get it in every unit and how long it takes to send.
+
+- **Good to know:** KB, MB and GB count in thousands, the way drives are sold. KiB, MiB and GiB count in 1,024s, the way Windows shows sizes. That is why a "1 TB" drive shows as about 931 GB on a computer.
+
+#### **Lorem ipsum filler text**
+
+Set Paragraphs (up to 50) and Sentences in each (up to 20), untick "Start with "Lorem ipsum"" if you want, and press "Make new text". Use it to fill a layout before the real words are ready.
+
+#### **HTML entity encoder**
+
+Paste text or HTML. Encode turns `<`, `>`, `&` and quotes into safe HTML codes; tick "Also encode accents and symbols" (é becomes `&#233;`) for those too. Decode turns the codes back into characters.
+
+#### **Make a QR code**
+
+Makes a QR code for a link, any text or a Wi-Fi login.
+
+1. Under "Make a code for", pick Text or link and type it, or Wi-Fi and fill in the network name, password and security.
+2. The code is drawn as you type.
+3. Press "Save PNG", or "Save SVG" (sharp at any size, for print).
+
+**Example.** Print a Wi-Fi QR code for guests: they point their phone camera at it and join without typing the password.
+
+- **Limits:** keep it under about 2,000 characters. Longer text makes a code too dense to scan.
+
+#### **Read a QR code**
+
+Finds the link or text in a photo or screenshot of a QR code.
+
+1. Press "Choose a picture", drop a photo or screenshot, or paste one.
+2. What the code says appears in the box, with "Copy". A link gets an Open button.
+
+- **Tips:** check a link before you open it; QR codes on posters can be swapped. If no code is found, try a sharper, closer picture.
+
+#### **Make a barcode**
+
+Makes Code 128, EAN-13, UPC-A, EAN-8 or Code 39 barcodes, saved as PNG or SVG.
+
+1. Pick Kind: Code 128 (letters and numbers), EAN-13 (shop products), UPC-A (US shop products), EAN-8 (small products) or Code 39 (older scanners).
+2. Type what it should say. The barcode is drawn as you type; "Show the text underneath" is ticked.
+3. Press "Save PNG" or "Save SVG".
+
+**Example.** You sell jam at a market and have an EAN-13 number for it. Type the first 12 digits; the last (check) digit is worked out for you.
+
+- **Limits:** Code 39 has only capital letters, so small letters are changed to capitals. Shop barcodes need a number registered to you (from GS1); making the picture does not register it.
+- **Tips:** print it at least 3 cm wide so scanners can read it.
+
+#### **JSON to YAML**, **YAML to JSON**, **XML to JSON**, **JSON to XML** and **TOML to JSON**
+
+Each of these has a page that converts as soon as you drop the file, and keeps the nesting. XML attributes become `@name` keys and repeated elements become lists. Comments are dropped. For pasting rather than files, use [JSON, YAML, XML and more](#json-yaml-xml-and-more).
+
+#### **JSON to CSV**
+
+Turns a list of records into a table: one row per record, one column per key. Drop the file and it converts straight away.
+
+#### **CSV to JSON**
+
+Gives a list of rows keyed by the header row, with numbers as numbers. Drop the file and it converts straight away.
+
+#### **CSV to SQL**
+
+Gives SQL INSERT lines, one for each row, with a CREATE TABLE. Every row and its columns are kept, and numbers stay numbers.
+
+**Example.** Load a CSV of product prices into a database: run the file it makes in your database tool.
 
 ## Preview
 
-**Preview.** On the homepage, press Preview next to a dropped file to look inside it: documents show as formatted text, PDFs as their first three pages, spreadsheets as a grid of the first 100 rows, and data files as text. After a job, Preview on the result card shows the saved file. In Convert, the preview appears by itself, first for your file and then for the result.
+You can look inside a file without converting it.
 
-## Limits, so a huge job can't freeze the tab
+- On the homepage, press "Preview" next to a dropped file. Documents show as formatted text, PDFs as their first three pages, spreadsheets as a grid of the first 100 rows, and data files as text.
+- After a job, "Preview" on the result card shows the saved file.
+- In Convert any file, the preview appears by itself, first for your file and then for the result.
 
-**Limits, so a huge job can't freeze the tab.** Photos to PDF takes up to 500 photos; when the pile is too big to keep at full size it shrinks them (Photo size: Best fit) and says so. Merge takes up to 200 PDFs. Archives that would unpack to more than 1 GB are refused before unpacking. Empty files get a plain message instead of an empty result.
+The preview is a quick look, not an exact picture: formulas are left out, and fonts and colours are plain.
 
-## When something looks wrong
+## Troubleshooting
 
-- **"Too large when unpacked."** Office files are limited to 60 MB, and 200 MB once unpacked.
-- **A PDF made from Word looks different from Word.** That is expected: see "Word to PDF" above. For an exact copy, print to PDF from Word itself.
-- **Odd characters in a PDF.** Emoji, Chinese, Japanese, Korean, Arabic and similar scripts are drawn as small pictures, so they show but can't be selected as text.
-- **OCR got words wrong.** Check the language first: it reads printed English, German, French, Spanish, Italian, Portuguese or Dutch, one at a time, and every page that reads a picture has the same "Language of the text" box (Read text, Scan pages, Invoices to Excel, the PDF editor on a scanned page; a scanned PDF in Convert uses the last choice). The choice is kept on the device and starts as your browser's language when it is one of the seven. A German letter read as English loses its ä, ö, ü and ß. Other languages and handwriting can come out wrong; the pages themselves carry no note about this (taken off on 12 December 2026 at the owner's ask). Shadows, a tilt, a page on its side or upside down and a photo of a sheet on a desk are put right before reading, and the summary says what was done. Handwriting, and small dim photos that a chat app has shrunk, still do poorly: use the original photo.
+#### The download did not start
 
-What each conversion keeps and drops, and how it was tested, is in [conversions.md](conversions.md).
+- Look at the green result card: most tools have "Save again" (or "Download") to save the file once more.
+- Check your browser's downloads list (Ctrl J in Chrome and Edge, ⌘ Shift J on a Mac in Chrome). The file may already be there.
+- If the browser asks whether the site may download several files, allow it. Most tools put several files in one ZIP to avoid this.
+- On a phone, look in the Downloads folder or the Files app.
+- A private or incognito window may ask where to save each file, or block downloads. Try a normal window.
+
+#### "That file is over … MB" or "Up to … at a time"
+
+The tab has only so much memory, so each tool has a limit (see [Size and count limits](#size-and-count-limits)). What to do:
+
+- **A big PDF:** [Compress a PDF](#compress-a-pdf) first, or [split it](#split-a-pdf) and work on the parts.
+- **Many photos:** set Photo size to "Best fit" or "Smaller, for email" in Images to PDF, or [resize them](#resize-images) first.
+- **Many files:** do them in batches.
+- **On a phone:** try the same job on a computer, which has more memory.
+
+#### A scanned PDF has no text
+
+A scan is a picture of a page, so there are no letters to select, search, copy or black out. Signs: you cannot select words, search finds nothing, or a tool says the page has no text.
+
+- Run [Read text from scans](#read-text-from-scans) and press "Save searchable PDF". The new PDF looks the same but has real words under the picture.
+- PDF to Word, PDF to Excel and the other "PDF to" routes read scanned pages with OCR by themselves, more slowly.
+
+#### OCR got words wrong
+
+- **Check the language first.** The reader knows printed English, German, French, Spanish, Italian, Portuguese and Dutch, one at a time. Every page that reads a picture has the same "Language of the text" box (Read text from scans, Scan pages with your phone, Invoices to Excel, the PDF editor on a scanned page; a scanned PDF in Convert uses the last choice). It starts as your browser's language when that is one of the seven, and your choice is kept on this device. A German letter read as English loses its ä, ö, ü and ß.
+- **Use the original photo.** Pictures that a chat app has shrunk, and small, dim or blurred photos, read badly.
+- **Take a better photo.** Even light, no shadow across the page, the page flat and filling the picture. Shadows, a tilt and a page on its side are put right before reading, and the summary says what was done.
+- **Handwriting** and other languages are not read well. Fix the text by hand in the box before you save.
+
+#### Fonts look different after converting
+
+This is expected. A converted document keeps the content (words, headings, lists, tables, pictures), but often not the exact look:
+
+- Most routes into PDF set the text in Noto Sans. Word to PDF uses free fonts with the same letter widths as Calibri, Cambria, Times and Arial, so it stays close.
+- Word to PDF is a clean reflow, not a copy of Word's page layout: headers, footers, text columns, text boxes in place and charts are not kept.
+- PDF to Word swaps fonts for the nearest one Word has.
+- **For an exact copy of a Word file as PDF,** use Word's own Save as PDF, or print to PDF.
+
+#### Odd characters or little pictures in a PDF
+
+Emoji, Chinese, Japanese, Korean, Arabic, Indic and Thai text, and other characters the PDF font lacks, are drawn as small pictures. They show correctly but cannot be selected or searched as text.
+
+#### The PDF editor cannot change a line
+
+- **Click inside the frame.** With Edit text picked, each line or paragraph you can change has a frame. A line with something on the left and something on the right is two frames.
+- **A scanned page** is read first ("Reading this page…"), which takes a few seconds. Misread words can be fixed by typing.
+- **Words in a comment or stamp** that another program put on the page are not part of the page's text. Cover them with Cover, then use Add text.
+- **Lines moved to a new page** cannot be changed there until you save the file and open it again.
+- **The text comes out in another font:** the file's own font did not have the letters, or could not be used. The line under the tools names the font used.
+- **For big changes,** "Edit as a document" sends the words to Write a document, where everything re-flows freely (the pages are laid out again).
+
+#### A password-protected PDF
+
+Tools say "This PDF is password-protected. Unlock it first." Use [Remove a password](#remove-a-password): type the password once and you get a copy that opens without it. Without the password, nothing here can open it.
+
+#### An Office file will not open
+
+- **Old formats** (`.doc`, `.xls`, `.ppt`): open them in Word, Excel or PowerPoint (or LibreOffice) and save as `.docx`, `.xlsx` or `.pptx` first.
+- **Password-protected, digitally signed or macro files** (`.docm` and the like) will not open in the Humanize tools.
+- **"Too large when unpacked":** Office files are limited to 60 MB, and 200 MB once unpacked, for conversions (10 MB for the Humanize tools). Large pictures inside are the usual cause.
+- **"Damaged":** open the file in its own program and save it again, then try once more.
+
+#### The page looks old after an update
+
+When you are online, the site always loads the newest version first.
+
+1. Reload the page (Ctrl R, or ⌘ R on a Mac).
+2. If it still looks old, do a hard reload: Ctrl Shift R (⌘ Shift R on a Mac).
+3. Still wrong? Clear the site data (see [What the browser keeps](#what-the-browser-keeps-and-how-to-clear-it)). This deletes your drafts, so save backups first.
+
+When you are offline, you see the copy kept from your last visit; it updates the next time you are online.
+
+#### A job seems stuck, or the tab crashed
+
+- Big jobs and OCR take time, especially on a phone. The button usually shows progress ("Page 3 of 40…").
+- Keep the tab in front. Phones may pause background tabs.
+- If the tab crashed, the file was too much for the device's memory. Try a smaller file or fewer files, or a computer.
+- Some damaged files can make a job hang. Reload the page and try [Repair a PDF](#repair-a-pdf), or save the file again in its own program.
+
+#### A tool does not work in my browser
+
+Docodile is tested in Chrome and Edge (Chromium). In Firefox or Safari, some tools may fail, for example sound files that the browser cannot decode ("This browser can't decode…"). Try Chrome or Edge, and please report it with the log.
+
+#### My draft disappeared
+
+- Resume, Write, LaTeX, invoice and citation drafts are kept in this browser. They are gone if the browser's data was cleared, in a private window once it is closed, or on another browser or device.
+- Text pasted into Remove AI slop and the other paste tools is not kept after you reload or close the tab.
+- Keep backups: the resume's "JSON backup", citation lists as BibTeX or RIS, invoices as PDF.
+
+#### Reporting a problem, with the log
+
+The log helps someone find out what went wrong, without showing your files.
+
+1. Open **Log** at the foot of any page (or go to the address ending `#log`).
+2. Press "Copy log" (or "Save as a file").
+3. Open **Contact** at the foot of the page and write to us on GitHub. Say what you did, what you expected and what happened, and paste the log.
+
+The log holds no file names, no file contents and nothing you typed (see [The log](#the-log)). Read it before you send it if you like: it is plain text.
+
+## Questions
+
+**Is it free?**
+Yes. Every tool works without paying, without an account, with no cap on how often you use it, and with no watermark on your files.
+
+**Who can see my files?**
+Only you. Files are opened and processed inside your browser tab and never uploaded. The one thing that goes online is a citation "Look up", and only the DOI, ISBN or title you typed. You can check this yourself (see [Privacy](#privacy-where-your-files-go)).
+
+**Does Docodile keep a copy of my files?**
+No. There is no server holding files. Drafts you work on (resume, invoices, citation lists and so on) are kept in your own browser so they are there next time; nothing else is kept.
+
+**Does it work without internet?**
+Yes, after your first visit. Tools you have used once work offline; "Download everything" on the Use it offline page makes every tool work offline. The citation Look up needs a connection.
+
+**Why does my converted Word file look different?**
+Converting keeps the content but not always the exact look. Word to PDF rebuilds the page cleanly instead of copying Word's layout, so headers, footers, text boxes and charts can be lost and line breaks can move. PDF to Word rebuilds paragraphs and tables from letters placed on a page, and swaps fonts. See [Fonts look different after converting](#fonts-look-different-after-converting).
+
+**Can I use it at work?**
+Usually yes: files stay on your device, so confidential documents are not sent to anyone. Follow your employer's rules on which tools you may use. Check important results before you send them, as you would with any software.
+
+**Is my invoice legally valid?**
+Docodile makes the document and adds up the sums exactly, but it does not know the rules where you live. What an invoice must show (VAT numbers, wording, numbering) and the tax rates are for you or your accountant to check. E-invoices are only saved when the fields the EN 16931 rules require are filled in, but Docodile does not send them for you (Peppol needs an access point) and does not give tax advice.
+
+**Is a drawn signature legally binding?**
+That depends on the document and the country. Sign a PDF puts a picture of your signature on the page; it is not a certificate-based digital signature. If you are unsure, ask whoever wants the signature what they accept.
+
+**Will Humanize make my text pass an AI detector?**
+No promise. It cuts filler and stock phrases by fixed rules. It is not built to beat detectors, and nothing can prove who wrote a text.
+
+**Can I use it on my phone?**
+Yes. The site works at phone width, and "Take a photo" lets you scan pages with the camera. Big files and OCR are slower on a phone. It has been tested in Chrome; Safari on iPhone has not been tested.
+
+**Why is there a size limit?**
+Everything runs in the browser tab's own memory. If a job is too big, the tab crashes and the work is lost, so each tool stops before that and tells you what to do instead.
+
+**Can I do many files at once?**
+Many tools take batches: up to 50 files in Convert any file, 50 pictures in the picture tools, 200 PDFs in Merge PDFs, 100 invoices in Invoices to Excel, 100 files in the Metadata wiper. Several results come in one ZIP.
+
+**How do I move my resume or citations to another computer?**
+Nothing syncs, so carry a file. In the resume builder, save a "JSON backup" from More ▾ and use "Import a resume" on the other computer. Save a citation list as BibTeX or RIS and paste or drop it into the Citation generator there.
+
+**Something is wrong. How do I tell you?**
+Use Contact at the foot of any page to write to us on GitHub. Copying the log helps (see [Reporting a problem](#reporting-a-problem-with-the-log)).
+
+## Words you may meet
+
+- **AES-256:** a strong, standard way to lock a file with a password. Without the password it cannot be opened.
+- **Archive:** one file that holds many others, often squeezed smaller. ZIP, 7Z, RAR and TAR.GZ are kinds of archive.
+- **ATS (applicant tracking system):** the software many employers use to read and sort resumes before a person sees them.
+- **Base64:** a way of writing any file as plain letters and numbers, so it can travel inside text.
+- **Bates numbering:** numbers stamped on every page of legal papers (ACME000001, ACME000002…) so each page can be referred to exactly.
+- **BibTeX, RIS:** file formats that reference managers such as Zotero and EndNote use to swap lists of sources.
+- **Bitrate (kbps):** how much data a second of sound uses. 256 kbps MP3 sounds very close to the original for most listening.
+- **Booklet:** pages arranged so that a printed, folded pile reads in order.
+- **Checksum (hash):** a short code worked out from a file. If even one byte of the file changes, the code changes, so it shows whether a download arrived intact.
+- **CSV:** a plain-text table, with commas between the cells and one row per line. Every spreadsheet program opens it.
+- **DOI:** a permanent ID for a published article or data set, like `10.1000/xyz123`. It finds the source even if its web address changes.
+- **E-invoice:** an invoice as structured data (an XML file) that the buyer's software can read without retyping, instead of (or as well as) a page for people.
+- **EN 16931:** the European standard for what an e-invoice must contain. XRechnung and Peppol are built on it.
+- **EPUB:** the usual e-book format. The text reflows to fit any screen.
+- **Flatten:** bake a form's answers (or comments) into the page, so they can no longer be changed.
+- **HEIC:** the photo format iPhones use by default.
+- **ISBN:** the number that identifies a book edition, printed above its barcode.
+- **JSON, YAML, TOML, XML:** text formats programs use to store settings and data.
+- **Leitweg-ID:** the routing number a German public office gives you for sending it an XRechnung.
+- **LaTeX:** a way of writing documents, popular in science and maths, where you type commands (such as `\section{Results}`) and a program lays out the pages.
+- **Lossless, lossy:** lossless (WAV, FLAC, PNG) keeps every detail; lossy (MP3, JPG) throws away detail you are unlikely to notice, to make the file much smaller.
+- **Markdown:** plain text with simple marks for formatting: `# Heading`, `- bullet`, `**bold**`.
+- **Metadata:** hidden details stored inside a file: who made it, with which program, when, and for photos often where (GPS position) and with which camera.
+- **OCR (optical character recognition):** reading the letters in a picture of text, such as a scan or a photo, and turning them into real text.
+- **Page labels:** the page numbers a PDF reader shows in its page box (i, ii, iii, then 1, 2, 3), separate from anything printed on the page.
+- **PDF/A:** a kind of PDF made for long-term keeping: fonts and colours travel inside the file. ZUGFeRD / Factur-X invoices are PDF/A-3 files.
+- **Peppol:** a network that businesses and governments in many countries use to send e-invoices to each other. Sending through it needs a Peppol access point (a service you sign up to).
+- **Redaction:** removing private words from a document for good, not just covering them with a black box that can be lifted off.
+- **Reverse charge:** a VAT rule for some sales between businesses in different countries, where the buyer pays the VAT instead of the seller.
+- **Searchable PDF:** a scanned PDF with invisible text laid over the picture, so you can search, select and copy the words.
+- **SEPA, UPI:** bank payment systems (SEPA for euro transfers in Europe, UPI in India). The invoice maker can print a code that a banking app scans to fill in the payment.
+- **UBL, CII:** the two XML "languages" an EN 16931 e-invoice can be written in. Some buyers and offices ask for one of them.
+- **VAT, GST:** taxes added to sales (value added tax, goods and services tax). Names and rates differ by country.
+- **XRechnung:** the e-invoice format German public offices require.
+- **ZUGFeRD / Factur-X:** one PDF that people read like any invoice and that carries the e-invoice data inside it for the buyer's software. ZUGFeRD is the German name, Factur-X the French; they are the same format.
 
 ## The log
 
-Log, at the foot of every page (or the address ending `#log`), shows what the site did on this device: which pages were opened, what each tool's status line said, how long a conversion or a save took, files taken and saved by kind and size, each citation lookup by the site asked and its answer, errors, and anything the page's security policy refused. Copy log puts it on the clipboard so it can be pasted into a bug report; Save as a file and Clear do what they say.
+**Log**, at the foot of every page (or the address ending `#log`), shows what the site did on this device: which pages were opened, what each tool's status line said, how long a conversion or a save took, files taken and saved by kind and size, each citation lookup and its answer, errors, and anything the page's security policy refused.
 
-The log stays in this browser and is never sent anywhere. It holds no file names (only endings such as `.pdf`), no file contents and nothing typed into a tool; anything in quotation marks is cut out. It keeps the last 300 lines.
+- "Copy log" puts it on the clipboard so it can be pasted into a bug report. "Save as a file" and "Clear" do what they say.
+- The log stays in this browser and is never sent anywhere.
+- It holds no file names (only endings such as `.pdf`), no file contents and nothing typed into a tool; anything in quotation marks is cut out.
+- It keeps the last 300 lines.
+
+What each conversion keeps and drops, and how it was tested, is explained in more technical detail in [conversions.md](conversions.md).

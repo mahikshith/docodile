@@ -78,9 +78,20 @@ export const COMPRESS = {
   strong: { maxSide: 1100, quality: 0.55, label: 'Strong' },
 };
 
-async function inflate(bytes) {
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+// Unpacks no more than `limit` bytes: a small stream can claim to hold gigabytes.
+async function inflate(bytes, limit) {
+  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate')).getReader(), chunks = [];
+  let size = 0;
+  while (size < limit) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    chunks.push(value); size += value.length;
+  }
+  reader.cancel().catch(() => {});
+  const out = new Uint8Array(Math.min(size, limit));
+  let at = 0;
+  for (const c of chunks) { if (at >= out.length) break; out.set(c.subarray(0, out.length - at), at); at += c.length; }
+  return out;
 }
 
 // Text encodings some PDF writers wrap around image data, e.g.
@@ -141,7 +152,8 @@ export async function compress(bytes, level = 'balanced', onProgress) {
         if (dict.has(PDFName.of('Decode'))) continue; // inverted CMYK and friends: leave alone
         bitmap = await createImageBitmap(new Blob([await unwrap(stream.contents, wrappers)], { type: 'image/jpeg' }));
       } else if (filter === '/FlateDecode' && bpc === 8 && (channels === 3 || channels === 1) && !dict.has(PDFName.of('DecodeParms'))) {
-        const raw = await inflate(await unwrap(stream.contents, wrappers));
+        if (width * height > 100_000_000) continue;
+        const raw = await inflate(await unwrap(stream.contents, wrappers), width * height * channels);
         if (raw.length < width * height * channels) continue;
         const rgba = new Uint8ClampedArray(width * height * 4);
         for (let i = 0, j = 0; i < width * height; i++, j += channels) {
