@@ -63,4 +63,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The live page scanner uses the camera from the web view (getUserMedia).
+         Capacitor's BridgeWebChromeClient asks for this at run time. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 </manifest>
