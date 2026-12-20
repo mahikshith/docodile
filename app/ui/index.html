@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.crossref.org https://api.datacite.org https://openlibrary.org; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<meta name="theme-color" content="#f5f9f5" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f1511" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111315" media="(prefers-color-scheme: dark)">
 <title>Docodile</title>
 <script src="./ui/theme.js"></script>
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
@@ -15,6 +15,7 @@
 <script type="module" src="./ui/main.js"></script>
 </head>
 <body>
+<div id="launch" aria-hidden="true"><i></i><img src="./mark.svg" alt="" width="64" height="64"></div>
 <div id="app"></div>
 <nav class="navbar" id="navbar" aria-label="Main" hidden></nav>
 <div id="live" class="visually-hidden" aria-live="polite"></div>

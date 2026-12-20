@@ -26,5 +26,5 @@ html[data-app="android"] .tool-page { padding-top: 4px; }
 
 /* The app's green for the main button and the page, so the website's pages
    look like the rest of the app. High contrast keeps the website's own. */
-html[data-app="android"]:not([data-look="contrast"]) { --primary: #0c7f48; --primary-ink: #ffffff; --orb-shade: rgba(0, 40, 20, .3); --page: #f5f9f5; }
-html[data-app="android"][data-theme="dark"]:not([data-look="contrast"]) { --primary: #66d99a; --primary-ink: #00391e; --page: #0f1511; }
+html[data-app="android"]:not([data-look="contrast"]) { --primary: #0b7a45; --primary-ink: #ffffff; --orb-shade: rgba(0, 40, 20, .3); --page: #f7f8fa; }
+html[data-app="android"][data-theme="dark"]:not([data-look="contrast"]) { --primary: #62d897; --primary-ink: #00391f; --page: #111315; }

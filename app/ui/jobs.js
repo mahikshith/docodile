@@ -9,6 +9,7 @@ import { back, go } from './nav.js';
 import { takePending, byScreen, groupOf, suggestionsFor, tile, openTool, kindsOf } from './open.js';
 import { pickFiles } from './incoming.js';
 import { thumbEl, fileLine } from './screens.js';
+import { chewer, headingFor } from './croc.js';
 import { sitePage, toolByTitle } from '../app-tools.js';
 
 const PDF = '.pdf,application/pdf', IMAGES = 'image/*,.heic,.heif', WORD = '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -56,7 +57,7 @@ const DEFS = {
     lede: 'Join PDFs into one file, in the order you choose.', points: ['Keeps every page', 'Reorder first'],
     pick: 'Choose PDFs', more: 'Add more PDFs', prepare: pdfItem, reorder: true,
     action: (items) => (items.length < 2 ? 'Add one more PDF' : 'Merge ' + items.length + ' PDFs'),
-    working: 'Joining your PDFs',
+    working: 'Stitching your PDFs together',
     async run(items, _o, step) {
       const pdf = await import('../conv-pdf.js');
       step('Joining ' + plural(items.length, 'file'), null);
@@ -76,14 +77,14 @@ const DEFS = {
       ], 'balanced');
       return { body: level, read: () => ({ level: level.value() }) };
     },
-    action: () => 'Compress PDF', working: 'Compressing',
+    action: () => 'Compress PDF', working: 'Squeezing your PDF',
     async run([item], { level }, step) {
       const more = await import('../conv-pdf-more.js');
       step('Looking inside', null);
       const r = await more.compress(item.bytes, level, (n, total) => step('Photo ' + n + ' of ' + total, n / total));
       const saved = Math.round((1 - r.after / r.before) * 100);
       return { outputs: [{ blob: pdfBlob(r.bytes), name: base(item) + '-compressed.pdf' }],
-        title: saved > 0 ? saved + '% smaller' : 'Already as small as it gets', big: bytes(r.before) + ' → ' + bytes(r.after),
+        title: saved > 0 ? 'Done. ' + saved + '% smaller.' : 'Already as small as it gets', big: bytes(r.before) + ' → ' + bytes(r.after), from: r.before, to: r.after,
         sub: saved > 0 ? (r.images ? plural(r.images, 'photo') + ' shrunk. Text is untouched.' : 'Tidied up inside. Text is untouched.') : 'Shrinking it more would spoil it, so this is the same file.' };
     },
   },
@@ -101,7 +102,7 @@ const DEFS = {
       const pagesField = el('label', { class: 'field' }, el('span', { text: 'Pages to keep' }), pages, el('small', { id: 'split-help', text: 'This PDF has ' + plural(item.pages, 'page') + '. Use commas and dashes.' }));
       let n = Math.min(2, Math.max(1, item.pages - 1));
       const out = el('output', { text: String(n) });
-      const set = (d) => { n = Math.max(1, Math.min(item.pages, n + d)); out.textContent = String(n); kit.haptic('select'); };
+      const set = (d) => { n = Math.max(1, Math.min(item.pages, n + d)); out.textContent = String(n); kit.haptic('tick'); };
       const chunkField = el('div', { class: 'field' }, el('span', { text: 'Pages in each file' }), el('div', { class: 'stepper' },
         button({ class: 'icon-btn tonal', 'aria-label': 'Fewer', onclick: () => set(-1) }, el('span', { text: '−' })), out,
         button({ class: 'icon-btn tonal', 'aria-label': 'More', onclick: () => set(1) }, icon('plus'))));
@@ -109,7 +110,7 @@ const DEFS = {
       how.addEventListener('change', sync); sync();
       return { body: el('div', {}, how, pagesField, chunkField), read: () => ({ how: how.value(), pages: pages.value, every: n }) };
     },
-    action: () => 'Split PDF', working: 'Splitting',
+    action: () => 'Split PDF', working: 'Cutting your PDF apart',
     async run([item], { how, pages, every }, step) {
       const pdf = await import('../conv-pdf.js');
       const name = base(item), wide = String(item.pages).length, pad = (x) => String(x).padStart(wide, '0');
@@ -135,7 +136,7 @@ const DEFS = {
   },
   'word-to-pdf': {
     accept: WORD, ok: isWord, wrong: 'Pick a Word file that ends in .docx.', lede: 'Turn a Word file into a PDF with real, selectable text.', points: ['Headings, lists and tables', 'Links still work'],
-    pick: 'Choose a Word file', prepare: plainItem, working: 'Making your PDF',
+    pick: 'Choose a Word file', prepare: plainItem, working: 'Turning Word into PDF',
     async run([item], _o, step) {
       const { convertFile } = await import('../convert.js');
       const out = await convertFile(item.file, 'pdf', (text) => step(text, fractionOf(text)));
@@ -144,7 +145,7 @@ const DEFS = {
   },
   'pdf-to-word': {
     accept: PDF, ok: isPdf, wrong: 'That isn’t a PDF.', lede: 'Get the text and headings into a Word file you can edit.', points: ['Headings and lists', 'Tables and pictures'],
-    pick: 'Choose a PDF', prepare: pdfItem, working: 'Reading the PDF',
+    pick: 'Choose a PDF', prepare: pdfItem, working: 'Turning PDF into Word',
     async run([item], _o, step) {
       const { convertFile } = await import('../convert.js');
       const out = await convertFile(item.file, 'docx', (text) => step(text, fractionOf(text)));
@@ -186,7 +187,7 @@ const DEFS = {
       ], 'balanced');
       return { body: level, read: () => ({ level: level.value() }) };
     },
-    action: (items) => 'Compress ' + plural(items.length, 'photo'), working: 'Compressing',
+    action: (items) => 'Compress ' + plural(items.length, 'photo'), working: 'Squeezing your photos',
     async run(items, { level }, step) {
       const { convertImage } = await import('../images.js');
       const { squeeze } = await import('../image-squeeze.js');
@@ -204,7 +205,7 @@ const DEFS = {
       }
       if (!outputs.length) throw new Error(failed[0] || 'Couldn’t read those photos.');
       const saved = Math.round((1 - after / before) * 100);
-      return { outputs, title: saved > 0 ? saved + '% smaller' : 'Already small', big: bytes(before) + ' → ' + bytes(after), sub: plural(outputs.length, 'photo') + (failed.length ? ', ' + failed.length + ' couldn’t be read' : '') + '. Location and camera details removed.' };
+      return { outputs, title: saved > 0 ? 'Done. ' + saved + '% smaller.' : 'Already small', big: bytes(before) + ' → ' + bytes(after), from: before, to: after, sub: plural(outputs.length, 'photo') + (failed.length ? ', ' + failed.length + ' couldn’t be read' : '') + '. Location and camera details removed.' };
     },
   },
 };
@@ -249,7 +250,7 @@ function lazy(arg) {
   let inner = null;
   import(arg === 'scan' ? './scanner.js' : './sign.js').then((m) => {
     if (left) return;
-    inner = m.screen(files, { tool, header: () => header(tool), finish: (saved, result) => showResult({ el: holder.el }, tool, saved, result) });
+    inner = m.screen(files, { tool, header: () => header(tool), finish: (saved, result) => kit.transition(() => showResult({ el: holder.el }, tool, saved, result)) });
     holder.el.replaceChildren(inner.el);
     inner.shown?.();
   });
@@ -259,13 +260,13 @@ function lazy(arg) {
 function header(tool, { onBack } = {}) {
   return el('header', { class: 'topbar' }, button({ class: 'icon-btn', 'aria-label': 'Back', onclick: onBack || back }, icon('back')), el('h1', { text: tool.title }));
 }
-function medal(tool, size) {
+function medal(tool) {
   const m = el('div', { class: 'medal g-' + groupOf(tool) }, icon(tool.icon));
-  if (size) m.classList.add(size);
-  m.style.viewTransitionName = 'hero';
-  setTimeout(() => { m.style.viewTransitionName = ''; }, 700);
+  kit.named(m, 'hero');
   return m;
 }
+// The hero a tile turns into (the other half of the container transform).
+const toolHero = (...kids) => { const h = el('section', { class: 'tool-hero' }, ...kids); kit.named(h, 'tool-card'); return h; };
 
 function flow(tool, def, incoming) {
   const group = 'g-' + groupOf(tool);
@@ -273,13 +274,13 @@ function flow(tool, def, incoming) {
   const stage = el('div');
   const dock = el('div', { class: 'dock' });
   root.append(header(tool), stage, dock);
-  let items = [], state = 'empty', note = '', job = 0, sheetOpen = null;
+  let items = [], state = 'empty', note = '', job = 0, sheetOpen = null, chewing = null;
   const alive = () => root.isConnected;
 
   async function add(files) {
     const good = files.filter(def.ok);
     note = good.length < files.length ? def.wrong : '';
-    if (!good.length) { if (!items.length) state = 'empty'; draw(); kit.haptic('error'); return; }
+    if (!good.length) { if (!items.length) state = 'empty'; draw(); kit.haptic('warning'); return; }
     const taking = def.multiple ? good : good.slice(0, 1);
     if (!def.multiple && good.length > 1) note = 'This takes one file at a time. The first one is in.';
     state = 'reading'; draw();
@@ -292,7 +293,7 @@ function flow(tool, def, incoming) {
     state = items.length ? 'loaded' : 'empty';
     draw();
     if (!items.length) return;
-    kit.haptic('light');
+    kit.haptic('tick');
     // Tools with nothing to choose start at once; single files go straight to their options.
     if (!def.options && !def.multiple) run({});
     else if (def.options && !def.multiple) openOptions();
@@ -318,28 +319,25 @@ function flow(tool, def, incoming) {
   async function run(values) {
     const mine = ++job;
     state = 'working'; draw();
-    const ring = stage.querySelector('.ring'), stepText = stage.querySelector('.step'), pct = stage.querySelector('.pct'), fg = stage.querySelector('.fg');
-    const step = (text, fraction) => {
-      if (mine !== job) return;
-      stepText.textContent = text || '';
-      const known = typeof fraction === 'number' && isFinite(fraction);
-      ring.classList.toggle('indeterminate', !known);
-      pct.textContent = known ? Math.round(Math.min(1, fraction) * 100) + '%' : '';
-      if (known) fg.style.strokeDashoffset = String(534 * (1 - Math.min(1, Math.max(0.02, fraction))));
-    };
+    const croc = chewing;
+    const step = (text, fraction) => { if (mine === job) croc.set({ heading: headingFor(text, def.working), text: text || '', fraction }); };
     try {
       const result = await def.run(items, values, step);
       step('Saving to your phone', 1);
       const saved = await saveOutputs(result.outputs, tool.title);
       if (mine !== job) return;
+      if (!alive()) { kit.haptic('success'); kit.snack('Saved ' + saved[0].name, { action: 'Open', onAction: () => go('#file/' + encodeURIComponent(saved[0].name)) }); return; }
+      await croc.finish();
       kit.haptic('success');
-      if (!alive()) { kit.snack('Saved ' + saved[0].name, { action: 'Open', onAction: () => go('#file/' + encodeURIComponent(saved[0].name)) }); return; }
+      if (mine !== job || !alive()) return;
       state = 'done';
-      showResult({ el: root, stage, dock }, tool, saved, result);
+      croc.stop();
+      kit.transition(() => showResult({ el: root, stage, dock }, tool, saved, result));
     } catch (error) {
       if (mine !== job) return;
+      chewing?.stop();
       kit.haptic('error');
-      note = error?.message || 'Something went wrong. Try again.';
+      note = friendly(error);
       state = items.length ? 'loaded' : 'empty';
       if (!alive()) { kit.snack(tool.title + ': ' + note); return; }
       draw();
@@ -350,7 +348,7 @@ function flow(tool, def, incoming) {
     stage.replaceChildren(); dock.replaceChildren(); dock.hidden = false;
     const noteEl = note ? el('p', { class: 'note', role: 'alert', text: note }) : null;
     if (state === 'empty') {
-      stage.append(el('section', { class: 'tool-hero' }, medal(tool), el('h2', { text: tool.title }), el('p', { text: def.lede }),
+      stage.append(toolHero(medal(tool), el('h2', { text: tool.title }), el('p', { text: def.lede }),
         el('div', { class: 'tool-points' }, def.points.map((p) => el('span', {}, icon('check'), p)), el('span', {}, icon('shield'), 'Stays on your phone'))), noteEl || '');
       const main = button({ class: 'btn btn-filled btn-wide' }, icon('plus'), def.pick);
       main.addEventListener('click', () => pick());
@@ -362,14 +360,14 @@ function flow(tool, def, incoming) {
       return;
     }
     if (state === 'reading' || state === 'working') {
-      stage.append(el('section', { class: 'working', 'aria-live': 'polite' },
-        el('div', { class: 'ring indeterminate' }, track(), el('div', { class: 'core' }, icon(tool.icon))),
-        el('span', { class: 'pct' }),
-        el('h2', { text: state === 'reading' ? 'Opening your files' : def.working }),
-        el('p', { class: 'step', text: state === 'reading' ? 'Reading' : 'Starting' })));
+      chewing?.stop();
+      chewing = chewer(tool.screen);
+      chewing.set(state === 'reading' ? { heading: 'Opening your files', text: 'Reading ' + (def.multiple ? 'them' : 'it') + ' on this phone' } : { heading: def.working, text: 'Starting' });
+      stage.append(chewing.el);
       dock.hidden = true;
       return;
     }
+    chewing?.stop(); chewing = null;
     // Loaded: the files, in order, then the one action.
     const list = el('ol', { class: 'picked', 'aria-label': 'Your files' });
     items.forEach((item, i) => {
@@ -379,11 +377,11 @@ function flow(tool, def, incoming) {
         controls.push(button({ class: 'icon-btn', 'aria-label': 'Move ' + item.file.name + ' up', disabled: i === 0, onclick: () => move(i, -1) }, icon('up')));
         controls.push(button({ class: 'icon-btn', 'aria-label': 'Move ' + item.file.name + ' down', disabled: i === items.length - 1, onclick: () => move(i, 1) }, icon('down')));
       }
-      controls.push(button({ class: 'icon-btn', 'aria-label': 'Remove ' + item.file.name, onclick: () => { items.splice(i, 1); note = ''; state = items.length ? 'loaded' : 'empty'; kit.haptic('light'); draw(); } }, icon('close')));
+      controls.push(button({ class: 'icon-btn', 'aria-label': 'Remove ' + item.file.name, onclick: () => { items.splice(i, 1); note = ''; state = items.length ? 'loaded' : 'empty'; kit.haptic('press'); draw(); } }, icon('close')));
       list.append(el('li', {}, def.multiple && items.length > 1 ? el('span', { class: 'n', text: String(i + 1) }) : null, thumbEl(item.file, isImage(item.file) ? 'square' : ''),
         el('span', { class: 'words' }, el('strong', { text: item.file.name }), el('small', { text: detail })), ...controls));
     });
-    stage.append(el('section', { class: 'tool-hero' }, el('h2', { text: def.multiple ? plural(items.length, 'file') + ' ready' : 'Ready when you are' }), el('p', { text: def.reorder && items.length > 1 ? 'They’ll go in this order.' : def.lede })), ...[noteEl].filter(Boolean), list);
+    stage.append(el('section', { class: 'tool-hero' }, el('h2', { text: def.multiple ? plural(items.length, def.accept === IMAGES ? 'photo' : 'file') + ' in' : 'Ready when you are' }), el('p', { text: def.reorder && items.length > 1 ? 'They’ll go in this order.' : def.lede })), ...[noteEl].filter(Boolean), list);
     if (def.multiple) {
       const more = button({ class: 'btn btn-outlined add-more' }, icon('plus'), def.more);
       more.addEventListener('click', () => pick());
@@ -394,19 +392,18 @@ function flow(tool, def, incoming) {
     action.addEventListener('click', () => (def.options ? openOptions() : run({})));
     dock.append(action);
   }
-  function move(i, d) { const j = i + d; [items[i], items[j]] = [items[j], items[i]]; kit.haptic('select'); draw(); }
+  function move(i, d) { const j = i + d; [items[i], items[j]] = [items[j], items[i]]; kit.haptic('tick'); draw(); }
 
   draw();
   if (incoming?.length) setTimeout(() => add(incoming), 50);
-  return { title: tool.title, el: root };
+  return { title: tool.title, el: root, leave: () => chewing?.stop() };
 }
-const track = () => {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('class', 'track'); svg.setAttribute('viewBox', '0 0 184 184'); svg.setAttribute('aria-hidden', 'true');
-  for (const cls of ['bg', 'fg']) { const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); c.setAttribute('class', cls); c.setAttribute('cx', '92'); c.setAttribute('cy', '92'); c.setAttribute('r', '85'); svg.append(c); }
-  return svg;
-};
-export const ringTrack = track;
+// What went wrong and what to do, in the app's words.
+export function friendly(error) {
+  const text = error?.message || '';
+  if (!text || /^(undefined|null|\[object)/.test(text)) return 'That didn’t work. Try again, or try another file.';
+  return /[.!?]$/.test(text) ? text : text + '.';
+}
 
 // ---------- Result ----------
 export function showResult(view, tool, saved, result, titleOverride) {
@@ -421,21 +418,28 @@ export function showResult(view, tool, saved, result, titleOverride) {
   share.addEventListener('click', () => store.share(saved.map((s) => s.name), tool.title).catch((e) => kit.snack(e.message)));
   const rows = saved.slice(0, 4).map((s) => el('li', {}, button({ class: 'row file-row', onclick: () => go('#file/' + encodeURIComponent(s.name)) }, thumbEl({ name: s.name }), el('span', { class: 'words' }, el('strong', { text: s.name }), el('small', { text: fileLine({ name: s.name, size: s.size }) })), icon('chevron', 'ic trail'))));
   if (saved.length > 4) rows.push(el('li', { class: 'saved', text: 'and ' + (saved.length - 4) + ' more in Files' }));
+  const mark = el('div', { class: 'done-mark' }, doneSvg());
+  mark.style.viewTransitionName = 'done-mark';
+  setTimeout(() => { mark.style.viewTransitionName = ''; }, 800);
+  const big = result.big ? el('div', { class: 'big' }, ...bigParts(result)) : null;
   stage.append(el('section', { class: 'result', 'aria-live': 'polite' },
-    el('div', { class: 'done-mark' }, icon('check')),
+    el('div', { class: 'done' }, mark, burst()),
     el('h2', { text: titleOverride || result.title }),
-    result.big ? el('div', { class: 'big' }, ...bigParts(result.big)) : null,
+    big,
     result.sub ? el('p', { class: 'sub', text: result.sub }) : null,
-    el('span', { class: 'saved' }, icon('check'), 'Saved to your phone, in ' + store.WHERE),
     el('ul', { class: 'out-files' }, rows),
-    el('div', { class: 'result-actions' }, open, share)));
+    el('div', { class: 'result-actions' }, open, share),
+    el('span', { class: 'saved' }, icon('check'), 'Saved in ' + store.WHERE)));
   // Do more with this file: the jobs that take what was just made.
   if (saved.length === 1) {
     const next = suggestionsFor(kindsOf([first]), { exclude: [tool.title] }).slice(0, 4);
     if (next.length) {
-      stage.append(el('h2', { class: 'more-head', text: 'Do more with this file' }), el('div', { class: 'tiles' }, next.map((t) => tile(t, {
-        onClick: async (picked, from) => { try { openTool(picked, [await store.fileOf(first.name)], from); } catch { kit.snack('Couldn’t open that file.'); } },
-      }))));
+      const tiles = next.map((t, i) => {
+        const b = tile(t, { onClick: async (picked, from) => { try { openTool(picked, [await store.fileOf(first.name)], from); } catch { kit.snack('Couldn’t open that file. It may have been moved or deleted.'); } } });
+        b.classList.add('stagger'); b.style.animationDelay = 380 + i * 60 + 'ms';
+        return b;
+      });
+      stage.append(el('h2', { class: 'more-head', text: 'Do more with this file' }), el('div', { class: 'tiles' }, tiles));
     }
   }
   // Start again sits at the end of the page, not in a fixed dock over the tiles.
@@ -447,21 +451,53 @@ export function showResult(view, tool, saved, result, titleOverride) {
   window.scrollTo(0, 0);
 }
 const rerender = () => import('./nav.js').then((n) => n.render({ force: true }));
-function bigParts(text) {
-  const parts = String(text).split(' → ');
-  if (parts.length !== 2) return [text];
-  return [parts[0] + ' ', el('span', { class: 'arrow', text: '→' }), ' ' + parts[1]];
+// "5.3 MB → 2.3 MB", the second number counting down to its size.
+function bigParts(result) {
+  const parts = String(result.big).split(' → ');
+  if (parts.length !== 2) return [result.big];
+  const after = el('span', { class: 'after', text: parts[1] });
+  if (result.from && result.to) requestAnimationFrame(() => kit.countUp(after, result.from, result.to, bytes, 1000));
+  return [el('span', { class: 'before', text: parts[0] }), el('span', { class: 'arrow', text: ' → ' }), after];
+}
+// The check: a disc that springs in, a ring that draws round it, a tick that draws itself.
+function doneSvg() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 96 96'); svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = '<circle class="dm-disc" cx="48" cy="48" r="40"/><circle class="dm-ring" cx="48" cy="48" r="45.5"/><path class="dm-tick" d="M31 49.5l11 11 23-25"/>';
+  return svg;
+}
+// A small burst, once: paper shards and croc teeth fly out from behind the check.
+function burst() {
+  const box = el('div', { class: 'burst', 'aria-hidden': 'true' });
+  if (kit.reducedMotion() || !box.animate) return box;
+  const kinds = ['shard', 'tooth', 'shard', 'dot', 'tooth', 'shard', 'dot', 'shard', 'tooth', 'shard', 'dot', 'tooth'];
+  kinds.forEach((kind, i) => {
+    const bit = el('span', { class: 'bit ' + kind + ' c' + (i % 4) });
+    box.append(bit);
+    const angle = (i / kinds.length) * Math.PI * 2 + (i % 2 ? 0.18 : -0.12);
+    const reach = 84 + (i % 3) * 22;
+    // Flatter below the mark, so no bit lands on the headline.
+    const x = Math.cos(angle) * reach, y = Math.sin(angle) * reach * (Math.sin(angle) > 0 ? 0.42 : 0.82);
+    const spin = (i % 2 ? 1 : -1) * (120 + i * 17);
+    bit.animate([
+      { transform: 'translate(0, 0) rotate(0deg) scale(.4)', opacity: 0 },
+      { transform: `translate(${x * 0.7}px, ${y * 0.7}px) rotate(${spin * 0.6}deg) scale(1)`, opacity: 1, offset: 0.35 },
+      { transform: `translate(${x}px, ${y + 8}px) rotate(${spin}deg) scale(.8)`, opacity: 0 },
+    ], { duration: 680, delay: 140 + (i % 3) * 25, easing: 'cubic-bezier(.2, .6, .35, 1)', fill: 'both' });
+  });
+  setTimeout(() => box.replaceChildren(), 1000);
+  return box;
 }
 
 // ---------- Invoice maker: the app's way in to the site's invoice workspace ----------
 function invoiceScreen() {
   const tool = toolByTitle('Invoice maker');
-  const start = (title) => () => { kit.haptic('light'); location.href = sitePage(toolByTitle(title)); };
+  const start = (title) => () => { kit.haptic('press'); location.href = sitePage(toolByTitle(title)); };
   const main = button({ class: 'btn btn-filled btn-wide' }, icon('invoice'), 'Make an invoice');
   main.addEventListener('click', start('Invoice maker'));
   const other = (title, label, iconName) => button({ class: 'btn btn-tonal btn-wide', onclick: start(title) }, icon(iconName), label);
   const root = el('div', { class: 'screen full g-invoices' }, header(tool),
-    el('section', { class: 'tool-hero' }, medal(tool), el('h2', { text: 'Invoices, quotes and receipts' }), el('p', { text: 'Add your logo, your client and the items. Taxes and totals add up for you.' }),
+    toolHero(medal(tool), el('h2', { text: 'Invoices, quotes and receipts' }), el('p', { text: 'Add your logo, your client and the items. Taxes and totals add up for you.' }),
       el('div', { class: 'tool-points' }, ['Your logo', 'Taxes and discounts', 'PDF ready to send'].map((p) => el('span', {}, icon('check'), p)))),
     el('div', { class: 'home-actions' }, el('div', { class: 'choices' }, other('Quote maker', 'Make a quote', 'quote'), other('Receipt maker', 'Make a receipt', 'receipt'))),
     el('p', { class: 'preview-meta', text: 'Your details are kept on this phone for next time. The PDF is saved to ' + store.WHERE + '.' }),

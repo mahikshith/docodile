@@ -6,7 +6,8 @@ import * as kit from './kit.js';
 import { el, icon, button, plural, choices } from './kit.js';
 import { back } from './nav.js';
 import { pickFiles } from './incoming.js';
-import { saveOutputs, ringTrack } from './jobs.js';
+import { saveOutputs, friendly } from './jobs.js';
+import { chewer, headingFor } from './croc.js';
 
 const MAX = 30, PREVIEW = 420;
 const PAPER = { a4: Math.SQRT2, letter: 11 / 8.5, fit: 0 };
@@ -161,7 +162,7 @@ export function screen(files, { tool, header, finish }) {
     }
     shutter.addEventListener('click', async () => {
       if (!video.videoWidth || pages.length >= MAX) { if (pages.length >= MAX) kit.snack('Up to ' + MAX + ' pages at a time.'); return; }
-      kit.haptic('medium');
+      kit.haptic('press');
       veil.classList.remove('go'); void veil.offsetWidth; veil.classList.add('go');
       const canvas = new OffscreenCanvas(video.videoWidth, video.videoHeight), c = canvas.getContext('2d');
       c.drawImage(video, 0, 0);
@@ -233,7 +234,7 @@ export function screen(files, { tool, header, finish }) {
     canvas.addEventListener('pointerdown', (e) => {
       const [x, y] = at(e); let best = -1, d = Infinity;
       quad.forEach(([qx, qy], n) => { const dd = Math.hypot(qx - x, qy - y); if (dd < d) { d = dd; best = n; } });
-      dragging = best; canvas.setPointerCapture(e.pointerId); e.preventDefault(); kit.haptic('select');
+      dragging = best; canvas.setPointerCapture(e.pointerId); e.preventDefault(); kit.haptic('tick');
     });
     canvas.addEventListener('pointermove', (e) => { if (dragging < 0) return; const [x, y] = at(e); quad[dragging] = [Math.min(page.img.width, Math.max(0, x)), Math.min(page.img.height, Math.max(0, y))]; draw(); });
     const up = () => { dragging = -1; };
@@ -252,11 +253,11 @@ export function screen(files, { tool, header, finish }) {
   }
 
   async function make({ size, ocr }) {
-    const fg = el('div', { class: 'ring' }, ringTrack(), el('div', { class: 'core' }, icon(tool.icon)));
-    const stepText = el('p', { class: 'step', text: 'Starting' }), pct = el('span', { class: 'pct' });
-    stage.replaceChildren(el('section', { class: 'working', 'aria-live': 'polite' }, fg, pct, el('h2', { text: 'Making your PDF' }), stepText));
+    const croc = chewer('scan');
+    stage.replaceChildren(croc.el);
     dock.replaceChildren(); dock.hidden = true;
-    const step = (text, f) => { stepText.textContent = text; fg.classList.toggle('indeterminate', f == null); pct.textContent = f == null ? '' : Math.round(f * 100) + '%'; if (f != null) fg.querySelector('.fg').style.strokeDashoffset = String(534 * (1 - Math.max(0.02, Math.min(1, f)))); };
+    const step = (text, f) => croc.set({ heading: headingFor(text, 'Making your PDF'), text, fraction: f });
+    step('Starting', null);
     try {
       const made = [];
       for (const [n, page] of pages.entries()) {
@@ -287,10 +288,11 @@ export function screen(files, { tool, header, finish }) {
       const stamp = new Date();
       const name = 'Scan ' + stamp.getFullYear() + '-' + String(stamp.getMonth() + 1).padStart(2, '0') + '-' + String(stamp.getDate()).padStart(2, '0') + '.pdf';
       const saved = await saveOutputs([{ blob: new Blob([out], { type: 'application/pdf' }), name }], tool.title);
+      await croc.finish(); croc.stop();
       kit.haptic('success');
       finish(saved, { title: 'Your scan is ready', big: plural(pages.length, 'page'), sub: kit.bytes(saved[0].size) + (ocr ? ', text searchable' : '') });
     } catch (error) {
-      kit.haptic('error'); note = error?.message || 'Something went wrong.'; dock.hidden = false; review();
+      croc.stop(); kit.haptic('error'); note = friendly(error); dock.hidden = false; review();
     }
   }
 

@@ -161,6 +161,8 @@ async function thumbFrom(blob, name) {
   write(THUMBS, thumbs);
   return url;
 }
+// A thumbnail already made, at once (or null).
+export const thumbNow = (name) => read(THUMBS, {})[name] || null;
 // One at a time, so a long list doesn't open twenty PDFs at once.
 let queue = Promise.resolve();
 export function thumbOf(name) {

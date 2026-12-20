@@ -1,7 +1,7 @@
 // Opening a tool: the app's own screen when it has one, otherwise the site's
 // tool page (site.html) inside the app. A file can come along either way: to
 // the app's screen in memory, to the site's page through IndexedDB.
-import { el, icon, button, haptic, kindOf } from './kit.js';
+import { el, icon, button, kindOf, named } from './kit.js';
 import { GROUPS, allTools, sitePage } from '../app-tools.js';
 import { go } from './nav.js';
 
@@ -12,12 +12,11 @@ export const tools = allTools();
 export const byScreen = (screen) => tools.find((t) => t.screen === screen);
 
 export async function openTool(tool, files = null, from = null) {
-  haptic('light');
   if (tool.screen && !(tool.screen === 'invoice' && files)) {
     if (files?.length) pending.set(tool.screen, files);
-    // The tile grows into the tool's header where view transitions run.
-    const art = from?.querySelector('.ic, .orb');
-    if (art) { art.style.viewTransitionName = 'hero'; setTimeout(() => { art.style.viewTransitionName = ''; }, 600); }
+    // Container transform: the tile grows into the tool's hero and its icon into
+    // the medal (view transitions; a plain cross-fade where there are none).
+    if (from) { named(from, 'tool-card'); named(from.querySelector('.ic'), 'hero'); }
     return go('#tool/' + tool.screen);
   }
   if (files?.length) await handOff(files, tool.href);
@@ -40,9 +39,9 @@ export function handOff(files, hash) {
   });
 }
 
-// A tool tile: a sheet of paper with a folded corner, in its group's colour.
+// A tool tile: a sheet of paper with a folded corner; its icon and fold in its group's colour.
 export function tile(tool, { onClick, wide = false, label } = {}) {
-  const b = button({ class: 'tile g-' + groupOf(tool) + (wide ? ' wide' : ''), 'aria-label': label || tool.title }, icon(tool.icon), el('span', { class: 't', text: tool.short || tool.title }));
+  const b = button({ class: 'tile g-' + groupOf(tool) + (wide ? ' wide' : ''), 'aria-label': label || tool.title }, el('span', { class: 'tile-ic' }, icon(tool.icon)), el('span', { class: 't', text: tool.short || tool.title }));
   b.addEventListener('click', () => (onClick ? onClick(tool, b) : openTool(tool, null, b)));
   return b;
 }

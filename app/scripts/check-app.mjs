@@ -1,16 +1,16 @@
 // Checks the app's phone screens (www/index.html) and the site pages it opens
 // (www/site.html) in Chromium, with Capacitor faked: an in-memory Filesystem,
-// Share, Haptics, SystemBars and SharedFiles. Real jobs run on real files and
+// Share, Haptics, Feel, SystemBars and SharedFiles (phone.mjs). Real jobs run on real files and
 // the saved bytes are opened again with the site's own readers.
 //   npm run copy-site && node scripts/check-app.mjs [folder for screenshots]
 // Needs Playwright: PLAYWRIGHT=/path/to/playwright/index.mjs if it isn't installed here.
 // APP_URL=http://localhost:port/ uses a server that is already running (it must
 // send the page's CSP as a header); SAMPLES=/folder adds bigger real-world files.
-import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { serve, fake } from './phone.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const www = path.resolve(here, '../www'), site = path.resolve(here, '../../website/dist');
@@ -43,60 +43,6 @@ const DOCX = pick('SampleDoc.docx', 'sample.docx')[0];
 const TEXT_PDF = pick('google-doc-document.pdf', 'sample.pdf')[0];
 const PHOTOS = pick('sample-photo.jpg', 'sample-scan.png', 'rotated.jpg');
 const SHARED = { 'sample.pdf': path.join(site, 'samples/sample.pdf'), 'sample-photo.jpg': path.join(site, 'samples/sample-photo.jpg') };
-
-// ---------- Server: sends the page's CSP, like the phone's web view ----------
-const types = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json' };
-function serve(root) {
-  const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(fs.readFileSync(path.join(root, 'index.html'), 'utf8'))[1];
-  const server = http.createServer((req, res) => {
-    const file = path.join(root, decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html'));
-    if (!file.startsWith(root)) { res.writeHead(403); return res.end(); }
-    fs.readFile(file, (error, data) => {
-      if (error) { res.writeHead(404); return res.end(); }
-      res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream', 'content-security-policy': csp });
-      res.end(data);
-    });
-  });
-  return new Promise((resolve) => server.listen(0, () => resolve({ server, url: 'http://localhost:' + server.address().port + '/' })));
-}
-
-// ---------- Capacitor, faked ----------
-function fake() {
-  window.__csp = []; window.__shares = []; window.__haptics = []; window.__bars = [];
-  document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI));
-  // The phone's Documents folder survives page loads (site.html and back), like the real one.
-  const saved = JSON.parse(sessionStorage.getItem('__fs') || '[]');
-  const files = new Map(saved.map(([k, v]) => [k, v])); window.__fs = files;
-  const keep = () => { try { sessionStorage.setItem('__fs', JSON.stringify([...files].map(([k, v]) => [k, v]))); } catch { /* big files stay in memory only */ } };
-  const listeners = [];
-  window.__share = (list) => listeners.forEach((cb) => cb({ files: list }));
-  const missing = () => { throw new Error('File does not exist'); };
-  const size = (b64) => Math.floor(b64.length * 3 / 4) - (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0);
-  window.Capacitor = {
-    isNativePlatform: () => true,
-    convertFileSrc: (u) => u.replace('file://', location.origin + '/_capacitor_file_'),
-    Plugins: {
-      Filesystem: {
-        stat: async (o) => { if (!files.has(o.path)) missing(); return { type: 'file', size: size(files.get(o.path).data) }; },
-        writeFile: async (o) => { files.set(o.path, { data: o.data, time: Date.now() }); keep(); return { uri: 'file:///storage/Documents/' + o.path }; },
-        appendFile: async (o) => { const f = files.get(o.path); f.data += o.data; keep(); },
-        getUri: async (o) => ({ uri: 'file:///storage/Documents/' + o.path }),
-        readFile: async (o) => { if (!files.has(o.path)) missing(); return { data: files.get(o.path).data }; },
-        readdir: async (o) => ({ files: [...files].filter(([p]) => p.startsWith(o.path + '/')).map(([p, f]) => ({ name: p.slice(o.path.length + 1), type: 'file', size: size(f.data), mtime: f.time, ctime: f.time, uri: 'file:///storage/Documents/' + p })) }),
-        deleteFile: async (o) => { if (!files.delete(o.path)) missing(); keep(); },
-        rename: async (o) => { if (!files.has(o.from)) missing(); files.set(o.to, files.get(o.from)); files.delete(o.from); keep(); },
-      },
-      Share: { share: async (o) => { window.__shares.push(o); } },
-      Haptics: { impact: async (o) => { window.__haptics.push('impact ' + o.style); }, notification: async (o) => { window.__haptics.push('notify ' + o.type); }, selectionChanged: async () => { window.__haptics.push('select'); } },
-      SystemBars: { setStyle: async (o) => { window.__bars.push(o.style); } },
-      SharedFiles: {
-        getShared: async () => ({ files: JSON.parse(sessionStorage.getItem('shared') || '[]') }),
-        addListener: (name, cb) => { if (name === 'shared') listeners.push(cb); return Promise.resolve({ remove() {} }); },
-        clear: async () => { sessionStorage.removeItem('shared'); },
-      },
-    },
-  };
-}
 
 const own = process.env.APP_URL ? null : await serve(www);
 const appUrl = process.env.APP_URL || own.url;
@@ -164,10 +110,34 @@ async function tile(page, title) { await page.click('.tile[aria-label="' + title
   assert.equal(await page.evaluate(() => navigation.canGoBack), false, 'Home is the first history entry: back leaves the app');
   assert.deepEqual(await page.locator('.quick span:last-child').allTextContents(), QUICK.map((t) => allTools().find((x) => x.title === t).short || t), 'quick tools');
   assert.match(await page.textContent('.empty-inline'), /Files you make/);
+  await page.waitForSelector('#launch', { state: 'detached', timeout: 4000 });
   await shot(page, '02-home.png');
+  // The living logo bites when tapped; a press shows at once and lets go.
+  await page.click('.topbar .brand');
+  assert.ok(await page.evaluate(() => document.querySelector('.bm-upper').getAnimations().length > 0), 'the logo chomps when tapped');
+  const tileBox = await page.locator('.quick >> nth=0').boundingBox();
+  await page.mouse.move(tileBox.x + 20, tileBox.y + 20); await page.mouse.down();
+  assert.ok(await page.evaluate(() => document.querySelector('.quick').classList.contains('pressed')), 'pressed at once on pointerdown');
+  await page.mouse.move(tileBox.x + 20, tileBox.y - 200); await page.mouse.up();
+  assert.ok(await page.evaluate(() => !document.querySelector('.pressed')), 'sliding off lets go');
+  // Pull Home down: the logo opens its jaws, past the point it ticks, letting go refreshes with a bite.
+  const pull = await page.evaluate(async () => {
+    window.__haptics.length = 0;
+    const target = document.querySelector('.hero');
+    const touch = (type, y) => window.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: type === 'touchend' ? [] : [new Touch({ identifier: 1, target, clientX: 200, clientY: y })], changedTouches: [new Touch({ identifier: 1, target, clientX: 200, clientY: y })] }));
+    touch('touchstart', 100); touch('touchmove', 200); touch('touchmove', 420);
+    const open = document.querySelector('.bm-upper').style.transform;
+    const moved = document.querySelector('#app .screen').style.transform;
+    touch('touchend', 420);
+    return { open, moved, buzz: [...window.__haptics], after: document.querySelector('#app .screen').style.transform };
+  });
+  assert.match(pull.open, /rotate\(-\d/, 'the jaws open as Home is pulled');
+  assert.match(pull.moved, /translateY/);
+  assert.deepEqual(pull.buzz, ['snap'], 'one snap past the refresh point');
+  assert.equal(pull.after, '', 'Home springs back');
 
   await tab(page, 'tools');
-  const groups = await page.$$eval('.group', (gs) => gs.map((g) => ({ label: g.querySelector('h2').textContent, titles: [...g.querySelectorAll('.tile')].map((t) => t.getAttribute('aria-label')) })));
+  const groups = await page.$$eval('.group', (gs) => gs.map((g) => ({ label: g.querySelector('h2').firstChild.textContent, titles: [...g.querySelectorAll('.tile')].map((t) => t.getAttribute('aria-label')) })));
   assert.deepEqual(groups, GROUPS.map((g) => ({ label: g.label, titles: g.tools.map((t) => t.title) })), 'every group and tool, in order');
   await shot(page, '03-tools.png');
   for (const [q, first] of [['merge', 'Merge PDFs'], ['shrink pdf', 'Compress a PDF'], ['signature', 'Sign a PDF'], ['jpg to pdf', 'Images to PDF'], ['docx', 'Word to PDF'], ['qr', 'Make a QR code']]) {
@@ -186,8 +156,10 @@ async function tile(page, title) { await page.click('.tile[aria-label="' + title
   await shot(page, '05-files-empty.png');
   await tab(page, 'settings');
   await shot(page, '07-settings.png');
+  await page.evaluate(() => { window.__haptics.length = 0; });
   await page.click('.seg button:has-text("Dark")');
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+  assert.deepEqual(await page.evaluate(() => window.__haptics), ['tick'], 'a choice ticks once, through the Feel plugin');
   assert.equal(await page.evaluate(() => window.__bars.at(-1)), 'DARK', 'status bar icons follow the theme');
   await page.click('.seg button:has-text("System")');
   await page.click('text=Licences');
@@ -225,6 +197,9 @@ const jobs = await open();
   const merged = await result(page);
   timings.merge = Date.now() - t;
   assert.match(merged, /Merged into one PDF/);
+  const buzz = await page.evaluate(() => window.__haptics);
+  assert.ok(buzz.includes('press') && buzz.at(-1) === 'success', 'press on the quick tool, success when saved: ' + buzz.join(' '));
+  assert.ok(await page.locator('.result .burst').count(), 'the result has its burst');
   const m = await pdfPages(page, 'merged.pdf');
   assert.equal(m.head, '%PDF-');
   assert.equal(m.pages, before.reduce((a, b) => a + b, 0), 'merged page count');
@@ -239,6 +214,16 @@ const jobs = await open();
   await choose(page, '.dock .btn-filled', [BIG_PDF]);
   await sheetOpen(page);
   await shot(page, '09-compress-options.png');
+  // Drag: a short pull springs back, a long one closes the sheet (and steps the address back).
+  const grip = await page.locator('.sheet-grip').boundingBox();
+  const drag = async (dy) => { await page.mouse.move(grip.x + grip.width / 2, grip.y + 10); await page.mouse.down(); await page.mouse.move(grip.x + grip.width / 2, grip.y + 10 + dy, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(600); };
+  await drag(40);
+  assert.equal(await page.locator('.sheet.open').count(), 1, 'a short drag springs back');
+  await drag(420);
+  await sheetGone(page);
+  assert.equal(new URL(page.url()).hash, '#tool/compress', 'dragged shut, still on the tool');
+  await page.click('.dock .btn-filled');
+  await sheetOpen(page);
   await page.evaluate(() => history.back());
   await sheetGone(page);
   assert.equal(new URL(page.url()).hash, '#tool/compress', 'back closed the sheet, not the tool');
@@ -250,6 +235,16 @@ const jobs = await open();
   await page.waitForSelector('.working');
   await page.waitForFunction(() => /Photo \d+ of \d+/.test(document.querySelector('.working .step')?.textContent || ''), null, { timeout: 60000 }).catch(() => {});
   if (shots) { await page.screenshot({ path: path.join(shots, '10-working.png') }); saved.push('10-working.png'); }
+  // The croc chews with real progress in words; it moves only by transform and opacity.
+  const motion = await page.evaluate(() => {
+    const anims = document.getAnimations().filter((a) => a.effect?.target?.closest?.('.cr-stage'));
+    const props = new Set();
+    for (const a of anims) for (const k of a.effect.getKeyframes()) for (const p of Object.keys(k)) if (!['offset', 'computedOffset', 'easing', 'composite'].includes(p)) props.add(p);
+    return { running: anims.filter((a) => a.playState === 'running').length, props: [...props].sort(), heading: document.querySelector('.working h2').textContent };
+  });
+  assert.ok(motion.running >= 8, 'the croc is chewing (' + motion.running + ' animations)');
+  assert.deepEqual(motion.props, ['opacity', 'transform'], 'only transform and opacity move');
+  assert.match(motion.heading, /Chewing through photo \d+ of \d+|Squeezing your PDF/);
   const compressed = await result(page);
   timings.compress = Date.now() - t;
   assert.match(compressed, /MB|KB/);
@@ -258,7 +253,10 @@ const jobs = await open();
   const c = await pdfPages(page, cname);
   const original = fs.statSync(BIG_PDF).size;
   assert.ok(c.size <= original, 'not bigger');
-  log('compress: ' + original + ' → ' + c.size + ' bytes (' + c.pages + ' pages), ' + timings.compress + ' ms; says: ' + (await page.textContent('.result .big')));
+  await page.waitForTimeout(1300);
+  const sizeText = (n) => (n < 1000 ? n + ' B' : n < 1_000_000 ? Math.round(n / 1000) + ' KB' : (n / 1_000_000).toFixed(1) + ' MB');
+  assert.equal(await page.textContent('.result .big .after'), sizeText(c.size), 'the new size counts down to the real one');
+  log('compress: ' + original + ' → ' + c.size + ' bytes (' + c.pages + ' pages), ' + timings.compress + ' ms; says: ' + (await page.textContent('.result h2')) + ' ' + (await page.textContent('.result .big')));
   await shot(page, '11-result-compress.png');
   await backTo(page, '#tools');
 
@@ -372,8 +370,8 @@ const jobs = await open();
 
   // Scan with Chromium's fake camera: two shots, one PDF.
   await tab(page, 'home');
-  await page.waitForSelector('.scan-orb');
-  await page.click('.scan-orb');
+  await page.waitForSelector('.scan-cta');
+  await page.click('.scan-cta');
   await page.waitForSelector('.scanner .shutter:not([disabled])', { timeout: 20000 });
   await page.waitForTimeout(800);
   await shot(page, '13-scan-camera.png');
@@ -497,6 +495,14 @@ for (const [w, h] of [[360, 640], [390, 844], [412, 915]]) {
     if (w === 360) {
       const d = await page.evaluate(() => getComputedStyle(document.querySelector('.nav-item .pill'), '::before').transitionDuration);
       assert.ok(parseFloat(d) < 0.01, 'reduced motion: no springs (' + d + ')');
+      // The croc stays still: real progress in words and a track, no chewing.
+      const calm = await page.evaluate(async () => {
+        const { chewer } = await import('./ui/croc.js');
+        const c = chewer('merge'); document.body.append(c.el); c.set({ heading: 'x', text: 'Page 1 of 2', fraction: 0.5 });
+        const n = document.getAnimations().filter((a) => a.effect?.target?.closest?.('.cr-stage') && a.playState === 'running').length;
+        c.stop(); c.el.remove(); return n;
+      });
+      assert.equal(calm, 0, 'reduced motion: the croc keeps still');
     }
     if (w === 390 && scheme === 'dark') { await tab(page, 'home'); await shot(page, '18-home-dark.png'); }
     if (w === 360 && scheme === 'light') { await tab(page, 'home'); await shot(page, '19-home-360.png'); }

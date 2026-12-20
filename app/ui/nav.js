@@ -70,7 +70,7 @@ export function back() {
 export async function goTab(id) {
   const from = route().name;
   if (from === id) { window.scrollTo({ top: 0, behavior: kit.reducedMotion() ? 'auto' : 'smooth' }); return; }
-  kit.haptic('select');
+  kit.haptic('tick');
   if (kit.hasLayer()) await kit.dropAllLayers();
   const onHome = sessionStorage.getItem('app-tab-over-home') === '1';
   if (id === 'home') {
@@ -107,5 +107,5 @@ export function start() {
     else if (closed) { /* only a sheet closed */ }
   });
   if (!location.hash) history.replaceState(null, '', '#home');
-  render();
+  return render();
 }

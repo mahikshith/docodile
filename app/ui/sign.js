@@ -6,6 +6,7 @@ import { el, icon, button, plural } from './kit.js';
 import * as store from './store.js';
 import { pickFiles } from './incoming.js';
 import { saveOutputs } from './jobs.js';
+import { chewer } from './croc.js';
 import { groupOf } from './open.js';
 
 const isPdf = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
@@ -26,7 +27,7 @@ export function screen(files, { tool, header, finish }) {
       doc = { file, bytes: data, pages: await pdf.pageCount(data) };
       page = doc.pages - 1;
       await drawPage();
-      kit.haptic('light');
+      kit.haptic('tick');
       if (!signature) padSheet();
     } catch (error) { note = error.message; doc = null; draw(); }
   }
@@ -73,12 +74,12 @@ export function screen(files, { tool, header, finish }) {
         placed = { x: clamp(start.px + (e.clientX - start.x) / r.width, 0, 1 - width), y: clamp(start.py + (e.clientY - start.y) / r.height, 0, 0.97) };
         place();
       });
-      const drop = () => { if (start) kit.haptic('select'); start = null; };
+      const drop = () => { if (start) kit.haptic('tick'); start = null; };
       ghost.addEventListener('pointerup', drop); ghost.addEventListener('pointercancel', drop);
       img.addEventListener('click', (e) => {
         const r = box.getBoundingClientRect(), h = (ghost.offsetHeight || 40) / r.height;
         placed = { x: clamp((e.clientX - r.left) / r.width - width / 2, 0, 1 - width), y: clamp((e.clientY - r.top) / r.height - h / 2, 0, 0.97) };
-        place(); kit.haptic('select');
+        place(); kit.haptic('tick');
       });
       const size = el('input', { class: 'range', type: 'range', min: '10', max: '60', value: String(Math.round(width * 100)), 'aria-label': 'Signature size' });
       size.addEventListener('input', () => { width = Number(size.value) / 100; place(); });
@@ -132,16 +133,19 @@ export function screen(files, { tool, header, finish }) {
   async function run() {
     note = '';
     const steps = stage;
-    steps.replaceChildren(el('section', { class: 'working' }, el('div', { class: 'ring indeterminate' }, ring(), el('div', { class: 'core' }, icon(tool.icon))), el('h2', { text: 'Signing' }), el('p', { class: 'step', text: 'Page ' + (page + 1) })));
+    const croc = chewer('sign');
+    croc.set({ heading: 'Signing page ' + (page + 1), text: 'Putting your signature in', fraction: null });
+    steps.replaceChildren(croc.el);
     dock.replaceChildren();
     try {
       const more = await import('../conv-pdf-more.js');
       const out = await more.sign(doc.bytes, signature.png, { page, x: placed.x, y: placed.y, width });
       const name = doc.file.name.replace(/\.[^.]+$/, '') + '-signed.pdf';
       const saved = await saveOutputs([{ blob: new Blob([out], { type: 'application/pdf' }), name }], tool.title);
+      await croc.finish(); croc.stop();
       kit.haptic('success');
       finish(saved, { title: 'Signed', big: 'Page ' + (page + 1), sub: 'Of ' + plural(doc.pages, 'page') + '. Your original is unchanged.' });
-    } catch (error) { kit.haptic('error'); note = error.message || 'Couldn’t sign this PDF.'; draw(); }
+    } catch (error) { croc.stop(); kit.haptic('error'); note = error.message || 'Couldn’t sign this PDF. Try another file.'; draw(); }
   }
 
   draw();
@@ -160,10 +164,4 @@ function trimmed(pad, ink) {
   out.width = x1 - x0 + 8; out.height = y1 - y0 + 8;
   out.getContext('2d').drawImage(pad, x0 - 4, y0 - 4, out.width, out.height, 0, 0, out.width, out.height);
   return out;
-}
-function ring() {
-  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('class', 'track'); svg.setAttribute('viewBox', '0 0 184 184'); svg.setAttribute('aria-hidden', 'true');
-  for (const cls of ['bg', 'fg']) { const c = document.createElementNS(NS, 'circle'); c.setAttribute('class', cls); c.setAttribute('cx', '92'); c.setAttribute('cy', '92'); c.setAttribute('r', '85'); svg.append(c); }
-  return svg;
 }
