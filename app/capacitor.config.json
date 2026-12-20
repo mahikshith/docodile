@@ -1,0 +1,10 @@
+{
+  "appId": "com.docodile.app",
+  "appName": "Docodile",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}

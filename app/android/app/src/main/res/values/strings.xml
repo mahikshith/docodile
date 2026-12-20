@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Docodile</string>
+    <string name="title_activity_main">Docodile</string>
+    <string name="package_name">com.docodile.app</string>
+    <string name="custom_url_scheme">com.docodile.app</string>
+</resources>
