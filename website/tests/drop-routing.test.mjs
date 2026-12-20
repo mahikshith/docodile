@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rankJobs, topKey } from '../dist/actions.js';
+import { rankJobs, topKey, limitJobs } from '../dist/actions.js';
 import { mostUsed, benefit, COMMON_FORMATS, filterFormats } from '../dist/convert-pick.js';
 import { targets, inputFormats, FORMATS } from '../dist/convert.js';
 import { toolNote } from '../dist/notes.js';
@@ -69,4 +69,19 @@ test('every converted tool has a What you get note', () => {
     const note = toolNote(tools.find((t) => t.id === id));
     assert.ok(note?.rows.some(([label]) => label === 'You get'), id);
   }
+});
+
+test('the Android app can keep only its own jobs; the website keeps them all', () => {
+  const pdf = [{ name: 'a.pdf', type: 'application/pdf' }];
+  const all = rankJobs(pdf);
+  try {
+    limitJobs((job) => job.tool === 'pdf-compress' || job.tool === 'pdf-sign');
+    const some = rankJobs(pdf);
+    assert.deepEqual(some.top.map((j) => j.id).sort(), ['compress', 'sign']);
+    assert.equal(some.total, 0);
+    limitJobs(() => false);
+    assert.equal(rankJobs(pdf).top.length, 0);
+    assert.ok(rankJobs(pdf).reason);
+  } finally { limitJobs(null); }
+  assert.deepEqual(rankJobs(pdf), all);
 });

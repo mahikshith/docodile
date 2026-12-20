@@ -175,13 +175,19 @@ export function topKey(files) {
   return Object.hasOwn(TOP, same) ? same : null;
 }
 
+// The Android app offers fewer tools, so it passes a test for the jobs it
+// keeps. The website never calls this and keeps every job.
+let keepJob = () => true;
+export const limitJobs = (keep) => { keepJob = keep || (() => true); };
+
 // { top: [job × up to 4], groups: [{ id, label, jobs }], total, reason }.
 export function rankJobs(files) {
   const result = fileActions(files);
   if (!result.actions.length) return { top: [], groups: [], total: 0, reason: result.reason };
-  const flat = result.actions.flatMap((a) => a.children || [a]);
+  const flat = result.actions.flatMap((a) => a.children || [a]).filter((job) => keepJob(job));
+  if (!flat.length) return { top: [], groups: [], total: 0, reason: 'None of the tools here take this file.' };
   const key = topKey(files);
-  const find = (id) => flat.find((a) => a.id === id) || (EXTRA[id] && { ...EXTRA[id], icon: ICONS[id] || 'file' });
+  const find = (id) => flat.find((a) => a.id === id) || (EXTRA[id] && keepJob(EXTRA[id]) && { ...EXTRA[id], icon: ICONS[id] || 'file' });
   let top = (key ? TOP[key] : []).map(find).filter(Boolean);
   for (const job of flat) if (top.length < 4 && job.id !== 'more' && !top.some((t) => t.id === job.id)) top.push(job);
   // Big cards say the whole job ("Convert to Word"); "More" means the converter.

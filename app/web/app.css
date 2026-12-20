@@ -1,5 +1,50 @@
-/* Only in the Android app: the "Saved" bar from app-bridge.js. */
+/* Only in the Android app. The "Saved" bar from app-bridge.js, and the tabs from app-home.js. */
 #app-saved { position: fixed; left: 12px; right: 12px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 1000; display: flex; align-items: center; gap: 8px; padding: 10px 12px 10px 16px; border-radius: 999px; background: var(--primary, #14161a); color: var(--primary-ink, #fff); box-shadow: 0 8px 24px rgb(0 0 0 / 0.25); font-size: 0.95rem; }
 #app-saved[hidden] { display: none; }
 #app-saved span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #app-saved .icon-button { color: inherit; background: transparent; border: 0; font-size: 1.4rem; width: 44px; height: 44px; }
+
+/* ---------- App mode: the website's marketing parts stay out of the way ---------- */
+html[data-app="android"] :is(.top-nav, #menu-button, #tools-panel, .footer, #landing, .home-only, #notfound-view) { display: none !important; }
+/* The homepage shows only with a file on it ("What do you want to do?"). */
+html[data-app="android"] #hub-view:not(.has-file) { display: none !important; }
+html[data-app="android"] .brand { margin-right: auto; }
+
+/* ---------- Tab pages ---------- */
+.app-tab { max-width: 720px; padding-top: var(--s5); padding-bottom: calc(64px + env(safe-area-inset-bottom) + var(--s6)); }
+.app-tab[hidden] { display: none; }
+.app-tab-head { margin-bottom: var(--s4); }
+.app-tab-head h1 { margin: 0; font: 680 var(--fs-title)/var(--lh-title) var(--display); letter-spacing: -.03em; }
+.app-tab-head p { margin: var(--s1) 0 0; color: var(--muted); font-size: var(--fs-body); }
+.app-tools { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.app-tool { display: flex; align-items: center; gap: var(--s3); min-height: 72px; padding: var(--s3) var(--s3) var(--s3) var(--s4); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--ink); text-decoration: none; box-shadow: var(--shadow-rest); }
+.app-tool:active { background: var(--sunken); }
+.app-tool:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* One width for every picture, so the names line up. */
+.app-tool .flow { flex: none; width: 128px; zoom: .7; }
+.app-tool .flow-icon { justify-content: center; }
+.app-tool .flow-icon svg { width: 26px; height: 26px; margin-bottom: 6px; }
+.app-tool-words { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.app-tool-words strong { font-size: var(--fs-body); font-weight: 600; line-height: 1.3; }
+.app-tool-words small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; color: var(--muted); font-size: var(--fs-small); line-height: 20px; }
+.app-tool-go { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--faint); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Help, Privacy, Log and the website, at the foot of every tab. */
+.app-more { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); margin-top: var(--s6); padding-top: var(--s4); border-top: 1px solid var(--border); }
+.app-more :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s3); border: 0; border-radius: var(--r-pill); background: none; color: var(--muted); font: 500 var(--fs-small)/1 var(--sans); text-decoration: none; cursor: pointer; }
+.app-more :is(a, button):active { background: var(--sunken); color: var(--ink); }
+.app-more .app-web { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- The tab bar: only on tab pages ---------- */
+.app-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); height: calc(64px + env(safe-area-inset-bottom)); padding: 0 var(--s1) env(safe-area-inset-bottom); border-top: 1px solid var(--border); background: var(--surface); box-shadow: 0 -6px 20px -14px rgba(20, 22, 26, .35); }
+.app-tabs[hidden] { display: none; }
+.app-tab-link { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 44px; color: var(--muted); font: 500 var(--fs-small)/18px var(--sans); text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.app-tab-link span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-tab-link svg { box-sizing: content-box; width: 22px; height: 22px; padding: 4px 18px; border-radius: var(--r-pill); fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; transition: background var(--t-fast) var(--ease); }
+.app-tab-link[aria-current="page"] { color: var(--ink); font-weight: 650; }
+.app-tab-link[aria-current="page"] svg { background: var(--green-100); color: var(--green); }
+.app-tab-link:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; border-radius: var(--r-md); }
+:root[data-look="contrast"] .app-tab-link[aria-current="page"] svg { outline: 2px solid var(--ink); }
+
+/* The website link in search. */
+.pal-item.app-web .pal-icon { background: var(--green-100); color: var(--green); }

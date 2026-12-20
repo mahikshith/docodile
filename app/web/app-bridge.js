@@ -35,6 +35,9 @@ async function save(blob, name) {
 }
 
 function tell(text, uri) {
+  // The site's status pill may say "Saved …" too; one message is enough.
+  const pill = document.getElementById('island');
+  if (pill && pill.dataset.state === 'done') pill.hidden = true;
   let bar = document.getElementById('app-saved');
   if (!bar) {
     bar = document.createElement('div'); bar.id = 'app-saved'; bar.setAttribute('role', 'status');

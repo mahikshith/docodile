@@ -1,6 +1,7 @@
 {
   "name": "docodile-app",
   "private": true,
+  "type": "module",
   "description": "The Docodile Android app: the website's own files packed into an app that works offline.",
   "scripts": {
     "copy-site": "node scripts/copy-site.mjs",
