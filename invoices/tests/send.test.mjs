@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addressesIn, mailUrl, mailerFor, contactsOf, invoiceWords } from '../dist/send.js';
+import { mime } from '../dist/gmail.js';
 import { emptyInvoice, emptyLine, normalize } from '../dist/invoice-model.js';
 
 const people = [{ name: 'Pine, Oak & Co', email: 'pay@pine.example' }, { name: 'Zoë', email: 'zoe@x.example, desk@x.example' }];
@@ -33,4 +34,17 @@ test('the words fit the paper', () => {
   assert.equal(make({}).subject, 'Invoice 7 from Oak'); assert.match(make({}).body, /^Hello Pine,\n\nPlease find attached invoice 7 for \$120\.00, due /);
   assert.match(make({ kind: 'quote' }).body, /good until/); assert.ok(!/due|good until/.test(make({ kind: 'receipt' }).body)); assert.ok(!/\$/.test(make({ kind: 'delivery' }).body));
   assert.equal(make({ number: '', from: base.from, to: base.to }).body.split('\n')[0], 'Hello,');
+});
+test('the mail service with Gmail connected: offered first to people who use Gmail, never forced on others', () => {
+  assert.equal(mailerFor({}, 'a@gmail.com', false, true), 'send'); assert.equal(mailerFor({ mailer: 'gmail' }, 'a@gmail.com', false, true), 'gmail'); assert.equal(mailerFor({ mailer: 'send' }, '', false, false), 'gmail'); assert.equal(mailerFor({}, 'a@hotmail.com', false, true), 'outlook'); assert.equal(mailerFor({ mailer: 'send' }, '', true, true), 'send');
+});
+test('the message: plain lines, whole letters, and nobody can add a heading', () => {
+  const decode = (s) => s.replace(/\r\n /g, ' ').replace(/\?=\s+=\?/g, '?==?').replace(/=\?UTF-8\?B\?([^?]*)\?=/g, (_, b) => Buffer.from(b, 'base64').toString('utf8'));
+  const pdf = Uint8Array.from({ length: 70000 }, (_, i) => i * 7 % 256), subject = 'Rechnung für Zoë 🙂 '.repeat(8).trim();
+  const raw = mime({ from: 'me@oak.co', name: 'Oak "The" Löwe', to: 'a@x.co,b@x.co', subject, body: 'Hé €5\n\nBye' }, { name: 'Invoice é "7".pdf', data: pdf }, 'EDGE');
+  assert.ok(raw.split('\r\n').every((l) => l.length <= 100 && !/[\r\n]/.test(l) && /^[\x20-\x7e]*$/.test(l)));
+  const [head, , text, file] = [raw.slice(0, raw.indexOf('\r\n\r\n')), ...raw.split('--EDGE')];
+  assert.equal(decode(head.match(/Subject: ([\s\S]*?)\r\nMIME/)[1]), subject); assert.match(decode(head), /^From: Oak "The" Löwe <me@oak\.co>/); assert.match(head, /To: a@x\.co,\r\n b@x\.co/);
+  assert.equal(Buffer.from(text.split('\r\n\r\n')[1], 'base64').toString('utf8'), 'Hé €5\r\n\r\nBye'); assert.deepEqual(new Uint8Array(Buffer.from(file.split('\r\n\r\n')[1], 'base64')), pdf); assert.match(file, /filename="Invoice _ _7_\.pdf"/); assert.ok(file.includes("UTF-8''Invoice%20%C3%A9%20%227%22.pdf"));
+  const bad = mime({ from: 'me@oak.co\r\nBcc: x@y.co', name: 'A\r\nBcc: z@y.co', to: 'a@x.co\r\nBcc: q@y.co', subject: 'Hi\r\nBcc: x@y.co\r\n\r\nbody', body: 'x' }); assert.ok(!/^Bcc/m.test(bad));
 });

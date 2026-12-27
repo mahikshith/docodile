@@ -929,6 +929,7 @@ Opens **Docodile Invoices**, an app of its own at `/invoices/` on the same addre
 **Send it.** Under "Save or send":
 
 - **Email it:** type an email address, or the name of a customer whose address you have saved. The subject and the message are written; change them if you like. Pick Gmail, Outlook.com, Outlook for work or your mail app once, and press "Open my email". The message opens filled in and the PDF is in your downloads: add it to the message and send. The address is kept for that customer. In the Android app the PDF is already attached.
+- **Gmail, sent from here** (only when the site's owner has turned it on, see `connect-gmail.md`): press "Connect Gmail" and sign in with Google once. After that "Send" sends it with the PDF attached. The app may only send; it can't read your mail. "Disconnect" is in Settings.
 - **Message it:** opens your device's share sheet with the PDF and the words, for WhatsApp, text messages and others. Where the browser has no share sheet, WhatsApp opens with the words and you add the PDF.
 
 It goes out from your own account, so replies come to you.
