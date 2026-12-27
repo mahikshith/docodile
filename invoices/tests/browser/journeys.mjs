@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 
 const has = (words_, ...words) => { const text = words_.replace(/\s+/g, ' '); for (const w of words) assert.ok(text.includes(w), 'missing "' + w + '" in: ' + text.replace(/\s+/g, ' ').slice(0, 260)); };
-const SCREENS = ['home', 'invoices', 'bills', 'customers', 'reports', 'settings', 'read', 'scan', 'new/invoice', 'new/quote'];
+const SCREENS = ['home', 'invoices', 'bills', 'customers', 'reports', 'settings', 'read', 'scan', 'new/invoice', 'new/quote', 'work'];
 
 export const journeys = [
   { name: 'First invoice, from an empty app to a PDF', run: async (t) => {

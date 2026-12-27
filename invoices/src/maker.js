@@ -106,11 +106,11 @@ export function makerScreen(app, id, fresh = null) {
   function toPart() {
     const names = el('datalist', { id: 'clients' }, [...lib.clients.values()].map((c) => el('option', { value: c.name })));
     const name = text(inv.to.name, (v) => {
-      inv.to.name = v;
+      const before = waiting().length; inv.to.name = v;
       // Picking a saved customer fills in the rest, but never over something typed for someone new.
       const known = [...lib.clients.values()].find((c) => c.name === v);
       if (known && !inv.to.address.trim() && !inv.to.email.trim()) { Object.assign(inv.to, { address: known.address, email: known.email, phone: known.phone, taxId: known.taxId }); changed(true); return; }
-      changed();
+      changed(waiting().length !== before);   // work noted for them brings its button
     }, { k: 'to.name', list: 'clients', placeholder: 'Customer or company', autocapitalize: 'words' });
     return part('to', { order: 'Supplier' }[inv.kind] || 'Bill to', inv.to.name, names, field('Name', name),
       field('Address', text(inv.to.address, set(inv.to, 'address'), { rows: 2, k: 'to.address' })),

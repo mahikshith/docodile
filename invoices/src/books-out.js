@@ -11,7 +11,7 @@ export function periodOf(id, today) {
   return { last: { from: day(y, m - 1, 1), to: day(y, m, 0) }, month: { from: day(y, m, 1), to: day(y, m + 1, 0) }, quarter: { from: day(y, m - 3, 1), to: day(y, m, 0) }, year: { from: day(y, 1, 1), to: day(y, 12, 31) }, before: { from: day(y - 1, 1, 1), to: day(y - 1, 12, 31) } }[id] || { from: '', to: '' };
 }
 export function booksOut(app) {
-  const kept = app.lib.meta.prefs?.sales || {}, all = [...app.lib.docs.values()], today = app.iso(), said = el('div', {}), body = el('div', {}), show = el('p', { class: 'soft' });
+  const kept = app.lib.meta.prefs?.sales || {}, all = [...app.lib.docs.values()], today = app.iso(), said = el('div', {}), body = el('div', { class: 'stack' }), show = el('p', { class: 'soft' });
   let target = kept.target === 'quickbooks' ? 'quickbooks' : 'xero', period = PERIODS.some(([id]) => id === kept.period) ? kept.period : 'last';
   if (!salesOf(all, today, periodOf(period, today)).length) period = 'all';
   const forms = Object.fromEntries(['xero', 'quickbooks'].map((id) => { const o = kept[id] || {}; return [id, { account: String(o.account || ''), dates: ['dmy', 'mdy'].includes(o.dates) ? o.dates : /^en-(US|CA|PH)$/i.test(navigator.language || '') ? 'mdy' : 'dmy', taxes: { ...(o.taxes && typeof o.taxes === 'object' ? o.taxes : {}) } }]; }));

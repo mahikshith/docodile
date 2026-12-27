@@ -11,6 +11,8 @@ import { join, normalize } from 'node:path';
 import { journeys } from './journeys.mjs';
 import { nasties } from './nasties.mjs';
 import { fromDocodile } from './from-docodile.mjs';
+import { tutorial } from './tutorial.mjs';
+import { extras } from './extras.mjs';
 import { unzipSync, strFromU8 } from '../../../website/dist/vendor/fflate.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -27,17 +29,19 @@ async function serve(place) {
 // The app alone, and the whole site as it is published: Docodile at the top, this app at /invoices/.
 const { url } = await serve((path) => join(DIST, path)), { url: site } = await serve((path) => path.startsWith('/invoices/') ? join(DIST, path.slice(9)) : join(SITE, path));
 const browser = await chromium.launch();
-const only = process.argv.slice(2).filter((a) => !a.startsWith('-')).join(' ').toLowerCase(), cases = [...journeys, ...fromDocodile, ...nasties].filter((c) => only.split('|').some((w) => c.name.toLowerCase().includes(w)));
+const only = process.argv.slice(2).filter((a) => !a.startsWith('-')).join(' ').toLowerCase(), cases = [...journeys, ...extras, ...fromDocodile, ...tutorial, ...nasties].filter((c) => only.split('|').some((w) => c.name.toLowerCase().includes(w)));
 if (SHOTS) await mkdir(SHOTS, { recursive: true });
 
 // What each case gets: a fresh browser profile with the app open, and short ways to do what a person does.
-async function make({ width = 390, height = 844, before = null, allow = [], sw = false, hash = '', open = true, ...context } = {}) {
+async function make({ width = 390, height = 844, before = null, allow = [], sw = false, hash = '', open = true, tour = false, ...context } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: sw ? 'allow' : 'block', acceptDownloads: true, locale: 'en-US', ...context }), faults = [];
   const watch = (page) => {
     page.on('pageerror', (e) => faults.push('page error: ' + e.message)); page.on('dialog', (d) => { faults.push('a browser dialog opened: ' + d.message()); d.dismiss().catch(() => {}); });
     page.on('console', (m) => { if (m.type() === 'error' && !allow.some((a) => a.test(m.text()))) faults.push('console: ' + m.text().slice(0, 240)); });
     page.setDefaultTimeout(8000);
   };
+  // The tutorial would stand in front of everything else; its own cases ask for it.
+  if (!tour) await ctx.addInitScript(() => { try { localStorage.getItem('docodile-invoices-tour') || localStorage.setItem('docodile-invoices-tour', '{"off":true}'); } catch { /* no storage in this case */ } });
   if (before) await ctx.addInitScript(before);
   const page = await ctx.newPage(); watch(page);
   const t = {

@@ -7,6 +7,7 @@ import { openLibrary } from './library.js';
 import { loadStore } from './invoice-store.js';
 import { isoDate, KINDS } from './invoice-model.js';
 import { receiveFiles } from './handoff.js';
+import { offerTour, endTour } from './tour.js';
 
 watch();
 const main = document.getElementById('main'), nav = document.getElementById('nav');
@@ -45,7 +46,7 @@ async function show({ keep = false } = {}) {
   if (!Object.hasOwn(SCREENS, name)) { location.replace('#home'); return; }
   try { await leave?.(); } catch (error) { note('error', 'Leaving a screen failed: ' + error.message); }
   leave = null;
-  if (!keep) closeSheets();
+  if (!keep) { closeSheets(); endTour(); }
   try {
     const screen = await SCREENS[name]();
     if (mine !== run) return;
@@ -60,6 +61,7 @@ async function show({ keep = false } = {}) {
     if (keep && at === hash) window.scrollTo(0, y); else { window.scrollTo(0, 0); if (at) main.focus({ preventScroll: true }); }
     at = hash;
     got.ready?.();
+    offerTour(app, name, arg);
   } catch (error) {
     if (mine !== run) return;
     note('error', 'A screen could not be drawn: ' + (error?.message || error), { screen: name });

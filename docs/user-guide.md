@@ -924,6 +924,8 @@ Opens **Docodile Invoices**, an app of its own at `/invoices/` on the same addre
 
 **Example.** You are a freelance designer in the UK. Type the client's name, "Logo design", 1 and 450, pick "UK VAT 20%" under Tax, discount and payments, and press "Save or send", then PDF. Next month, open the same invoice and choose "Make a copy": it gets the next number and today's date.
 
+**New here?** The first time you open the app a short tutorial lights up the buttons one by one and says what each is for. "Skip" ends it for good. To see it again, press "Tutorial" on Home or "Start the tutorial" in Settings. The **?** at the top of every screen explains just that screen.
+
 **Tax, prices and money.**
 
 - Tax presets for the US, UK, the big EU countries, India (CGST + SGST or IGST), Canada, Australia, New Zealand, Singapore, South Africa and the UAE; change any rate, or add several taxes, a tax on top of a tax, prices that include tax, and reverse charge.
@@ -934,9 +936,19 @@ Opens **Docodile Invoices**, an app of its own at `/invoices/` on the same addre
 - Pick a look, colour, letters, page size, logo place, margins and table style. "Columns" shows, hides, renames and reorders the columns of the lines table. "Keep as my design" saves it for next time.
 - **Language on the page:** seven languages, with their number and date styles, and any word can be changed.
 
+**Photos.** Under "Photos", "Add photos" puts up to 12 pictures with a few words each at the end of the PDF and the Word file: before and after, the goods, a receipt. They stay with that invoice and are not copied into the next one.
+
+**Time and costs** (on Home).
+
+1. Press "Start a timer", or note it later with "Time", "Cost" or "Trip". Time can be typed as 1:30, 1.5 or 90 min. The timer keeps counting when you close the app.
+2. What you note waits under its customer until you press "Make an invoice". Tick what goes on it, round each time up to 6, 15, 30 or 60 minutes if you like, and add up the same work into one line.
+3. Each entry is billed once. Delete or cancel that invoice and its work is back in the list. When you make an invoice for that customer yourself, "Add work not billed yet" offers it there too.
+
+"Save it all to Excel", under More, is your time sheet and mileage log. Hours are billed with two decimals, so 1:35 is 1.58 hours. No mileage rate is filled in; type the one you use.
+
 **Getting paid.**
 
-- **How to pay:** bank details, a payment link (PayPal, Stripe, Wise and others; it becomes a button in the PDF), or a code to scan for euro bank transfers (SEPA) or UPI.
+- **How to pay:** bank details, a payment link (PayPal, Stripe, Wise and others; it becomes a button in the PDF), or a code to scan: euro bank transfer (SEPA), Swiss QR-bill, UPI or Pix. The Swiss payment slip goes at the foot of the last page. If something is missing for a code, such as a whole address, the maker says what.
 - **Statuses:** draft, sent, overdue, part paid, paid, cancelled; quotes can be accepted or declined, and an accepted quote becomes an invoice in one tap. "Money received" records a payment. From an invoice you can also make a receipt or a credit note.
 - **Ask for the money:** writes the reminder for you, friendly, firm or final, in the "Ask for it" button of an unpaid invoice, with a late fee if your terms have one.
 - **Repeat this:** every week, month, three months or year. When the next one is due it waits on Home, filled in with its own number and date. Nothing is sent without you.
@@ -945,7 +957,7 @@ Opens **Docodile Invoices**, an app of its own at `/invoices/` on the same addre
 **The other screens.**
 
 - **Home** shows what you are owed, what is overdue and what is due to send.
-- **Invoices** has every invoice, quote and bill with a search box and filters. "Save this list to Excel" is under More.
+- **Invoices** has every invoice, quote and bill with a search box and filters. "Save this list to Excel" is under More, and so is "For Xero or QuickBooks": a file of your sent invoices for a month, a year or everything, to import there as sales. It asks once what your sales account and each tax are called in those books. QuickBooks takes no credit notes or amounts below zero, so credit notes are left out and the message says so. Payments are not in the file.
 - **Customers** keeps each customer's details and invoices, and makes a **statement** (what was charged, what came in, what is owed) as PDF, Word or Excel.
 - **Reports** has invoiced and received by month, tax to pay, and who owes you, one currency at a time, with "Save to Excel".
 - **Settings** has the colours (Emerald Vault, Aubergine Dusk, Deep Lagoon, by night or day), your details, **Backup** ("Save a backup", "Bring one back", which is also how you move to another phone or computer), "Use it offline" and "Delete everything".
@@ -1001,6 +1013,8 @@ Opens "Read a bill" in Docodile Invoices. It reads invoice PDFs, scans, phone ph
 **Edit a scan** (on Home) turns a photo, scan or PDF of any document into text and tables you can change, then saves it as PDF, Word, Excel, plain text or Markdown.
 
 **Example.** At the end of the month you have 23 supplier invoices as PDFs and phone photos. Choose them all, fix the two marked "Check this one", save one workbook for your bookkeeping, and press "Keep in Bills" so they count in your reports.
+
+**Your own fields.** Need something else off your bills, such as a project, a site or a meter number? Under the fields of a bill, press "Add a field", give it a name and, if the paper calls it something else, those words. It is looked for on every bill from then on and gets its own column in Excel. If it is not found, press the target beside it and draw a box round it. Up to 12 fields.
 
 - **How it reads:** by rules, not by a language model, in English, German, French, Spanish, Italian, Dutch, Portuguese and Polish. E-invoices, and ZUGFeRD or Factur-X PDFs, are read from the data in the file, so every field is exact.
 - **It learns:** names, currency, date order and where a field sits, for each seller. "Forget what I taught it" clears that.
