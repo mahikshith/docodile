@@ -11,8 +11,8 @@ export async function pagesOf(bytes, scale, count = SHOWN) {
   const { images } = await renderPages(bytes.slice(), { scale, type: 'image/png', pages: Array.from({ length: Math.min(total, count) }, (_, i) => i + 1) });
   return { images, total };
 }
-export function paper({ get, onPart, extra = null }) {
-  const node = el('div', { class: 'paper', 'aria-label': 'Preview' }, el('p', { class: 'paper-wait' }, 'Drawing the preview…')), urls = [];
+export function paper({ get, onPart, extra = null, first = null }) {
+  const node = el('div', { class: 'paper', 'aria-label': 'Preview' }, first ? el('div', { class: 'paper-page' }, first) : el('p', { class: 'paper-wait' }, 'Drawing the preview…')), urls = [];
   let run = 0, timer = 0, busy = false, again = false;
   async function draw() {
     if (busy) { again = true; return; }

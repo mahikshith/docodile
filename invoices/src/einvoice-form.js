@@ -6,7 +6,7 @@ import { FORMATS, formatOf, ZERO_KINDS, PAY_MEANS, COUNTRIES, prefillEinvoice, b
 export const takesEinvoice = (inv) => inv.kind === 'invoice' || inv.kind === 'credit';
 export function einvoiceSection(ctx) {
   const inv = ctx.get(), { changed, snapshot, part, open } = ctx;
-  if (!inv.einvoice) return part('einvoice', 'E-invoice', 'For public offices and firms in Europe', el('p', { class: 'soft' }, 'XRechnung, Peppol, ZUGFeRD and Factur-X: the file software reads by itself. Some customers in Europe must have one.'), el('div', { class: 'row' }, button('Make it an e-invoice too', () => { const got = prefillEinvoice(inv); inv.einvoice = got.einvoice; inv.pay = { ...inv.pay, ...got.pay }; open.einvoice = true; changed(true); }, { ic: 'check' })));
+  if (!inv.einvoice) return part('einvoice', 'E-invoice', '', el('p', { class: 'soft' }, 'XRechnung, Peppol, ZUGFeRD, Factur-X. Some customers in Europe need one.'), el('div', { class: 'row' }, button('Make it an e-invoice too', () => { const got = prefillEinvoice(inv); inv.einvoice = got.einvoice; inv.pay = { ...inv.pay, ...got.pay }; open.einvoice = true; changed(true); }, { ic: 'check' })));
   const e = inv.einvoice, pay = inv.pay, fmt = formatOf(e.format), xr = fmt.rules === 'xrechnung', peppol = fmt.id === 'peppol';
   const needed = el('div', { class: 'checks', 'aria-live': 'off' });
   const refresh = () => { const { problems } = buildEinvoice(snapshot()); needed.hidden = !problems.length; needed.replaceChildren(el('strong', {}, 'Still needed'), el('ul', {}, problems.slice(0, 20).map((p) => el('li', {}, p.text)), problems.length > 20 ? el('li', {}, 'And ' + (problems.length - 20) + ' more.') : null)); };

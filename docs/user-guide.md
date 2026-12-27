@@ -914,29 +914,66 @@ Turns a file into another format: Word, PDF, Markdown, Excel, EPUB, pictures, so
 
 #### **Invoice maker**
 
-Opens **Docodile Invoices**, an app of its own at `/invoices/` on the same address. It makes invoices, quotes, estimates, proformas, receipts, credit notes, purchase orders and delivery notes, keeps track of who has paid, and reads the bills you get. No sign-up, no watermark, and everything stays on your device. Anything you kept in the old invoice maker (your details, customers, items, open drafts, repeating invoices, numbering) is there the first time you open it.
+Opens **Docodile Invoices**, an app of its own at `/invoices/` on the same address. It makes invoices, quotes, estimates, proformas, receipts, credit notes, purchase orders and delivery notes, keeps track of who has paid, and reads the bills you get. No sign-up, no watermark, and everything stays on your device unless you log in to keep a copy in your own Google Drive. Anything you kept in the old invoice maker (your details, customers, items, open drafts, repeating invoices, numbering) is there the first time you open it.
 
-1. Open Convert, then Invoice maker. You can also open the app itself and press "New invoice", or "Quote, receipt and more" for another type.
-2. Under **Bill to**, type who it is for. A customer you have used before fills in by itself.
+1. Open Convert, then Invoice maker. You can also open the app itself and press "New invoice", or "Quote or receipt" on Home for another type.
+2. Under **Bill to**, type who it is for. A customer you have used before fills in by itself; for a new one, "Address, email, tax ID" opens the rest.
 3. Under **What you sold or did**, type a description, a quantity and a price. "Add a line" adds more; "Saved items" brings back things you sold before.
 4. Under **From you**, add your details and logo once. They are filled in on every later invoice.
-5. Press "Save or send" and pick PDF, Word, Excel or an e-invoice, or share, email or print it. Anything that looks wrong (no number, a due date before the invoice date, a total of zero) is listed first.
+5. Press "Save or send". "Email it" and "Message it" send it; PDF, Word, Excel, an e-invoice and Print are below them. Everything else an invoice can have is a small tile under the lines: "Tax, discount", "Number, dates", "Payment", "Photos" and "My notes". Anything that looks wrong (no number, a due date before the invoice date, a total of zero) is listed first.
 
-**Example.** You are a freelance designer in the UK. Type the client's name, "Logo design", 1 and 450, pick "UK VAT 20%" under Tax, discount and payments, and press "Save or send", then PDF. Next month, open the same invoice and choose "Make a copy": it gets the next number and today's date.
+**Example.** You are a freelance designer in the UK. Type the client's name, "Logo design", 1 and 450, pick "UK VAT 20%" under "Tax, discount", and press "Save or send", then PDF. Next month, open the same invoice and choose "Make a copy": it gets the next number and today's date.
 
-**New here?** The first time you open the app a short tutorial lights up the buttons one by one and says what each is for. "Skip" ends it for good. To see it again, press "Tutorial" on Home or "Start the tutorial" in Settings. The **?** at the top of every screen explains just that screen.
+**In one line.** On Home, type or dictate "Harbor Coffee, kitchen refit 1280" into the box that starts with "Type it". It shows what it understood as you type: the customer, each line and the total. Press the arrow and the invoice opens, filled in. Several lines work too: "Pine & Sons, 3 hours of painting at 45, materials 60".
+
+**New here?** The first time you open the app it offers to make an invoice with you. A ghost finger shows where to press, you press the real thing, and it goes on to the next step until the invoice is ready to send. "Skip" ends it, and nothing comes back by itself. **Help** (the **?** on Home, or in Settings) has the same for other jobs: read a bill, turn many bills into one Excel file, mark an invoice paid, change the look, make a quote, keep a note, keep a copy, change the colours. The **?** at the top of every other screen explains just that screen.
+
+**Send it.** Under "Save or send":
+
+- **Email it:** type an email address, or the name of a customer whose address you have saved. The subject and the message are written; change them if you like. Pick Gmail, Outlook.com, Outlook for work or your mail app once, and press "Open my email". The message opens filled in and the PDF is in your downloads: add it to the message and send. The address is kept for that customer. In the Android app the PDF is already attached.
+- **Message it:** opens your device's share sheet with the PDF and the words, for WhatsApp, text messages and others. Where the browser has no share sheet, the button says "WhatsApp": it opens with the words and you add the PDF.
+
+It goes out from your own account, so replies come to you.
+
+**See it first.** The finished page is at the top of "Save or send". Tap it to see it full size, as the PDF or as the Excel file. "Preview" beside Details shows the page while you write.
 
 **Tax, prices and money.**
 
-- Tax presets for the US, UK, the big EU countries, India (CGST + SGST or IGST), Canada, Australia, New Zealand, Singapore, South Africa and the UAE; change any rate, or add several taxes, a tax on top of a tax, prices that include tax, and reverse charge.
-- A discount on a line or on everything, shipping, rounding (to 0.05, 0.10 or a whole number), deposits and part payments. 44 currencies. Sums are counted in whole cents, so they never drift.
+- Tax presets for the US, UK, the big EU countries, India (CGST + SGST or IGST), Canada, Australia, New Zealand, Singapore, South Africa and the UAE; change any rate, or add several taxes, a tax on top of a tax, prices that include tax, and reverse charge (the last ones under "More tax options").
+- A discount on a line or on everything, shipping, rounding (to 0.05, 0.10 or a whole number, under "More tax options"), deposits and part payments. 44 currencies. Sums are counted in whole cents, so they never drift.
 
 **How it looks.** Press "Design".
 
-- Pick a look, colour, letters, page size, logo place, margins and table style. "Columns" shows, hides, renames and reorders the columns of the lines table. "Keep as my design" saves it for next time.
+- Pick a look, colour, letters, page size, logo place, margins and table style. "Columns" shows, hides, renames and reorders the columns of the lines table. "Keep as my design" saves it for next time. A unit, a code, or a tax or discount on one line: press the dots beside a line, then "Unit, code, tax".
 - **Language on the page:** seven languages, with their number and date styles, and any word can be changed.
+- **Order on the page:** drag what comes after the lines (notes, how to pay, terms, the code to pay, signature, photos) into the order you like, or use the arrows.
 
 **Photos.** Under "Photos", "Add photos" puts up to 12 pictures with a few words each at the end of the PDF and the Word file: before and after, the goods, a receipt. They stay with that invoice and are not copied into the next one.
+
+**Tax numbers and your country.** Under "From you", pick your country and type your tax number. The invoice then uses the right name for it (GSTIN, VAT No., ABN, TRN) and says so if the number has a slip in it. Your country's rates come first under "Tax, discount". In India, Australia, Singapore, the UAE, South Africa and Saudi Arabia the page is headed "Tax invoice" once you have a number and charge tax. "Save or send" lists what your country still wants. You can always send it anyway.
+
+*India:*
+
+1. Pick India and type your GSTIN, or just type the GSTIN.
+2. Give each line its HSN or SAC code. Saved items remember theirs.
+3. Under "Tax, discount", press the GST rate. "A second rate on some lines" adds another, picked on the line.
+4. The app works out the place of supply and splits the tax: CGST + SGST in one state, IGST between two. Change "Place of supply" if it is another state, or pick "Outside India (export)".
+5. No GST on it? Tick "Bill of supply".
+6. The government QR code (IRN) is only for a turnover above ₹5 crore, on sales to businesses and exports. Register the invoice on the e-invoice portal, then press "Add the government QR code" and open the JSON file it gives back.
+
+*United States:* an invoice needs no tax number. Leave your Social Security number off.
+
+*Italy, Portugal, Saudi Arabia, Poland, Mexico, Brazil and some others* take invoices through their own system or want approved software. The app says so when you pick one of them. Ask your accountant first.
+
+Was the work or delivery on another day? Put it in "Day of the work" under "Number, dates".
+
+**My notes.** For things only you should know: what was agreed, a gate code, a photo from before the job.
+
+1. Open "My notes" in an invoice, on a customer's page or in a bill, and press "Add a note". "Notes" on Home has them all, with a search box.
+2. Type or dictate. "Take a photo" and "Attach" add pictures and files, up to 10 on a note, 4 MB each.
+3. Pick a day under "Remind me on" and the note shows under "Needs you" on Home from that day until you press "Done". The Android app also tells you at nine that morning, if reminders are on.
+
+A note is saved as you close it. It is never printed or sent. A customer's page also shows the notes on their invoices, and a small mark in the lists shows what has a note. A note on a bill gets its own column, "My note", when you save the bill to Excel; "Choose columns" leaves it out.
 
 **Time and costs** (on Home).
 
@@ -950,26 +987,38 @@ Opens **Docodile Invoices**, an app of its own at `/invoices/` on the same addre
 
 - **How to pay:** bank details, a payment link (PayPal, Stripe, Wise and others; it becomes a button in the PDF), or a code to scan: euro bank transfer (SEPA), Swiss QR-bill, UPI or Pix. The Swiss payment slip goes at the foot of the last page. If something is missing for a code, such as a whole address, the maker says what.
 - **Statuses:** draft, sent, overdue, part paid, paid, cancelled; quotes can be accepted or declined, and an accepted quote becomes an invoice in one tap. "Money received" records a payment. From an invoice you can also make a receipt or a credit note.
-- **Ask for the money:** writes the reminder for you, friendly, firm or final, in the "Ask for it" button of an unpaid invoice, with a late fee if your terms have one.
+- **Remind:** writes the reminder for you, friendly, firm or final, from the "Remind" button of an unpaid invoice, with a late fee if your terms have one.
 - **Repeat this:** every week, month, three months or year. When the next one is due it waits on Home, filled in with its own number and date. Nothing is sent without you.
 - **Calendar reminder** saves a file for the due date.
 
 **The other screens.**
 
-- **Home** shows what you are owed, what is overdue and what is due to send.
-- **Invoices** has every invoice, quote and bill with a search box and filters. "Save this list to Excel" is under More, and so is "For Xero or QuickBooks": a file of your sent invoices for a month, a year or everything, to import there as sales. It asks once what your sales account and each tax are called in those books. QuickBooks takes no credit notes or amounts below zero, so credit notes are left out and the message says so. Payments are not in the file.
+- **Home** shows what you are owed, what is overdue, and what needs you. Once a customer has paid you twice or more, it also says when their next payment should come, worked out from how they really pay ("Usually pays 12 days late"), which shows on their page and in a new invoice for them. **Tools** at the bottom has the rest, with "Bills to Excel" and "Excel to invoices".
+- **Invoices** has every invoice and quote with a search box and filters. "Save to Excel" is under More, and so is "For Xero or QuickBooks": a file of your sent invoices for a month, a year or everything, to import there as sales. It asks once what your sales account and each tax are called in those books. QuickBooks takes no credit notes or amounts below zero, so credit notes are left out and the message says so. Payments are not in the file.
+- **Bills** has the bills you kept. Tick some, or "Save all as…", to save them to Excel together.
 - **Customers** keeps each customer's details and invoices, and makes a **statement** (what was charged, what came in, what is owed) as PDF, Word or Excel.
-- **Reports** has invoiced and received by month, tax to pay, and who owes you, one currency at a time, with "Save to Excel".
-- **Settings** has the colours (Emerald Vault, Aubergine Dusk, Deep Lagoon, by night or day), your details, **Backup** ("Save a backup", "Bring one back", which is also how you move to another phone or computer), "Use it offline" and "Delete everything".
+- **Reports** has invoiced and received by month, tax to pay, and who owes you, one currency at a time, with "Save to Excel". "Month by month" opens the table.
+- **Settings** (the small sliders on Home, or the left side on a computer) is a short list; press a row to open it. It has the colours (Black, which is how the app starts, Emerald, Aubergine or Lagoon, by night or day), your details, **Backup** ("Save a backup", "Bring one back", which is also how you move to another phone or computer), "Use it offline" and "Delete everything".
+- **Log in with Google** (Settings, and on Home; only when the site's owner has turned it on, see `google-login.md`) keeps a copy of everything in your own Google Drive, in a hidden folder only this app can open. Lose the device or remove the app, log in again, and it all comes back.
+  - A change is saved a few seconds after you make it. On the website Google asks for a press about once an hour: Home then shows "Save your last changes". The Android app renews it by itself.
+  - Two devices can share one account. The newest version of each invoice wins, and what you delete on one goes from the other.
+  - "Log out" leaves your invoices on the device and in your Drive. "Delete the copy" removes it from your Drive. Removing Docodile Invoices under "Manage apps" in Google Drive deletes the copy too.
 - **Many invoices from a sheet** turns an Excel or CSV list into one invoice per number. "Get a sample sheet to fill in" shows the columns.
 
-**E-invoices.** Under **E-invoice** in the maker, "Make it an e-invoice too" adds the file that public offices and many businesses in Europe ask for:
+**On an Android phone.** A test copy of the app is built on GitHub (Actions, "Docodile Invoices, Android app"); it is not in the Play Store yet. It has the same screens, works without internet from the start, and adds:
+
+- Files are saved in Documents › Docodile Invoices, and "Email it" opens your mail app with the address, the message and the PDF in place.
+- **Reminders** (Settings): "Tell me when an invoice is due" shows a message at nine on the day, a week later if it is still unpaid, when a repeating invoice should go out, and on the day you picked for a note.
+- In Gmail, WhatsApp or Files, **Share** a bill to Docodile Invoices and it is read.
+- Removing the app removes your invoices from the phone, so log in with Google or save a backup first. To bring over what you made in the browser, save a backup there and bring it back in the app.
+
+**E-invoices.** Under **E-invoice** in the maker (outside Europe it is behind "E-invoice for Europe" in "Number, dates"), "Make it an e-invoice too" adds the file that public offices and many businesses in Europe ask for:
 
 - XRechnung (UBL or CII), Peppol BIS Billing 3.0, plain EN 16931 in UBL or CII, or ZUGFeRD / Factur-X (one PDF that people read like any invoice and that carries the same data inside for the buyer's software; the usual choice between businesses in Germany and France).
 - It fills in what it can and asks for the rest: Leitweg-ID or Buyer reference, electronic addresses (an e-mail address, or a Peppol ID such as `0088:1234567890123`), delivery date, why a line has no tax, and how it is paid. **Still needed** lists what is missing.
 
-- **Limits:** 500 lines an invoice. A web page cannot attach a file to an email: "Share the PDF" does it on phones and browsers that allow sharing files, and "Email it" writes the message and leaves the PDF in your downloads for you to attach. No card payments are taken, only your own payment link is shown. Peppol needs an access point, a service you sign up to. An e-invoice has one tax rate per line. ZUGFeRD / Factur-X is made at the EN 16931 level only.
-- **Tips:** save a backup now and then, because clearing the browser's data clears your invoices too. Tax rules are yours to check; the presets are starting points, because rates change.
+- **Limits:** 500 lines an invoice. A web page cannot attach a file to an email, so "Email it" leaves the PDF in your downloads for you to add; the Android app attaches it. No card payments are taken, only your own payment link is shown. Peppol needs an access point, a service you sign up to. An e-invoice has one tax rate per line. ZUGFeRD / Factur-X is made at the EN 16931 level only.
+- **Tips:** log in with Google or save a backup now and then, because clearing the browser's data clears your invoices too. Tax rules are yours to check; the presets are starting points, because rates change.
 
 #### **Quote maker**
 
@@ -986,7 +1035,7 @@ Everything else is described under [Invoice maker](#invoice-maker).
 
 Opens a new receipt in Docodile Invoices, with its own numbers (REC-0001 and on).
 
-1. Fill in what was bought, add the payment under Tax, discount and payments, and press "Save or send". For an invoice you made there, open it and choose "Make a receipt" instead.
+1. Fill in what was bought, add the payment under "Tax, discount", and press "Save or send". For an invoice you made there, open it and choose "Make a receipt" instead.
 
 **Example.** You sell a used sofa for €200 cash and the buyer wants a receipt. Add one line, add a payment of €200 dated today, and save the PDF.
 
@@ -1010,12 +1059,17 @@ Opens "Read a bill" in Docodile Invoices. It reads invoice PDFs, scans, phone ph
 - **Xero or QuickBooks:** a bills file for Xero's Bills › Import, or QuickBooks Online's Import data › Bills. Type the account and the tax rate's name exactly as in your books. Bills with no seller, number, date or total, credit notes and copies are left out, and the message says how many and why.
 - **Rename the files** gives back the originals named by date, seller and number, in a folder for each seller if you like.
 
+**Before you save**, a preview is below the choices: the page, or the Excel table. For many bills there is one preview of the finished file at the end.
+
 **Edit a scan** (on Home) turns a photo, scan or PDF of any document into text and tables you can change, then saves it as PDF, Word, Excel, plain text or Markdown.
 
 **Example.** At the end of the month you have 23 supplier invoices as PDFs and phone photos. Choose them all, fix the two marked "Check this one", save one workbook for your bookkeeping, and press "Keep in Bills" so they count in your reports.
 
-**Your own fields.** Need something else off your bills, such as a project, a site or a meter number? Under the fields of a bill, press "Add a field", give it a name and, if the paper calls it something else, those words. It is looked for on every bill from then on and gets its own column in Excel. If it is not found, press the target beside it and draw a box round it. Up to 12 fields.
+**Your own fields.** Need something else off your bills, such as a project, a site or a meter number? Under the fields of a bill, press "Add your own field", give it a name and, if the paper calls it something else, those words. It is looked for on every bill from then on and gets its own column in Excel. If it is not found, press the target beside it and draw a box round it. Up to 12 fields.
 
+**Everything else on the bill.** Details that have no column of their own, such as an order number, a delivery date or a vehicle, are listed under "Also on this bill". In Excel a detail that two or more bills have gets its own column; the ones only one bill has go together in "Other details". Switch off what you don't want under "Choose columns".
+
+- **Wrong picture?** If what you chose doesn't look like a bill (a selfie, a menu, a bank statement, a page with nothing to read), it says so and sets it aside. It is not saved, counted or put in Excel unless you press "It is a bill". Videos and other files are left out, and it says how many; if there is nothing it can read, the croc spits the file out and you can choose another.
 - **How it reads:** by rules, not by a language model, in English, German, French, Spanish, Italian, Dutch, Portuguese and Polish. E-invoices, and ZUGFeRD or Factur-X PDFs, are read from the data in the file, so every field is exact.
 - **It learns:** names, currency, date order and where a field sits, for each seller. "Forget what I taught it" clears that.
 - **Limits:** up to 100 files at a time, 30 MB each. Handwriting and badly lit photos read poorly. The Xero and QuickBooks files follow those programs' published import templates but have not been tried in a real account; check the first import.

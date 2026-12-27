@@ -1,0 +1,17 @@
+{
+  "appId": "com.docodile.invoices",
+  "appName": "Docodile Invoices",
+  "webDir": "www",
+  "backgroundColor": "#0B0B0B",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_invoice",
+      "iconColor": "#0A7A44"
+    }
+  }
+}

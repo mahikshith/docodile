@@ -3,6 +3,7 @@
 // numbers, so totals never drift the way 0.1 + 0.2 does.
 import { swissCode, pixCode } from './pay-codes.js';
 import { LABEL_WORDS, KIND_WORDS, MONTH_WORDS, knownLanguage, pageWord } from './invoice-words.js';
+import { idLine, landTitle, landFacts, setGst, settleGst } from './tax-rules.js';
 
 export const KINDS = [
   { id: 'invoice', name: 'Invoice', prefix: 'INV-' },
@@ -42,14 +43,16 @@ export const LAYOUT_CHOICES = {
   paper: [['', 'White'], ['tint', 'A hint of colour']],
 };
 export const LETTERS = [['', 'As the look'], ['sans', 'Plain'], ['serif', 'Classic serif'], ['mono', 'Typewriter'], ['lato', 'Lato'], ['roboto', 'Roboto'], ['opensans', 'Open Sans'], ['source', 'Source Sans'], ['garamond', 'Garamond'], ['notoserif', 'Noto Serif'], ['carlito', 'Carlito (like Calibri)'], ['caladea', 'Caladea (like Cambria)']];
-export const COLUMN_KEYS = ['item', 'qty', 'unit', 'rate', 'discount', 'tax', 'amount'];
-export const emptyLayout = () => ({ ...Object.fromEntries(Object.keys(LAYOUT_CHOICES).map((k) => [k, ''])), columns: [...COLUMN_KEYS], hide: [], footer: '', stamp: false });
+export const COLUMN_KEYS = ['item', 'code', 'qty', 'unit', 'rate', 'discount', 'tax', 'amount'];
+// The parts under the lines, in the order they are printed.
+export const PART_KEYS = ['notes', 'payment', 'terms', 'code', 'signature', 'photos'];
+export const emptyLayout = () => ({ ...Object.fromEntries(Object.keys(LAYOUT_CHOICES).map((k) => [k, ''])), columns: [...COLUMN_KEYS], order: [...PART_KEYS], hide: [], footer: '', stamp: false });
 export function cleanLayout(raw) {
   const out = emptyLayout(), src = raw && typeof raw === 'object' ? raw : {};
   for (const [key, list] of Object.entries(LAYOUT_CHOICES)) if (list.some(([id]) => id === src[key])) out[key] = src[key];
   // Every column once, in the person's order; the description always stays.
-  const order = (Array.isArray(src.columns) ? src.columns : []).filter((k, i, all) => COLUMN_KEYS.includes(k) && all.indexOf(k) === i);
-  out.columns = [...order, ...COLUMN_KEYS.filter((k) => !order.includes(k))];
+  const ordered = (list, keys) => { const mine = (Array.isArray(list) ? list : []).filter((k, i, all) => keys.includes(k) && all.indexOf(k) === i); for (const k of keys) if (!mine.includes(k)) { const at = mine.indexOf(keys[keys.indexOf(k) - 1]); mine.splice(at < 0 ? mine.length : at + 1, 0, k); } return mine; };
+  out.columns = ordered(src.columns, COLUMN_KEYS); out.order = ordered(src.order, PART_KEYS);
   out.hide = (Array.isArray(src.hide) ? src.hide : []).filter((k, i, all) => ['qty', 'rate', 'amount'].includes(k) && all.indexOf(k) === i);
   out.footer = str(src.footer).slice(0, 200); out.stamp = !!src.stamp;
   return out;
@@ -87,7 +90,7 @@ export const TERMS = [
 // called GST or VAT, a "Bill to" that is "Customer").
 export const LABELS = {
   from: 'From', to: 'Bill to', shipTo: 'Ship to', number: 'No.', date: 'Date', due: 'Due date', po: 'PO number', terms: 'Terms',
-  item: 'Description', qty: 'Qty', unit: 'Unit', rate: 'Rate', discount: 'Discount', tax: 'Tax', amount: 'Amount',
+  supplied: 'Supply date', item: 'Description', code: 'Code', qty: 'Qty', unit: 'Unit', rate: 'Rate', discount: 'Discount', tax: 'Tax', amount: 'Amount',
   subtotal: 'Subtotal', shipping: 'Shipping', total: 'Total', paid: 'Paid', balance: 'Balance due', notes: 'Notes', payment: 'Payment details', termsText: 'Terms', taxId: 'Tax ID', page: 'Page',
   inclusive: 'Prices include tax', reverse: 'Reverse charge: customer to account for VAT',
 };
@@ -97,7 +100,7 @@ const num = (v) => { const n = typeof v === 'number' ? v : Number(str(v).replace
 let seed = 0;
 export const newId = () => 'l' + Date.now().toString(36) + (seed++).toString(36);
 
-export function emptyLine() { return { id: newId(), description: '', details: '', quantity: 1, unit: '', rate: 0, discount: 0, discountType: 'percent', tax: null }; }
+export function emptyLine() { return { id: newId(), description: '', details: '', quantity: 1, unit: '', rate: 0, discount: 0, discountType: 'percent', tax: null, code: '' }; }
 
 export function emptyInvoice(today = new Date()) {
   const iso = isoDate(today);
@@ -109,9 +112,11 @@ export function emptyInvoice(today = new Date()) {
     lines: [emptyLine()],
     taxes: [{ id: 't1', name: 'Tax', rate: 0 }],
     taxMode: 'exclusive', discount: 0, discountType: 'percent', shipping: 0, shippingTaxed: false, paid: 0, payments: [], reverseCharge: false, roundTo: 0,
+    // The country whose tax rules it follows, and what only some of them ask (tax-rules.js).
+    land: '', place: '', supplied: '', noGst: false, gov: { irn: '', ack: '', qr: '' },
     notes: '', termsText: '', payment: '',
     pay: { type: 'none', name: '', iban: '', bic: '', upi: '', reference: '', url: '', pix: '', city: '' },
-    settings: { template: 'classic', accent: '', font: '', page: 'A4', numbers: 'en', dates: 'long', showUnit: false, showLineDiscount: false, showLineTax: false, showDetails: true, signature: false, labels: {}, language: 'en', layout: emptyLayout() },
+    settings: { template: 'classic', accent: '', font: '', page: 'A4', numbers: 'en', dates: 'long', showUnit: false, showCode: false, showLineDiscount: false, showLineTax: false, showDetails: true, signature: false, labels: {}, language: 'en', layout: emptyLayout() },
   };
 }
 
@@ -151,6 +156,8 @@ export function normalize(raw, today = new Date()) {
   out.currency = currencyOf(out.currency).code;
   for (const key of ['discount', 'shipping', 'paid', 'roundTo']) out[key] = Math.max(0, num(src[key]));
   out.shippingTaxed = !!src.shippingTaxed; out.reverseCharge = !!src.reverseCharge;
+  out.land = /^[A-Z]{2}$/.test(src.land) ? src.land : ''; out.place = out.land === 'IN' && /^\d\d$/.test(src.place) ? src.place : ''; out.noGst = out.land === 'IN' && !!src.noGst;
+  out.supplied = isIso(src.supplied) ? src.supplied : ''; out.gov = { irn: str(src.gov?.irn).slice(0, 64), ack: str(src.gov?.ack).slice(0, 40), qr: str(src.gov?.qr).slice(0, 2500) };
   for (const side of ['from', 'to']) { out[side] = { ...base[side] }; for (const key of Object.keys(base[side])) if (src[side] && key in src[side]) out[side][key] = str(src[side][key]).slice(0, 2000); }
   const picture = (p, max) => p && typeof p.data === 'string' && p.data.length <= max && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(p.data) ? { data: p.data, width: Math.max(1, num(p.width) || 1), height: Math.max(1, num(p.height) || 1) } : null;
   out.logo = picture(src.logo, 3_000_000);
@@ -160,12 +167,12 @@ export function normalize(raw, today = new Date()) {
   out.payments = (Array.isArray(src.payments) ? src.payments : []).filter((p) => p && typeof p === 'object').slice(0, 50).map((p) => ({ id: str(p.id) || newId(), date: isIso(p.date) ? p.date : '', note: str(p.note).slice(0, 80), amount: Math.max(0, num(p.amount)) }));
   if (out.paid > 0 && !out.payments.length) out.payments = [{ id: newId(), date: '', note: '', amount: out.paid }];
   out.paid = 0;
-  out.taxes = (Array.isArray(src.taxes) ? src.taxes : base.taxes).slice(0, 6).map((t, i) => ({ id: str(t?.id) || 't' + (i + 1), name: str(t?.name).slice(0, 40) || 'Tax', rate: Math.max(0, Math.min(100, num(t?.rate))), ...(t?.compound ? { compound: true } : {}) }));
+  out.taxes = (Array.isArray(src.taxes) ? src.taxes : base.taxes).slice(0, 6).map((t, i) => ({ id: str(t?.id) || 't' + (i + 1), name: str(t?.name).slice(0, 40) || 'Tax', rate: Math.max(0, Math.min(100, num(t?.rate))), ...(t?.compound ? { compound: true } : {}), ...(t?.group ? { group: str(t.group).slice(0, 20) } : {}) }));
   if (!out.taxes.length) out.taxes = base.taxes;
   out.lines = (Array.isArray(src.lines) ? src.lines : base.lines).slice(0, 500).map((l) => ({
     id: str(l?.id) || newId(), description: str(l?.description).slice(0, 2000), details: str(l?.details).slice(0, 4000), quantity: num(l?.quantity ?? 1), unit: str(l?.unit).slice(0, 20), rate: num(l?.rate),
     discount: Math.max(0, num(l?.discount)), discountType: l?.discountType === 'amount' ? 'amount' : 'percent',
-    tax: l?.tax === null || l?.tax === undefined || l?.tax === '' ? null : l.tax === 'none' ? 'none' : str(l.tax),
+    tax: l?.tax === null || l?.tax === undefined || l?.tax === '' ? null : l.tax === 'none' ? 'none' : str(l.tax), code: str(l?.code).slice(0, 40),
   }));
   out.pay = { ...base.pay }; for (const key of Object.keys(base.pay)) if (src.pay && key in src.pay) out.pay[key] = str(src.pay[key]).slice(0, key === 'url' ? 500 : 140);
   if (!['none', 'epc', 'upi', 'link', 'swiss', 'pix'].includes(out.pay.type)) out.pay.type = 'none';
@@ -185,9 +192,14 @@ export function normalize(raw, today = new Date()) {
   return out;
 }
 
-export const labelOf = (inv, key) => inv.settings?.labels?.[key] || LABEL_WORDS[inv.settings?.language]?.[key] || LABELS[key];
+const IN_INDIA = { code: 'HSN/SAC', reverse: 'Tax is payable on reverse charge' };
+export const labelOf = (inv, key) => inv.settings?.labels?.[key] || (inv.land === 'IN' && IN_INDIA[key]) || LABEL_WORDS[inv.settings?.language]?.[key] || LABELS[key];
 // "Invoice", "Rechnung", "Facture": the kind of document as the page says it.
-export const titleOf = (inv) => KIND_WORDS[inv.settings?.language]?.[inv.kind] || kindOf(inv).name;
+export const titleOf = (inv) => KIND_WORDS[inv.settings?.language]?.[inv.kind] || landTitle(inv) || kindOf(inv).name;
+// A tax number with its name, for the page and every file.
+export const taxIdLine = (inv, side) => idLine(inv, side, labelOf(inv, 'taxId'));
+// The facts a country asks for beside the number and dates, as [name, words].
+export const lawFacts = (inv, day = (d) => d) => [...(inv.supplied ? [[labelOf(inv, 'supplied'), day(inv.supplied)]] : []), ...landFacts(inv)];
 export function termText(inv) { const t = TERMS.find((x) => x.id === inv.terms), lang = inv.settings?.language; return !t || t.days === null ? '' : t.id === 'receipt' || t.id === 'eom' ? pageWord(lang, t.id) : pageWord(lang, 'net').replace('{n}', t.days); }
 export const kindOf = (inv) => KINDS.find((k) => k.id === inv.kind) || KINDS[0];
 export const templateOf = (inv) => TEMPLATES.find((t) => t.id === inv.settings.template) || TEMPLATES[0];
@@ -241,15 +253,17 @@ export function formatRate(rate, currency = 'USD', style = 'en') {
 }
 export const formatQuantity = (q, style = 'en') => { const n = num(q); return formatNumber(n, Number.isInteger(n) ? 0 : Math.min(4, (String(n).split('.')[1] || '').length), style); };
 
+// The taxes on a line that says nothing else: all of them, or with GST rates side by side (groups) the first rate's.
+export const usualTaxes = (inv) => inv.taxes.filter((t) => t.rate > 0 && (!t.group || t.group === inv.taxes.find((x) => x.group).group));
+
 // Every sum on the invoice, in the smallest unit. One place, so the page, the
 // PDF and the spreadsheet can never disagree.
 export function totals(invoice) {
   const inv = invoice, c = currencyOf(inv.currency), d = c.decimals;
   const rateOf = (line) => {
-    if (line.tax === 'none' || inv.reverseCharge) return [];
-    if (line.tax === null || line.tax === undefined) return inv.taxes.filter((t) => t.rate > 0);
-    const one = inv.taxes.find((t) => t.id === line.tax);
-    return one && one.rate > 0 ? [one] : [];
+    if (line.tax === 'none' || inv.reverseCharge || inv.noGst) return [];
+    if (line.tax === null || line.tax === undefined) return usualTaxes(inv);
+    return inv.taxes.filter((t) => (t.id === line.tax || (t.group && t.group === line.tax)) && t.rate > 0);
   };
   const lines = inv.lines.map((line) => {
     // The price as typed, not rounded first: 1,000 kWh at 0.1432 is 143.20, not 140.
@@ -264,7 +278,7 @@ export function totals(invoice) {
   lines.forEach((l, i) => { const share = i === lines.length - 1 ? left : (lineSum ? roundHalf(overall * l.net / lineSum) : 0); l.share = share; left -= share; l.base = l.net - share; });
   const shipping = toMinor(inv.shipping, d);
   const byTax = new Map(inv.taxes.map((t) => [t.id, { id: t.id, name: t.name, rate: t.rate, base: 0, amount: 0 }]));
-  const parts = [...lines.map((l) => ({ base: l.base, taxes: l.taxes })), ...(shipping && inv.shippingTaxed && !inv.reverseCharge ? [{ base: shipping, taxes: inv.taxes.filter((t) => t.rate > 0) }] : [])];
+  const parts = [...lines.map((l) => ({ base: l.base, taxes: l.taxes })), ...(shipping && inv.shippingTaxed && !inv.reverseCharge && !inv.noGst ? [{ base: shipping, taxes: usualTaxes(inv) }] : [])];
   let included = 0;
   for (const part of parts) {
     if (!part.taxes.length) continue;
@@ -312,14 +326,14 @@ export function numberFor(numbers, kind = 'invoice') {
 }
 
 // ---------- Spreadsheets ----------
-export const LINE_COLUMNS = ['Description', 'Details', 'Quantity', 'Unit', 'Rate', 'Discount', 'Tax', 'Amount'];
+export const LINE_COLUMNS = ['Description', 'Details', 'Quantity', 'Unit', 'Rate', 'Discount', 'Tax', 'Amount', 'Code'];
 // The invoice as two sheets: what it says on top, and its lines.
 export function toSheets(invoice) {
   const inv = invoice, t = totals(inv), k = 10 ** t.decimals, money = (v) => v / k;
   const summary = [['Field', 'Value'], ['Type', kindOf(inv).name], ['Number', inv.number], ['Date', inv.date], ['Due', dueFor(inv)], ['PO number', inv.po], ['Currency', t.currency],
     ['From', inv.from.name], ['From address', inv.from.address], ['From tax ID', inv.from.taxId], ['To', inv.to.name], ['To address', inv.to.address], ['To tax ID', inv.to.taxId],
     ['Subtotal', money(t.subtotal)], ['Discount', money(t.discount)], ['Shipping', money(t.shipping)], ...t.taxes.map((x) => [x.name + ' ' + x.rate + '%', money(x.amount)]), ['Total', money(t.total)], ['Paid', money(t.paid)], ['Balance due', money(t.balance)], ['Notes', inv.notes]];
-  const lines = [LINE_COLUMNS, ...inv.lines.map((l, i) => [l.description, l.details, l.quantity, l.unit, l.rate, l.discount ? (l.discountType === 'amount' ? l.discount : l.discount + '%') : '', t.lines[i].taxes.map((x) => x.rate + '%').join(' + '), money(t.lines[i].net)])];
+  const lines = [LINE_COLUMNS, ...inv.lines.map((l, i) => [l.description, l.details, l.quantity, l.unit, l.rate, l.discount ? (l.discountType === 'amount' ? l.discount : l.discount + '%') : '', t.lines[i].taxes.map((x) => x.rate + '%').join(' + '), money(t.lines[i].net), l.code])];
   return { sheets: [{ name: 'Invoice', rows: summary }, { name: 'Lines', rows: lines }] };
 }
 
@@ -332,6 +346,7 @@ const HEADS = {
   discount: /^(discount|disc\.?|rabatt|remise|descuento)(\s*%)?$/i,
   tax: /^(tax|vat|gst|tax\s*%|vat\s*%|gst\s*%|tax\s*rate|mwst|tva|iva)$/i,
   amount: /^(amount|total|line\s*total|sum|net|betrag|montant|importe)$/i,
+  code: /^((hsn|sac)([\s/]*(sac|code))*|sku|(item|product)?\s*code|item no\.?)$/i,
 };
 // Lines out of a spreadsheet or CSV. The header row is found by its words, so
 // columns can come in any order and under everyday names; with no header the
@@ -355,7 +370,7 @@ export function linesFromRows(rows) {
     if (!description || total || (quantity === null && rate === null && amount === null)) { if (row.some(Boolean)) skipped++; continue; }
     const q = quantity ?? 1, price = rate ?? (amount !== null && q ? amount / q : 0);
     const disc = 'discount' in map ? row[map.discount] : '', tax = 'tax' in map ? parseNumber(row[map.tax]) : null;
-    lines.push({ ...emptyLine(), description, details: 'details' in map ? row[map.details] || '' : '', quantity: q, unit: 'unit' in map ? row[map.unit] || '' : '', rate: Math.round(price * 1e6) / 1e6,
+    lines.push({ ...emptyLine(), description, details: 'details' in map ? row[map.details] || '' : '', quantity: q, unit: 'unit' in map ? row[map.unit] || '' : '', code: 'code' in map ? row[map.code] || '' : '', rate: Math.round(price * 1e6) / 1e6,
       discount: Math.abs(parseNumber(disc) ?? 0), discountType: /%/.test(disc) || (parseNumber(disc) ?? 0) <= 100 && !/[.,]\d{2}$/.test(disc) ? 'percent' : 'amount', ...(tax !== null ? { taxRate: tax } : {}) });
   }
   return { lines, skipped, columns: map };
@@ -478,10 +493,12 @@ export function invoicesFromRows(rows, base, today = new Date()) {
     if (get('po')) inv.po = get('po');
     if (get('currency')) inv.currency = currencyOf(get('currency')).code;
     if (get('notes')) inv.notes = get('notes');
+    if (inv.land === 'IN') { const rates = [...new Set(lines.map((l) => l.taxRate).filter((x) => x > 0))]; if (rates.length) setGst(inv, rates, []); else settleGst(inv); }
     // A tax rate on a line picks the tax with that rate, or adds one.
     inv.lines = lines.map(({ taxRate, ...line }) => {
       if (taxRate === undefined) return line;
       if (!taxRate) return { ...line, tax: 'none' };
+      if (inv.taxes.some((t) => t.group === 'gst' + taxRate)) return { ...line, tax: 'gst' + taxRate };
       let tax = inv.taxes.find((t) => t.rate === taxRate);
       if (!tax) { if (inv.taxes.length === 1 && !inv.taxes[0].rate) { inv.taxes[0].rate = taxRate; tax = inv.taxes[0]; } else if (inv.taxes.length < 6) { tax = { id: 't' + (inv.taxes.length + 1) + taxRate, name: inv.taxes[0]?.name || 'Tax', rate: taxRate }; inv.taxes.push(tax); } }
       return { ...line, tax: tax ? tax.id : null };

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 
 const has = (words_, ...words) => { const text = words_.replace(/\s+/g, ' '); for (const w of words) assert.ok(text.includes(w), 'missing "' + w + '" in: ' + text.replace(/\s+/g, ' ').slice(0, 260)); };
-const SCREENS = ['home', 'invoices', 'bills', 'customers', 'reports', 'settings', 'read', 'scan', 'new/invoice', 'new/quote', 'work'];
+const SCREENS = ['home', 'invoices', 'bills', 'customers', 'reports', 'settings', 'read', 'scan', 'new/invoice', 'new/quote', 'work', 'notes'];
 
 export const journeys = [
   { name: 'First invoice, from an empty app to a PDF', run: async (t) => {
@@ -23,7 +23,7 @@ export const journeys = [
     await t.seed([{ to: 'Northlight Bakery', lines: [['Menu design', 6, 85]], from: { name: 'Rowan Studio' } }]);
     await t.lib(() => { const a = window.docodileInvoices, c = [...a.lib.clients.values()][0]; return a.lib.put('clients', { ...(c || { name: 'Northlight Bakery' }), address: '4 Mill Lane' }); });
     await t.go('new/invoice'); await t.type('to.name', 'Northlight Bakery');
-    assert.equal(await t.page.locator('[data-k="to.address"]').inputValue(), '4 Mill Lane');
+    has(await t.page.locator('[data-part="to"]').innerText(), '4 Mill Lane');
     assert.match(await t.page.locator('h1').innerText(), /INV-0002/);
     return 'address and next number filled in';
   } },
@@ -46,7 +46,7 @@ export const journeys = [
   } },
   { name: 'A late invoice is asked for, with a late fee', run: async (t) => {
     await t.seed([{ days: -60, to: 'Slow Payer Ltd', lines: [['Work', 1, 1000]], from: { name: 'Rowan' } }]); await t.go('home'); has(await t.text(), '1 overdue', '46 days late');
-    await t.tap('Ask for it'); const box = t.page.getByRole('textbox', { name: 'Message' }); has(await box.inputValue(), 'Slow Payer Ltd', '$1,000.00', '46 days');
+    await t.tap('Remind'); const box = t.page.getByRole('textbox', { name: 'Message' }); has(await box.inputValue(), 'Slow Payer Ltd', '$1,000.00', '46 days');
     await t.page.getByRole('radio', { name: 'Friendly' }).click(); await t.page.locator('dialog .input-num').fill('2'); has(await box.inputValue(), 'hope you are well', '$30.67', '$1,030.67');
   } },
   { name: 'Read a PDF bill, check it, keep it, see it in Reports', run: async (t) => {
@@ -92,8 +92,8 @@ export const journeys = [
   } },
   { name: 'Backup, delete everything, bring it back', run: async (t) => {
     await t.seed([{ to: 'Åsa' }, { to: 'Zoë', kind: 'quote' }, { to: '李雷', currency: 'JPY' }]); const all = () => t.lib(() => JSON.stringify([...window.docodileInvoices.lib.docs.values()].map((d) => [d.id, d.invoice.number, d.invoice.to.name, d.state]).sort())), before = await all();
-    await t.go('settings'); const f = await t.file(() => t.tap('Save a backup')); await t.tap('Delete everything'); await t.tap('Delete it all'); await t.page.waitForTimeout(400); assert.equal(await all(), '[]');
-    await t.go('settings'); const [c] = await Promise.all([t.page.waitForEvent('filechooser'), t.tap('Bring one back')]); await c.setFiles({ name: f.name, mimeType: 'application/json', buffer: f.bytes }); await t.page.waitForTimeout(600); assert.equal(await all(), before);
+    await t.setting('Backup'); const f = await t.file(() => t.tap('Save a backup')); await t.tap('Delete everything'); await t.tap('Delete it all'); await t.page.waitForTimeout(400); assert.equal(await all(), '[]');
+    await t.setting('Backup'); const [c] = await Promise.all([t.page.waitForEvent('filechooser'), t.tap('Bring one back')]); await c.setFiles({ name: f.name, mimeType: 'application/json', buffer: f.bytes }); await t.page.waitForTimeout(600); assert.equal(await all(), before);
     await t.page.reload(); await t.page.waitForTimeout(500); assert.equal(await all(), before);
   } },
   { name: '200 invoices from one sheet', limit: 90, run: async (t) => {
@@ -114,7 +114,7 @@ export const journeys = [
     const [id] = await t.seed([{ to: 'Stadt Köln', currency: 'EUR', from: { name: 'Rowan GmbH', email: 'a@example.com', phone: '+49 221 1', taxId: 'DE123456789' }, taxes: [{ id: 't1', name: 'USt', rate: 19 }] }]); await t.go('edit/' + id); await t.open('einvoice'); await t.tap('Make it an e-invoice too'); await t.page.waitForTimeout(600); has(await t.text(), 'needed');
   } },
   { name: 'Works with no internet after the first visit', with: { sw: true, allow: [/Failed to load resource|ERR_INTERNET|ERR_FAILED/] }, limit: 90, run: async (t) => {
-    await t.page.waitForFunction(() => navigator.serviceWorker.controller || navigator.serviceWorker.ready.then(() => true)); await t.page.waitForTimeout(800); await t.go('settings'); await t.page.getByRole('button', { name: /Get it all/ }).click(); await t.page.getByText('It all works without internet').waitFor({ timeout: 60000 });
+    await t.page.waitForFunction(() => navigator.serviceWorker.controller || navigator.serviceWorker.ready.then(() => true)); await t.page.waitForTimeout(800); await t.setting('Use it offline'); await t.page.getByRole('button', { name: /Get it all/ }).click(); await t.page.getByText('works without internet').waitFor({ timeout: 60000 });
     await t.ctx.setOffline(true); await t.page.reload(); await t.page.locator('.nav-tab').first().waitFor({ state: 'attached' }); await t.go('new/invoice'); await t.type('to.name', 'Offline Ltd'); await t.type('l.what', 'Boat trip'); await t.type('l.p', '75'); const f = await t.saveAs('PDF'); has(await t.words(f.bytes, 'pdf'), 'Offline Ltd', '75.00');
     const b = await t.bill({ number: 'OFF-1' }), pic = await t.photo(b.bytes); await t.read([{ name: 'p.jpg', type: 'image/jpeg', bytes: pic }], 60000); assert.equal(await t.lib(() => window.docodileInvoices.reads[0].fields.number), 'OFF-1');
     return 'made a PDF and read a photo, offline';
@@ -126,14 +126,14 @@ export const journeys = [
       const bad = await t.page.evaluate(() => {
         const out = []; if (document.documentElement.scrollWidth > innerWidth) out.push('wider than the screen by ' + (document.documentElement.scrollWidth - innerWidth));
         for (const n of document.querySelectorAll('button, a[href], input:not([type=file]):not([type=checkbox]), select, textarea, .tick')) {
-          if (n.closest('[hidden], details:not([open]) .fold-body') || n.matches('.skip, .paper-spot, .gone, .about a, .table a')) continue; const r0 = n.getBoundingClientRect(); if (!r0.width || getComputedStyle(n).visibility === 'hidden') continue;
+          if (n.closest('[hidden], details:not([open]) .fold-body') || n.matches('.skip, .paper-spot, .gone, .about a, .table a')) continue; const r0 = (n.closest('label') || n).getBoundingClientRect();   /* a field is pressed anywhere in its label */ if (!r0.width || getComputedStyle(n).visibility === 'hidden') continue;
           if (r0.height < 39.5) out.push('too small to tap (' + Math.round(r0.height) + '): ' + (n.textContent || n.getAttribute('aria-label') || n.dataset.k).trim().slice(0, 30));
         }
         return out;
       }); assert.deepEqual(bad, [], route + ': ' + bad.join('; ')); looked++;
     }
     // The fields must really be under the finger, not under the preview (that broke in the redesign preview once).
-    await t.go('edit/' + ids[0]); for (const k of ['l.what', 'to.name', 'l.p']) { const n = t.page.locator('[data-k^="' + k + '"]').first(); await n.scrollIntoViewIfNeeded(); await n.evaluate((x) => x.scrollIntoView({ block: 'center' })); assert.ok(await n.evaluate((x) => { const r = x.getBoundingClientRect(), at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return at === x; }), k + ' is covered'); }
+    await t.go('edit/' + ids[0]); await t.page.waitForFunction(() => !document.documentElement.dataset.way); await t.open('to'); for (const k of ['l.what', 'to.name', 'l.p']) { const n = t.page.locator('[data-k^="' + k + '"]').first(); await n.scrollIntoViewIfNeeded(); await n.evaluate((x) => x.scrollIntoView({ block: 'center' })); assert.ok(await n.evaluate((x) => { const r = x.getBoundingClientRect(), at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return at === x; }), k + ' is covered'); }
     await t.shot('fit-' + width); return looked + ' screens';
   } })),
 ];

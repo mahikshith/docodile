@@ -9,10 +9,13 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { join, normalize } from 'node:path';
 import { journeys } from './journeys.mjs';
+import { loginCases } from './login.mjs';
 import { nasties } from './nasties.mjs';
 import { fromDocodile } from './from-docodile.mjs';
 import { tutorial } from './tutorial.mjs';
 import { extras } from './extras.mjs';
+import { fresh } from './fresh.mjs';
+import { lands } from './lands.mjs';
 import { unzipSync, strFromU8 } from '../../../website/dist/vendor/fflate.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -29,7 +32,7 @@ async function serve(place) {
 // The app alone, and the whole site as it is published: Docodile at the top, this app at /invoices/.
 const { url } = await serve((path) => join(DIST, path)), { url: site } = await serve((path) => path.startsWith('/invoices/') ? join(DIST, path.slice(9)) : join(SITE, path));
 const browser = await chromium.launch();
-const only = process.argv.slice(2).filter((a) => !a.startsWith('-')).join(' ').toLowerCase(), cases = [...journeys, ...extras, ...fromDocodile, ...tutorial, ...nasties].filter((c) => only.split('|').some((w) => c.name.toLowerCase().includes(w)));
+const only = process.argv.slice(2).filter((a) => !a.startsWith('-')).join(' ').toLowerCase(), cases = [...journeys, ...extras, ...fresh, ...lands, ...fromDocodile, ...tutorial, ...nasties, ...loginCases].filter((c) => only.split('|').some((w) => c.name.toLowerCase().includes(w)));
 if (SHOTS) await mkdir(SHOTS, { recursive: true });
 
 // What each case gets: a fresh browser profile with the app open, and short ways to do what a person does.
@@ -52,7 +55,10 @@ async function make({ width = 390, height = 844, before = null, allow = [], sw =
     text: () => page.locator('#main').innerText(),
     tap: (name, root = page) => root.getByRole('button', { name, exact: typeof name === 'string' }).first().click(),
     file: async (act) => { const [d] = await Promise.all([page.waitForEvent('download', { timeout: 45000 }), act()]); const path = await d.path(); return { name: d.suggestedFilename(), bytes: await readFile(path) }; },
-    type: (k, value) => page.locator('[data-k^="' + k + '"]').first().fill(value),
+    // Opens the part a field sits in first, as a person would.
+    type: async (k, value) => { const field = page.locator('[data-k^="' + k + '"]').first(), shut = page.locator('details:not([open])').filter({ has: field }); if (await shut.count()) await shut.first().locator('summary').first().click(); await field.fill(value); },
+    // A row in Settings that opens in place.
+    setting: async (name) => { await t.go('settings'); const row = page.locator('.fold-row').filter({ has: page.locator('.fold-name', { hasText: name }) }); if (!await row.evaluate((n) => n.open)) await row.locator('summary').click(); },
     open: async (part) => { const d = page.locator('details[data-part="' + part + '"]'); if (!await d.evaluate((n) => n.open)) await d.locator('summary').click(); },
     // The words of a saved file: PDFs read back with the app's own reader, Word and Excel straight from their parts.
     words: async (bytes, kind) => {

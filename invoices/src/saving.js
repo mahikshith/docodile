@@ -1,13 +1,17 @@
 // "Save or send": one sheet with every way an invoice leaves the app, and a
 // short list of what looks wrong before it does. Nothing on that list stops you.
-import { el, icon, button, sheet, note, toast, tick } from './kit.js';
+import { el, icon, button, sheet, note, toast, tick, segments } from './kit.js';
+import { thumbnail, paper } from './paper.js';
 import * as libs from './libs.js';
 import { invoicePdf } from './invoice-pdf.js';
-import { totals, formatMoney, formatDate, dueFor, kindOf } from './invoice-model.js';
+import { totals, dueFor, kindOf, formatMoney } from './invoice-model.js';
 import { invoiceSheet, invoiceDoc } from './formats.js';
-import { fileNameFor, mailto } from './doc-bits.js';
-import { download, shareFile, canShare, blobOf } from './save.js';
-import { einvoiceXml, formatOf } from './einvoice.js';
+import { fileNameFor } from './doc-bits.js';
+import { emailPanel, messageIt, invoiceWords, emailFor } from './send.js';
+import { download, canShare, blobOf, phone, saved } from './save.js';
+import { einvoiceXml, formatOf, countryName } from './einvoice.js';
+import { landChecks, wantsPortal, portalWords } from './tax-rules.js';
+import { become } from './move.js';
 import { note as log } from './log.js';
 
 export function checksFor(app, doc) {
@@ -20,6 +24,8 @@ export function checksFor(app, doc) {
   if (due && due < inv.date) out.push('The due date is before its own date.');
   if (inv.lines.some((l) => l.description.trim()) && t.total === 0 && inv.kind !== 'delivery') out.push('The total is zero.');
   if (t.total < 0 && inv.kind !== 'credit') out.push('The total is below zero. For money back, use a credit note.');
+  out.push(...landChecks(inv, t));
+  if (inv.kind === 'invoice' && wantsPortal(inv.land)) out.push(portalWords(countryName(inv.land)));
   if (inv.kind === 'invoice' && !inv.payment.trim() && inv.pay.type === 'none') out.push('It doesn’t say how to pay you.');
   return out;
 }
@@ -35,11 +41,11 @@ export const FILES = {
     return { data: got.xml, name: fileNameFor(inv, 'xml') };
   },
 };
-export const NAMES = { pdf: ['pdf', 'PDF', 'To send or print'], word: ['word', 'Word', 'Every word can be changed'], excel: ['sheet', 'Excel', 'Sums stay live'], einvoice: ['check', 'E-invoice', 'For software and public offices'] };
+export const NAMES = { pdf: ['pdf', 'PDF'], word: ['word', 'Word'], excel: ['sheet', 'Excel'], einvoice: ['check', 'E-invoice'] };
 
 export function savePanel(app, { doc, invoice, checks, done }) {
   let mark = doc.state === 'draft';
-  const said = el('div', { role: 'status' }), t = totals(invoice), word = kindOf(invoice).name.toLowerCase();
+  const said = el('div', { role: 'status' });
   const run = (kind, act) => async () => {
     said.replaceChildren();
     try {
@@ -51,23 +57,38 @@ export function savePanel(app, { doc, invoice, checks, done }) {
       return true;
     } catch (error) { log('error', 'Saving as ' + kind + ' failed: ' + error.message); said.replaceChildren(note(navigator.onLine === false && /load/i.test(error.message) ? 'You are offline and that part isn’t on this device yet. Settings, “Use it offline” fetches it next time you are online.' : 'That didn’t work: ' + (error.message || 'unknown problem'), true)); }
   };
-  const save = (kind) => run(kind, (file) => { download(file.data, file.name); toast('Saved. Look in your downloads.'); });
+  const save = (kind) => run(kind, (file) => { download(file.data, file.name); saved(); });
   const kinds = ['pdf', 'word', 'excel', ...(invoice.einvoice ? ['einvoice'] : [])];
-  const tile = (kind) => { const [ic, name, words] = NAMES[kind], b = el('button', { type: 'button', class: 'save-tile' + (kind === 'pdf' ? ' save-main' : '') }, icon(ic), el('span', { class: 'menu-words' }, el('strong', {}, name), el('small', {}, words)), icon('save', 'save-go')); b.addEventListener('click', async () => { if (b.getAttribute('aria-busy') === 'true') return; b.setAttribute('aria-busy', 'true'); await save(kind)(); b.removeAttribute('aria-busy'); }); return b; };
-  const mail = run('pdf', async (file) => {
-    const due = dueFor(invoice), amount = formatMoney(t.paid ? t.balance : t.total, invoice.currency, invoice.settings.numbers), me = invoice.from.name.trim();
-    const body = 'Hello' + (invoice.to.name.trim() ? ' ' + invoice.to.name.trim() : '') + ',\n\nPlease find attached ' + word + ' ' + invoice.number + (invoice.kind === 'delivery' ? '' : ' for ' + amount) + (due && !['receipt', 'credit', 'delivery'].includes(invoice.kind) ? (['quote', 'estimate'].includes(invoice.kind) ? ', good until ' : ', due ') + formatDate(due, invoice.settings.dates) : '') + '.\n\nThank you' + (me ? ',\n' + me : '');
-    const subject = kindOf(invoice).name + ' ' + invoice.number + (me ? ' from ' + me : '');
-    download(file.data, file.name);
-    location.href = mailto(invoice.to.email, subject, body);
-    toast('The PDF is in your downloads and the message is written. Attach the PDF to it.');
-  });
+  const words = invoiceWords(invoice), known = emailFor(app.lib, invoice.to);
+  let left = false;
+  const email = () => { if (left) return; left = true; close(); emailPanel(app, { words: { to: known, ...words }, make: () => FILES.pdf(invoice), sent: async (to) => { if (doc.id) await app.lib.rememberFrom({ ...invoice, to: { ...invoice.to, email: known || to } }); await done(mark); } }); };
+  const way = (ic, name, act, main) => { const b = el('button', { type: 'button', class: 'save-tile' + (main ? ' save-main' : '') }, icon(ic), el('span', { class: 'menu-words' }, el('strong', {}, name))); b.addEventListener('click', async () => { if (b.getAttribute('aria-busy') === 'true') return; b.setAttribute('aria-busy', 'true'); await act(); b.removeAttribute('aria-busy'); }); return b; };
+  // The page as it will arrive, small. A tap shows it full size.
+  const shot = el('img', { alt: '' }), t = totals(invoice);
+  thumbnail(invoice).then((src) => { shot.src = src; shot.classList.add('thumb-on'); }).catch(() => {});
+  const frame = el('span', { class: 'shown-page' }, shot);
+  const seen = el('button', { type: 'button', class: 'shown', 'aria-label': 'See the page', onclick: () => seePage(invoice, frame) }, frame, el('span', { class: 'shown-words' }, el('strong', {}, (kindOf(invoice).name + ' ' + invoice.number).trim()), el('span', {}, invoice.to.name.trim() || 'No customer yet'), invoice.kind === 'delivery' ? null : el('span', { class: 'soft' }, formatMoney(t.paid ? t.balance : t.total, t.currency, invoice.settings.numbers))), el('span', { class: 'shown-see' }, icon('eye')));
   const { close } = sheet('Save or send', [
+    seen,
     checks.length ? el('div', { class: 'checks' }, el('strong', {}, 'Before you send it'), el('ul', {}, checks.map((c) => el('li', {}, c)))) : null,
-    el('div', { class: 'save-tiles' }, kinds.map(tile)),
-    el('div', { class: 'row' }, canShare() ? button('Share the PDF', run('pdf', (file) => shareFile(file.data, file.name, { title: kindOf(invoice).name + ' ' + invoice.number })), { ic: 'share' }) : null, button('Email it', mail, { ic: 'mail' }), button('Print', run('pdf', (file) => printPdf(blobOf(file.data, file.name))), { ic: 'pdf' })),
+    el('div', { class: 'save-tiles' }, way('mail', 'Email it', email, true), way('share', canShare() ? 'Message it' : 'WhatsApp', run('pdf', (file) => messageIt(file, words, canShare())))),
+        el('div', { class: 'save-tiles save-files' }, kinds.map((kind) => way(NAMES[kind][0], NAMES[kind][1], save(kind))), phone() ? null : way('print', 'Print', run('pdf', (file) => printPdf(blobOf(file.data, file.name))))),
     doc.state === 'draft' ? tick('Mark it as sent', mark, (v) => { mark = v; }) : null, said]);
 }
+// The finished page, as large as the screen gives, or the Excel file as a table. The small page grows into it and goes back.
+async function seePage(invoice, small) {
+  const src = small.querySelector('img').src, first = src ? el('img', { src, alt: '' }) : null;
+  await first?.decode().catch(() => {});
+  const page = paper({ get: () => invoice, first }), box = el('div', {}, page.node), pair = [[() => small, 'page']], big = [[() => page.node.isConnected ? page.node.firstElementChild : null, 'page']];
+  const show = async (as) => {
+    if (as === 'pdf') { box.replaceChildren(page.node); page.draw(); return; }
+    box.replaceChildren(sheetTable(invoiceSheet(invoice).sheets[0].rows));
+  };
+  become(() => sheet('How it looks', [segments([['pdf', 'PDF', 'pdf'], ['excel', 'Excel', 'sheet']], 'pdf', show, { label: 'Show as' }), box], { wide: true, still: true, leave: (shut) => become(shut, big, pair), onClose: page.stop }), pair, big);
+  page.draw();
+}
+// Rows for an Excel file, drawn as a table.
+export const sheetTable = (rows, most = 60) => el('div', { class: 'sheet-look', tabindex: 0 }, el('table', {}, rows.slice(0, most).map((row) => el('tr', {}, row.slice(0, 30).map((c) => { const cell = c && typeof c === 'object' ? c : { v: c }; return el(cell.style === 'head' ? 'th' : 'td', { class: [cell.style === 'total' ? 'is-total' : '', ['money', 'number', 'percent'].includes(cell.kind) ? 'is-num' : ''].join(' ') }, cell.v === null || cell.v === undefined ? '' : cell.kind === 'money' && typeof cell.v === 'number' ? cell.v.toFixed(2) : String(cell.v)); })))));
 // The browser's own print window, on the PDF itself, so paper and screen are the same page.
 export function printPdf(blob) {
   const url = URL.createObjectURL(blob), tab = window.open(url, '_blank');

@@ -4,7 +4,8 @@
 // (TEMPLATES) sets the starting layout; settings.layout changes any part of it.
 import { fitsStandard } from './win-ansi.js';
 import { fontTracker } from './font-trim.js';
-import { LABELS, totals, formatMoney, formatDate, formatQuantity, formatNumber, formatRate, labelOf, titleOf, termText, templateOf, dueFor, currencyOf, payString, payUrl, cleanLayout } from './invoice-model.js';
+import { landRemark } from './tax-rules.js';
+import { LABELS, taxIdLine, lawFacts, totals, formatMoney, formatDate, formatQuantity, formatNumber, formatRate, labelOf, titleOf, termText, templateOf, dueFor, currencyOf, payString, payUrl, cleanLayout } from './invoice-model.js';
 import { pageWord } from './invoice-words.js';
 import { drawSwissSlip, SLIP_HEIGHT } from './swiss-slip.js';
 
@@ -49,8 +50,10 @@ export async function invoicePdf(invoice, libs, options = {}) {
   // A font that travels inside the file is cut down to the letters the invoice uses (font-trim.js), so the file stays small.
   const tracker = fontTracker();
   const embed = async (file) => { if (!kit) { pdf.registerFontkit(await libs.fontkit()); kit = true; } return pdf.embedFont(await libs.fontBytes(file), { subset: false, features: { liga: false, clig: false, dlig: false, calt: false } }); };
+  // The plain fonts have no ₹ or ₺: the nearest one that does is used, unless a letter would be missing there.
+  const near = { sans: 'roboto', serif: 'notoserif' }[face], drawn = /[₹₺]/.test(currencyOf(inv.currency).sign) && near && /^[\s\u0020-\u017f\u0218-\u021b\u0370-\u03cf\u0400-\u04ff\u1ea0-\u1ef9\u2010-\u203a₹₺€]*$/.test(words.join('') + printed) ? near : face;
   const F = {};
-  for (const [k, n] of [['r', 0], ['b', 1], ['i', 2]]) F[k] = standard ? await pdf.embedFont(STD[face][n]) : await embed(FILES[face][n]);
+  for (const [k, n] of [['r', 0], ['b', 1], ['i', 2]]) F[k] = standard ? await pdf.embedFont(STD[face][n]) : await embed(FILES[drawn][n]);
   const known = standard ? null : new Set(F.r.getCharacterSet());
   const has = (ch) => ch === '\n' || (known ? known.has(ch.codePointAt(0)) : fitsStandard(ch));
   const clean = (text) => Array.from(String(text ?? '').replace(/[\t\r]/g, ' ').replace(/\u00a0/g, has('\u00a0') ? '\u00a0' : ' ')).filter(has).join('');
@@ -108,13 +111,14 @@ export async function invoicePdf(invoice, libs, options = {}) {
   // ---------- Top ----------
   const title = clean(titleOf(inv).toUpperCase()), titleSize = fit(title, tpl.id === 'bold' ? 34 : tpl.id === 'minimal' || tpl.id === 'compact' ? 20 : 26, room * 0.62, F.b);
   const logo = await picture(inv.logo), due = dueFor(inv), term = termText(inv);
-  const meta = [[L('number'), inv.number], [L('date'), day(inv.date)], ...(due && !['receipt', 'credit', 'delivery'].includes(inv.kind) ? [[L('due'), day(due)]] : []), ...(inv.po ? [[L('po'), inv.po]] : []), ...(term && inv.kind === 'invoice' ? [[L('terms'), term]] : []), ...(inv.extra || []).filter((x) => x.name.trim() && x.value.trim()).map((x) => [clean(x.name), x.value])].filter(([, v]) => v);
+  const meta = [[L('number'), inv.number], [L('date'), day(inv.date)], ...(due && !['receipt', 'credit', 'delivery'].includes(inv.kind) ? [[L('due'), day(due)]] : []), ...lawFacts(inv, day).filter(([k]) => k !== 'IRN' && k !== 'Ack. no.'), ...(inv.po ? [[L('po'), inv.po]] : []), ...(term && inv.kind === 'invoice' ? [[L('terms'), term]] : []), ...(inv.extra || []).filter((x) => x.name.trim() && x.value.trim()).map((x) => [clean(x.name), x.value])].filter(([, v]) => v);
   // Who it is from or for: a small heading, the name, then the details.
+  const seller = { ...inv.from, side: 'from' }, buyer = { ...inv.to, side: 'to' };
   const party = (head, p, x, top, max, { headColor = grey, nameColor = ink, color = soft } = {}) => {
     let at = top;
     if (head) { draw(head.toUpperCase(), x, at, { size: base - 2, color: headColor, font: F.b }); at -= base * 1.5; }
     if (p.name) at -= block(p.name, x, at, { font: F.b, size: base + 1.5, max, color: nameColor });
-    for (const part of [p.address, p.email, p.phone, p.website, p.taxId ? (/[a-z]/i.test(p.taxId.split(/\s/)[0]) && /\s/.test(p.taxId) ? '' : L('taxId') + ': ') + p.taxId : '']) if (part) at -= block(part, x, at, { max, color });
+    for (const part of [p.address, p.email, p.phone, p.website, p.taxId ? clean(taxIdLine(inv, p.side)) : '']) if (part) at -= block(part, x, at, { max, color });
     return at;
   };
   const drawLogo = (x, top, maxW, maxH, align = 'left') => { const k = Math.min(maxW / logo.width, maxH / logo.height, 1), lw = logo.width * k, lh = logo.height * k; page.drawImage(logo, { x: align === 'right' ? x - lw : align === 'center' ? x - lw / 2 : x, y: top - lh, width: lw, height: lh }); return lh; };
@@ -125,8 +129,8 @@ export async function invoicePdf(invoice, libs, options = {}) {
     const x = 22, max = strip - 40, faint = lightness(accentHex) > 0.42 ? rgb(0.25, 0.27, 0.31) : rgb(...tint(accentHex, 0.28)), on = { headColor: faint, nameColor: onAccent, color: onAccent };
     let at = H - Math.min(M, 44);
     if (logo) at -= drawLogo(x, at, Math.min(max, logoW), logoH) + 16;
-    let from = at; at = party(logo ? L('from') : '', inv.from, x, at, max, on); area('from', x - 8, from + 8, max + 16, at); at -= 18;
-    from = at; at = party(L('to'), inv.to, x, at, max, on); area('to', x - 8, from + 6, max + 16, at); at -= 18;
+    let from = at; at = party(logo ? L('from') : '', seller, x, at, max, on); area('from', x - 8, from + 8, max + 16, at); at -= 18;
+    from = at; at = party(L('to'), buyer, x, at, max, on); area('to', x - 8, from + 6, max + 16, at); at -= 18;
     if (inv.shipTo.trim()) at = party(L('shipTo'), { name: '', address: inv.shipTo }, x, at, max, on) - 18;
     from = at;
     for (const [key, value] of meta) { draw(key.toUpperCase(), x, at, { size: base - 2, color: faint, font: F.b }); at -= base * 1.35; at -= block(value, x, at, { max, color: onAccent, font: F.b }) + 5; }
@@ -172,10 +176,10 @@ export async function invoicePdf(invoice, libs, options = {}) {
     }
     area('details', metaX, metaTop + 4, metaW, rightTop);
     // From, then who it is for.
-    const colW = (room - 24) / 2, you = tpl.id === 'elegant' || (band && !logo) ? { ...inv.from, name: '' } : inv.from;
+    const colW = (room - 24) / 2, you = tpl.id === 'elegant' || (band && !logo) ? { ...seller, name: '' } : seller;
     const side2 = lay.parties === 'side' || lay.parties === 'swap';
     if (side2) {
-      const top = Math.min(leftTop, rightTop) - 14, first = lay.parties === 'swap' ? ['to', inv.to] : ['from', you], second = lay.parties === 'swap' ? ['from', you] : ['to', inv.to];
+      const top = Math.min(leftTop, rightTop) - 14, first = lay.parties === 'swap' ? ['to', buyer] : ['from', you], second = lay.parties === 'swap' ? ['from', you] : ['to', buyer];
       const a = party(L(first[0]), first[1], X0, top, colW), b = party(L(second[0]), second[1], X0 + colW + 24, top, colW);
       area(first[0], X0 - 4, top + 5, colW, a); area(second[0], X0 + colW + 20, top + 5, colW, b);
       y = Math.min(a, b);
@@ -185,7 +189,7 @@ export async function invoicePdf(invoice, libs, options = {}) {
       const fromEnd = party(L('from'), you, X0, leftTop, colW - 40);
       area('from', X0 - 4, leftTop + 5, colW - 36, fromEnd);
       y = Math.min(fromEnd, rightTop) - 14;
-      const toTop = y, toEnd = party(L('to'), inv.to, X0, y, colW);
+      const toTop = y, toEnd = party(L('to'), buyer, X0, y, colW);
       area('to', X0 - 4, toTop + 5, colW, toEnd);
       const shipEnd = inv.shipTo.trim() ? party(L('shipTo'), { name: '', address: inv.shipTo }, X0 + colW + 24, y, colW) : y;
       y = Math.min(toEnd, shipEnd) - 18;
@@ -204,20 +208,22 @@ export async function invoicePdf(invoice, libs, options = {}) {
   }
 
   // The words under (or over) the lines, and how much room they take.
-  const noteList = [[L('notes'), inv.notes, 'words'], [L('payment'), inv.payment, 'pay'], [L('termsText'), inv.termsText, 'words'], ...(inv.reverseCharge ? [['', L('reverse'), 'money']] : []), ...(inv.taxMode === 'inclusive' && t.tax ? [['', L('inclusive'), 'money']] : [])].filter(([, v]) => String(v).trim());
+  const words3 = { notes: [L('notes'), inv.notes, 'words'], payment: [L('payment'), inv.payment, 'pay'], terms: [L('termsText'), inv.termsText, 'words'] };
+  // What the tax law wants said goes right after the last of the three.
+  const remarks = [...(inv.reverseCharge ? [['', L('reverse'), 'money']] : []), ...(landRemark(inv) ? [['', landRemark(inv), 'money']] : []), ...(inv.taxMode === 'inclusive' && t.tax ? [['', L('inclusive'), 'money']] : [])];
   const bottom = M + 30;
   if (lay.notes === 'above' && inv.notes.trim()) {
     const lines = wrap(inv.notes, base, room), h = lines.length * base * 1.35;
     if (y - h < bottom) newPage();
     const top = y; y -= block(inv.notes, X0, y, { max: room, color: soft }) + 14; area('words', X0, top + 4, room, y + 10);
-    noteList.splice(noteList.findIndex(([, v]) => v === inv.notes), 1);
+    delete words3.notes;
   }
 
   // ---------- Lines ----------
-  const s = inv.settings, anyDisc = s.showLineDiscount && inv.lines.some((l) => l.discount > 0), anyTax = s.showLineTax && t.taxes.length > 0, anyUnit = s.showUnit && inv.lines.some((l) => l.unit);
+  const s = inv.settings, anyDisc = s.showLineDiscount && inv.lines.some((l) => l.discount > 0), anyTax = s.showLineTax && t.taxes.length > 0, anyUnit = s.showUnit && inv.lines.some((l) => l.unit), anyCode = s.showCode && inv.lines.some((l) => l.code);
   const amounts = [...t.lines.map((l) => l.net), ...inv.lines.map((l) => l)].map((v) => width(clean(typeof v === 'number' ? money(v) : formatRate(v.rate, inv.currency, s.numbers)), base)), amountW = Math.max(80, Math.min(130, Math.max(0, ...amounts) + 14)), rateW = Math.max(72, Math.min(120, Math.max(0, ...amounts.slice(t.lines.length)) + 14));
-  const sizes = { qty: 46, unit: 44, rate: rateW, discount: 54, tax: 44, amount: amountW }, shown = { item: true, qty: !lay.hide.includes('qty'), unit: anyUnit, rate: !lay.hide.includes('rate'), discount: anyDisc, tax: anyTax, amount: !lay.hide.includes('amount') };
-  const grow = base > 9.5 ? base / 9.5 : 1, cols = lay.columns.filter((k) => shown[k]).map((key) => ({ key, w: key === 'item' ? 0 : sizes[key] * grow, align: key === 'item' || key === 'unit' ? 'left' : 'right' }));
+  const sizes = { code: 56, qty: 46, unit: 44, rate: rateW, discount: 54, tax: 44, amount: amountW }, shown = { item: true, code: anyCode, qty: !lay.hide.includes('qty'), unit: anyUnit, rate: !lay.hide.includes('rate'), discount: anyDisc, tax: anyTax, amount: !lay.hide.includes('amount') };
+  const grow = base > 9.5 ? base / 9.5 : 1, cols = lay.columns.filter((k) => shown[k]).map((key) => ({ key, w: key === 'item' ? 0 : sizes[key] * grow, align: key === 'item' || key === 'unit' || key === 'code' ? 'left' : 'right' }));
   const pad = 6, item = cols.find((c) => c.key === 'item');
   item.w = room - cols.reduce((n, c) => n + c.w, 0);
   // With many wide columns on a narrow page the description keeps a readable width and the others give way.
@@ -243,7 +249,7 @@ export async function invoicePdf(invoice, libs, options = {}) {
     const ty = y - base * 0.55;
     main.forEach((l, k) => draw(l, item.x + pad, ty - k * base * 1.35));
     more.forEach((l, k) => draw(l, item.x + pad, ty - main.length * base * 1.35 - k * (base - 1.2) * 1.35, { size: base - 1.2, color: grey }));
-    const cell = { qty: formatQuantity(line.quantity, s.numbers), unit: line.unit, rate: formatRate(line.rate, inv.currency, s.numbers), discount: line.discount > 0 ? (line.discountType === 'amount' ? money(sums.discount) : formatQuantity(line.discount, s.numbers) + '%') : '', tax: sums.taxes.length ? sums.taxes.map((x) => formatQuantity(x.rate, s.numbers) + '%').join('+') : '–', amount: money(sums.net) };
+    const cell = { code: line.code, qty: formatQuantity(line.quantity, s.numbers), unit: line.unit, rate: formatRate(line.rate, inv.currency, s.numbers), discount: line.discount > 0 ? (line.discountType === 'amount' ? money(sums.discount) : formatQuantity(line.discount, s.numbers) + '%') : '', tax: sums.taxes.length ? sums.taxes.map((x) => formatQuantity(x.rate, s.numbers) + '%').join('+') : '–', amount: money(sums.net) };
     for (const c of cols) if (c !== item) draw(cell[c.key], c.x + pad, ty, { align: c.align, w: c.w - 2 * pad, size: fit(cell[c.key], base, c.w - 2 * pad, F.r) });
     y -= rowH;
     if (lay.table === 'lines') rule(X0, X1, y, pale, 0.5);
@@ -292,22 +298,41 @@ export async function invoicePdf(invoice, libs, options = {}) {
 
   // ---------- Words under the lines ----------
   const below = lay.notes === 'below' || strip > 0;
-  let ny = below ? sumsEnd - 14 : sumsTop;
-  const noteW = below ? room : sumX - X0 - 24;
-  for (const [head, text, part] of noteList) {
+  let ny = below ? sumsEnd - 14 : sumsTop, noteW = below ? room : sumX - X0 - 24, after = false;
+  const writeNote = ([head, text, part]) => {
+    if (!String(text).trim()) return;
+    space();
     const lines = wrap(text, base, noteW), h = (head ? base * 1.5 : 0) + lines.length * base * 1.35 + 10;
     if (ny - h < bottom) { newPage(); ny = y; }
     const top = ny;
     if (head) { draw(head.toUpperCase(), X0, ny, { size: base - 2, color: grey, font: F.b }); ny -= base * 1.5; }
     ny -= block(text, X0, ny, { max: noteW, color: soft }) + 10;
     area(part, X0 - 4, top + 5, noteW, ny + 4);
-  }
+  };
+  // Signature and photos use the whole width, so they start below both the words and the sums; what comes after them does too.
+  const goBelow = () => { after = false; y = Math.min(ny, page === sumsPage ? sumsEnd : ny); }, goOn = () => { ny = y; noteW = room; after = true; }, space = () => { if (after) ny -= 14; after = false; };
   // A code the customer's banking app can scan: the account, the amount and the invoice number are in it.
   const paying = payString(inv), swiss = inv.pay.type === 'swiss' && paying.text && libs.qr ? paying : null, code = swiss ? '' : paying.text, url = inv.pay.type === 'link' ? payUrl(inv) : '';
-  if (code && libs.qr) {
+  // The government's signed code (India), as large as its many squares need.
+  const drawGov = async () => {
+    if (!inv.gov?.qr || !libs.qr) return;
+    const qr = (await libs.qr())(0, 'L'); qr.addData(inv.gov.qr); qr.make();
+    const n = qr.getModuleCount(), side = Math.max(110, n * 1.15), cell = side / n;
+    space();
+    if (ny - side - 16 < bottom) { newPage(); ny = y; }
+    page.drawRectangle({ x: X0, y: ny - side - 8, width: side + 8, height: side + 8, color: white });
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) page.drawRectangle({ x: X0 + 4 + c * cell, y: ny - 4 - (r + 1) * cell, width: cell + 0.05, height: cell + 0.05, color: rgb(0, 0, 0) });
+    const tx = X0 + side + 20, tw = noteW - side - 24; let ty = ny - 8;
+    for (const [k, v] of [['IRN', inv.gov.irn], ['Ack. no.', inv.gov.ack]]) if (v) { draw(k, tx, ty, { size: base - 2, color: grey, font: F.b }); ty -= base * 1.35; ty -= block(v, tx, ty, { max: tw, size: base - 1 }) + 6; }
+    area('money', X0 - 4, ny + 4, room, ny - side - 10);
+    ny -= side + 20;
+  };
+  const drawCode = async () => {
+    if (!code || !libs.qr) return;
     try {
       const qr = (await libs.qr())(0, 'M'); qr.addData(code); qr.make();
       const n = qr.getModuleCount(), side = 86, cell = side / n;
+      space();
       if (ny - side - 16 < bottom) { newPage(); ny = y; }
       page.drawRectangle({ x: X0, y: ny - side - 8, width: side + 8, height: side + 8, color: white });
       for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) page.drawRectangle({ x: X0 + 4 + c * cell, y: ny - 4 - (r + 1) * cell, width: cell + 0.05, height: cell + 0.05, color: rgb(0, 0, 0) });
@@ -317,22 +342,25 @@ export async function invoicePdf(invoice, libs, options = {}) {
       area('pay', X0 - 4, ny + 4, side + 170, ny - side - 10);
       ny -= side + 20;
     } catch { /* too long for a code: the bank details are still printed */ }
-  }
-  y = Math.min(ny, page === sumsPage ? sumsEnd : ny);
+  };
   // A signature picture sits on the line, above the word Signature.
   const sign = await picture(inv.signatureImage);
-  if (s.signature || sign) {
+  const drawSignature = () => {
+    if (!s.signature && !sign) return;
+    goBelow();
     const k = sign ? Math.min(170 / sign.width, 50 / sign.height, 1) : 0, sh = sign ? sign.height * k : 0, need2 = 60 + sh;
     if (y - need2 < bottom) { newPage(); y = H - M; }
     const sx = X1 - 180, lineY = y - 46 - Math.max(0, sh - 36);
     if (sign) page.drawImage(sign, { x: sx + 4, y: lineY + 2, width: sign.width * k, height: sh });
     rule(sx, X1, lineY, grey, 0.75); draw(word('signature'), sx, lineY - 4, { size: base - 1.5, color: grey });
     area('words', sx, y, 180, lineY - 14);
-    y = lineY - 14;
-  }
+    y = lineY - 14; goOn();
+  };
   // Photos of the job, two to a row, each with its words under it.
   const photos = (await Promise.all((inv.photos || []).map(async (p) => ({ image: await picture(p), words: p.caption.trim() })))).filter((p) => p.image);
-  if (photos.length) {
+  const drawPhotos = () => {
+    if (!photos.length) return;
+    goBelow();
     const gap = 16, colW = (room - gap) / 2, maxH = 210, size = base - 1;
     const measured = photos.map((p) => { const k = Math.min(colW / p.image.width, maxH / p.image.height), lines = p.words ? wrap(p.words, size, colW) : []; return { ...p, lines, w: p.image.width * k, h: p.image.height * k }; }), rowsOf = [];
     for (let i = 0; i < measured.length; i += 2) rowsOf.push(measured.slice(i, i + 2));
@@ -346,15 +374,23 @@ export async function invoicePdf(invoice, libs, options = {}) {
       row.forEach((p, i) => { const x = X0 + i * (colW + gap); page.drawImage(p.image, { x, y: y - p.h, width: p.w, height: p.h }); p.lines.forEach((l, n) => draw(l, x, y - p.h - 6 - n * size * 1.35, { size, color: soft })); });
       y -= tall(row);
     }
-    area('photos', X0 - 4, top + 4, room + 8, y);
+    area('photos', X0 - 4, top + 4, room + 8, y); goOn();
+  };
+  const lastWords = Math.max(...['notes', 'payment', 'terms'].map((k) => lay.order.indexOf(k)));
+  await drawGov();
+  for (const [i, key] of lay.order.entries()) {
+    if (words3[key]) writeNote(words3[key]);
+    if (i === lastWords) remarks.forEach(writeNote);
+    if (key === 'code') await drawCode(); else if (key === 'signature') drawSignature(); else if (key === 'photos') drawPhotos();
   }
+  goBelow();
   // The Swiss payment slip fills the foot of an A4 page. It goes on the last one when that is A4, white and has room, else on a page of its own.
   let slip = null;
   if (swiss) {
     const [aw, ah] = SIZES.A4, tight = y < SLIP_HEIGHT + 44;
     if (W !== aw || strip || lay.paper === 'tint' || tight) { page = pdf.addPage([aw, ah]); pages.push(page); }
     slip = page;
-    const own = face === 'sans' ? [F.r, F.b] : standard ? [await pdf.embedFont(STD.sans[0]), await pdf.embedFont(STD.sans[1])] : [await embed(FILES.sans[0]), await embed(FILES.sans[1])], letters = standard ? null : new Set(own[0].getCharacterSet());
+    const own = face === 'sans' && drawn === face ? [F.r, F.b] : standard ? [await pdf.embedFont(STD.sans[0]), await pdf.embedFont(STD.sans[1])] : [await embed(FILES.sans[0]), await embed(FILES.sans[1])], letters = standard ? null : new Set(own[0].getCharacterSet());
     const printable = (v) => typeof v === 'string' ? Array.from(v).filter((c) => letters ? letters.has(c.codePointAt(0)) : fitsStandard(c)).join('') : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, printable(x)])) : v;
     drawSwissSlip(page, { text: swiss.text, bill: printable(swiss.bill), language: lang }, { rgb, qr: await libs.qr(), regular: own[0], bold: own[1], use: (font, text) => { if (!standard) tracker.use(font, text); } });
     areas.push({ part: 'pay', page: pages.length, x: 0, y: 1 - SLIP_HEIGHT / ah, w: 1, h: SLIP_HEIGHT / ah });

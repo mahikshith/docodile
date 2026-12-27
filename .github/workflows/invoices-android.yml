@@ -1,0 +1,50 @@
+name: Docodile Invoices, Android app
+
+# Builds a test copy of the phone app (app-debug.apk). Download it from the run's
+# "Artifacts" section and open it on an Android phone. The Play Store copy needs a
+# signing key and comes later.
+on:
+  push:
+    branches: [main]
+    paths: ['invoices/**', 'website/dist/**', '.github/workflows/invoices-android.yml']
+  pull_request:
+    paths: ['invoices/**', '.github/workflows/invoices-android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Pack the web app
+        working-directory: invoices/phone
+        run: |
+          npm ci --no-audit --no-fund
+          npm run sync
+      # Google login only works for a key Google knows. Without the secret every build gets a new key.
+      # How to make it: docs/google-login.md
+      - name: Use the owner's test key
+        env:
+          TEST_KEY: ${{ secrets.INVOICES_TEST_KEY }}
+        run: |
+          if [ -n "$TEST_KEY" ]; then mkdir -p ~/.android && printf '%s' "$TEST_KEY" | base64 -d > ~/.android/debug.keystore; else echo "No INVOICES_TEST_KEY: this copy gets a key of its own." >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Build the test copy
+        working-directory: invoices/phone/android
+        run: ./gradlew --no-daemon assembleDebug
+      - name: Show the key's SHA-1
+        run: keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep 'SHA1:' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docodile-invoices-test-app
+          path: invoices/phone/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

@@ -5,8 +5,10 @@
 import { normalize, totals, dueFor, kindOf, isoDate, addDays, currencyOf, numberFor, nextNumber } from './invoice-model.js';
 import { cleanRepeats } from './invoice-plan.js';
 import { cleanEntry } from './work-log.js';
+import { cleanOthers } from './own-fields.js';
+import { cleanNote } from './note-book.js';
 
-export const DB_NAME = 'docodile-invoices', STORES = ['docs', 'bills', 'clients', 'items', 'designs', 'entries', 'meta'];
+export const DB_NAME = 'docodile-invoices', STORES = ['docs', 'bills', 'clients', 'items', 'designs', 'entries', 'notes', 'meta'];
 let seed = 0;
 export const makeId = (prefix = 'd') => prefix + Date.now().toString(36) + (seed++).toString(36) + Math.random().toString(36).slice(2, 6);
 const copy = (v) => typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v));
@@ -23,7 +25,7 @@ export function browserStore(idb = globalThis.indexedDB) {
   const ask = (request) => new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
   return new Promise((resolve, reject) => {
     if (!idb) { reject(new Error('no database')); return; }
-    const open = idb.open(DB_NAME, 2);
+    const open = idb.open(DB_NAME, 3);
     open.onupgradeneeded = () => { for (const s of STORES) if (!open.result.objectStoreNames.contains(s)) open.result.createObjectStore(s, { keyPath: 'id' }); };
     open.onerror = () => reject(open.error); open.onblocked = () => reject(new Error('blocked'));
     open.onsuccess = () => {
@@ -43,17 +45,17 @@ export function cleanDoc(raw, today = new Date()) {
   return { id: str(raw.id, 60) || makeId(), invoice: normalize(raw.invoice, today), state: STATES.includes(raw.state) ? raw.state : 'draft', sent: isIso(raw.sent) ? raw.sent : '', made: Number(raw.made) || Date.now(), changed: Number(raw.changed) || Date.now(), from: str(raw.from, 60), next: str(raw.next, 60), ...(raw.untouched ? { untouched: true } : {}) };
 }
 export const cleanClient = (c) => c && str(c.name).trim() ? { id: str(c.id, 60) || makeId('c'), name: str(c.name), address: str(c.address), email: str(c.email), phone: str(c.phone), taxId: str(c.taxId), note: str(c.note) } : null;
-export const cleanItem = (i) => i && str(i.description).trim() && Number.isFinite(Number(i.rate)) ? { id: str(i.id, 60) || makeId('i'), description: str(i.description), details: str(i.details), rate: Number(i.rate), unit: str(i.unit, 20) } : null;
+export const cleanItem = (i) => i && str(i.description).trim() && Number.isFinite(Number(i.rate)) ? { id: str(i.id, 60) || makeId('i'), description: str(i.description), details: str(i.details), rate: Number(i.rate), unit: str(i.unit, 20), code: str(i.code, 40) } : null;
 export function cleanBill(b) {
   if (!b || typeof b !== 'object' || !b.fields || typeof b.fields !== 'object') return null;
   const money = (v) => v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v), f = b.fields, fields = {};
   for (const k of ['kind', 'number', 'date', 'due', 'po', 'seller', 'sellerAddress', 'sellerTaxId', 'buyer', 'buyerAddress', 'buyerTaxId', 'email', 'iban', 'currency']) fields[k] = str(f[k]);
   for (const k of ['subtotal', 'discount', 'shipping', 'tax', 'taxRate', 'total', 'paid', 'balance']) fields[k] = money(f[k]);
-  const lines = (Array.isArray(b.lines) ? b.lines : []).slice(0, 2000).map((l) => ({ code: str(l?.code, 100), description: str(l?.description), quantity: money(l?.quantity), unit: str(l?.unit, 20), rate: money(l?.rate), tax: money(l?.tax), amount: money(l?.amount) }));
-  return { id: str(b.id, 60) || makeId('b'), file: str(b.file, 200), fields, lines, status: ['ok', 'check', 'empty'].includes(b.status) ? b.status : 'check', paid: !!b.paid, paidOn: isIso(b.paidOn) ? b.paidOn : '', extra: Object.fromEntries(Object.entries(b.extra && typeof b.extra === 'object' ? b.extra : {}).slice(0, 12).map(([k, v]) => [str(k, 40), str(v, 200)])), added: Number(b.added) || Date.now(), category: str(b.category, 60) };
+  const lines = (Array.isArray(b.lines) ? b.lines : []).slice(0, 2000).map((l) => ({ code: str(l?.code, 100), description: str(l?.description), quantity: money(l?.quantity), unit: str(l?.unit, 20), rate: money(l?.rate), tax: money(l?.tax), amount: money(l?.amount), ...(l?.more && typeof l.more === 'object' ? { more: Object.fromEntries(Object.entries(l.more).slice(0, 10).map(([k, v]) => [str(k, 40), str(v, 200)])) } : {}) }));
+  return { id: str(b.id, 60) || makeId('b'), file: str(b.file, 200), fields, lines, status: ['ok', 'check', 'empty'].includes(b.status) ? b.status : 'check', paid: !!b.paid, paidOn: isIso(b.paidOn) ? b.paidOn : '', extra: Object.fromEntries(Object.entries(b.extra && typeof b.extra === 'object' ? b.extra : {}).slice(0, 12).map(([k, v]) => [str(k, 40), str(v, 200)])), others: cleanOthers(b.others), added: Number(b.added) || Date.now(), category: str(b.category, 60) };
 }
 const cleanDesign = (d) => d && str(d.name).trim() && d.settings ? { id: str(d.id, 60) || makeId('s'), name: str(d.name, 60), settings: normalize({ settings: d.settings }).settings } : null;
-const CLEAN = { docs: cleanDoc, clients: cleanClient, items: cleanItem, bills: cleanBill, designs: cleanDesign, entries: cleanEntry, meta: (m) => m && m.id ? m : null };
+const CLEAN = { docs: cleanDoc, clients: cleanClient, items: cleanItem, bills: cleanBill, designs: cleanDesign, entries: cleanEntry, notes: cleanNote, meta: (m) => m && m.id ? m : null };
 
 // ---------- Status ----------
 
@@ -145,22 +147,33 @@ export function holdUnsaved(doc) {
 }
 function takeUnsaved(docs) { try { const got = JSON.parse(localStorage.getItem(UNSAVED) || 'null'); localStorage.removeItem(UNSAVED); if (got?.noPhotos) got.invoice.photos = docs.get(got.id)?.invoice.photos || []; return cleanDoc(got); } catch { return null; } }
 
-const META = { business: null, numbers: [], repeats: [], prefs: {} };
+// gone: what was deleted and when, so a copy from another device doesn't bring it back. when: when your details and the repeats were last changed.
+const META = { business: null, numbers: [], repeats: [], prefs: {}, gone: {}, when: {} }, MOST_GONE = 5000;
+const plain = (v) => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+// A row as it is kept: cleaned, with the moment it was last changed.
+const rowOf = (s, raw) => { const v = CLEAN[s](raw); return v && s !== 'docs' && s !== 'meta' ? { ...v, changed: Number(raw.changed) || 0 } : v; };
 export async function openLibrary({ store, legacy = null, today = () => new Date() } = {}) {
   let disk = store;
   if (!disk) { try { disk = await browserStore(); } catch { disk = memoryStore(); } }
   const lib = { kept: disk.kept !== false, problem: '', docs: new Map(), bills: new Map(), clients: new Map(), items: new Map(), designs: new Map(), entries: new Map(), meta: { ...META } };
   const listeners = new Set();
-  const tell = (what) => { for (const fn of listeners) fn(what); };
+  const tell = (what, id) => { for (const fn of listeners) fn(what, id); };
   lib.onChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
   const load = async () => {
-    for (const s of STORES) { const rows = await disk.all(s); if (s === 'meta') { lib.meta = { ...META }; for (const m of rows) lib.meta[m.id] = m.value; lib.meta.repeats = cleanRepeats(lib.meta.repeats); if (!Array.isArray(lib.meta.numbers)) lib.meta.numbers = []; } else { lib[s] = new Map(); for (const raw of rows) { const v = CLEAN[s](raw); if (v) lib[s].set(v.id, v); } } }
+    for (const s of STORES) { const rows = await disk.all(s); if (s === 'meta') { lib.meta = { ...META }; for (const m of rows) lib.meta[m.id] = m.value; lib.meta.repeats = cleanRepeats(lib.meta.repeats); if (!Array.isArray(lib.meta.numbers)) lib.meta.numbers = []; lib.meta.gone = plain(lib.meta.gone); lib.meta.when = plain(lib.meta.when); } else { lib[s] = new Map(); for (const raw of rows) { const v = rowOf(s, raw); if (v) lib[s].set(v.id, v); } } }
   };
   await load();
   const write = async (job) => { try { await job(); lib.problem = ''; return true; } catch (error) { lib.problem = /quota/i.test((error?.name || '') + error?.message) ? 'This device is out of room.' : 'This browser won’t keep it.'; tell('problem'); return false; } };
-  lib.put = async (s, value) => { const v = CLEAN[s](value); if (!v) return null; lib[s].set(v.id, v); tell(s); await write(() => disk.put(s, v)); return v; };
-  lib.remove = async (s, id) => { const was = lib[s].get(id); lib[s].delete(id); tell(s); await write(() => disk.remove(s, id)); return was; };
-  lib.setMeta = async (id, value) => { lib.meta[id] = value; tell('meta'); return write(() => disk.put('meta', { id, value: copy(value) })); };
+  const note = (id, value) => { lib.meta[id] = value; return write(() => disk.put('meta', { id, value: copy(value) })); };
+  lib.put = async (s, value) => {
+    const v = rowOf(s, value); if (!v) return null;
+    const back = v.id in lib.meta.gone;
+    if (back || s !== 'docs') v.changed = Date.now();
+    if (back) { const { [v.id]: _, ...gone } = lib.meta.gone; await note('gone', gone); }
+    lib[s].set(v.id, v); tell(s); await write(() => disk.put(s, v)); return v;
+  };
+  lib.remove = async (s, id) => { const was = lib[s].get(id); lib[s].delete(id); if (was) note('gone', Object.fromEntries([...Object.entries(lib.meta.gone), [id, Date.now()]].slice(-MOST_GONE))); tell(s); await write(() => disk.remove(s, id)); return was; };
+  lib.setMeta = async (id, value) => { lib.meta[id] = value; if (id === 'business' || id === 'repeats') note('when', { ...lib.meta.when, [id]: Date.now() }); tell('meta', id); return write(() => disk.put('meta', { id, value: copy(value) })); };
   lib.setPrefs = (change) => lib.setMeta('prefs', { ...(lib.meta.prefs || {}), ...change });
 
   // The old maker kept its things under one key in the small storage of the same site: bring them over once.
@@ -190,18 +203,18 @@ export async function openLibrary({ store, legacy = null, today = () => new Date
   lib.removeDoc = async (id) => { const was = await lib.remove('docs', id); if (was && was.state !== 'draft' && was.invoice.number) await lib.setMeta('numbers', [...new Set([...lib.meta.numbers, was.invoice.number])].slice(-2000)); return was; };
   // Your details, look and wording, from the last invoice you finished.
   lib.rememberFrom = async (inv) => {
-    const b = { from: inv.from, logo: inv.logo, signatureImage: inv.signatureImage, taxes: inv.taxes, currency: inv.currency, taxMode: inv.taxMode, payment: inv.payment, pay: inv.pay, termsText: inv.termsText, notes: inv.notes, terms: inv.terms === 'custom' ? 'net30' : inv.terms, settings: inv.settings };
+    const b = { from: inv.from, logo: inv.logo, signatureImage: inv.signatureImage, taxes: inv.taxes, currency: inv.currency, taxMode: inv.taxMode, payment: inv.payment, pay: inv.pay, termsText: inv.termsText, notes: inv.notes, terms: inv.terms === 'custom' ? 'net30' : inv.terms, land: inv.land, settings: inv.settings };
     await lib.setMeta('business', copy(b));
-    if (inv.to.name.trim()) { const old = [...lib.clients.values()].find((c) => c.name === inv.to.name); await lib.put('clients', { ...(old || {}), ...inv.to }); }
-    for (const l of inv.lines) if (l.description.trim() && l.rate) { const old = [...lib.items.values()].find((x) => x.description === l.description); if (!old || old.rate !== l.rate || old.unit !== l.unit) await lib.put('items', { ...(old || {}), description: l.description, details: l.details, rate: l.rate, unit: l.unit }); }
+    if (inv.to.name.trim()) { const old = [...lib.clients.values()].find((c) => c.name === inv.to.name); await lib.put('clients', { ...(old || {}), ...Object.fromEntries(Object.entries(inv.to).filter(([, v]) => !old || v)) }); }
+    for (const l of inv.lines) if (l.description.trim() && l.rate) { const old = [...lib.items.values()].find((x) => x.description === l.description); if (!old || old.rate !== l.rate || old.unit !== l.unit || (l.code && old.code !== l.code)) await lib.put('items', { ...(old || {}), description: l.description, details: l.details, rate: l.rate, unit: l.unit, code: l.code || old?.code || '' }); }
   };
 
   // ---- One file with everything ----
-  lib.backup = () => ({ docodileInvoicesBackup: 1, saved: isoDate(today()), docs: [...lib.docs.values()], bills: [...lib.bills.values()], clients: [...lib.clients.values()], items: [...lib.items.values()], designs: [...lib.designs.values()], entries: [...lib.entries.values()], meta: Object.fromEntries(Object.entries(lib.meta).filter(([k]) => ['business', 'numbers', 'repeats', 'prefs'].includes(k))) });
+  lib.backup = () => ({ docodileInvoicesBackup: 1, saved: isoDate(today()), docs: [...lib.docs.values()], bills: [...lib.bills.values()], clients: [...lib.clients.values()], items: [...lib.items.values()], designs: [...lib.designs.values()], entries: [...lib.entries.values()], notes: [...lib.notes.values()], meta: Object.fromEntries(Object.entries(lib.meta).filter(([k]) => ['business', 'numbers', 'repeats', 'prefs', 'gone', 'when'].includes(k))) });
   // Adds what the file has. Where both have the same thing, the one changed last is kept, so nothing newer is lost.
   lib.restore = async (raw) => {
     if (!raw || typeof raw !== 'object' || !raw.docodileInvoicesBackup) throw new Error('That isn’t a Docodile Invoices backup.');
-    const added = { docs: 0, bills: 0, clients: 0, items: 0, designs: 0, entries: 0 };
+    const added = { docs: 0, bills: 0, clients: 0, items: 0, designs: 0, entries: 0, notes: 0 };
     const same = { clients: (a, b) => a.name === b.name, items: (a, b) => a.description === b.description };
     for (const s of Object.keys(added)) for (const row of (Array.isArray(raw[s]) ? raw[s] : []).slice(0, 20000)) {
       const v = CLEAN[s](row);
@@ -217,6 +230,40 @@ export async function openLibrary({ store, legacy = null, today = () => new Date
     if (repeats.length) await lib.setMeta('repeats', [...lib.meta.repeats, ...repeats].slice(0, 50));
     return added;
   };
+  // The copy another device saved. Unlike a backup someone brings back by hand, it also says what was deleted, and
+  // the newest of each thing wins. first: this device has never seen the copy, so repeats of both are kept.
+  lib.merge = async (raw, { first = false } = {}) => {
+    if (!raw || typeof raw !== 'object' || !raw.docodileInvoicesBackup) throw new Error('The copy in your Google Drive can’t be read. It was left as it is.');
+    if (raw.docodileInvoicesBackup > 1) throw new Error('A newer version of the app saved the copy in your Google Drive. Update this one first.');
+    const added = { docs: 0, bills: 0, clients: 0, items: 0, designs: 0, entries: 0, notes: 0 }, m = plain(raw.meta), gone = { ...lib.meta.gone };
+    for (const [id, at] of Object.entries(plain(m.gone))) if (Number(at)) gone[id] = Math.max(Number(at), gone[id] || 0);
+    const drop = async (s, id) => { lib[s].delete(id); await write(() => disk.remove(s, id)); };
+    for (const s of Object.keys(added)) {
+      const key = { clients: 'name', items: 'description' }[s], named = key ? new Map([...lib[s].values()].map((x) => [x[key], x])) : null;
+      for (const row of Array.isArray(raw[s]) ? raw[s] : []) {
+        const v = rowOf(s, row);
+        if (!v || gone[v.id] >= v.changed) continue;
+        const here = lib[s].get(v.id) || named?.get(v[key]);
+        // The same customer saved on both devices: one stays, and both devices pick the same id for it.
+        if (here && here.id !== v.id) {
+          const id = here.id < v.id ? here.id : v.id;
+          if (here.changed >= v.changed) { if (id === here.id) continue; Object.assign(v, here); }
+          v.id = id; if (id !== here.id) await drop(s, here.id);
+        } else if (here && here.changed >= v.changed) continue;
+        lib[s].set(v.id, v); named?.set(v[key], v); await write(() => disk.put(s, v)); added[s]++;
+      }
+      for (const v of [...lib[s].values()]) if (gone[v.id] >= v.changed) { await drop(s, v.id); added[s]++; }
+    }
+    await note('gone', Object.fromEntries(Object.entries(gone).filter(([id]) => !Object.keys(added).some((s) => lib[s].has(id))).sort((a, b) => a[1] - b[1]).slice(-MOST_GONE)));
+    const theirs = plain(m.when), mine = lib.meta.when, when = { ...mine }, newer = (id) => Number(theirs[id] || 0) > Number(mine[id] || 0);
+    if (m.business && typeof m.business === 'object' && (!lib.meta.business || newer('business'))) { await note('business', m.business); when.business = Number(theirs.business) || 0; }
+    const repeats = cleanRepeats(m.repeats);
+    if (first) { const more = repeats.filter((r) => !lib.meta.repeats.some((x) => x.id === r.id)); if (more.length) { await note('repeats', [...lib.meta.repeats, ...more].slice(0, 50)); when.repeats = Date.now(); } }
+    else if (newer('repeats')) { await note('repeats', repeats); when.repeats = Number(theirs.repeats); }
+    if (Array.isArray(m.numbers)) await note('numbers', [...new Set([...m.numbers.map((n) => str(n, 60)).filter(Boolean), ...lib.meta.numbers])].slice(-2000));
+    await note('when', when); tell('merge');
+    return added;
+  };
   lib.wipe = async () => { for (const s of STORES) await write(() => disk.clear(s)); await load(); await lib.setMeta('moved', true); tell('all'); };
   lib.reload = async (say = true) => { await load(); if (say) tell('all'); };
   return lib;
@@ -226,7 +273,7 @@ export async function openLibrary({ store, legacy = null, today = () => new Date
 
 // 'copy': the same again with a new number and today's date. 'invoice': a quote that was accepted. 'credit': a credit note for an invoice. 'receipt': proof it was paid.
 export function deriveDoc(doc, kind, number, today = new Date()) {
-  const src = doc.invoice, date = isoDate(today), inv = normalize({ ...copy(src), number, date, payments: [], paid: 0 }, today);
+  const src = doc.invoice, date = isoDate(today), inv = normalize({ ...copy(src), number, date, payments: [], paid: 0, supplied: '', gov: null }, today);
   if (kind !== 'copy') inv.kind = kind;
   // Photos show one job: they go with a quote that became its invoice, not onto the next bill.
   if (kind !== 'invoice') inv.photos = [];

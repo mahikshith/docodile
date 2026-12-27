@@ -1,7 +1,7 @@
 // The invoices you sent, as the CSV that Xero and QuickBooks Online import as
 // sales. (Bills you got are accountingFiles in invoice-read.js.) Plain data in
 // and out; the sheet that asks the questions is books-out.js.
-import { totals, currencyOf } from './invoice-model.js';
+import { totals, currencyOf, usualTaxes } from './invoice-model.js';
 import { billed } from './library.js';
 
 // Xero's headings are its template's, in its order, and must not be renamed. QuickBooks asks which column is which.
@@ -21,7 +21,7 @@ function timesTo(quantity, rate, amount, unit) {
 
 // One invoice as lines before tax with their tax, in cents, that add up to exactly its total.
 export function saleItems(invoice, { negative = true } = {}) {
-  const t = totals(invoice), unit = 10 ** t.decimals, inclusive = invoice.taxMode === 'inclusive', all = invoice.taxes.filter((x) => x.rate > 0);
+  const t = totals(invoice), unit = 10 ** t.decimals, inclusive = invoice.taxMode === 'inclusive', all = usualTaxes(invoice);
   const item = (description, base, taxes, more = {}) => {
     const simple = add(taxes.filter((x) => !x.compound), (x) => x.rate) / 100, compound = add(taxes.filter((x) => x.compound), (x) => x.rate) / 100, up = (1 + simple) * (1 + compound), net = inclusive ? base / up : base;
     return { description, amount: whole(net), tax: whole(net * (up - 1)), taxes, label: taxLabel(taxes, invoice.reverseCharge), quantity: 1, note: '', ...more };
