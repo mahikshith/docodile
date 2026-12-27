@@ -1,6 +1,7 @@
 // The invoice data model and its sums. Plain data, the same in Node and the
 // browser. Money is counted in the currency's smallest unit (cents) as whole
 // numbers, so totals never drift the way 0.1 + 0.2 does.
+import { swissCode, pixCode } from './pay-codes.js';
 import { LABEL_WORDS, KIND_WORDS, MONTH_WORDS, knownLanguage, pageWord } from './invoice-words.js';
 
 export const KINDS = [
@@ -104,12 +105,12 @@ export function emptyInvoice(today = new Date()) {
     kind: 'invoice', number: 'INV-0001', date: iso, terms: 'net30', due: addDays(iso, 30), po: '', currency: 'USD',
     from: { name: '', address: '', email: '', phone: '', website: '', taxId: '' },
     to: { name: '', address: '', email: '', phone: '', taxId: '' },
-    shipTo: '', logo: null, signatureImage: null, extra: [],
+    shipTo: '', logo: null, signatureImage: null, photos: [], extra: [],
     lines: [emptyLine()],
     taxes: [{ id: 't1', name: 'Tax', rate: 0 }],
     taxMode: 'exclusive', discount: 0, discountType: 'percent', shipping: 0, shippingTaxed: false, paid: 0, payments: [], reverseCharge: false, roundTo: 0,
     notes: '', termsText: '', payment: '',
-    pay: { type: 'none', name: '', iban: '', bic: '', upi: '', reference: '', url: '' },
+    pay: { type: 'none', name: '', iban: '', bic: '', upi: '', reference: '', url: '', pix: '', city: '' },
     settings: { template: 'classic', accent: '', font: '', page: 'A4', numbers: 'en', dates: 'long', showUnit: false, showLineDiscount: false, showLineTax: false, showDetails: true, signature: false, labels: {}, language: 'en', layout: emptyLayout() },
   };
 }
@@ -132,6 +133,7 @@ export function sampleInvoice(today = new Date()) {
   return inv;
 }
 
+export const MAX_PHOTOS = 12;
 // The e-invoice details (einvoice.js): addresses split into parts, IDs and the format. Every value a short string.
 export const EINVOICE_KEYS = ['format', 'sellerStreet', 'sellerCity', 'sellerPostcode', 'sellerCountry', 'sellerVatId', 'sellerRegistration', 'sellerContact', 'sellerPhone', 'sellerEmail', 'sellerEndpoint',
   'buyerStreet', 'buyerCity', 'buyerPostcode', 'buyerCountry', 'buyerVatId', 'buyerReference', 'buyerEndpoint', 'deliveryDate', 'zeroCategory', 'exemptReason', 'payMeans'];
@@ -153,6 +155,7 @@ export function normalize(raw, today = new Date()) {
   const picture = (p, max) => p && typeof p.data === 'string' && p.data.length <= max && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(p.data) ? { data: p.data, width: Math.max(1, num(p.width) || 1), height: Math.max(1, num(p.height) || 1) } : null;
   out.logo = picture(src.logo, 3_000_000);
   out.signatureImage = picture(src.signatureImage, 1_000_000);
+  out.photos = (Array.isArray(src.photos) ? src.photos : []).slice(0, MAX_PHOTOS).map((p) => { const pic = picture(p, 1_500_000); return pic && { ...pic, caption: str(p.caption).slice(0, 200) }; }).filter(Boolean);
   // Money already received: a list of payments (a deposit, part payments). An old single "paid" amount becomes the first.
   out.payments = (Array.isArray(src.payments) ? src.payments : []).filter((p) => p && typeof p === 'object').slice(0, 50).map((p) => ({ id: str(p.id) || newId(), date: isIso(p.date) ? p.date : '', note: str(p.note).slice(0, 80), amount: Math.max(0, num(p.amount)) }));
   if (out.paid > 0 && !out.payments.length) out.payments = [{ id: newId(), date: '', note: '', amount: out.paid }];
@@ -165,7 +168,7 @@ export function normalize(raw, today = new Date()) {
     tax: l?.tax === null || l?.tax === undefined || l?.tax === '' ? null : l.tax === 'none' ? 'none' : str(l.tax),
   }));
   out.pay = { ...base.pay }; for (const key of Object.keys(base.pay)) if (src.pay && key in src.pay) out.pay[key] = str(src.pay[key]).slice(0, key === 'url' ? 500 : 140);
-  if (!['none', 'epc', 'upi', 'link'].includes(out.pay.type)) out.pay.type = 'none';
+  if (!['none', 'epc', 'upi', 'link', 'swiss', 'pix'].includes(out.pay.type)) out.pay.type = 'none';
   // Lines of your own beside the number and dates: a project, a job number, a cost centre.
   out.extra = (Array.isArray(src.extra) ? src.extra : []).filter((x) => x && typeof x === 'object').slice(0, 6).map((x) => ({ name: str(x.name).slice(0, 40), value: str(x.value).slice(0, 120) }));
   if (src.einvoice && typeof src.einvoice === 'object') out.einvoice = Object.fromEntries(EINVOICE_KEYS.filter((k) => k in src.einvoice).map((k) => [k, str(src.einvoice[k]).slice(0, k === 'exemptReason' ? 300 : 200)]));
@@ -389,7 +392,8 @@ export function parseNumber(text) {
 }
 
 // The text inside a pay-by-phone QR code, or '' when it cannot be made (and why).
-// 'epc' is the European bank-transfer code (SEPA, euros only); 'upi' is India's.
+// 'epc' is the European bank-transfer code (SEPA, euros only); 'upi' is India's; 'swiss' is the QR-bill
+// (its slip is drawn from `bill`) and 'pix' is Brazil's.
 export function payString(invoice) {
   const inv = invoice, pay = inv.pay || {}, t = totals(inv), due = (t.paid ? t.balance : t.total) / 10 ** t.decimals;
   const name = (pay.name || inv.from.name || '').trim(), ref = (pay.reference || inv.number || '').trim();
@@ -408,6 +412,8 @@ export function payString(invoice) {
     const q = (v) => encodeURIComponent(v).replace(/%40/g, '@');
     return { text: 'upi://pay?pa=' + q(id) + '&pn=' + q(name.slice(0, 50)) + '&am=' + due.toFixed(2) + '&cu=INR&tn=' + q(ref.slice(0, 50)), why: '' };
   }
+  if (pay.type === 'swiss') return swissCode({ iban: pay.iban, name, address: inv.from.address, to: inv.to, number: ref, message: (titleOf(inv) + ' ' + inv.number).trim(), amount: due, currency: t.currency });
+  if (pay.type === 'pix') return pixCode({ key: pay.pix, name, city: pay.city, number: ref, amount: due, currency: t.currency });
   if (pay.type === 'link') {
     const url = payUrl(inv);
     return url ? { text: url, why: '' } : { text: '', why: 'Paste a payment link that starts with https://' };

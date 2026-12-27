@@ -1,6 +1,6 @@
 // Docodile Invoices: starts the library, draws the bar, and shows the screen the address names.
 //   #home  #invoices  #bills  #customers  #customer/<name>  #reports  #settings
-//   #new/<kind>  #edit/<id>  #read  #read/<n>  #format  #scan
+//   #work  #new/<kind>  #edit/<id>  #read  #read/<n>  #format  #scan
 import { watch, note } from './log.js';
 import { el, icon, toast, closeSheets, button } from './kit.js';
 import { openLibrary } from './library.js';
@@ -11,11 +11,12 @@ import { receiveFiles } from './handoff.js';
 watch();
 const main = document.getElementById('main'), nav = document.getElementById('nav');
 const TABS = [['home', 'Home', 'home'], ['invoices', 'Invoices', 'invoice'], ['customers', 'Customers', 'people'], ['reports', 'Reports', 'chart'], ['settings', 'Settings', 'gear']];
-const TAB_OF = { new: 'invoices', edit: 'invoices', bills: 'invoices', read: 'home', format: 'home', scan: 'home', customer: 'customers' };
+const TAB_OF = { new: 'invoices', edit: 'invoices', bills: 'invoices', read: 'home', format: 'home', scan: 'home', work: 'home', customer: 'customers' };
 // Each screen is loaded when it is first opened, so Home is quick.
 const SCREENS = {
   home: () => import('./home.js').then((m) => m.homeScreen), invoices: () => import('./books.js').then((m) => m.invoicesScreen), bills: () => import('./books.js').then((m) => m.billsScreen),
   customers: () => import('./people.js').then((m) => m.customersScreen), customer: () => import('./people.js').then((m) => m.customerScreen), reports: () => import('./reports.js').then((m) => m.reportsScreen), settings: () => import('./settings.js').then((m) => m.settingsScreen),
+  work: () => import('./work.js').then((m) => m.workScreen),
   new: () => import('./maker.js').then((m) => m.newScreen), edit: () => import('./maker.js').then((m) => m.makerScreen), read: () => import('./reader.js').then((m) => m.readerScreen), format: () => import('./reformat.js').then((m) => m.formatScreen), scan: () => import('./scan-edit.js').then((m) => m.scanScreen),
 };
 

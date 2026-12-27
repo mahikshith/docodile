@@ -28,7 +28,7 @@ export function settingsScreen(app) {
       app.refresh(); toast(n ? 'Brought back ' + added.docs + ' invoices, ' + added.clients + ' customers, ' + added.bills + ' bills and ' + added.items + ' items.' : 'Everything in that file was here already.', { time: 8000 });
     } catch (error) { toast(error.message || 'That backup couldn’t be read.', { bad: true }); }
   });
-  const count = lib.docs.size + lib.bills.size + lib.clients.size, repeats = dueList(lib.meta.repeats, app.iso());
+  const count = lib.docs.size + lib.bills.size + lib.clients.size + lib.entries.size, repeats = dueList(lib.meta.repeats, app.iso());
   const node = [app.top('Settings', { back: 'home' }),
     section('Colours', el('div', { class: 'card' }, colours, segments([['night', 'Night', 'moon'], ['day', 'Day', 'sun'], ['auto', 'As my device', 'gear']], look.get().mode, (v) => look.set({ mode: v }), { label: 'Night or day' }))),
     section('Backup', el('div', { class: 'card' }, el('p', { class: lib.kept ? '' : 'is-late' }, lib.kept ? 'Everything is kept on this device only. Clearing your browser clears it, so save a backup now and then.' : 'This browser won’t keep anything (a private window, perhaps). Save a backup before you close it.'), el('p', { class: 'soft' }, prefs.backedUp ? 'Last backup: ' + formatDate(prefs.backedUp, 'long') + '.' : count ? 'No backup yet.' : 'Nothing to back up yet.'), el('div', { class: 'row' }, button('Save a backup', () => saveBackup(app), { kind: 'main', ic: 'save' }), button('Bring one back', () => restore.click(), { ic: 'upload' }), restore), el('p', { class: 'soft' }, 'Also the way to move to another phone or computer.'))),

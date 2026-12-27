@@ -3,6 +3,7 @@
 // invoice found, its pages, their pictures and the original file.
 import { readInvoice, rowsFromItems, rowsFromOcr, rowsFromText, splitBundle } from './invoice-read.js';
 import { applyMemory, applySpots } from './invoice-learn.js';
+import { findOwn } from './own-fields.js';
 import { readEinvoice } from './einvoice.js';
 import { ocrLanguage } from './ocr-note.js';
 
@@ -13,8 +14,9 @@ export const readable = (f) => /\.(pdf|png|jpe?g|webp|heic|heif|bmp|gif|tiff?|tx
 const EINVOICE_NAMES = ['factur-x.xml', 'zugferd-invoice.xml', 'xrechnung.xml'];
 
 // A reading with what was taught put in. `read` keeps the fields as they came off the paper, to learn from.
-export function readPages(pages, memory, order = 'auto') {
-  const r = readInvoice(pages, { dates: order });
+// `own` lists the person's own fields; what was found for them is in `extra`.
+export function readPages(pages, memory, order = 'auto', own = []) {
+  const got = readInvoice(pages, { dates: order }), mine = findOwn(pages, own), r = { ...got, extra: mine.extra, where: { ...got.where, ...mine.where } };
   return applySpots(memory, applyMemory(memory, { ...r, read: { fields: { ...r.fields } } }, order === 'auto' ? (dates) => readInvoice(pages, { dates }) : null), pages);
 }
 async function einvoiceInPdf(bytes) {
@@ -27,7 +29,7 @@ async function einvoiceInPdf(bytes) {
 }
 
 // One file in, one invoice out for each invoice found in it. tell(words, fraction) says how far it is.
-export async function readFile(file, { memory, order = 'auto', split = 'auto', tell = () => {} } = {}) {
+export async function readFile(file, { memory, order = 'auto', split = 'auto', own = [], tell = () => {} } = {}) {
   const name = file.name || 'invoice', ext = (name.split('.').pop() || '').toLowerCase();
   if (!file.size) throw new Error('is empty');
   if (file.size > MAX_BYTES) throw new Error('is over 30 MB');
@@ -37,7 +39,7 @@ export async function readFile(file, { memory, order = 'auto', split = 'auto', t
   if (!isPdf && !isPicture && (ext === 'xml' || /xml/.test(file.type))) {
     const got = readEinvoice(new Uint8Array(await file.arrayBuffer()));
     if (!got) throw new Error('isn’t an e-invoice (UBL or CII)');
-    return [{ ...got, file: name, source: [], pictures: [], original: file, only: null }];
+    return [{ ...got, extra: {}, file: name, source: [], pictures: [], original: file, only: null }];
   }
   if (ext === 'txt' && !isPdf) pages = (await file.text()).split('\f').map(rowsFromText);
   else if (isPdf || !isPicture && (ext === 'pdf' || file.type === 'application/pdf')) {
@@ -48,7 +50,7 @@ export async function readFile(file, { memory, order = 'auto', split = 'auto', t
     let drawn = [];
     try { drawn = (await renderPages(bytes.slice(), { scale: 1.2, type: 'image/jpeg', quality: 0.8, pages: Array.from({ length: Math.min(text.length, MAX_PICTURES) }, (_, i) => i + 1) })).images; } catch { drawn = []; }
     pictures = drawn.map((d) => d.blob);
-    if (attached) return [{ ...attached, file: name, source: [], pictures, original: file, only: null }];
+    if (attached) return [{ ...attached, extra: {}, file: name, source: [], pictures, original: file, only: null }];
     if (text.reduce((n, p) => n + p.items.reduce((m, i) => m + i.str.trim().length, 0), 0) >= 40 * Math.min(text.length, 3)) pages = text.map((p, i) => rowsFromItems(p.items, drawn[i] ? { width: drawn[i].width / 1.2, height: drawn[i].height / 1.2 } : null));
     else {
       // No words in the file: it is a scan, so the pages are read as pictures.
@@ -69,5 +71,5 @@ export async function readFile(file, { memory, order = 'auto', split = 'auto', t
     pictures = await Promise.all(read.pages.map((p) => p.picture ? new Promise((done) => p.picture.toBlob((b) => done(b || file), 'image/jpeg', 0.85)) : file));
   }
   const sets = split === 'each' ? pages.map((_, i) => [i]) : split === 'one' || pages.length < 2 ? [pages.map((_, i) => i)] : splitBundle(pages, { dates: order });
-  return sets.map((set) => ({ ...readPages(set.map((i) => pages[i]), memory, order), file: sets.length > 1 ? name.replace(/(\.[^.]+)?$/, ' p' + (set[0] + 1) + '$1') : name, source: set.map((i) => pages[i]), via, pictures: set.map((i) => pictures[i]).filter(Boolean), original: file, only: sets.length > 1 ? set : null, bundle: sets.length > 1 ? name : '' }));
+  return sets.map((set) => ({ ...readPages(set.map((i) => pages[i]), memory, order, own), file: sets.length > 1 ? name.replace(/(\.[^.]+)?$/, ' p' + (set[0] + 1) + '$1') : name, source: set.map((i) => pages[i]), via, pictures: set.map((i) => pictures[i]).filter(Boolean), original: file, only: sets.length > 1 ? set : null, bundle: sets.length > 1 ? name : '' }));
 }

@@ -2,14 +2,15 @@
 // change is saved as you type. Sums come from invoice-model.js, the page from
 // invoice-pdf.js, the Design tab from design.js; this file is the form.
 import { el, icon, button, field, text, number, pick, tick, segments, sheet, menu, note, toast, redraw, filePicker } from './kit.js';
-import { KINDS, CURRENCIES, TERMS, emptyInvoice, emptyLine, normalize, totals, formatMoney, dueFor, kindOf, payString, payUrl, currencyOf, isoDate, formatDate, formatRate } from './invoice-model.js';
+import { KINDS, MAX_PHOTOS, CURRENCIES, TERMS, emptyInvoice, emptyLine, normalize, totals, formatMoney, dueFor, kindOf, payString, payUrl, currencyOf, isoDate, formatDate, formatRate } from './invoice-model.js';
 import { statusOf, makeId, holdUnsaved } from './library.js';
 import { chip, docMenu, markSent, takePayment, chase } from './doc-bits.js';
 import { paper } from './paper.js';
 import { designPanel } from './design.js';
 import { savePanel, checksFor } from './saving.js';
 import { einvoiceSection, takesEinvoice } from './einvoice-form.js';
-import { pictureFrom, signSheet } from './pictures.js';
+import { linesFrom, toBill } from './work-log.js';
+import { pictureFrom, photoFrom, signSheet } from './pictures.js';
 
 // Starting points only: tax rates change, so every rate stays editable.
 const TAXES = [['No tax', [['Tax', 0]]], ['US sales tax (type your rate)', [['Sales tax', 0]]], ['UK VAT 20%', [['VAT', 20]]], ['Germany USt 19%', [['USt', 19]]], ['France TVA 20%', [['TVA', 20]]], ['Spain IVA 21%', [['IVA', 21]]], ['Italy IVA 22%', [['IVA', 22]]], ['Netherlands btw 21%', [['btw', 21]]], ['Ireland VAT 23%', [['VAT', 23]]], ['EU VAT (type your rate)', [['VAT', 0]]],
@@ -59,14 +60,14 @@ export function makerScreen(app, id, fresh = null) {
   addEventListener('pagehide', parting); document.addEventListener('visibilitychange', hidden);
 
   const form = el('div', { class: 'form' }), page = paper({ get: snapshot, onPart: openPart }), sums = el('div', { class: 'sums' }), head = el('div', { class: 'maker-head' }), warn = el('div', { class: 'maker-warn' });
-  const amounts = [], open = { to: true, lines: true, money: false, details: false, from: !inv.from.name.trim(), words: false, einvoice: false };
+  const amounts = [], open = { to: true, lines: true, money: false, details: false, from: !inv.from.name.trim(), words: false, photos: false, einvoice: false };
   const money = (v) => formatMoney(v, inv.currency, inv.settings.numbers);
 
   function changed(again = false) {
     if (inv.terms !== 'custom') inv.due = dueFor(inv);
     clearTimeout(saving); saving = setTimeout(keep, 500);
     if (again) redraw(form, paint); else paintSums();
-    paintHead(); page.soon();
+    paintPay(); paintHead(); page.soon();
   }
   // The status shown follows what is typed, before it is saved.
   const now = () => ({ ...doc, invoice: inv });
@@ -131,9 +132,21 @@ export function makerScreen(app, id, fresh = null) {
           el('div', { class: 'field line-sum' }, el('span', { class: 'field-name' }, 'Amount'), amount)));
     });
     return part('lines', 'What for', inv.lines.length + (inv.lines.length === 1 ? ' line' : ' lines'), items, rows,
-      el('div', { class: 'row' }, button('Add a line', () => { if (inv.lines.length >= 500) { toast('Up to 500 lines on one invoice.', { bad: true }); return; } inv.lines.push(emptyLine()); changed(true); form.querySelector('.line:last-of-type .line-what')?.focus(); }, { ic: 'plus' }), known.length ? button('Saved items', () => pickItems(known), { ic: 'box', kind: 'quiet' }) : null,
+      el('div', { class: 'row' }, button('Add a line', () => { if (inv.lines.length >= 500) { toast('Up to 500 lines on one invoice.', { bad: true }); return; } inv.lines.push(emptyLine()); changed(true); form.querySelector('.line:last-of-type .line-what')?.focus(); }, { ic: 'plus' }), waiting().length ? button('Add work not billed yet, ' + waiting().length, addWork, { ic: 'clock' }) : null, known.length ? button('Saved items', () => pickItems(known), { ic: 'box', kind: 'quiet' }) : null,
         button('Columns', () => sheet('What a line shows', [tick('Unit (hours, pieces)', s.showUnit, (v) => { s.showUnit = v; changed(true); }), tick('Discount on a line', s.showLineDiscount, (v) => { s.showLineDiscount = v; if (!v) for (const l of inv.lines) l.discount = 0; changed(true); }), tick('Tax on a line', s.showLineTax, (v) => { s.showLineTax = v; if (!v) for (const l of inv.lines) l.tax = null; changed(true); }), tick('A second line for details', s.showDetails, (v) => { s.showDetails = v; changed(true); })], { foot: (close) => button('Done', close, { kind: 'main' }) }), { ic: 'sheet', kind: 'quiet' })),
       sums, el('div', { class: 'row' }, !several ? button('Add tax', () => openPart('money'), { kind: 'quiet', ic: 'plus' }) : null, !inv.discount ? button('Add a discount', () => { openPart('money'); form.querySelector('[data-k="discount"]')?.focus(); }, { kind: 'quiet', ic: 'plus' }) : null));
+  }
+  // Hours, costs and trips noted for this customer (work.js) that are on no invoice yet.
+  const waiting = () => inv.to.name.trim() && ['invoice', 'proforma'].includes(inv.kind) ? toBill(lib.entries.values(), lib.docs, inv.to.name, inv.currency) : [];
+  async function addWork() {
+    if (!doc.id || saving) await keep();
+    const list = waiting().slice(0, 500 - inv.lines.length), s = inv.settings, prefs = lib.meta.prefs || {};
+    if (!doc.id || !list.length) return;
+    const lines = linesFrom(list, { step: Number(prefs.workStep) || 0, join: !!prefs.workJoin, dates: s.dates, language: s.language });
+    if (inv.lines.length === 1 && !inv.lines[0].description.trim() && !inv.lines[0].rate) inv.lines.pop();
+    inv.lines.push(...lines); s.showUnit = true; s.showDetails = true;
+    for (const e of list) await lib.put('entries', { ...e, invoiced: doc.id });
+    changed(true); toast(list.length === 1 ? 'Added. It counts as billed now.' : 'Added ' + list.length + '. They count as billed now.');
   }
   function lineMenu(i) {
     const l = inv.lines[i], move = (to) => { inv.lines.splice(to, 0, inv.lines.splice(i, 1)[0]); changed(true); };
@@ -182,24 +195,44 @@ export function makerScreen(app, id, fresh = null) {
       el('div', { class: 'grid2' }, field('Email', text(f.email, set(f, 'email'), { type: 'email', k: 'from.email' })), field('Phone', text(f.phone, set(f, 'phone'), { type: 'tel', k: 'from.phone' }))), el('div', { class: 'grid2' }, field('Website', text(f.website, set(f, 'website'), { k: 'from.web' })), field('Tax ID (VAT, GSTIN, EIN)', text(f.taxId, set(f, 'taxId'), { k: 'from.tax' }))),
       el('div', { class: 'row' }, logo, inv.logo ? el('img', { class: 'logo-show', src: inv.logo.data, alt: 'Your logo' }) : null, button(inv.logo ? 'Change logo' : 'Add your logo', () => logo.click(), { ic: 'upload' }), inv.logo ? button('Remove', () => { inv.logo = null; changed(true); }, { kind: 'quiet' }) : null), note('Filled in for you next time.'));
   }
+  // Why there is no code yet: said again after every key, because a name or an address elsewhere can be the reason.
+  const whyPay = el('div', {});
+  function paintPay() {
+    const pay = inv.pay, why = pay.type === 'none' ? '' : pay.type === 'link' ? (pay.url.trim() && !payUrl(inv) ? 'That isn’t a web address. It should start with https://' : '') : payString(inv).why;
+    if (whyPay.textContent !== why) whyPay.replaceChildren(...(why ? [note(why, true)] : []));
+  }
   function wordsPart() {
-    const pay = inv.pay, why = pay.type === 'link' ? (pay.url.trim() && !payUrl(inv) ? 'That isn’t a web address. It should start with https://' : '') : payString(inv).why, sign = filePicker('image/*,.heic', async ([file]) => { try { inv.signatureImage = await pictureFrom(file, 600, 200); inv.settings.signature = true; changed(true); } catch (error) { toast(error.message, { bad: true }); } });
+    const pay = inv.pay, sign = filePicker('image/*,.heic', async ([file]) => { try { inv.signatureImage = await pictureFrom(file, 600, 200); inv.settings.signature = true; changed(true); } catch (error) { toast(error.message, { bad: true }); } });
     return part('words', 'Notes and how to pay', [inv.payment.trim() ? 'payment details' : '', inv.notes.trim() ? 'notes' : '', inv.signatureImage ? 'signed' : ''].filter(Boolean).join(', ') || 'Bank details, notes, signature',
       field('How to pay', text(inv.payment, set(inv, 'payment'), { rows: 3, k: 'payment', placeholder: 'Bank, account number, sort code' })),
-      field('A code or link to pay', pick([['none', 'None'], ['link', 'My payment link (PayPal, Stripe, Wise…)'], ['epc', 'Bank transfer in euros (SEPA code)'], ['upi', 'UPI (India)']], pay.type, set(pay, 'type', true), { k: 'pay.type' })),
+      field('A code or link to pay', pick([['none', 'None'], ['link', 'My payment link (PayPal, Stripe, Wise…)'], ['epc', 'Bank transfer in euros (SEPA code)'], ['swiss', 'Swiss QR-bill'], ['upi', 'UPI (India)'], ['pix', 'Pix (Brazil)']], pay.type, set(pay, 'type', true), { k: 'pay.type' })),
       pay.type === 'link' ? field('Your payment link', text(pay.url, set(pay, 'url'), { k: 'pay.url', type: 'url', inputmode: 'url', placeholder: 'https://paypal.me/you' }), '', '{amount} and {number} in the link are filled in for you.') : null,
       pay.type === 'epc' ? [el('div', { class: 'grid2' }, field('IBAN', text(pay.iban, set(pay, 'iban'), { k: 'pay.iban' })), field('BIC, if you have it', text(pay.bic, set(pay, 'bic'), { k: 'pay.bic' }))), field('Name on the account', text(pay.name, set(pay, 'name'), { k: 'pay.name', placeholder: inv.from.name }))] : null,
       pay.type === 'upi' ? el('div', { class: 'grid2' }, field('UPI ID', text(pay.upi, set(pay, 'upi'), { k: 'pay.upi', placeholder: 'name@bank' })), field('Name', text(pay.name, set(pay, 'name'), { k: 'pay.name', placeholder: inv.from.name }))) : null,
-      pay.type !== 'none' && why ? note(why, true) : null,
+      pay.type === 'swiss' ? [el('div', { class: 'grid2' }, field('Your IBAN', text(pay.iban, set(pay, 'iban'), { k: 'pay.iban', placeholder: 'CH…' })), field('Name on the account', text(pay.name, set(pay, 'name'), { k: 'pay.name', placeholder: inv.from.name }))), note('The payment slip goes at the foot of the last page. Your address comes from “From you”.')] : null,
+      pay.type === 'pix' ? [field('Pix key', text(pay.pix, set(pay, 'pix'), { k: 'pay.pix', placeholder: 'CPF, CNPJ, e-mail, +55 phone or random key' })), el('div', { class: 'grid2' }, field('Name on the account', text(pay.name, set(pay, 'name'), { k: 'pay.name', placeholder: inv.from.name })), field('Your city', text(pay.city, set(pay, 'city'), { k: 'pay.city' })))] : null,
+      whyPay,
       field('Notes', text(inv.notes, set(inv, 'notes'), { rows: 2, k: 'notes', placeholder: 'Thank you for your business.' })), field('Terms', text(inv.termsText, set(inv, 'termsText'), { rows: 2, k: 'termsText', placeholder: 'Payment is due within 30 days.' })),
       el('div', { class: 'row' }, sign, inv.signatureImage ? el('img', { class: 'logo-show', src: inv.signatureImage.data, alt: 'Your signature' }) : null, button(inv.signatureImage ? 'Sign again' : 'Sign it', () => signSheet((pic) => { inv.signatureImage = pic; inv.settings.signature = true; changed(true); }), { ic: 'pencil' }), button('Use a picture', () => sign.click(), { kind: 'quiet' }), inv.signatureImage ? button('Remove', () => { inv.signatureImage = null; inv.settings.signature = false; changed(true); }, { kind: 'quiet' }) : null),
       tick('A line for a signature', inv.settings.signature, (v) => { inv.settings.signature = v; if (!v) inv.signatureImage = null; changed(true); }));
   }
+  function photosPart() {
+    const add = async (files) => {
+      const room = MAX_PHOTOS - inv.photos.length, failed = [];
+      for (const file of files.slice(0, room)) { try { inv.photos.push(await photoFrom(file)); } catch (error) { failed.push(error.message); } }
+      changed(true);
+      if (failed.length) toast(failed.length === 1 ? failed[0] : failed.length + ' pictures couldn’t be read.', { bad: true }); else if (files.length > room) toast('Up to ' + MAX_PHOTOS + ' photos on one invoice. The rest were left out.', { bad: true });
+    };
+    const chooser = filePicker('image/*,.heic', add, { multiple: true }), move = (i, to) => { inv.photos.splice(to, 0, inv.photos.splice(i, 1)[0]); changed(true); };
+    return part('photos', 'Photos', inv.photos.length ? inv.photos.length + (inv.photos.length === 1 ? ' photo' : ' photos') : 'Before and after, the goods, a receipt', chooser,
+      inv.photos.map((p, i) => el('div', { class: 'photorow' }, el('img', { src: p.data, alt: p.caption || 'Photo ' + (i + 1) }), field('Words under it', text(p.caption, set(p, 'caption'), { k: 'ph.' + i, maxlength: 200, placeholder: 'Before' })), el('span', { class: 'photo-acts' }, i ? button('', () => move(i, i - 1), { ic: 'up', kind: 'quiet', aria: 'Move photo ' + (i + 1) + ' up' }) : null, button('', () => { const [gone] = inv.photos.splice(i, 1); changed(true); toast('Photo removed.', { action: 'Undo', run: () => { inv.photos.splice(i, 0, gone); changed(true); } }); }, { ic: 'close', kind: 'quiet', aria: 'Remove photo ' + (i + 1) })))),
+      inv.photos.length < MAX_PHOTOS ? el('div', { class: 'row' }, button('Add photos', () => chooser.click(), { ic: 'camera' })) : null, note('They go at the end of the PDF and the Word file.'));
+  }
   const ctx = { app, get: () => inv, changed, snapshot, part, open, openPart: (k) => openPart(k), form };
   function paint() {
     if (tab === 'design') { form.replaceChildren(...[designPanel(ctx)].flat(2).filter(Boolean)); return; }
-    form.replaceChildren(...[toPart(), linesPart(), moneyPart(), detailsPart(), fromPart(), wordsPart(), takesEinvoice(inv) ? einvoiceSection(ctx) : null].filter(Boolean));
-    paintSums();
+    form.replaceChildren(...[toPart(), linesPart(), moneyPart(), detailsPart(), fromPart(), wordsPart(), photosPart(), takesEinvoice(inv) ? einvoiceSection(ctx) : null].filter(Boolean));
+    paintSums(); paintPay();
   }
 
   // ---------- The frame ----------
