@@ -11,7 +11,7 @@ The web app's own files (`invoices/src` and the shared engines), packed with [Ca
 ## What the phone adds
 
 - **Saving** goes to Documents › Docodile Invoices, with a Share button.
-- **Email it** and **Share the PDF** open the phone's share sheet with the PDF attached and the message written.
+- **Email it** opens the mail app with the address, subject, message and PDF in place (`MailPlugin.java`). **Message it** opens the phone's share sheet with the PDF and the words.
 - **Reminders** (Settings): on the day an invoice falls due, a week later if it is unpaid, and when a repeating invoice should go out. The phone keeps them; no server is involved.
 - **Share a bill** (PDF, photo or e-invoice) from Gmail, WhatsApp or Files to the app and it opens in the reader.
 - The **back button** closes a sheet, then steps back a screen, then leaves from Home.

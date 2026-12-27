@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         // Local plugins are registered before the bridge starts in super.onCreate.
         registerPlugin(SharedFilesPlugin.class);
+        registerPlugin(MailPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // The back button closes an open sheet, then steps back a screen, and leaves from Home.

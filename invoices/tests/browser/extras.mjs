@@ -6,7 +6,36 @@ const has = (text, ...words) => { for (const w of words) assert.ok(text.includes
 const picture = (t, w, h, color) => t.page.evaluate(([w, h, color]) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.fillRect(w / 4, h / 4, w / 2, h / 2); return c.toDataURL('image/jpeg', .8).split(',')[1]; }, [w, h, color]).then((b) => Buffer.from(b, 'base64'));
 const addTime = async (t, { client, what, long, rate }) => { await t.tap('Add time'); const d = t.page.locator('dialog[open]'); await d.locator('[data-k=client]').fill(client); await d.locator('[data-k=what]').fill(what); await d.locator('[data-k=long]').fill(long); if (rate) await d.locator('[data-k=rate]').fill(rate); await t.tap('Save', d); await d.waitFor({ state: 'detached' }); };
 
+// Where a link would lead, instead of leaving for a mail site.
+const links = (t) => t.lib(() => { window.went = []; const real = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) return real.call(this); window.went.push(this.href); }; });
+
 export const extras = [
+  { name: 'Email an invoice: type an address, the rest is written, and it is remembered', with: { width: 1280, height: 860 }, run: async (t) => {
+    const { page } = t, [id] = await t.seed([{ to: 'Pine & Co', state: 'draft', number: 'INV-7', from: { name: 'Oak Ltd' }, lines: [['Work', 1, 120]] }]); await links(t); await t.go('edit/' + id);
+    await t.tap('Save or send'); await t.shot('send-1'); await t.tap(/^Email it/); const d = page.locator('dialog[aria-label="Email it"]'), go = () => d.getByRole('button', { name: 'Open my email' }).click(); await d.waitFor(); await page.waitForTimeout(400); await t.shot('send-2');
+    await d.locator('[data-k="mail.to"]').fill('Nobody'); await go(); has(await d.innerText(), 'isn’t an email address'); assert.deepEqual(await t.lib(() => window.went), []);
+    await d.locator('[data-k="mail.to"]').fill('pay@pine.example'); const f = await t.file(go); assert.equal(f.name, 'Invoice INV-7.pdf'); assert.equal(f.bytes.subarray(0, 5).toString(), '%PDF-'); await d.waitFor({ state: 'detached' });
+    const u = new URL((await t.lib(() => window.went))[0]); assert.equal(u.host, 'mail.google.com'); assert.equal(u.searchParams.get('to'), 'pay@pine.example'); assert.equal(u.searchParams.get('su'), 'Invoice INV-7 from Oak Ltd'); has(u.searchParams.get('body'), 'Hello Pine & Co', '$120.00');
+    await page.waitForFunction((x) => window.docodileInvoices.lib.docs.get(x).state === 'sent', id);
+    // The next one for them has the address, and a customer's name works as one. The mail site stays picked.
+    const [next] = await t.seed([{ to: 'Pine & Co', state: 'draft' }]); await t.go('edit/' + next); await t.tap('Save or send'); await t.tap(/^Email it/); await d.waitFor(); assert.equal(await d.locator('[data-k="mail.to"]').inputValue(), 'pay@pine.example');
+    await d.locator('[data-k="mail.to"]').fill('pine & co'); await d.locator('[data-k="mail.via"]').selectOption('outlook'); await t.file(go); await d.waitFor({ state: 'detached' }); const o = new URL((await t.lib(() => window.went))[1]); assert.equal(o.host, 'outlook.live.com'); assert.equal(o.searchParams.get('to'), 'pay@pine.example');
+    await page.reload(); await page.locator('.nav-tab').first().waitFor({ state: 'attached' }); assert.equal(await t.lib(() => window.docodileInvoices.lib.meta.prefs.mailer), 'outlook');
+  } },
+  { name: 'Email a statement and a reminder', with: { width: 1280, height: 860 }, run: async (t) => {
+    const { page } = t, [id] = await t.seed([{ to: 'Ash Ltd', days: -60, number: 'INV-3' }]); await links(t); await t.lib(() => window.docodileInvoices.lib.put('clients', { name: 'Ash Ltd', address: '', email: 'ash@x.example', phone: '', taxId: '', note: '' }));
+    await t.go('customer/Ash%20Ltd'); await t.tap('Email it'); const d = page.locator('dialog[aria-label="Email it"]'); await d.waitFor(); assert.equal(await d.locator('[data-k="mail.to"]').inputValue(), 'ash@x.example');
+    const f = await t.file(() => d.getByRole('button', { name: 'Open my email' }).click()); assert.match(f.name, /^Statement Ash Ltd .*\.pdf$/); await d.waitFor({ state: 'detached' }); has(new URL((await t.lib(() => window.went))[0]).searchParams.get('body'), 'The balance due is $100.00');
+    await t.go('edit/' + id); await t.tap('Ask for it'); await t.tap('Email', page.locator('dialog[open]')); await page.waitForFunction(() => window.went.length === 2); const u = new URL((await t.lib(() => window.went))[1]); assert.equal(u.host, 'mail.google.com'); assert.equal(u.searchParams.get('to'), 'ash@x.example'); has(u.searchParams.get('body'), 'INV-3');
+  } },
+  { name: 'Message an invoice: the share sheet gets the PDF and the words, WhatsApp gets the words without one', run: async (t) => {
+    const { page } = t, [a, b] = await t.seed([{ to: 'Elm', state: 'draft', number: 'INV-8' }, { to: 'Fir', state: 'draft', number: 'INV-9' }]); await links(t);
+    await t.lib(() => { navigator.canShare = () => true; navigator.share = async (o) => { if (window.no) throw new DOMException('no', 'AbortError'); window.shared = { name: o.files[0].name, type: o.files[0].type, text: o.text }; }; window.no = true; });
+    await t.go('edit/' + a); await t.tap('Save or send'); await t.tap(/^Message it/); await page.waitForTimeout(1500); assert.equal(await page.locator('.note-bad').count(), 0); assert.equal(await t.lib((x) => window.docodileInvoices.lib.docs.get(x).state, a), 'draft');
+    await t.lib(() => { window.no = false; }); await t.tap(/^Message it/); await page.waitForFunction(() => window.shared); const s = await t.lib(() => window.shared); assert.deepEqual([s.name, s.type], ['Invoice INV-8.pdf', 'application/pdf']); has(s.text, 'Hello Elm', 'INV-8');
+    await t.lib(() => { navigator.canShare = () => false; }); await page.locator('dialog[open]').waitFor({ state: 'detached' }); await t.go('edit/' + b); await t.tap('Save or send'); const f = await t.file(() => t.tap(/^Message it/)); assert.equal(f.name, 'Invoice INV-9.pdf'); await page.waitForFunction(() => window.went.length === 1);
+    const u = new URL((await t.lib(() => window.went))[0]); assert.equal(u.host, 'wa.me'); has(u.searchParams.get('text'), 'Hello Fir', 'INV-9');
+  } },
   { name: 'Photos on an invoice: in the PDF, in Word, after a reload', limit: 90, run: async (t) => {
     const { page } = t, [id] = await t.seed([{ to: 'Bakery', lines: [['Repair', 1, 100]], from: { name: 'Rowan' } }]); await t.go('edit/' + id); await t.open('photos');
     const [c] = await Promise.all([page.waitForEvent('filechooser'), t.tap('Add photos')]);

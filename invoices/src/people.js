@@ -1,7 +1,8 @@
 // Customers: their details, what each owes, and a statement to send them.
 import { el, icon, button, field, text, sheet, menu, ask, toast, empty, pick, note } from './kit.js';
 import * as libs from './libs.js';
-import { docRow, list, section, money, mailto } from './doc-bits.js';
+import { docRow, list, section, money } from './doc-bits.js';
+import { emailPanel } from './send.js';
 import { agedOwed, statementFor } from './library.js';
 import { formatDate, emptyInvoice, normalize, addDays } from './invoice-model.js';
 import { statementDoc, statementSheet } from './formats.js';
@@ -49,7 +50,7 @@ export function customerScreen(app, name) {
     const s = st();
     account.replaceChildren(section('Statement', el('div', { class: 'card' }, el('div', { class: 'grid2' }, codes.length > 1 ? field('Currency', pick(codes.map((x) => [x, x]), code, (v) => { code = v; drawAccount(); })) : null, field('From', pick([['', 'The beginning'], [addDays(today, -30), 'Last 30 days'], [addDays(today, -90), 'Last 3 months'], [today.slice(0, 4) + '-01-01', 'This year']], from, (v) => { from = v; drawAccount(); }))),
       s.rows.length || s.opening ? el('div', { class: 'statement' }, s.opening ? el('div', { class: 'st-row' }, el('span', {}, 'Brought forward'), el('span', {}), el('strong', {}, money(app, s.opening, code))) : null, s.rows.slice(-40).map((r) => el('div', { class: 'st-row' }, el('span', {}, el('strong', {}, r.what), el('small', {}, formatDate(r.date, 'short'))), el('span', { class: r.credit ? 'st-in' : '' }, r.credit ? money(app, -r.credit, code) : money(app, r.charge, code)), el('strong', {}, money(app, r.balance, code)))), el('div', { class: 'sum sum-strong' }, el('span', {}, s.balance < 0 ? 'In credit' : 'Balance due'), el('span', {}, money(app, Math.abs(s.balance), code)))) : el('p', { class: 'soft' }, 'Nothing sent in this time.'),
-      s.rows.length || s.opening ? el('div', { class: 'row' }, button('PDF', () => save('pdf'), { ic: 'pdf' }), button('Word', () => save('docx'), { ic: 'word' }), button('Excel', () => save('xlsx'), { ic: 'sheet' }), button('Email it', async () => { await save('pdf'); const me = lib.meta.business?.from?.name?.trim() || ''; location.href = mailto(c.email, 'Statement' + (me ? ' from ' + me : ''), 'Hello ' + name + ',\n\nPlease find attached your statement. ' + (s.balance > 0 ? 'The balance due is ' + money(app, s.balance, code) + '.' : 'Nothing is due.') + '\n\nThank you' + (me ? ',\n' + me : '')); }, { ic: 'mail', kind: 'quiet' })) : null)));
+      s.rows.length || s.opening ? el('div', { class: 'row' }, button('PDF', () => save('pdf'), { ic: 'pdf' }), button('Word', () => save('docx'), { ic: 'word' }), button('Excel', () => save('xlsx'), { ic: 'sheet' }), button('Email it', () => { const me = lib.meta.business?.from?.name?.trim() || ''; emailPanel(app, { words: { to: c.email || '', subject: 'Statement' + (me ? ' from ' + me : ''), body: 'Hello ' + name + ',\n\nPlease find attached your statement. ' + (s.balance > 0 ? 'The balance due is ' + money(app, s.balance, code) + '.' : 'Nothing is due.') + '\n\nThank you' + (me ? ',\n' + me : '') }, make: async () => ({ data: await as.pdf(), name: file('pdf') }) }); }, { ic: 'mail', kind: 'quiet' })) : null)));
   }
   if (docs.length) drawAccount();
   const details = [c.email, c.phone, String(c.address || '').replace(/\n/g, ', '), c.taxId, c.note].filter(Boolean);

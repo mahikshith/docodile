@@ -192,7 +192,7 @@ export async function openLibrary({ store, legacy = null, today = () => new Date
   lib.rememberFrom = async (inv) => {
     const b = { from: inv.from, logo: inv.logo, signatureImage: inv.signatureImage, taxes: inv.taxes, currency: inv.currency, taxMode: inv.taxMode, payment: inv.payment, pay: inv.pay, termsText: inv.termsText, notes: inv.notes, terms: inv.terms === 'custom' ? 'net30' : inv.terms, settings: inv.settings };
     await lib.setMeta('business', copy(b));
-    if (inv.to.name.trim()) { const old = [...lib.clients.values()].find((c) => c.name === inv.to.name); await lib.put('clients', { ...(old || {}), ...inv.to }); }
+    if (inv.to.name.trim()) { const old = [...lib.clients.values()].find((c) => c.name === inv.to.name); await lib.put('clients', { ...(old || {}), ...Object.fromEntries(Object.entries(inv.to).filter(([, v]) => !old || v)) }); }
     for (const l of inv.lines) if (l.description.trim() && l.rate) { const old = [...lib.items.values()].find((x) => x.description === l.description); if (!old || old.rate !== l.rate || old.unit !== l.unit) await lib.put('items', { ...(old || {}), description: l.description, details: l.details, rate: l.rate, unit: l.unit }); }
   };
 

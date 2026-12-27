@@ -920,11 +920,18 @@ Opens **Docodile Invoices**, an app of its own at `/invoices/` on the same addre
 2. Under **Bill to**, type who it is for. A customer you have used before fills in by itself.
 3. Under **What you sold or did**, type a description, a quantity and a price. "Add a line" adds more; "Saved items" brings back things you sold before.
 4. Under **From you**, add your details and logo once. They are filled in on every later invoice.
-5. Press "Save or send" and pick PDF, Word, Excel or an e-invoice, or share, email or print it. Anything that looks wrong (no number, a due date before the invoice date, a total of zero) is listed first.
+5. Press "Save or send". "Email it" and "Message it" send it; PDF, Word, Excel, an e-invoice and Print are below them. Anything that looks wrong (no number, a due date before the invoice date, a total of zero) is listed first.
 
 **Example.** You are a freelance designer in the UK. Type the client's name, "Logo design", 1 and 450, pick "UK VAT 20%" under Tax, discount and payments, and press "Save or send", then PDF. Next month, open the same invoice and choose "Make a copy": it gets the next number and today's date.
 
 **New here?** The first time you open the app a short tutorial lights up the buttons one by one and says what each is for. "Skip" ends it for good. To see it again, press "Tutorial" on Home or "Start the tutorial" in Settings. The **?** at the top of every screen explains just that screen.
+
+**Send it.** Under "Save or send":
+
+- **Email it:** type an email address, or the name of a customer whose address you have saved. The subject and the message are written; change them if you like. Pick Gmail, Outlook.com, Outlook for work or your mail app once, and press "Open my email". The message opens filled in and the PDF is in your downloads: add it to the message and send. The address is kept for that customer. In the Android app the PDF is already attached.
+- **Message it:** opens your device's share sheet with the PDF and the words, for WhatsApp, text messages and others. Where the browser has no share sheet, WhatsApp opens with the words and you add the PDF.
+
+It goes out from your own account, so replies come to you.
 
 **Tax, prices and money.**
 
@@ -965,7 +972,7 @@ Opens **Docodile Invoices**, an app of its own at `/invoices/` on the same addre
 
 **On an Android phone.** A test copy of the app is built on GitHub (Actions, "Docodile Invoices, Android app"); it is not in the Play Store yet. It has the same screens, works without internet from the start, and adds:
 
-- Files are saved in Documents › Docodile Invoices, and "Email it" opens your mail app with the PDF attached and the message written.
+- Files are saved in Documents › Docodile Invoices, and "Email it" opens your mail app with the address, the message and the PDF in place.
 - **Reminders** (Settings): "Tell me when an invoice is due" shows a message at nine on the day, a week later if it is still unpaid, and when a repeating invoice should go out.
 - In Gmail, WhatsApp or Files, **Share** a bill to Docodile Invoices and it is read.
 - Removing the app removes your invoices, so save a backup first. To bring over what you made in the browser, save a backup there and bring it back in the app.
@@ -975,7 +982,7 @@ Opens **Docodile Invoices**, an app of its own at `/invoices/` on the same addre
 - XRechnung (UBL or CII), Peppol BIS Billing 3.0, plain EN 16931 in UBL or CII, or ZUGFeRD / Factur-X (one PDF that people read like any invoice and that carries the same data inside for the buyer's software; the usual choice between businesses in Germany and France).
 - It fills in what it can and asks for the rest: Leitweg-ID or Buyer reference, electronic addresses (an e-mail address, or a Peppol ID such as `0088:1234567890123`), delivery date, why a line has no tax, and how it is paid. **Still needed** lists what is missing.
 
-- **Limits:** 500 lines an invoice. A web page cannot attach a file to an email: "Share the PDF" does it on phones and browsers that allow sharing files, and "Email it" writes the message and leaves the PDF in your downloads for you to attach. No card payments are taken, only your own payment link is shown. Peppol needs an access point, a service you sign up to. An e-invoice has one tax rate per line. ZUGFeRD / Factur-X is made at the EN 16931 level only.
+- **Limits:** 500 lines an invoice. A web page cannot attach a file to an email, so "Email it" leaves the PDF in your downloads for you to add; the Android app attaches it. No card payments are taken, only your own payment link is shown. Peppol needs an access point, a service you sign up to. An e-invoice has one tax rate per line. ZUGFeRD / Factur-X is made at the EN 16931 level only.
 - **Tips:** save a backup now and then, because clearing the browser's data clears your invoices too. Tax rules are yours to check; the presets are starting points, because rates change.
 
 #### **Quote maker**

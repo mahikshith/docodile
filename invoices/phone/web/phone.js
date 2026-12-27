@@ -3,12 +3,13 @@
 // real file, reminders are kept by the phone, and bills shared from other apps open in the reader.
 import { toast, closeSheets } from './kit.js';
 import { note } from './log.js';
+import { blobOf } from './save.js';
 import { notices } from './notices.js';
 import { isOwed } from './library.js';
 import { dueList } from './invoice-plan.js';
 import { dueFor } from './invoice-model.js';
 
-const cap = window.Capacitor, { Filesystem, Share, LocalNotifications, SharedFiles, SystemBars } = cap?.Plugins || {};
+const cap = window.Capacitor, { Filesystem, Share, LocalNotifications, SharedFiles, SystemBars, Mail } = cap?.Plugins || {};
 const FOLDER = 'Docodile Invoices', CHUNK = 3 * 1024 * 1024; // a multiple of 3, so every piece is whole base64
 const app = () => window.docodileInvoices;
 
@@ -29,10 +30,14 @@ const shareUris = (files, words) => Share.share({ files, ...words }).catch((erro
 
 // The web's own share call, on the phone's share sheet. The copy it hands over sits in the app's cache.
 navigator.canShare = () => true;
-navigator.share = async ({ files = [], title, text } = {}) => {
+async function handOver(files) {
   const uris = [];
   await Filesystem.rmdir({ path: 'send', directory: 'CACHE', recursive: true }).catch(() => {});
   for (const file of files) uris.push(await write(file, 'send/' + clean(file.name), 'CACHE'));
+  return uris;
+}
+navigator.share = async ({ files = [], title, text } = {}) => {
+  const uris = await handOver(files);
   await (uris.length ? shareUris(uris, { title, text }) : Share.share({ title, text }).catch((error) => { if (!/cancel/i.test(error?.message || '')) throw error; }));
 };
 
@@ -57,6 +62,15 @@ window.docodilePhone = {
   async save(blob, name) {
     try { const file = await freeName(clean(name)), uri = await write(blob, FOLDER + '/' + file, 'DOCUMENTS'); toast('Saved in Documents, ' + FOLDER + '.', { action: 'Share', run: () => shareUris([uri]).catch(() => {}) }); return true; }
     catch (error) { note('error', 'Saving on the phone failed: ' + error.message); toast('Couldn’t save it. Check that the phone has free space, then try again.', { bad: true }); return false; }
+  },
+  // The mail app, with the address, subject, words and file in place. Without a mail app, the share sheet.
+  async mail({ to, subject, body }, file) {
+    const [uri] = file ? await handOver([new File([blobOf(file.data, file.name)], file.name)]) : [];
+    try { await Mail.compose({ to: to.split(',').filter(Boolean), subject, body, uri }); return true; }
+    catch (error) {
+      if (error?.code !== 'NO_APP') throw error;
+      try { await (uri ? shareUris([uri], { title: subject, text: body }) : Share.share({ title: subject, text: body })); return true; } catch (closed) { if (closed?.name === 'AbortError' || /cancel/i.test(closed?.message || '')) return false; throw closed; }
+    }
   },
   // Turns reminders on or off; false when the phone doesn't allow them.
   async remind(on) {

@@ -18,13 +18,14 @@ const url = 'http://localhost:' + server.address().port + '/';
 
 function fake({ full = false, deny = false } = {}) {
   const files = new Map(), on = {}, gone = () => { throw new Error('File does not exist'); }, key = (o) => o.directory + ':' + o.path;
-  window.__phone = { files, on, shares: [], held: [], bars: [], shared: [] };
+  window.__phone = { files, on, shares: [], mails: [], held: [], bars: [], shared: [] };
   window.Capacitor = { isNativePlatform: () => true, convertFileSrc: (u) => u.replace('file://', location.origin + '/_file_'), Plugins: {
     Filesystem: {
       stat: async (o) => files.has(key(o)) ? {} : gone(), rmdir: async (o) => { for (const k of files.keys()) if (k.startsWith(key(o) + '/')) files.delete(k); },
       writeFile: async (o) => { if (full) throw new Error('No space left on device'); files.set(key(o), o.data); }, appendFile: async (o) => { files.set(key(o), files.get(key(o)) + o.data); }, getUri: async (o) => ({ uri: 'file:///' + key(o) }) },
     Share: { share: async (o) => { window.__phone.shares.push(o); if (window.__phone.cancel) throw new Error('Share canceled'); } },
     LocalNotifications: { requestPermissions: async () => ({ display: deny ? 'denied' : 'granted' }), getPending: async () => ({ notifications: window.__phone.held.map(({ id }) => ({ id })) }), cancel: async (o) => { const ids = o.notifications.map((n) => n.id); window.__phone.held = window.__phone.held.filter((n) => !ids.includes(n.id)); }, schedule: async (o) => { window.__phone.held.push(...o.notifications); }, addListener: (name, run) => { on[name] = run; } },
+    Mail: { compose: async (o) => { if (window.__phone.noMail) throw Object.assign(new Error('No mail app'), { code: 'NO_APP' }); window.__phone.mails.push(o); } },
     SystemBars: { setStyle: async (o) => { window.__phone.bars.push(o.style); } },
     SharedFiles: { getShared: async () => ({ files: window.__phone.shared, skipped: 0 }), addListener: (name, run) => { on[name] = run; }, clear: async () => {} },
   } };
@@ -58,21 +59,27 @@ const names = (page) => page.evaluate(() => [...window.__phone.files.keys()]);
 
 await check('Saves the PDF in Documents, and a second one beside it', async (page) => {
   const id = await add(page, {}); await go(page, 'edit/' + id, 'edit');
-  for (let i = 0; i < 2; i++) { await press(page, 'Save or send'); await page.locator('.save-main').click(); await page.getByText('Saved in Documents, Docodile Invoices.').first().waitFor(); await page.locator('dialog[open]').waitFor({ state: 'detached' }); }
+  for (let i = 0; i < 2; i++) { await press(page, 'Save or send'); await page.locator('.save-tile').filter({ hasText: 'PDF' }).click(); await page.getByText('Saved in Documents, Docodile Invoices.').first().waitFor(); await page.locator('dialog[open]').waitFor({ state: 'detached' }); }
   const kept = await names(page); assert.equal(kept.length, 2); assert.match(kept[1], /^DOCUMENTS:Docodile Invoices\/.* \(2\)\.pdf$/); assert.equal(await head(page, kept[0]), '%PDF-');
   if (shots) await page.screenshot({ path: shots + '/saved.png' });
   await page.locator('.toast').getByRole('button', { name: 'Share' }).last().click();
   assert.match((await page.evaluate(() => window.__phone.shares[0].files[0])), /Docodile Invoices/);
 });
-await check('Emails with the PDF attached and the words written; closing the share sheet is not an error', async (page) => {
-  const id = await add(page, {}, 'draft'); await go(page, 'edit/' + id, 'edit');
-  await page.evaluate(() => { window.__phone.cancel = true; }); await press(page, 'Save or send');
-  assert.equal(await page.getByRole('button', { name: 'Print', exact: true }).count(), 0);
+await check('Emails with the address, the words and the PDF in place; without a mail app the share sheet opens', async (page) => {
+  const id = await add(page, {}, 'draft'), sheet = page.locator('dialog[aria-label="Email it"]'), state = () => page.evaluate((id) => window.docodileInvoices.lib.docs.get(id).state, id); await go(page, 'edit/' + id, 'edit');
+  await page.evaluate(() => { window.__phone.cancel = true; window.__phone.noMail = true; }); await press(page, 'Save or send');
+  assert.equal(await page.getByRole('button', { name: 'Print', exact: true }).count(), 0); await page.waitForTimeout(400);
   if (shots) await page.screenshot({ path: shots + '/send.png' });
-  await press(page, 'Email it'); await page.waitForFunction(() => window.__phone.shares.length === 1); await page.waitForTimeout(300);
-  assert.equal(await page.locator('.note-bad').count(), 0); assert.equal(await page.evaluate((id) => window.docodileInvoices.lib.docs.get(id).state, id), 'draft');
-  await page.evaluate(() => { window.__phone.cancel = false; }); await press(page, 'Email it'); await page.waitForFunction(() => window.__phone.shares.length === 2);
-  const sent = await page.evaluate(() => window.__phone.shares[1]); assert.match(sent.title, /INV-7/); assert.match(sent.text, /Pine Co/); assert.match(sent.files[0], /CACHE:send\/.*\.pdf$/);
+  await page.getByRole('button', { name: /^Email it/ }).click(); await sheet.waitFor(); await page.waitForTimeout(400); assert.equal(await sheet.locator('select').count(), 0); if (shots) await page.screenshot({ path: shots + '/email.png' });
+  await press(page, 'Open my email'); await page.waitForFunction(() => window.__phone.shares.length === 1); await page.waitForTimeout(300);
+  assert.equal(await page.locator('.note-bad').count(), 0); assert.equal(await state(), 'draft');
+  await page.evaluate(() => { window.__phone.noMail = false; }); await press(page, 'Open my email'); await page.waitForFunction(() => window.__phone.mails.length === 1);
+  const [sent] = await page.evaluate(() => window.__phone.mails); assert.deepEqual(sent.to, ['pay@pine.example']); assert.match(sent.subject, /INV-7/); assert.match(sent.body, /Pine Co/); assert.match(sent.uri, /CACHE:send\/.*\.pdf$/); assert.equal(await head(page, sent.uri.replace('file:///', '')), '%PDF-');
+  await sheet.waitFor({ state: 'detached' }); await page.waitForFunction((id) => window.docodileInvoices.lib.docs.get(id).state === 'sent', id);
+});
+await check('Sends by message with the PDF and the words', async (page) => {
+  const id = await add(page, {}, 'draft'); await go(page, 'edit/' + id, 'edit'); await press(page, 'Save or send'); await page.getByRole('button', { name: /^Message it/ }).click(); await page.waitForFunction(() => window.__phone.shares.length === 1);
+  const sent = await page.evaluate(() => window.__phone.shares[0]); assert.match(sent.text, /Pine Co/); assert.match(sent.files[0], /CACHE:send\/.*\.pdf$/);
 });
 await check('A full phone says so, and a backup that failed is not counted', async (page) => {
   await add(page, {}); await go(page, 'settings', 'settings'); await press(page, 'Save a backup');

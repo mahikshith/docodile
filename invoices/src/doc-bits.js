@@ -5,6 +5,7 @@ import { totals, formatMoney, formatDate, dueFor, kindOf, normalize, newId, curr
 import { statusOf, STATUS_WORDS, deriveDoc, daysBetween } from './library.js';
 import { EVERY, makeRepeat, dueList, fillRepeat, reminderIcs, MAX_REPEATS } from './invoice-plan.js';
 import { download, copyText, safeName, saved } from './save.js';
+import { openMail, emailFor } from './send.js';
 
 const STATUS_ICONS = { draft: 'pencil', sent: 'sent', part: 'half', paid: 'check', overdue: 'clock', accepted: 'check', declined: 'close', expired: 'clock', void: 'stop' };
 export const chip = (status) => el('span', { class: 'chip chip-' + status }, icon(STATUS_ICONS[status]), STATUS_WORDS[status]);
@@ -104,14 +105,13 @@ export function chaseText(doc, { tone = 'soft', fee = 0, numbers = 'en', today =
   const feeLine = extra ? '\n\nAs agreed in my terms, a late fee of ' + fee + '% a month applies: ' + say(extra) + ' so far, which makes ' + say(t.balance + extra) + ' in all.' : '';
   return { subject: (tone === 'last' ? 'Final reminder: invoice ' : 'Reminder: invoice ') + inv.number + (me ? ' from ' + me : ''), body: 'Hello' + (inv.to.name.trim() ? ' ' + inv.to.name.trim() : '') + ',\n\n' + open + feeLine + '\n\n' + then + (inv.payment.trim() ? '\n\nHow to pay:\n' + inv.payment.trim() : '') + '\n\nThank you' + (me ? ',\n' + me : ''), extra };
 }
-export const mailto = (to, subject, body) => 'mailto:' + encodeURIComponent(String(to || '').trim()).replace(/%40/g, '@') + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(String(body).replace(/\r?\n/g, '\r\n'));
 export function chase(app, doc) {
   const today = app.iso(), late = dueFor(doc.invoice) ? daysBetween(dueFor(doc.invoice), today) : 0;
   let tone = late > 30 ? 'last' : late > 10 ? 'firm' : 'soft', fee = 0, words = chaseText(doc, { tone, today });
   const box = text(words.body, (v) => { words.body = v; }, { rows: 11, 'aria-label': 'Message' });
   const again = () => { words = chaseText(doc, { tone, fee, today }); box.value = words.body; };
   sheet('Ask for the money', [segments(TONES, tone, (v) => { tone = v; again(); }, { label: 'Tone' }), box, late > 0 ? field('Late fee, % a month', number(0, (v) => { fee = Math.min(100, v); again(); }, { placeholder: 'None' }), '', 'Only if your terms say so. Check what your country allows.') : null], {
-    foot: [button('Copy', async () => { toast(await copyText(words.body) ? 'Copied.' : 'Couldn’t copy. Select the text instead.'); }, { ic: 'copy' }), navigator.share ? button('Share', () => navigator.share({ title: words.subject, text: words.body }).catch(() => {}), { ic: 'share' }) : null, button('Email', () => { location.href = mailto(doc.invoice.to.email, words.subject, words.body); }, { ic: 'mail', kind: 'main' })] });
+    foot: [button('Copy', async () => { toast(await copyText(words.body) ? 'Copied.' : 'Couldn’t copy. Select the text instead.'); }, { ic: 'copy' }), navigator.share ? button('Share', () => navigator.share({ title: words.subject, text: words.body }).catch(() => {}), { ic: 'share' }) : null, button('Email', () => openMail(app, { to: emailFor(app.lib, doc.invoice.to), ...words }), { ic: 'mail', kind: 'main' })] });
 }
 
 // Everything else, in one menu.

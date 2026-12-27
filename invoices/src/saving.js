@@ -3,10 +3,11 @@
 import { el, icon, button, sheet, note, toast, tick } from './kit.js';
 import * as libs from './libs.js';
 import { invoicePdf } from './invoice-pdf.js';
-import { totals, formatMoney, formatDate, dueFor, kindOf } from './invoice-model.js';
+import { totals, dueFor, kindOf } from './invoice-model.js';
 import { invoiceSheet, invoiceDoc } from './formats.js';
-import { fileNameFor, mailto } from './doc-bits.js';
-import { download, shareFile, canShare, blobOf, phone, saved } from './save.js';
+import { fileNameFor } from './doc-bits.js';
+import { emailPanel, messageIt, invoiceWords, emailFor } from './send.js';
+import { download, canShare, blobOf, phone, saved } from './save.js';
 import { einvoiceXml, formatOf } from './einvoice.js';
 import { note as log } from './log.js';
 
@@ -39,7 +40,7 @@ export const NAMES = { pdf: ['pdf', 'PDF', 'To send or print'], word: ['word', '
 
 export function savePanel(app, { doc, invoice, checks, done }) {
   let mark = doc.state === 'draft';
-  const said = el('div', { role: 'status' }), t = totals(invoice), word = kindOf(invoice).name.toLowerCase();
+  const said = el('div', { role: 'status' });
   const run = (kind, act) => async () => {
     said.replaceChildren();
     try {
@@ -53,21 +54,16 @@ export function savePanel(app, { doc, invoice, checks, done }) {
   };
   const save = (kind) => run(kind, (file) => { download(file.data, file.name); saved(); });
   const kinds = ['pdf', 'word', 'excel', ...(invoice.einvoice ? ['einvoice'] : [])];
-  const tile = (kind) => { const [ic, name, words] = NAMES[kind], b = el('button', { type: 'button', class: 'save-tile' + (kind === 'pdf' ? ' save-main' : '') }, icon(ic), el('span', { class: 'menu-words' }, el('strong', {}, name), el('small', {}, words)), icon('save', 'save-go')); b.addEventListener('click', async () => { if (b.getAttribute('aria-busy') === 'true') return; b.setAttribute('aria-busy', 'true'); await save(kind)(); b.removeAttribute('aria-busy'); }); return b; };
-  const mail = run('pdf', async (file) => {
-    const due = dueFor(invoice), amount = formatMoney(t.paid ? t.balance : t.total, invoice.currency, invoice.settings.numbers), me = invoice.from.name.trim();
-    const body = 'Hello' + (invoice.to.name.trim() ? ' ' + invoice.to.name.trim() : '') + ',\n\nPlease find attached ' + word + ' ' + invoice.number + (invoice.kind === 'delivery' ? '' : ' for ' + amount) + (due && !['receipt', 'credit', 'delivery'].includes(invoice.kind) ? (['quote', 'estimate'].includes(invoice.kind) ? ', good until ' : ', due ') + formatDate(due, invoice.settings.dates) : '') + '.\n\nThank you' + (me ? ',\n' + me : '');
-    const subject = kindOf(invoice).name + ' ' + invoice.number + (me ? ' from ' + me : '');
-    // The phone's share sheet takes the PDF and the words together: pick the mail app there.
-    if (phone()) return shareFile(file.data, file.name, { title: subject, text: body });
-    download(file.data, file.name);
-    location.href = mailto(invoice.to.email, subject, body);
-    toast('The PDF is in your downloads and the message is written. Attach the PDF to it.');
-  });
+  const words = invoiceWords(invoice), known = emailFor(app.lib, invoice.to);
+  let left = false;
+  const email = () => { if (left) return; left = true; close(); emailPanel(app, { words: { to: known, ...words }, make: () => FILES.pdf(invoice), sent: async (to) => { if (doc.id) await app.lib.rememberFrom({ ...invoice, to: { ...invoice.to, email: known || to } }); await done(mark); } }); };
+  const way = (ic, name, small, act, main) => { const b = el('button', { type: 'button', class: 'save-tile' + (main ? ' save-main' : '') }, icon(ic), el('span', { class: 'menu-words' }, el('strong', {}, name), el('small', {}, small))); b.addEventListener('click', async () => { if (b.getAttribute('aria-busy') === 'true') return; b.setAttribute('aria-busy', 'true'); await act(); b.removeAttribute('aria-busy'); }); return b; };
   const { close } = sheet('Save or send', [
     checks.length ? el('div', { class: 'checks' }, el('strong', {}, 'Before you send it'), el('ul', {}, checks.map((c) => el('li', {}, c)))) : null,
-    el('div', { class: 'save-tiles' }, kinds.map(tile)),
-    el('div', { class: 'row' }, canShare() ? button('Share the PDF', run('pdf', (file) => shareFile(file.data, file.name, { title: kindOf(invoice).name + ' ' + invoice.number })), { ic: 'share' }) : null, button('Email it', mail, { ic: 'mail' }), phone() ? null : button('Print', run('pdf', (file) => printPdf(blobOf(file.data, file.name))), { ic: 'pdf' })),
+    el('div', { class: 'save-tiles' }, way('mail', 'Email it', 'Subject and message are filled in', email, true), way('share', 'Message it', canShare() ? 'WhatsApp, texts and more' : 'WhatsApp', run('pdf', (file) => messageIt(file, words, canShare())))),
+    el('h3', { class: 'part-title' }, 'Or save it'),
+    el('div', { class: 'save-tiles' }, kinds.map((kind) => way(...NAMES[kind], save(kind)))),
+    phone() ? null : el('div', { class: 'row' }, button('Print', run('pdf', (file) => printPdf(blobOf(file.data, file.name))), { ic: 'pdf' })),
     doc.state === 'draft' ? tick('Mark it as sent', mark, (v) => { mark = v; }) : null, said]);
 }
 // The browser's own print window, on the PDF itself, so paper and screen are the same page.
