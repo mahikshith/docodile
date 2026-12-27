@@ -4,7 +4,7 @@
 // (TEMPLATES) sets the starting layout; settings.layout changes any part of it.
 import { fitsStandard } from './win-ansi.js';
 import { fontTracker } from './font-trim.js';
-import { LABELS, totals, formatMoney, formatDate, formatQuantity, formatNumber, labelOf, titleOf, termText, templateOf, dueFor, currencyOf, payString, payUrl, cleanLayout } from './invoice-model.js';
+import { LABELS, totals, formatMoney, formatDate, formatQuantity, formatNumber, formatRate, labelOf, titleOf, termText, templateOf, dueFor, currencyOf, payString, payUrl, cleanLayout } from './invoice-model.js';
 import { pageWord } from './invoice-words.js';
 
 const SIZES = { A4: [595.28, 841.89], Letter: [612, 792] };
@@ -214,7 +214,7 @@ export async function invoicePdf(invoice, libs, options = {}) {
 
   // ---------- Lines ----------
   const s = inv.settings, anyDisc = s.showLineDiscount && inv.lines.some((l) => l.discount > 0), anyTax = s.showLineTax && t.taxes.length > 0, anyUnit = s.showUnit && inv.lines.some((l) => l.unit);
-  const amounts = [...t.lines.map((l) => l.net), ...inv.lines.map((l) => Math.round(Number(l.rate) * 10 ** t.decimals))].map((v) => width(clean(money(v)), base)), amountW = Math.max(80, Math.min(130, Math.max(0, ...amounts) + 14)), rateW = Math.max(72, Math.min(120, Math.max(0, ...amounts.slice(t.lines.length)) + 14));
+  const amounts = [...t.lines.map((l) => l.net), ...inv.lines.map((l) => l)].map((v) => width(clean(typeof v === 'number' ? money(v) : formatRate(v.rate, inv.currency, s.numbers)), base)), amountW = Math.max(80, Math.min(130, Math.max(0, ...amounts) + 14)), rateW = Math.max(72, Math.min(120, Math.max(0, ...amounts.slice(t.lines.length)) + 14));
   const sizes = { qty: 46, unit: 44, rate: rateW, discount: 54, tax: 44, amount: amountW }, shown = { item: true, qty: !lay.hide.includes('qty'), unit: anyUnit, rate: !lay.hide.includes('rate'), discount: anyDisc, tax: anyTax, amount: !lay.hide.includes('amount') };
   const grow = base > 9.5 ? base / 9.5 : 1, cols = lay.columns.filter((k) => shown[k]).map((key) => ({ key, w: key === 'item' ? 0 : sizes[key] * grow, align: key === 'item' || key === 'unit' ? 'left' : 'right' }));
   const pad = 6, item = cols.find((c) => c.key === 'item');
@@ -242,7 +242,7 @@ export async function invoicePdf(invoice, libs, options = {}) {
     const ty = y - base * 0.55;
     main.forEach((l, k) => draw(l, item.x + pad, ty - k * base * 1.35));
     more.forEach((l, k) => draw(l, item.x + pad, ty - main.length * base * 1.35 - k * (base - 1.2) * 1.35, { size: base - 1.2, color: grey }));
-    const cell = { qty: formatQuantity(line.quantity, s.numbers), unit: line.unit, rate: money(Math.round(Number(line.rate) * 10 ** t.decimals)), discount: line.discount > 0 ? (line.discountType === 'amount' ? money(sums.discount) : formatQuantity(line.discount, s.numbers) + '%') : '', tax: sums.taxes.length ? sums.taxes.map((x) => formatQuantity(x.rate, s.numbers) + '%').join('+') : '–', amount: money(sums.net) };
+    const cell = { qty: formatQuantity(line.quantity, s.numbers), unit: line.unit, rate: formatRate(line.rate, inv.currency, s.numbers), discount: line.discount > 0 ? (line.discountType === 'amount' ? money(sums.discount) : formatQuantity(line.discount, s.numbers) + '%') : '', tax: sums.taxes.length ? sums.taxes.map((x) => formatQuantity(x.rate, s.numbers) + '%').join('+') : '–', amount: money(sums.net) };
     for (const c of cols) if (c !== item) draw(cell[c.key], c.x + pad, ty, { align: c.align, w: c.w - 2 * pad, size: fit(cell[c.key], base, c.w - 2 * pad, F.r) });
     y -= rowH;
     if (lay.table === 'lines') rule(X0, X1, y, pale, 0.5);

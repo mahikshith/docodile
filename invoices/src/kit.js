@@ -1,6 +1,6 @@
 // The app's small set of parts: elements, icons, buttons, form fields, sheets
 // that slide up, and the messages at the bottom. No screen logic lives here.
-import { parseNumber } from './invoice-model.js';
+import { typedNumber } from './invoice-model.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -59,7 +59,7 @@ export function text(value, set, { rows, k, ...props } = {}) {
   return node;
 }
 // Numbers as people type them anywhere: 1,234.56 or 1.234,56. A minus only counts where it makes sense.
-export const number = (value, set, { signed = false, zero = false, ...props } = {}) => text(value || value === 0 && zero ? String(value) : '', (v) => { const n = parseNumber(v) ?? 0; set(signed ? n : Math.abs(n)); }, { inputmode: signed ? 'text' : 'decimal', placeholder: '0', ...props, class: 'input input-num ' + (props.class || '') });
+export const number = (value, set, { signed = false, zero = false, ...props } = {}) => text(value || value === 0 && zero ? String(value) : '', (v) => { const n = typedNumber(v) ?? 0; set(signed ? n : Math.abs(n)); }, { inputmode: signed ? 'text' : 'decimal', placeholder: '0', ...props, class: 'input input-num ' + (props.class || '') });
 export function pick(options, value, set, { k, ...props } = {}) {
   const node = el('select', { class: 'input', 'data-k': k || null, ...props }, options.map(([v, name]) => el('option', { value: v }, name)));
   node.value = value; node.addEventListener('change', () => set(node.value));

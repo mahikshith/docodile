@@ -31,14 +31,16 @@ export async function readFile(file, { memory, order = 'auto', split = 'auto', t
   const name = file.name || 'invoice', ext = (name.split('.').pop() || '').toLowerCase();
   if (!file.size) throw new Error('is empty');
   if (file.size > MAX_BYTES) throw new Error('is over 30 MB');
+  // A file is what it holds, not what it is called: a PDF saved as .jpg is still a PDF.
+  const head = new Uint8Array(await file.slice(0, 1024).arrayBuffer()), start = new TextDecoder('latin1').decode(head), isPdf = start.includes('%PDF-'), isPicture = /^(\xff\xd8\xff|\x89PNG|GIF8|BM|II\*\0|MM\0\*|RIFF.{4}WEBP|.{4}ftyp)/s.test(start);
   let pages = [], via = 'text', pictures = [];
-  if (ext === 'xml' || /xml/.test(file.type)) {
+  if (!isPdf && !isPicture && (ext === 'xml' || /xml/.test(file.type))) {
     const got = readEinvoice(new Uint8Array(await file.arrayBuffer()));
     if (!got) throw new Error('isn’t an e-invoice (UBL or CII)');
     return [{ ...got, file: name, source: [], pictures: [], original: file, only: null }];
   }
-  if (ext === 'txt') pages = (await file.text()).split('\f').map(rowsFromText);
-  else if (ext === 'pdf' || file.type === 'application/pdf') {
+  if (ext === 'txt' && !isPdf) pages = (await file.text()).split('\f').map(rowsFromText);
+  else if (isPdf || !isPicture && (ext === 'pdf' || file.type === 'application/pdf')) {
     const bytes = new Uint8Array(await file.arrayBuffer()), { textPages, renderPages } = await import('./conv-pdf.js');
     let text; try { text = await textPages(bytes.slice()); } catch (error) { throw new Error(/password/i.test(error.message) ? 'has a password. Unlock it first' : 'is damaged or isn’t a PDF'); }
     const attached = await einvoiceInPdf(bytes);
@@ -57,6 +59,7 @@ export async function readFile(file, { memory, order = 'auto', split = 'auto', t
       pages = read.pages.map((p) => rowsFromOcr(p.lines, p));
     }
   } else {
+    if (!isPicture) throw new Error('isn’t a picture or a PDF');
     via = 'photo';
     const { recognize } = await import('./conv-ocr.js');
     tell('Reading the picture');

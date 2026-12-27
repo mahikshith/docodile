@@ -30,7 +30,7 @@ export function homeScreen(app) {
     const words = [top.waitingCount ? top.waitingCount + ' waiting' : '', top.overdueCount ? top.overdueCount + ' overdue' : ''].filter(Boolean).join(', ');
     node.push(el('a', { class: 'card owed', href: '#invoices/' + (top.overdueCount ? 'overdue' : 'unpaid') }, el('span', { class: 'owed-label' }, 'You are owed'), el('strong', { class: 'owed-sum' }, money(app, all, top.currency)), bar, el('span', { class: 'owed-words' }, words),
       owed.length > 1 ? el('span', { class: 'owed-words' }, 'And ' + owed.slice(1, 4).map((o) => money(app, o.waiting + o.overdue, o.currency)).join(', ') + (owed.length > 4 ? ' and more' : '')) : null));
-  } else node.push(el('div', { class: 'card owed owed-none' }, el('span', { class: 'owed-label' }, 'You are owed'), el('strong', { class: 'owed-sum' }, 'Nothing'), el('span', { class: 'owed-words' }, docs.some((d) => d.state === 'draft') ? 'Send a draft and it shows here.' : 'Everything is paid.')));
+  } else node.push(el('div', { class: 'card owed owed-none' }, el('span', { class: 'owed-label' }, 'You are owed'), el('strong', { class: 'owed-sum' }, 'Nothing'), el('span', { class: 'owed-words' }, docs.some((d) => d.state === 'draft' && d.invoice.kind === 'invoice') ? 'Send a draft and it shows here.' : 'Everything is paid.')));
   node.push(doors);
 
   // What needs you: late money first, then repeats that are due, then drafts left lying.

@@ -2,8 +2,8 @@
 // change is saved as you type. Sums come from invoice-model.js, the page from
 // invoice-pdf.js, the Design tab from design.js; this file is the form.
 import { el, icon, button, field, text, number, pick, tick, segments, sheet, menu, note, toast, redraw, filePicker } from './kit.js';
-import { KINDS, CURRENCIES, TERMS, emptyInvoice, emptyLine, normalize, totals, formatMoney, dueFor, kindOf, payString, payUrl, currencyOf, isoDate, formatDate } from './invoice-model.js';
-import { statusOf } from './library.js';
+import { KINDS, CURRENCIES, TERMS, emptyInvoice, emptyLine, normalize, totals, formatMoney, dueFor, kindOf, payString, payUrl, currencyOf, isoDate, formatDate, formatRate } from './invoice-model.js';
+import { statusOf, makeId, holdUnsaved } from './library.js';
 import { chip, docMenu, markSent, takePayment, chase } from './doc-bits.js';
 import { paper } from './paper.js';
 import { designPanel } from './design.js';
@@ -47,14 +47,16 @@ export function makerScreen(app, id, fresh = null) {
     const there = doc.id ? lib.docs.get(doc.id) : null;
     if (doc.id && !there && !fresh) return;   // deleted meanwhile
     if (there && savedAt && there.changed > savedAt) toast('This one was also changed in another tab. The change you just made here is the one kept.', { bad: true });
-    const first = !doc.id, saved = await lib.saveDoc({ ...doc, invoice: snapshot() });
+    const first = /^#new\//.test(location.hash), saved = await lib.saveDoc({ ...doc, invoice: snapshot() });
     if (!saved) return;
     doc.id = saved.id; doc.state = saved.state; doc.sent = saved.sent; savedAt = saved.changed; fresh = null;
-    if (first && /^#new\//.test(location.hash)) app.swap('edit/' + doc.id);
+    if (first) app.swap('edit/' + doc.id);
   }
   const flush = () => { if (saving) return keep(); };
-  const hidden = () => { if (document.visibilityState === 'hidden') flush(); };
-  addEventListener('pagehide', flush); document.addEventListener('visibilitychange', hidden);
+  // The database may not finish while a tab closes, so what was just typed is also put where writing is instant (library.js picks it up).
+  const parting = () => { if (!saving || doc.id && !fresh && !lib.docs.get(doc.id)) return; doc.id ||= makeId(); fresh ||= doc; holdUnsaved({ ...doc, invoice: snapshot() }); keep().then(() => holdUnsaved(null)); };
+  const hidden = () => { if (document.visibilityState === 'hidden') parting(); };
+  addEventListener('pagehide', parting); document.addEventListener('visibilitychange', hidden);
 
   const form = el('div', { class: 'form' }), page = paper({ get: snapshot, onPart: openPart }), sums = el('div', { class: 'sums' }), head = el('div', { class: 'maker-head' }), warn = el('div', { class: 'maker-warn' });
   const amounts = [], open = { to: true, lines: true, money: false, details: false, from: !inv.from.name.trim(), words: false, einvoice: false };
@@ -139,7 +141,7 @@ export function makerScreen(app, id, fresh = null) {
       ['bin', 'Remove', () => { const [gone] = inv.lines.splice(i, 1); if (!inv.lines.length) inv.lines.push(emptyLine()); changed(true); toast('Line removed.', { action: 'Undo', run: () => { inv.lines.splice(i, 0, gone); changed(true); } }); }, { danger: true }]]);
   }
   function pickItems(known) {
-    sheet('Saved items', el('div', { class: 'menu' }, known.slice(0, 300).map((it) => el('button', { type: 'button', class: 'menu-row', onclick: (e) => { const blank = inv.lines.length === 1 && !inv.lines[0].description.trim() && !inv.lines[0].rate; if (blank) inv.lines.pop(); inv.lines.push({ ...emptyLine(), description: it.description, details: it.details, rate: it.rate, unit: it.unit }); e.currentTarget.classList.add('menu-on'); changed(true); } }, icon('plus'), el('span', { class: 'menu-words' }, el('strong', {}, it.description), el('small', {}, money(Math.round(it.rate * 10 ** currencyOf(inv.currency).decimals)) + (it.unit ? ' a ' + it.unit : '')))))), { foot: (close) => button('Done', close, { kind: 'main' }) });
+    sheet('Saved items', el('div', { class: 'menu' }, known.slice(0, 300).map((it) => el('button', { type: 'button', class: 'menu-row', onclick: (e) => { const blank = inv.lines.length === 1 && !inv.lines[0].description.trim() && !inv.lines[0].rate; if (blank) inv.lines.pop(); inv.lines.push({ ...emptyLine(), description: it.description, details: it.details, rate: it.rate, unit: it.unit }); e.currentTarget.classList.add('menu-on'); changed(true); } }, icon('plus'), el('span', { class: 'menu-words' }, el('strong', {}, it.description), el('small', {}, formatRate(it.rate, inv.currency, inv.settings.numbers) + (it.unit ? ' a ' + it.unit : '')))))), { foot: (close) => button('Done', close, { kind: 'main' }) });
   }
 
   function paintSums() {
@@ -210,5 +212,5 @@ export function makerScreen(app, id, fresh = null) {
   const node = [app.top(kindOf(inv).name + ' ' + (inv.number || ''), { back: 'invoices', actions: [more] }), warn, head, tabs, two, el('div', { class: 'dock' }, save)];
   paint(); paintHead();
   return { node, title: kindOf(inv).name, ready: () => { page.draw(); if (fresh && matchMedia('(hover: hover)').matches) form.querySelector('[data-k="to.name"]')?.focus({ preventScroll: true }); },
-    leave: async () => { await flush(); page.stop(); removeEventListener('pagehide', flush); document.removeEventListener('visibilitychange', hidden); } };
+    leave: async () => { await flush(); page.stop(); removeEventListener('pagehide', parting); document.removeEventListener('visibilitychange', hidden); } };
 }

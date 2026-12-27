@@ -65,7 +65,8 @@ export function statusOf(doc, todayIso) {
   if (inv.kind === 'delivery' || inv.kind === 'credit') return doc.state === 'draft' ? 'draft' : 'sent';
   if (doc.state === 'draft') return 'draft';
   const t = totals(inv);
-  if (inv.kind === 'receipt' || t.balance <= 0 && t.total > 0) return 'paid';
+  // Nothing left to pay is paid, also when the whole invoice comes to nothing or less.
+  if (inv.kind === 'receipt' || t.balance <= 0) return 'paid';
   return dueFor(inv) && dueFor(inv) < todayIso ? 'overdue' : t.paid > 0 ? 'part' : 'sent';
 }
 export const STATUS_WORDS = { draft: 'Draft', sent: 'Sent', part: 'Part paid', paid: 'Paid', overdue: 'Overdue', accepted: 'Accepted', declined: 'Declined', expired: 'Expired', void: 'Void' };
@@ -131,6 +132,11 @@ export function statementFor(docs, name, currency, todayIso, from = '') {
 
 // ---------- The library ----------
 
+// The last words typed before a tab closed. The small storage writes at once; the database might not.
+const UNSAVED = 'docodile-invoices-unsaved';
+export function holdUnsaved(doc) { try { if (doc) localStorage.setItem(UNSAVED, JSON.stringify({ ...doc, changed: Date.now() })); else localStorage.removeItem(UNSAVED); } catch { /* storage off or full: the database is the first choice anyway */ } }
+function takeUnsaved() { try { const got = JSON.parse(localStorage.getItem(UNSAVED) || 'null'); localStorage.removeItem(UNSAVED); return cleanDoc(got); } catch { return null; } }
+
 const META = { business: null, numbers: [], repeats: [], prefs: {} };
 export async function openLibrary({ store, legacy = null, today = () => new Date() } = {}) {
   let disk = store;
@@ -151,19 +157,22 @@ export async function openLibrary({ store, legacy = null, today = () => new Date
 
   // The old maker kept its things under one key in the small storage of the same site: bring them over once.
   if (legacy && !lib.meta.moved) {
-    const old = legacy();
-    if (old) {
+    // Whatever is wrong with the old store, the app still opens.
+    let old = null; try { old = legacy(); } catch { old = null; }
+    try { if (old) {
       for (const c of old.clients || []) if (![...lib.clients.values()].some((x) => x.name === c.name)) await lib.put('clients', c);
       for (const i of old.items || []) if (![...lib.items.values()].some((x) => x.description === i.description)) await lib.put('items', i);
       if (old.business && !lib.meta.business) await lib.setMeta('business', old.business);
       if (old.numbers?.length) await lib.setMeta('numbers', [...new Set([...old.numbers, ...lib.meta.numbers])].slice(-2000));
       if (old.repeats?.length) await lib.setMeta('repeats', old.repeats);
-      for (const d of [old.draft, ...Object.values(old.drafts || {})]) if (d && ((d.lines || []).some((l) => str(l?.description).trim() || Number(l?.rate)) || str(d.to?.name).trim())) await lib.put('docs', { invoice: d, state: 'draft' });
-    }
+      for (const d of [old.draft, ...Object.values(old.drafts || {})]) if (d && ((Array.isArray(d.lines) ? d.lines : []).some((l) => str(l?.description).trim() || Number(l?.rate)) || str(d.to?.name).trim())) await lib.put('docs', { invoice: d, state: 'draft' });
+    } } catch { /* the rest of it can't be read */ }
     await lib.setMeta('moved', true);
   }
 
   // ---- Documents ----
+  const left = store ? null : takeUnsaved(), there = left && lib.docs.get(left.id);
+  if (left && (!there || there.changed < left.changed)) await lib.put('docs', left);
   lib.list = () => [...lib.docs.values()].sort((a, b) => b.invoice.date.localeCompare(a.invoice.date) || b.changed - a.changed);
   lib.allNumbers = () => { const byMade = [...lib.docs.values()].sort((a, b) => a.made - b.made).map((d) => d.invoice.number); return [...lib.meta.numbers, ...byMade]; };
   // The next free number of a kind. A number from the old maker or a deleted invoice is never given out twice.

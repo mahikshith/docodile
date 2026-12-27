@@ -15,10 +15,10 @@ export async function importSheet(app, file) {
   try {
     const rows = await rowsOfSheet(file), base = normalize({ ...emptyInvoice(app.today()), ...(app.lib.meta.business || {}) }, app.today()), got = invoicesFromRows(rows, base, app.today());
     if (got.invoices.length) {
-      let last = null, clash = 0;
-      for (const invoice of got.invoices) { if (app.lib.numberTaken(invoice.number)) { clash++; invoice.number = app.lib.freeNumber(invoice.kind); } last = await app.lib.saveDoc({ invoice, state: 'draft' }); }
+      let last = null, clash = 0; const added = [];
+      for (const invoice of got.invoices) { if (app.lib.numberTaken(invoice.number)) { clash++; invoice.number = app.lib.freeNumber(invoice.kind); } last = await app.lib.saveDoc({ invoice, state: 'draft' }); added.push(last.id); }
       app.go(got.invoices.length === 1 ? 'edit/' + last.id : 'invoices/draft');
-      toast((got.invoices.length === 1 ? 'One invoice' : got.invoices.length + ' invoices') + ' added as drafts.' + (clash ? ' ' + clash + ' had a number you already used, so they got a new one.' : ''));
+      toast((got.invoices.length === 1 ? 'One invoice' : got.invoices.length + ' invoices') + ' added as drafts.' + (clash ? ' ' + clash + ' had a number you already used, so they got a new one.' : ''), added.length > 1 ? { time: 12000, action: 'Undo', run: async () => { for (const id of added) await app.lib.removeDoc(id); app.refresh(); toast('Taken out again.'); } } : {});
       return;
     }
     const { lines } = linesFromRows(rows);

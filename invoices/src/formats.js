@@ -2,7 +2,7 @@
 // an Excel sheet, a Word document, or rows for one big spreadsheet. The PDF is
 // invoice-pdf.js. Sums on a sheet are formulas wherever the paper's own sums
 // agree with them; where they don't, the printed number is kept as it was.
-import { totals, labelOf, titleOf, kindOf, dueFor, templateOf, currencyOf, formatMoney, formatDate, formatQuantity, payUrl, termText } from './invoice-model.js';
+import { totals, labelOf, titleOf, kindOf, dueFor, templateOf, currencyOf, formatMoney, formatDate, formatQuantity, formatRate, ratePlaces, payUrl, termText } from './invoice-model.js';
 import { invoiceRow, lineRows, INVOICE_COLUMNS, READ_LINE_COLUMNS } from './invoice-read.js';
 import { columnName } from './sheet-write.js';
 import { pageWord } from './invoice-words.js';
@@ -30,7 +30,7 @@ export function invoiceSheet(inv) {
   const first = r + 1;
   inv.lines.forEach((l, i) => {
     const row = r + 1, sums = t.lines[i];
-    put(r, 0, { v: l.description + (l.details ? '\n' + l.details : ''), kind: 'text' }); put(r, 1, { v: Number(l.quantity) || 0, kind: 'number' }); put(r, 2, { v: l.unit, kind: 'text' }); put(r, 3, { v: Number(l.rate) || 0, kind: 'money', currency: cur });
+    put(r, 0, { v: l.description + (l.details ? '\n' + l.details : ''), kind: 'text' }); put(r, 1, { v: Number(l.quantity) || 0, kind: 'number' }); put(r, 2, { v: l.unit, kind: 'text' }); put(r, 3, { v: Number(l.rate) || 0, kind: 'money', currency: cur, places: ratePlaces(l.rate, t.decimals) });
     if (l.discount > 0) put(r, 4, l.discountType === 'amount' ? money(sums.discount) : { v: Number(l.discount), kind: 'percent' });
     const gross = 'B' + row + '*D' + row, f = !(l.discount > 0) ? 'ROUND(' + gross + ',' + t.decimals + ')' : l.discountType === 'amount' ? 'ROUND(' + gross + ',' + t.decimals + ')-E' + row : 'ROUND(' + gross + '*(1-E' + row + '/100),' + t.decimals + ')';
     // Rounding can part by a cent (a discount rounded on its own): then the invoice's own number is written, not a formula that disagrees with it.
@@ -64,7 +64,7 @@ export function invoiceDoc(inv) {
   const due = dueFor(inv), facts = [[L('number'), inv.number], [L('date'), day(inv.date)], ...(due && !['receipt', 'credit', 'delivery'].includes(inv.kind) ? [[L('due'), day(due)]] : []), ...(inv.po ? [[L('po'), inv.po]] : []), ...(termText(inv) && inv.kind === 'invoice' ? [[L('terms'), termText(inv)]] : []), ...(inv.extra || []).filter((x) => x.name && x.value).map((x) => [x.name, x.value])].filter(([, v]) => v);
   const unit = s.showUnit && inv.lines.some((l) => l.unit), disc = inv.lines.some((l) => l.discount > 0), tax = s.showLineTax && t.taxes.length > 0;
   const heads = [L('item'), L('qty'), ...(unit ? [L('unit')] : []), L('rate'), ...(disc ? [L('discount')] : []), ...(tax ? [L('tax')] : []), L('amount')];
-  const lines = inv.lines.map((l, i) => [[run(l.description), ...(l.details ? [run('\n' + l.details, { size: 9, color: '6B7280' })] : [])], cell(formatQuantity(l.quantity, s.numbers)), ...(unit ? [cell(l.unit)] : []), cell(money(Math.round(Number(l.rate) * 10 ** t.decimals))), ...(disc ? [cell(l.discount > 0 ? (l.discountType === 'amount' ? money(t.lines[i].discount) : l.discount + '%') : '')] : []), ...(tax ? [cell(t.lines[i].taxes.map((x) => x.rate + '%').join(' + '))] : []), cell(money(t.lines[i].net))]);
+  const lines = inv.lines.map((l, i) => [[run(l.description), ...(l.details ? [run('\n' + l.details, { size: 9, color: '6B7280' })] : [])], cell(formatQuantity(l.quantity, s.numbers)), ...(unit ? [cell(l.unit)] : []), cell(formatRate(l.rate, inv.currency, s.numbers)), ...(disc ? [cell(l.discount > 0 ? (l.discountType === 'amount' ? money(t.lines[i].discount) : l.discount + '%') : '')] : []), ...(tax ? [cell(t.lines[i].taxes.map((x) => x.rate + '%').join(' + '))] : []), cell(money(t.lines[i].net))]);
   const rest = heads.length - 1, first = 0.42;
   const sums = [[L('subtotal'), t.subtotal], ...(t.discount ? [[L('discount'), -t.discount]] : []), ...(t.shipping ? [[L('shipping'), t.shipping]] : []), ...t.taxes.map((x) => [x.name + ' ' + x.rate + '%' + (inv.taxMode === 'inclusive' ? ' (' + pageWord(lang, 'included') + ')' : ''), x.amount]), ...(t.rounding ? [[pageWord(lang, 'rounding'), t.rounding]] : []), [L('total'), t.total], ...(t.paid ? [[L('paid'), -t.paid], [L('balance'), t.balance]] : [])];
   const url = inv.pay.type === 'link' ? payUrl(inv) : '';
@@ -160,9 +160,9 @@ export function statementDoc(st, business, inv, todayIso) {
 }
 export function statementSheet(st) {
   const k = 10 ** currencyOf(st.currency).decimals, money = (v, more = {}) => ({ v: v / k, kind: 'money', currency: st.currency, ...more });
-  const rows = [['Date', 'What', 'Due', 'Charged', 'Received', 'Balance'].map((v, i) => ({ v, style: 'head', kind: i > 2 ? 'money' : 'text' })), [{ v: '' }, { v: 'Balance brought forward', kind: 'text' }, '', '', '', money(st.opening)]];
+  const rows = [[{ v: 'Statement for ' + st.name, style: 'title' }], [{ v: 'All amounts in ' + st.currency }], [], ['Date', 'What', 'Due', 'Charged', 'Received', 'Balance'].map((v, i) => ({ v, style: 'head', kind: i > 2 ? 'money' : 'text' })), [{ v: '' }, { v: 'Balance brought forward', kind: 'text' }, '', '', '', money(st.opening)]];
   for (const r of st.rows) { const n = rows.length + 1; rows.push([{ v: r.date, kind: 'date' }, { v: r.what, kind: 'text' }, { v: r.due, kind: r.due ? 'date' : 'text' }, r.charge ? money(r.charge) : '', r.credit ? money(r.credit) : '', money(r.balance, { f: 'F' + (n - 1) + '+D' + n + '-E' + n })]); }
-  return { sheets: [{ name: 'Statement', rows, freeze: 1 }] };
+  return { sheets: [{ name: 'Statement', rows, freeze: 4 }] };
 }
 export function reportSheet(rows, currency, aged, ages) {
   const k = 10 ** currencyOf(currency).decimals, money = (v, more = {}) => ({ v: v / k, kind: 'money', currency, ...more }), keys = ['invoiced', 'tax', 'received', 'bills', 'billTax'], last = rows.length + 1;

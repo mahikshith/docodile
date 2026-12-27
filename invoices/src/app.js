@@ -41,7 +41,7 @@ async function show({ keep = false } = {}) {
   const mine = ++run, hash = location.hash.replace(/^#/, '') || 'home', cut = hash.indexOf('/'), name = cut < 0 ? hash : hash.slice(0, cut);
   let arg = cut < 0 ? '' : hash.slice(cut + 1);
   try { arg = decodeURIComponent(arg); } catch { /* a broken address is used as it is */ }
-  if (!SCREENS[name]) { location.replace('#home'); return; }
+  if (!Object.hasOwn(SCREENS, name)) { location.replace('#home'); return; }
   try { await leave?.(); } catch (error) { note('error', 'Leaving a screen failed: ' + error.message); }
   leave = null;
   if (!keep) closeSheets();
@@ -89,4 +89,4 @@ async function start() {
 }
 app.kinds = KINDS;
 window.docodileInvoices = app;
-start().catch((error) => { note('error', 'The app did not start: ' + error.message); main.replaceChildren(el('p', { class: 'start' }, 'The app couldn’t start. Reload the page.')); });
+start().catch((error) => { note('error', 'The app did not start: ' + error.message); main.replaceChildren(app.top('Your invoices couldn’t be opened'), el('p', { class: 'sheet-words' }, 'They are still on this device. Close other tabs of this app, then try again.'), button('Try again', () => location.reload(), { kind: 'main' })); });

@@ -5,7 +5,8 @@
   "description": "Docodile Invoices: make invoices, and read them from photos and scans, in the browser.",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node scripts/build.mjs && node --test tests/*.test.mjs"
+    "test": "node scripts/build.mjs && node --test tests/*.test.mjs",
+    "e2e": "node scripts/build.mjs && node tests/browser/run.mjs"
   },
   "devDependencies": {
     "@xmldom/xmldom": "0.9.12"

@@ -221,7 +221,7 @@ export function toMinor(value, decimals = 2) {
 const roundHalf = (v) => Math.sign(v) * Math.round(Math.abs(v) + 1e-7);
 export function formatNumber(value, decimals = 2, style = 'en') {
   const s = NUMBER_STYLES.find((x) => x.id === style) || NUMBER_STYLES[0];
-  const fixed = Math.abs(value).toFixed(decimals), [whole, part] = fixed.split('.');
+  const fixed = Math.abs(value) < 1e21 ? Math.abs(value).toFixed(decimals) : String(BigInt(Math.round(Math.abs(value)))), [whole, part] = fixed.split('.');
   const grouped = s.lakh ? whole.replace(/(\d)(?=(\d\d)+\d$)/g, '$1' + s.group) : whole.replace(/\B(?=(\d{3})+(?!\d))/g, s.group);
   return (value < 0 && Number(fixed) !== 0 ? '-' : '') + grouped + (part ? s.point + part : '');
 }
@@ -229,6 +229,12 @@ export function formatMoney(minor, currency = 'USD', style = 'en') {
   const c = currencyOf(currency), text = formatNumber(Math.abs(minor) / 10 ** c.decimals, c.decimals, style);
   const sign = /^[A-Za-z]{2,}\$?$/.test(c.sign) && !c.sign.endsWith('$') ? c.sign + ' ' : c.sign;
   return (minor < 0 ? '-' : '') + (/\s$/.test(c.sign) ? c.sign : sign) + text;
+}
+// A price for one, with the extra decimals it was typed with: $0.1432 stays $0.1432.
+export const ratePlaces = (rate, decimals = 2) => Math.max(decimals, Math.min(6, (/\.(\d+)$/.exec(Math.abs(num(rate)).toFixed(6).replace(/0+$/, '')) || ['', ''])[1].length));
+export function formatRate(rate, currency = 'USD', style = 'en') {
+  const c = currencyOf(currency), places = ratePlaces(rate, c.decimals), whole = formatMoney(toMinor(rate, c.decimals), currency, style);
+  return places === c.decimals ? whole : (num(rate) < 0 ? '-' : '') + formatMoney(0, currency, style).replace(/[\d.,'\s\u00a0\u202f]+$/, (m) => /^\s/.test(m) ? ' ' : '') + formatNumber(Math.abs(num(rate)), places, style);
 }
 export const formatQuantity = (q, style = 'en') => { const n = num(q); return formatNumber(n, Number.isInteger(n) ? 0 : Math.min(4, (String(n).split('.')[1] || '').length), style); };
 
@@ -243,7 +249,8 @@ export function totals(invoice) {
     return one && one.rate > 0 ? [one] : [];
   };
   const lines = inv.lines.map((line) => {
-    const gross = roundHalf(num(line.quantity) * toMinor(line.rate, d));
+    // The price as typed, not rounded first: 1,000 kWh at 0.1432 is 143.20, not 140.
+    const gross = roundHalf(num(line.quantity) * num(line.rate) * 10 ** d);
     const cut = line.discountType === 'amount' ? Math.min(Math.abs(gross), toMinor(line.discount, d)) * Math.sign(gross || 1) : roundHalf(gross * Math.min(100, num(line.discount)) / 100);
     return { id: line.id, gross, discount: cut, net: gross - cut, taxes: rateOf(line) };
   });
@@ -352,6 +359,17 @@ export function linesFromRows(rows) {
 }
 
 // A number as people type it in any country: "1,234.56", "1.234,56", "1 234,56", "(45.00)", "$1,200", "12%".
+// What people type in a number box: 1,234.56 or 1.234,56, digits of any script, a fraction (1/2), a small sum (3*45+20).
+export function typedNumber(text) {
+  const s = str(text).trim().replace(/\p{Nd}/gu, (c) => { let z = c.codePointAt(0); while (/\p{Nd}/u.test(String.fromCodePoint(z - 1)) && c.codePointAt(0) - z < 9) z--; return String(c.codePointAt(0) - z); }).replace(/\u066b/g, '.').replace(/\u066c/g, ',');
+  if (/^\d+(\.\d+)?e\d{1,2}$/i.test(s)) return Number(s);
+  const part = '\\d[\\d.,\u2019\' ]*|[.,]\\d+', sum = new RegExp('^(' + part + ')(\\s*[-+*x×/÷]\\s*(' + part + '))+$', 'i');
+  if (!sum.test(s) || /^\d+[-/]\d+[-/]\d+$/.test(s)) return parseNumber(s);
+  // Times and divide first, then plus and minus.
+  const bits = s.split(/([-+*x×/÷])/i), n = (t) => parseNumber(t) ?? 0, out = [n(bits[0])];
+  for (let i = 1; i < bits.length; i += 2) { const op = bits[i].toLowerCase(), v = n(bits[i + 1]); if (op === '+') out.push(v); else if (op === '-') out.push(-v); else if (op === '/' || op === '÷') out.push(v ? out.pop() / v : 0 * out.pop()); else out.push(out.pop() * v); }
+  return Math.round(out.reduce((a, b) => a + b, 0) * 1e8) / 1e8;
+}
 export function parseNumber(text) {
   let s = str(text).trim();
   if (!s) return null;

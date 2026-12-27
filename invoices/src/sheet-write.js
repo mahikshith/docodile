@@ -15,7 +15,7 @@ const isIso = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !
 export const serialOf = (iso) => Math.round((Date.parse(iso + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 86400000);
 
 // How Excel should show money in a currency: "$"#,##0.00, with the sign quoted so it is never read as a format code.
-export function moneyFormat(code) { const c = currencyOf(code || ''), zeros = c.decimals ? '.' + '0'.repeat(c.decimals) : '', sign = code ? '"' + c.sign.trim().replace(/"/g, '') + (/[A-Za-z]$/.test(c.sign.trim()) ? ' ' : '') + '"' : ''; return sign + '#,##0' + zeros + ';[Red]-' + sign + '#,##0' + zeros; }
+export function moneyFormat(code, places) { const c = currencyOf(code || ''), n = places ?? c.decimals, zeros = n ? '.' + '0'.repeat(n) : '', sign = code ? '"' + c.sign.trim().replace(/"/g, '') + (/[A-Za-z]$/.test(c.sign.trim()) ? ' ' : '') + '"' : ''; return sign + '#,##0' + zeros + ';[Red]-' + sign + '#,##0' + zeros; }
 const DATES = { iso: 'yyyy\\-mm\\-dd', dmy: 'dd/mm/yyyy', mdy: 'mm/dd/yyyy', 'dmy-dot': 'dd\\.mm\\.yyyy', long: 'd mmmm yyyy', 'us-long': 'mmmm d, yyyy', short: 'd mmm yyyy' };
 
 function styleBook(accent, dates) {
@@ -24,10 +24,10 @@ function styleBook(accent, dates) {
   const FONT = { body: 0, head: 1, title: 2, label: 3, total: 4, big: 5, note: 6, link: 7 };
   const FILL = { head: 2, total: 3, big: 2 }, BORDER = { body: 1, head: 0, total: 2 };
   return {
-    of(kind, style, currency) {
-      const key = [kind, style, kind === 'money' ? currency : ''].join('|');
+    of(kind, style, currency, places) {
+      const key = [kind, style, kind === 'money' ? currency : '', places ?? ''].join('|');
       if (seen.has(key)) return seen.get(key);
-      const num = kind === 'money' ? formatId(moneyFormat(currency)) : kind === 'date' ? formatId(DATES[dates] || DATES.iso) : kind === 'percent' ? formatId('0.##"%"') : kind === 'int' ? 1 : 0;
+      const num = kind === 'money' ? formatId(moneyFormat(currency, places)) : kind === 'date' ? formatId(DATES[dates] || DATES.iso) : kind === 'percent' ? formatId('0.##"%"') : kind === 'int' ? 1 : 0;
       const right = ['money', 'number', 'percent', 'int'].includes(kind), wrap = kind === 'text' && (!style || style === 'body' || style === 'note');
       cells.push('<xf numFmtId="' + num + '" fontId="' + (FONT[style] ?? 0) + '" fillId="' + (FILL[style] ?? 0) + '" borderId="' + (BORDER[style] ?? 0) + '" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="' + (style === 'head' || style === 'big' ? 'center' : 'top') + '"' + (right ? ' horizontal="right"' : kind === 'date' ? ' horizontal="left"' : '') + (wrap ? ' wrapText="1"' : '') + '/></xf>');
       seen.set(key, cells.length - 1);
@@ -66,7 +66,7 @@ export async function writeStyledXlsx({ sheets, accent = '0B4A37', dates = 'iso'
       const cell = cellOf(raw), v = cell.v, kind = cell.kind || kindOfValue(v), ref = columnName(c) + (r + 1);
       const empty = v === null || v === undefined || v === '';
       if (empty && !cell.f && !cell.style) return '';
-      const s = ' s="' + styles.of(kind, cell.style || 'body', cell.currency || sheet.currency || '') + '"';
+      const s = ' s="' + styles.of(kind, cell.style || 'body', cell.currency || sheet.currency || '', cell.places) + '"';
       if (cell.f) return '<c r="' + ref + '"' + s + (typeof v === 'string' && v ? ' t="str"' : '') + '><f>' + esc(cell.f) + '</f>' + (empty ? '' : '<v>' + esc(v) + '</v>') + '</c>';
       if (empty) return '<c r="' + ref + '"' + s + '/>';
       if (kind === 'date' && isIso(v)) return '<c r="' + ref + '"' + s + '><v>' + serialOf(v) + '</v></c>';

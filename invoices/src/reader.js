@@ -20,7 +20,7 @@ const STATE = { ok: ['check', 'Sums agree', 'paid'], check: ['alert', 'Check thi
 export const stateChip = (r) => { const [ic, words, cls] = STATE[r.status] || STATE.check; return el('span', { class: 'chip chip-' + cls }, icon(ic), words); };
 export const billMoney = (app, value, code) => value === null || value === undefined || value === '' ? '' : formatMoney(toMinor(value, currencyOf(code).decimals), code || 'USD', app.numbers());
 const settings = { order: 'auto', split: 'auto' };
-let busy = null;
+let busy = null, croc = null;
 
 // What a reading becomes under Bills: the fields, never the picture.
 export async function keepBill(app, r) {
@@ -51,16 +51,17 @@ function listScreen(app) {
     if (busy) { busy.push(...files); toast('Added to the pile.'); return; }
     if (reads.length + files.length > MAX_FILES) { toast('Up to ' + MAX_FILES + ' at a time. Save or clear these first.', { bad: true }); return; }
     busy = [...files];
-    const croc = chewer(); work.replaceChildren(croc.node);
+    croc = chewer(); work.replaceChildren(croc.node);
     let done = 0, failed = 0, bundles = 0;
     while (busy.length) {
       const file = busy.shift(), all = done + busy.length + 1, tell = (words, part) => croc.set((all > 1 ? 'File ' + (done + 1) + ' of ' + all + '. ' : '') + words, (done + Math.min(0.95, part || 0.1)) / all);
       tell('Opening it');
       try { const got = await readFile(file, { memory: loadMemory(storage()), ...settings, tell }); if (got.length > 1) bundles += got.length; reads.push(...got); }
       catch (error) { failed++; reads.push({ ...readInvoice([]), file: file.name, source: [], via: 'failed', pictures: [], original: file, problem: error.message || 'could not be opened' }); log('invoice', 'A file could not be read: ' + (error.message || '')); }
-      done++; if (live) draw();
+      done++; if (live) draw(); else if (location.hash === '#read' && busy.length) app.refresh();
     }
-    busy = null; croc.stop(); work.replaceChildren(); if (live) draw();
+    busy = null; croc.stop(); croc.node.remove(); croc = null;
+    if (live) draw(); else if (location.hash === '#read') app.refresh();   // came back while it was still reading
     if (bundles) toast('Found ' + bundles + ' invoices in one file and split them.', { action: 'Keep as one', run: async () => { const originals = [...new Set(reads.filter((r) => r.bundle).map((r) => r.original))]; app.reads = reads.splice(0).filter((r) => !r.bundle); settings.split = 'one'; app.refresh(); setTimeout(() => { app.handed = originals; app.refresh(); }, 50); } });
     // One bill goes straight to its page: that is where it is checked and saved.
     if (live && reads.length === 1 && !failed) { app.go('read/0'); return; }
@@ -84,6 +85,7 @@ function listScreen(app) {
   function reread() { const memory = loadMemory(storage()); app.reads.forEach((r, i) => { if (r.source?.length) { const { taught, ...rest } = r; app.reads[i] = { ...rest, ...readPages(r.source, memory, settings.order) }; } }); draw(); }
   const more = button(language(), options, { ic: 'gear', kind: 'quiet', tip: 'Language, dates and pages' });
   const drop = el('section', { class: 'card drop' }, el('div', { class: 'drop-ic' }, icon('camera')), el('p', { class: 'hero-big' }, 'Drop bills here'), el('p', { class: 'soft' }, 'Photos, scans, PDFs and e-invoices. Many at once is fine.'), el('div', { class: 'row row-mid' }, button('Choose files', () => chooser.click(), { kind: 'main', ic: 'upload' }), matchMedia('(pointer: coarse)').matches ? button('Take a photo', () => camera.click(), { ic: 'camera' }) : null, more), chooser, camera);
+  if (busy && croc) work.append(croc.node);
   dropZone(drop, add);
   const paste = (event) => { const files = [...(event.clipboardData?.files || [])]; if (files.length) { event.preventDefault(); add(files); } };
   addEventListener('paste', paste);
