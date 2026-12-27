@@ -182,5 +182,5 @@ test('every look and every kind draws, with real text, nothing stamped, and the 
   const pl = sampleInvoice(D); pl.to.name = 'Łódź Żółć Sp. z o.o.'; pl.currency = 'INR';
   const odd = (await pdfPages((await invoicePdf(normalize(pl, D), libs)).bytes)).flatMap((p) => p.lines.map((l) => l.spans.map((x) => x.text).join(' '))).join('\n');
   assert.match(odd, /Łódź Żółć/);
-  assert.match(odd, /INR 5,808\.71/);
+  assert.match(odd, /₹5,808\.71/);
 });

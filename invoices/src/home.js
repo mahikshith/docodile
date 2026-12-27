@@ -6,6 +6,7 @@ import { docRow, list, section, money, chase, fillFromRepeat, nameOf, shortDate 
 import { owedSummary, statusOf, daysBetween } from './library.js';
 import { dueList } from './invoice-plan.js';
 import { KINDS, sampleInvoice, dueFor, formatDate, emptyLine, normalize, totals } from './invoice-model.js';
+import { settleGst } from './tax-rules.js';
 import { readLine } from './quick-line.js';
 import { wanting } from './note-book.js';
 import { noteRow } from './notes.js';
@@ -32,6 +33,7 @@ function quickLine(app) {
     if (got.lines.length) inv.lines = got.lines.map((l) => ({ ...emptyLine(), ...l }));
     if (got.lines.some((l) => l.unit)) inv.settings.showUnit = true;
     if (got.tax) inv.taxes = [{ id: 't1', ...got.tax }];
+    settleGst(inv);
     if (got.discount) { inv.discount = got.discount; inv.discountType = 'percent'; }
     if (got.days !== null) { inv.terms = 'custom'; const d = new Date(inv.date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + got.days); inv.due = d.toISOString().slice(0, 10); }
     return { got, inv: normalize(inv, app.today()) };

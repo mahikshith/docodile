@@ -9,7 +9,8 @@ import { invoiceSheet, invoiceDoc } from './formats.js';
 import { fileNameFor } from './doc-bits.js';
 import { emailPanel, messageIt, invoiceWords, emailFor } from './send.js';
 import { download, canShare, blobOf, phone, saved } from './save.js';
-import { einvoiceXml, formatOf } from './einvoice.js';
+import { einvoiceXml, formatOf, countryName } from './einvoice.js';
+import { landChecks, wantsPortal, portalWords } from './tax-rules.js';
 import { become } from './move.js';
 import { note as log } from './log.js';
 
@@ -23,6 +24,8 @@ export function checksFor(app, doc) {
   if (due && due < inv.date) out.push('The due date is before its own date.');
   if (inv.lines.some((l) => l.description.trim()) && t.total === 0 && inv.kind !== 'delivery') out.push('The total is zero.');
   if (t.total < 0 && inv.kind !== 'credit') out.push('The total is below zero. For money back, use a credit note.');
+  out.push(...landChecks(inv, t));
+  if (inv.kind === 'invoice' && wantsPortal(inv.land)) out.push(portalWords(countryName(inv.land)));
   if (inv.kind === 'invoice' && !inv.payment.trim() && inv.pay.type === 'none') out.push('It doesn’t say how to pay you.');
   return out;
 }

@@ -15,6 +15,7 @@ import { fromDocodile } from './from-docodile.mjs';
 import { tutorial } from './tutorial.mjs';
 import { extras } from './extras.mjs';
 import { fresh } from './fresh.mjs';
+import { lands } from './lands.mjs';
 import { unzipSync, strFromU8 } from '../../../website/dist/vendor/fflate.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -31,7 +32,7 @@ async function serve(place) {
 // The app alone, and the whole site as it is published: Docodile at the top, this app at /invoices/.
 const { url } = await serve((path) => join(DIST, path)), { url: site } = await serve((path) => path.startsWith('/invoices/') ? join(DIST, path.slice(9)) : join(SITE, path));
 const browser = await chromium.launch();
-const only = process.argv.slice(2).filter((a) => !a.startsWith('-')).join(' ').toLowerCase(), cases = [...journeys, ...extras, ...fresh, ...fromDocodile, ...tutorial, ...nasties, ...loginCases].filter((c) => only.split('|').some((w) => c.name.toLowerCase().includes(w)));
+const only = process.argv.slice(2).filter((a) => !a.startsWith('-')).join(' ').toLowerCase(), cases = [...journeys, ...extras, ...fresh, ...lands, ...fromDocodile, ...tutorial, ...nasties, ...loginCases].filter((c) => only.split('|').some((w) => c.name.toLowerCase().includes(w)));
 if (SHOTS) await mkdir(SHOTS, { recursive: true });
 
 // What each case gets: a fresh browser profile with the app open, and short ways to do what a person does.

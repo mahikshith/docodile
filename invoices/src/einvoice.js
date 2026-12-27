@@ -163,6 +163,7 @@ export function prefillEinvoice(invoice) {
   // Peppol is the everyday network take Peppol BIS; anywhere else the plain European standard is the safe start.
   set('format', e.sellerCountry === 'DE' || e.buyerCountry === 'DE' ? 'xrechnung-ubl' : e.sellerCountry === 'FR' ? 'facturx' : PEPPOL_LANDS.has(e.sellerCountry) ? 'peppol' : 'en-ubl');
   set('zeroCategory', inv.reverseCharge ? 'AE' : 'Z');
+  set('deliveryDate', inv.supplied);
   set('payMeans', str(pay.iban).trim() ? (currencyOf(inv.currency).code === 'EUR' ? '58' : '30') : '1');
   return { einvoice: e, pay };
 }

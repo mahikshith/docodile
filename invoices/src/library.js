@@ -45,7 +45,7 @@ export function cleanDoc(raw, today = new Date()) {
   return { id: str(raw.id, 60) || makeId(), invoice: normalize(raw.invoice, today), state: STATES.includes(raw.state) ? raw.state : 'draft', sent: isIso(raw.sent) ? raw.sent : '', made: Number(raw.made) || Date.now(), changed: Number(raw.changed) || Date.now(), from: str(raw.from, 60), next: str(raw.next, 60), ...(raw.untouched ? { untouched: true } : {}) };
 }
 export const cleanClient = (c) => c && str(c.name).trim() ? { id: str(c.id, 60) || makeId('c'), name: str(c.name), address: str(c.address), email: str(c.email), phone: str(c.phone), taxId: str(c.taxId), note: str(c.note) } : null;
-export const cleanItem = (i) => i && str(i.description).trim() && Number.isFinite(Number(i.rate)) ? { id: str(i.id, 60) || makeId('i'), description: str(i.description), details: str(i.details), rate: Number(i.rate), unit: str(i.unit, 20) } : null;
+export const cleanItem = (i) => i && str(i.description).trim() && Number.isFinite(Number(i.rate)) ? { id: str(i.id, 60) || makeId('i'), description: str(i.description), details: str(i.details), rate: Number(i.rate), unit: str(i.unit, 20), code: str(i.code, 40) } : null;
 export function cleanBill(b) {
   if (!b || typeof b !== 'object' || !b.fields || typeof b.fields !== 'object') return null;
   const money = (v) => v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v), f = b.fields, fields = {};
@@ -203,10 +203,10 @@ export async function openLibrary({ store, legacy = null, today = () => new Date
   lib.removeDoc = async (id) => { const was = await lib.remove('docs', id); if (was && was.state !== 'draft' && was.invoice.number) await lib.setMeta('numbers', [...new Set([...lib.meta.numbers, was.invoice.number])].slice(-2000)); return was; };
   // Your details, look and wording, from the last invoice you finished.
   lib.rememberFrom = async (inv) => {
-    const b = { from: inv.from, logo: inv.logo, signatureImage: inv.signatureImage, taxes: inv.taxes, currency: inv.currency, taxMode: inv.taxMode, payment: inv.payment, pay: inv.pay, termsText: inv.termsText, notes: inv.notes, terms: inv.terms === 'custom' ? 'net30' : inv.terms, settings: inv.settings };
+    const b = { from: inv.from, logo: inv.logo, signatureImage: inv.signatureImage, taxes: inv.taxes, currency: inv.currency, taxMode: inv.taxMode, payment: inv.payment, pay: inv.pay, termsText: inv.termsText, notes: inv.notes, terms: inv.terms === 'custom' ? 'net30' : inv.terms, land: inv.land, settings: inv.settings };
     await lib.setMeta('business', copy(b));
     if (inv.to.name.trim()) { const old = [...lib.clients.values()].find((c) => c.name === inv.to.name); await lib.put('clients', { ...(old || {}), ...Object.fromEntries(Object.entries(inv.to).filter(([, v]) => !old || v)) }); }
-    for (const l of inv.lines) if (l.description.trim() && l.rate) { const old = [...lib.items.values()].find((x) => x.description === l.description); if (!old || old.rate !== l.rate || old.unit !== l.unit) await lib.put('items', { ...(old || {}), description: l.description, details: l.details, rate: l.rate, unit: l.unit }); }
+    for (const l of inv.lines) if (l.description.trim() && l.rate) { const old = [...lib.items.values()].find((x) => x.description === l.description); if (!old || old.rate !== l.rate || old.unit !== l.unit || (l.code && old.code !== l.code)) await lib.put('items', { ...(old || {}), description: l.description, details: l.details, rate: l.rate, unit: l.unit, code: l.code || old?.code || '' }); }
   };
 
   // ---- One file with everything ----
@@ -273,7 +273,7 @@ export async function openLibrary({ store, legacy = null, today = () => new Date
 
 // 'copy': the same again with a new number and today's date. 'invoice': a quote that was accepted. 'credit': a credit note for an invoice. 'receipt': proof it was paid.
 export function deriveDoc(doc, kind, number, today = new Date()) {
-  const src = doc.invoice, date = isoDate(today), inv = normalize({ ...copy(src), number, date, payments: [], paid: 0 }, today);
+  const src = doc.invoice, date = isoDate(today), inv = normalize({ ...copy(src), number, date, payments: [], paid: 0, supplied: '', gov: null }, today);
   if (kind !== 'copy') inv.kind = kind;
   // Photos show one job: they go with a quote that became its invoice, not onto the next bill.
   if (kind !== 'invoice') inv.photos = [];

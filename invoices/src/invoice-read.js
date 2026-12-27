@@ -916,9 +916,10 @@ export function toMakerInvoice(result, today = new Date()) {
   inv.lines = result.lines.length ? result.lines.map((l) => {
     const quantity = l.quantity ?? 1, rate = l.rate ?? (l.amount !== null && l.amount !== undefined && quantity ? Math.round(l.amount / quantity * 1e6) / 1e6 : 0);
     const cut = Number.isFinite(l.amount) && l.rate !== null && l.rate !== undefined ? quantity * rate - l.amount : 0;
-    return { ...emptyLine(), description: l.description, details: [l.code, ...Object.entries(l.more || {}).map(([name, v]) => name + ': ' + v)].filter(Boolean).join(', '), quantity, unit: l.unit || '', rate, ...(cut > 1.5 / 10 ** d && l.amount >= 0 ? { discount: Math.round(cut * 10 ** d) / 10 ** d, discountType: 'amount' } : {}), tax: several ? (l.tax > 0 ? 't' + (rates.indexOf(l.tax) + 1) : l.tax === 0 ? 'none' : null) : null };
+    return { ...emptyLine(), description: l.description, code: l.code || '', details: Object.entries(l.more || {}).map(([name, v]) => name + ': ' + v).join(', '), quantity, unit: l.unit || '', rate, ...(cut > 1.5 / 10 ** d && l.amount >= 0 ? { discount: Math.round(cut * 10 ** d) / 10 ** d, discountType: 'amount' } : {}), tax: several ? (l.tax > 0 ? 't' + (rates.indexOf(l.tax) + 1) : l.tax === 0 ? 'none' : null) : null };
   }) : [{ ...emptyLine(), description: 'Total as read', quantity: 1, rate: f.subtotal ?? f.total ?? 0 }];
   if (several) inv.settings.showLineTax = true;
+  if (inv.lines.some((l) => l.code)) inv.settings.showCode = true;
   if (inv.lines.some((l) => l.unit)) inv.settings.showUnit = true;
   if (inv.lines.some((l) => l.discount)) inv.settings.showLineDiscount = true;
   inv.shipping = f.shipping || 0; inv.discount = f.discount || 0; inv.discountType = 'amount'; inv.paid = f.paid || 0;

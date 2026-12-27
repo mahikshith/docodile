@@ -8,6 +8,8 @@ import { forgetAll } from './invoice-learn.js';
 import { download, copyText, phone, saved } from './save.js';
 import { logText, clearLog, siteVersion } from './log.js';
 import { dueList } from './invoice-plan.js';
+import { COUNTRIES } from './einvoice.js';
+import { landOfId } from './tax-rules.js';
 import { accountCard } from './account.js';
 import { account, logOut } from './drive.js';
 
@@ -19,7 +21,7 @@ export function settingsScreen(app) {
   const { lib } = app, look = window.docodileLook, b = normalize({ ...emptyInvoice(app.today()), ...(lib.meta.business || {}) }), prefs = lib.meta.prefs || {};
   let timer = 0;
   const keep = () => { clearTimeout(timer); timer = setTimeout(() => { timer = 0; return write(); }, 400); };
-  const write = () => lib.setMeta('business', { ...(lib.meta.business || {}), from: b.from, logo: b.logo, signatureImage: b.signatureImage, taxes: b.taxes, currency: b.currency, taxMode: b.taxMode, payment: b.payment, pay: b.pay, termsText: b.termsText, notes: b.notes, terms: b.terms, settings: b.settings });
+  const write = () => lib.setMeta('business', { ...(lib.meta.business || {}), from: b.from, logo: b.logo, signatureImage: b.signatureImage, taxes: b.taxes, currency: b.currency, taxMode: b.taxMode, payment: b.payment, pay: b.pay, termsText: b.termsText, notes: b.notes, terms: b.terms, land: b.land, settings: b.settings });
   const colours = el('div', { class: 'palettes', role: 'radiogroup', 'aria-label': 'Colours' }), paint = () => colours.replaceChildren(...PALETTES.map(([id, name, dots]) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(look.get().palette === id), class: 'palette', onclick: () => { look.set({ palette: id }); paint(); } }, el('span', { class: 'palette-dots' }, dots.map((c) => { const d = el('i'); d.style.background = c; return d; })), el('span', {}, look.get().palette === id ? icon('check') : null, name))));
   paint();
   const set = (o, key) => (v) => { o[key] = v; keep(); };
@@ -34,7 +36,7 @@ export function settingsScreen(app) {
   const count = lib.docs.size + lib.bills.size + lib.clients.size + lib.entries.size, repeats = dueList(lib.meta.repeats, app.iso());
   // Kept as it is typed; the row behind says the new words when the sheet goes.
   const shut = async () => { clearTimeout(timer); timer = 0; await write(); if (document.body.dataset.screen === 'settings') app.refresh(); }, done = (close) => button('Done', close, { kind: 'main' });
-  function you() { sheet('Your details', [field('Business or your name', text(b.from.name, set(b.from, 'name'))), field('Address', text(b.from.address, set(b.from, 'address'), { rows: 2 })), el('div', { class: 'grid2' }, field('Email', text(b.from.email, set(b.from, 'email'), { type: 'email' })), field('Phone', text(b.from.phone, set(b.from, 'phone'), { type: 'tel' })), field('Tax ID', text(b.from.taxId, set(b.from, 'taxId')))), field('How to pay you', text(b.payment, set(b, 'payment'), { rows: 2 })), el('p', { class: 'soft' }, 'On every new invoice. Your logo, tax and look come from the last one you saved.')], { foot: done, onClose: shut }); }
+  function you() { sheet('Your details', [field('Business or your name', text(b.from.name, set(b.from, 'name'))), field('Address', text(b.from.address, set(b.from, 'address'), { rows: 2 })), el('div', { class: 'grid2' }, field('Email', text(b.from.email, set(b.from, 'email'), { type: 'email' })), field('Phone', text(b.from.phone, set(b.from, 'phone'), { type: 'tel' })), field('Country', pick([['', 'Pick yours'], ...COUNTRIES.map((c) => [c.code, c.name])], b.land, set(b, 'land'))), field('Tax number (GSTIN, VAT, ABN)', text(b.from.taxId, (v) => { b.from.taxId = v; b.land ||= landOfId(v); keep(); }))), field('How to pay you', text(b.payment, set(b, 'payment'), { rows: 2 })), el('p', { class: 'soft' }, 'On every new invoice. Your logo, tax and look come from the last one you saved.')], { foot: done, onClose: shut }); }
   function formats() { sheet('Currency, dates and paper', el('div', { class: 'grid2' }, field('Currency', pick(CURRENCIES.map((c) => [c.code, c.code + '  ' + c.sign.trim()]), b.currency, set(b, 'currency'))), field('Numbers', pick(NUMBER_STYLES.map((n) => [n.id, n.name]), b.settings.numbers, set(b.settings, 'numbers'))), field('Dates', pick(DATE_STYLES.map((d) => [d.id, d.name]), b.settings.dates, set(b.settings, 'dates'))), field('Paper', pick([['A4', 'A4'], ['Letter', 'US Letter']], b.settings.page, set(b.settings, 'page'))), field('Time to pay', pick(TERMS.filter((t) => t.id !== 'custom').map((t) => [t.id, t.name]), b.terms === 'custom' ? 'net30' : b.terms, set(b, 'terms')))), { foot: done, onClose: shut }); }
   const node = [app.top('Settings', { back: 'home' }),
     el('div', { class: 'card card-list' }, el('button', { type: 'button', class: 'go-row me', onclick: you }, b.logo ? el('img', { class: 'me-logo', src: b.logo.data, alt: '' }) : disc('', '', b.from.name.trim() ? initials(b.from.name) : '?'), el('span', { class: 'menu-words' }, el('strong', {}, b.from.name.trim() || 'Add your details'), el('small', {}, b.from.email || 'They go on every new invoice')), icon('next', 'go-arrow')),

@@ -2,7 +2,8 @@
 // an Excel sheet, a Word document, or rows for one big spreadsheet. The PDF is
 // invoice-pdf.js. Sums on a sheet are formulas wherever the paper's own sums
 // agree with them; where they don't, the printed number is kept as it was.
-import { totals, labelOf, titleOf, kindOf, dueFor, templateOf, currencyOf, formatMoney, formatDate, formatQuantity, formatRate, ratePlaces, payUrl, termText } from './invoice-model.js';
+import { landRemark } from './tax-rules.js';
+import { totals, labelOf, taxIdLine, lawFacts, titleOf, kindOf, dueFor, templateOf, currencyOf, formatMoney, formatDate, formatQuantity, formatRate, ratePlaces, payUrl, termText } from './invoice-model.js';
 import { invoiceRow, lineRows, lineExtras, INVOICE_COLUMNS, READ_LINE_COLUMNS } from './invoice-read.js';
 import { columnName } from './sheet-write.js';
 import { pageWord } from './invoice-words.js';
@@ -16,17 +17,20 @@ export function invoiceSheet(inv) {
   const t = totals(inv), k = 10 ** t.decimals, L = (key) => labelOf(inv, key), lang = inv.settings.language, cur = t.currency;
   const money = (minor, extra = {}) => ({ v: minor / k, kind: 'money', currency: cur, ...extra }), label = (v) => ({ v, style: 'label' });
   const rows = [], put = (r, c, v) => { while (rows.length <= r) rows.push([]); while (rows[r].length <= c) rows[r].push(''); rows[r][c] = v; };
-  const address = (p) => [p.name, ...String(p.address || '').split('\n'), p.email, p.phone, p.website, p.taxId ? L('taxId') + ': ' + p.taxId : ''].filter((x) => String(x || '').trim());
+  const address = (side) => [inv[side].name, ...String(inv[side].address || '').split('\n'), inv[side].email, inv[side].phone, inv[side].website, taxIdLine(inv, side)].filter((x) => String(x || '').trim());
   put(0, 0, { v: titleOf(inv), style: 'title' });
-  const due = dueFor(inv), facts = [[L('number'), inv.number], [L('date'), inv.date], ...(due ? [[L('due'), due]] : []), ...(inv.po ? [[L('po'), inv.po]] : []), ...(inv.extra || []).filter((x) => x.name && x.value).map((x) => [x.name, x.value])];
+  const due = dueFor(inv), facts = [[L('number'), inv.number], [L('date'), inv.date], ...(due ? [[L('due'), due]] : []), ...lawFacts(inv), ...(inv.po ? [[L('po'), inv.po]] : []), ...(inv.extra || []).filter((x) => x.name && x.value).map((x) => [x.name, x.value])];
   facts.forEach(([a, b], i) => { put(2 + i, 4, label(a)); put(2 + i, 5, { v: b, kind: /^\d{4}-\d\d-\d\d$/.test(b) ? 'date' : 'text' }); });
   let r = 2;
-  put(r++, 0, label(L('from'))); for (const x of address(inv.from)) put(r++, 0, { v: x, kind: 'text', style: 'plain' });
-  r++; put(r++, 0, label(L('to'))); for (const x of address(inv.to)) put(r++, 0, { v: x, kind: 'text', style: 'plain' });
+  put(r++, 0, label(L('from'))); for (const x of address('from')) put(r++, 0, { v: x, kind: 'text', style: 'plain' });
+  r++; put(r++, 0, label(L('to'))); for (const x of address('to')) put(r++, 0, { v: x, kind: 'text', style: 'plain' });
   r = Math.max(r, 2 + facts.length) + 1;
   // Description, quantity, unit, price, discount, amount: the amount is worked out by Excel.
   const headRow = r;
   [L('item'), L('qty'), L('unit'), L('rate'), L('discount'), L('amount')].forEach((h, c) => put(r, c, { v: h, style: 'head', kind: c === 0 || c === 2 ? 'text' : 'money' }));
+  // The code goes last, so the sums keep their columns.
+  const codes = inv.settings.showCode && inv.lines.some((l) => l.code);
+  if (codes) put(r, 6, { v: L('code'), style: 'head', kind: 'text' });
   r++;
   const first = r + 1;
   inv.lines.forEach((l, i) => {
@@ -37,6 +41,7 @@ export function invoiceSheet(inv) {
     // Rounding can part by a cent (a discount rounded on its own): then the invoice's own number is written, not a formula that disagrees with it.
     const q = Number(l.quantity) || 0, p = Number(l.rate) || 0, dec = (v) => Math.sign(v) * Math.round(Math.abs(v) * k + 1e-7), works = !(l.discount > 0) ? dec(q * p) : l.discountType === 'amount' ? dec(q * p) - sums.discount : dec(q * p * (1 - l.discount / 100));
     put(r, 5, money(sums.net, works === sums.net ? { f } : {}));
+    if (codes) put(r, 6, { v: l.code, kind: 'text' });
     r++;
   });
   const last = r;
@@ -52,8 +57,8 @@ export function invoiceSheet(inv) {
   cell.total = 'F' + sum(L('total'), t.total, [cell.subtotal, cell.discount, cell.shipping, ...(inv.taxMode === 'inclusive' ? [] : taxCells), cell.rounding].filter(Boolean).join('+'), t.paid ? 'total' : 'big');
   if (t.paid) { cell.paid = 'F' + sum(L('paid'), -t.paid); sum(L('balance'), t.balance, cell.total + '+' + cell.paid, 'big'); }
   r++;
-  for (const [h, text] of [[L('notes'), inv.notes], [L('payment'), inv.payment], [L('termsText'), inv.termsText], [pageWord(lang, 'payOnline'), inv.pay.type === 'link' ? payUrl(inv) : '']]) if (String(text).trim()) { put(r++, 0, label(h)); for (const line of String(text).split('\n')) put(r++, 0, { v: line, kind: 'text', style: 'plain' }); r++; }
-  return { sheets: [{ name: (kindOf(inv).name + ' ' + inv.number).trim(), rows, widths: [44, 9, 10, 14, 24, 17], currency: cur, gridlines: false, headRow }], accent: accentOf(inv), dates: inv.settings.dates };
+  for (const [h, text] of [[L('notes'), inv.notes], [L('payment'), inv.payment], [L('termsText'), inv.termsText], [pageWord(lang, 'payOnline'), inv.pay.type === 'link' ? payUrl(inv) : ''], ['', landRemark(inv)]]) if (String(text).trim()) { put(r++, 0, label(h)); for (const line of String(text).split('\n')) put(r++, 0, { v: line, kind: 'text', style: 'plain' }); r++; }
+  return { sheets: [{ name: (kindOf(inv).name + ' ' + inv.number).trim(), rows, widths: [44, 9, 10, 14, 24, 17, ...(codes ? [12] : [])], currency: cur, gridlines: false, headRow }], accent: accentOf(inv), dates: inv.settings.dates };
 }
 
 // ---------- An invoice as a Word document ----------
@@ -61,11 +66,12 @@ export function invoiceSheet(inv) {
 export function invoiceDoc(inv) {
   const t = totals(inv), L = (key) => labelOf(inv, key), lang = inv.settings.language, money = (v) => formatMoney(v, inv.currency, inv.settings.numbers), day = (d) => formatDate(d, inv.settings.dates, lang), accent = accentOf(inv), s = inv.settings;
   const run = (text, more = {}) => ({ text: String(text), ...more }), cell = (text, more) => text ? [run(text, more)] : [];
-  const party = (head, p) => [run(head.toUpperCase() + '\n', { b: true, size: 8, color: '6B7280' }), ...(p.name ? [run(p.name + '\n', { b: true })] : []), run([p.address, p.email, p.phone, p.website, p.taxId ? L('taxId') + ': ' + p.taxId : ''].filter(Boolean).join('\n'))];
-  const due = dueFor(inv), facts = [[L('number'), inv.number], [L('date'), day(inv.date)], ...(due && !['receipt', 'credit', 'delivery'].includes(inv.kind) ? [[L('due'), day(due)]] : []), ...(inv.po ? [[L('po'), inv.po]] : []), ...(termText(inv) && inv.kind === 'invoice' ? [[L('terms'), termText(inv)]] : []), ...(inv.extra || []).filter((x) => x.name && x.value).map((x) => [x.name, x.value])].filter(([, v]) => v);
+  const party = (head, side, p = inv[side]) => [run(head.toUpperCase() + '\n', { b: true, size: 8, color: '6B7280' }), ...(p.name ? [run(p.name + '\n', { b: true })] : []), run([p.address, p.email, p.phone, p.website, taxIdLine(inv, side)].filter(Boolean).join('\n'))];
+  const due = dueFor(inv), facts = [[L('number'), inv.number], [L('date'), day(inv.date)], ...(due && !['receipt', 'credit', 'delivery'].includes(inv.kind) ? [[L('due'), day(due)]] : []), ...lawFacts(inv, day), ...(inv.po ? [[L('po'), inv.po]] : []), ...(termText(inv) && inv.kind === 'invoice' ? [[L('terms'), termText(inv)]] : []), ...(inv.extra || []).filter((x) => x.name && x.value).map((x) => [x.name, x.value])].filter(([, v]) => v);
   const unit = s.showUnit && inv.lines.some((l) => l.unit), disc = inv.lines.some((l) => l.discount > 0), tax = s.showLineTax && t.taxes.length > 0;
-  const heads = [L('item'), L('qty'), ...(unit ? [L('unit')] : []), L('rate'), ...(disc ? [L('discount')] : []), ...(tax ? [L('tax')] : []), L('amount')];
-  const lines = inv.lines.map((l, i) => [[run(l.description), ...(l.details ? [run('\n' + l.details, { size: 9, color: '6B7280' })] : [])], cell(formatQuantity(l.quantity, s.numbers)), ...(unit ? [cell(l.unit)] : []), cell(formatRate(l.rate, inv.currency, s.numbers)), ...(disc ? [cell(l.discount > 0 ? (l.discountType === 'amount' ? money(t.lines[i].discount) : l.discount + '%') : '')] : []), ...(tax ? [cell(t.lines[i].taxes.map((x) => x.rate + '%').join(' + '))] : []), cell(money(t.lines[i].net))]);
+  const codes = s.showCode && inv.lines.some((l) => l.code);
+  const heads = [L('item'), ...(codes ? [L('code')] : []), L('qty'), ...(unit ? [L('unit')] : []), L('rate'), ...(disc ? [L('discount')] : []), ...(tax ? [L('tax')] : []), L('amount')];
+  const lines = inv.lines.map((l, i) => [[run(l.description), ...(l.details ? [run('\n' + l.details, { size: 9, color: '6B7280' })] : [])], ...(codes ? [cell(l.code)] : []), cell(formatQuantity(l.quantity, s.numbers)), ...(unit ? [cell(l.unit)] : []), cell(formatRate(l.rate, inv.currency, s.numbers)), ...(disc ? [cell(l.discount > 0 ? (l.discountType === 'amount' ? money(t.lines[i].discount) : l.discount + '%') : '')] : []), ...(tax ? [cell(t.lines[i].taxes.map((x) => x.rate + '%').join(' + '))] : []), cell(money(t.lines[i].net))]);
   const rest = heads.length - 1, first = 0.42;
   const sums = [[L('subtotal'), t.subtotal], ...(t.discount ? [[L('discount'), -t.discount]] : []), ...(t.shipping ? [[L('shipping'), t.shipping]] : []), ...t.taxes.map((x) => [x.name + ' ' + x.rate + '%' + (inv.taxMode === 'inclusive' ? ' (' + pageWord(lang, 'included') + ')' : ''), x.amount]), ...(t.rounding ? [[pageWord(lang, 'rounding'), t.rounding]] : []), [L('total'), t.total], ...(t.paid ? [[L('paid'), -t.paid], [L('balance'), t.balance]] : [])];
   const url = inv.pay.type === 'link' ? payUrl(inv) : '';
@@ -78,13 +84,13 @@ export function invoiceDoc(inv) {
   const order = s.layout.order, last = Math.max(...['notes', 'payment', 'terms'].map((k) => order.indexOf(k)));
   return { title: titleOf(inv) + ' ' + inv.number, font: 'Calibri', page: inv.settings.page === 'Letter' ? { width: 612, height: 792, top: 54, right: 54, bottom: 54, left: 54 } : { width: 595.3, height: 841.9, top: 54, right: 54, bottom: 54, left: 54 }, blocks: [
     { t: 'h', level: 1, runs: [run(titleOf(inv) + ' ' + inv.number)], color: accent },
-    { t: 'table', head: 0, widths: [0.38, 0.38, 0.24], rows: [[party(L('from'), inv.from), party(L('to'), inv.to), facts.flatMap(([a, b], i) => [run((i ? '\n' : '') + a + ': ', { color: '6B7280' }), run(b, { b: true })])]] },
+    { t: 'table', head: 0, widths: [0.38, 0.38, 0.24], rows: [[party(L('from'), 'from'), party(L('to'), 'to'), facts.flatMap(([a, b], i) => [run((i ? '\n' : '') + a + ': ', { color: '6B7280' }), run(b, { b: true })])]] },
     ...(inv.shipTo.trim() ? [{ t: 'p', runs: [run(L('shipTo') + ': ', { b: true }), run(inv.shipTo.replace(/\n/g, ', '))] }] : []),
     { t: 'p', runs: [run(' ')] },
-    { t: 'table', head: 1, widths: [first, ...Array(rest).fill((1 - first) / rest)], align: heads.map((_, i) => i === 0 || unit && i === 2 ? 'left' : 'right'), rows: [heads.map((h) => cell(h)), ...lines] },
+    { t: 'table', head: 1, widths: [first, ...Array(rest).fill((1 - first) / rest)], align: heads.map((_, i) => i === 0 || codes && i === 1 || unit && i === (codes ? 3 : 2) ? 'left' : 'right'), rows: [heads.map((h) => cell(h)), ...lines] },
     { t: 'p', runs: [run(' ')] },
     { t: 'table', head: 0, widths: [0.72, 0.28], align: ['right', 'right'], rows: sums.map(([a, b], i) => [cell(a, i === sums.length - 1 ? { b: true } : {}), cell(money(b), i === sums.length - 1 ? { b: true } : {})]) },
-    ...order.flatMap((key, i) => [...(parts[key] || []), ...(i === last && inv.reverseCharge ? say('', L('reverse')) : [])]),
+    ...order.flatMap((key, i) => [...(parts[key] || []), ...(i === last ? [...(inv.reverseCharge ? say('', L('reverse')) : []), ...say('', landRemark(inv))] : [])]),
   ] };
 }
 

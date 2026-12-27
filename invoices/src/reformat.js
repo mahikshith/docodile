@@ -49,7 +49,7 @@ const NOTE = 'My note';
 export function redesigned(from, settings, today) {
   const { [NOTE]: _, ...extra } = from.extra || {}, r = { ...from, extra };   // what you wrote for yourself stays off the page
   const inv = normalize(r.einvoice ? makerFromEinvoice(r, today) : toMakerInvoice(r, today), today), own = inv.settings;
-  inv.settings = normalize({ settings: { ...settings, signature: false, showUnit: own.showUnit, showLineTax: own.showLineTax, showLineDiscount: own.showLineDiscount } }).settings;
+  inv.settings = normalize({ settings: { ...settings, signature: false, showUnit: own.showUnit, showCode: own.showCode, showLineTax: own.showLineTax, showLineDiscount: own.showLineDiscount } }).settings;
   if (!inv.settings.layout.footer) inv.settings.layout.footer = 'Copy, laid out anew from the original' + (r.fields.number ? ' ' + r.fields.number : '');
   return inv;
 }

@@ -950,6 +950,23 @@ It goes out from your own account, so replies come to you.
 
 **Photos.** Under "Photos", "Add photos" puts up to 12 pictures with a few words each at the end of the PDF and the Word file: before and after, the goods, a receipt. They stay with that invoice and are not copied into the next one.
 
+**Tax numbers and your country.** Under "From you", pick your country and type your tax number. The invoice then uses the right name for it (GSTIN, VAT No., ABN, TRN) and says so if the number has a slip in it. Your country's rates come first under "Tax, discount and payments". In India, Australia, Singapore, the UAE, South Africa and Saudi Arabia the page is headed "Tax invoice" once you have a number and charge tax. "Save or send" lists what your country still wants. You can always send it anyway.
+
+*India:*
+
+1. Pick India and type your GSTIN, or just type the GSTIN.
+2. Give each line its HSN or SAC code. Saved items remember theirs.
+3. Under "Tax, discount and payments", press the GST rate. "A second rate on some lines" adds another, picked on the line.
+4. The app works out the place of supply and splits the tax: CGST + SGST in one state, IGST between two. Change "Place of supply" if it is another state, or pick "Outside India (export)".
+5. No GST on it? Tick "Bill of supply".
+6. The government QR code (IRN) is only for a turnover above ₹5 crore, on sales to businesses and exports. Register the invoice on the e-invoice portal, then press "Add the government QR code" and open the JSON file it gives back.
+
+*United States:* an invoice needs no tax number. Leave your Social Security number off.
+
+*Italy, Portugal, Saudi Arabia, Poland, Mexico, Brazil and some others* take invoices through their own system or want approved software. The app says so when you pick one of them. Ask your accountant first.
+
+Was the work or delivery on another day? Put it in "Day of the work or delivery" under "Number and dates".
+
 **My notes.** For things only you should know: what was agreed, a gate code, a photo from before the job.
 
 1. Open "My notes" in an invoice, on a customer's page or in a bill, and press "Add a note". "Notes" on Home has them all, with a search box.

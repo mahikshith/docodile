@@ -48,8 +48,8 @@ export function designPanel(ctx) {
   const logo = filePicker('image/*,.heic,.svg', async ([file]) => { try { inv.logo = await pictureFrom(file); changed(true); } catch (error) { toast(error.message, { bad: true }); } });
 
   // Columns: tick the ones to show and put them in order.
-  const shown = (key) => key === 'item' ? true : key === 'unit' ? s.showUnit : key === 'discount' ? s.showLineDiscount : key === 'tax' ? s.showLineTax : !lay.hide.includes(key);
-  const show = (key, on) => { if (key === 'unit') s.showUnit = on; else if (key === 'discount') s.showLineDiscount = on; else if (key === 'tax') s.showLineTax = on; else lay.hide = on ? lay.hide.filter((k) => k !== key) : [...lay.hide, key]; changed(true); };
+  const shown = (key) => key === 'item' ? true : key === 'code' ? s.showCode : key === 'unit' ? s.showUnit : key === 'discount' ? s.showLineDiscount : key === 'tax' ? s.showLineTax : !lay.hide.includes(key);
+  const show = (key, on) => { if (key === 'code') s.showCode = on; else if (key === 'unit') s.showUnit = on; else if (key === 'discount') s.showLineDiscount = on; else if (key === 'tax') s.showLineTax = on; else lay.hide = on ? lay.hide.filter((k) => k !== key) : [...lay.hide, key]; changed(true); };
   const columns = orderList(lay.columns, { name: (key) => labelOf(inv, key), words: ['left', 'right'], done: () => changed(true), row: (key) => tick(labelOf(inv, key), shown(key), (on) => { if (key === 'item') { changed(true); toast('The description always shows.'); } else show(key, on); }, { k: 'col:' + key }) });
   const partName = (key) => ({ notes: labelOf(inv, 'notes'), payment: labelOf(inv, 'payment'), terms: labelOf(inv, 'termsText'), code: 'Code or link to pay', signature: 'Signature', photos: 'Photos' })[key];
   const parts = orderList(lay.order, { name: partName, words: ['up', 'down'], done: () => changed(true), row: (key) => el('span', { class: 'order-name' }, partName(key)) });
