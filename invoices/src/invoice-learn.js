@@ -1,13 +1,15 @@
 // What Invoices to Excel learns from a correction: per supplier, the right
-// name, the customer, the currency and which way round the dates are. Kept in
+// name, the customer, the currency, which way round the dates are, and where on
+// the page a field sits when a person points at it. Kept in
 // this browser only, under one key. Only the mapping is kept: never an amount,
 // an invoice number or a date, and the supplier is known by a hash of its tax
 // ID, IBAN or name, not by the text itself.
 import { CURRENCIES } from './invoice-model.js';
-import { supplierKey } from './invoice-read.js';
+import { supplierKey, textInSpot, valueFromText } from './invoice-read.js';
 
 export const MEMORY_KEY = 'whitewash-invoice-read';
 export const MEMORY_CAP = 200;
+export const SPOT_FIELDS = ['seller', 'sellerAddress', 'number', 'date', 'due', 'buyer', 'buyerAddress', 'po', 'subtotal', 'tax', 'total'];
 const empty = () => ({ v: 1, tick: 0, suppliers: [] });
 const text = (v, max = 200) => typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max) : '';
 
@@ -48,6 +50,12 @@ const cleanTaught = (t) => {
   for (const k of ['seller', 'buyer']) if (text(t[k])) out[k] = text(t[k]);
   if (CURRENCIES.some((c) => c.code === t.currency)) out.currency = t.currency;
   if (t.dates === 'dmy' || t.dates === 'mdy') out.dates = t.dates;
+  const spots = {};
+  if (t.spots && typeof t.spots === 'object') for (const k of SPOT_FIELDS) {
+    const b = t.spots[k];
+    if (b && ['x0', 'y0', 'x1', 'y1'].every((c) => Number.isFinite(b[c]) && b[c] >= 0 && b[c] <= 1) && b.x1 > b.x0 && b.y1 > b.y0) spots[k] = { page: Number.isInteger(b.page) && b.page >= 0 && b.page < 50 ? b.page : 0, x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 };
+  }
+  if (Object.keys(spots).length) out.spots = spots;
   return out;
 };
 const cleanKeys = (k) => { const out = {}; if (k && typeof k === 'object') for (const n of ['vat', 'iban', 'name']) if (typeof k[n] === 'string' && /^[0-9a-z]{1,8}\.[0-9a-z]{1,8}$/.test(k[n])) out[n] = k[n]; return out; };
@@ -115,4 +123,31 @@ export function applyMemory(memory, result, reread) {
     if (v && v !== out.fields[k]) { out.fields[k] = v; taught[k] = true; delete out.flags[k]; if (out.where) { out.where = { ...out.where }; delete out.where[k]; } }
   }
   return Object.keys(taught).length ? { ...out, taught } : out;
+}
+
+// ---------- Point and teach ----------
+
+// The person drew a box round a field: the next invoice from this supplier is read there too.
+export function learnSpot(memory, fields, key, spot) {
+  const base = memory && Array.isArray(memory.suppliers) ? memory : empty(), keys = fingerprint(fields);
+  if (!keys || !SPOT_FIELDS.includes(key)) return { memory: base, learned: false };
+  const tick = (base.tick || 0) + 1, old = recall(base, fields), taught = cleanTaught({ ...(old?.taught || {}), spots: { ...(old?.taught.spots || {}), [key]: spot } });
+  if (!taught.spots?.[key]) return { memory: base, learned: false };
+  const entry = { keys: { ...(old?.keys || {}), ...keys }, taught, at: tick };
+  return { memory: { v: 1, tick, suppliers: [entry, ...base.suppliers.filter((e) => e !== old)].slice(0, MEMORY_CAP) }, learned: true };
+}
+// Reads the taught places on a new invoice. Names, numbers and dates pointed at are trusted over the guess;
+// an amount is only filled in where none was found, because totals move down the page as lines are added.
+export function applySpots(memory, result, pages) {
+  const spots = recall(memory, result?.fields)?.taught.spots;
+  if (!spots) return result;
+  const out = { ...result, fields: { ...result.fields }, flags: { ...result.flags }, taught: { ...(result.taught || {}) } };
+  for (const [key, spot] of Object.entries(spots)) {
+    const amount = ['subtotal', 'tax', 'total'].includes(key), have = out.fields[key];
+    if (amount && have !== null && have !== undefined && !out.flags[key]) continue;
+    const value = valueFromText(key, textInSpot(pages[spot.page], spot), { style: result.style, order: result.order });
+    if (value === null || value === have) continue;
+    out.fields[key] = value; delete out.flags[key]; out.taught[key] = true;
+  }
+  return Object.keys(out.taught).length ? out : result;
 }

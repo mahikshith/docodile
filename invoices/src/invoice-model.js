@@ -399,6 +399,8 @@ export function payString(invoice) {
 // A payment link as typed (PayPal.me, Stripe, a bank's page), or '' when it isn't a safe web address.
 export function payUrl(inv) {
   let url = str(inv.pay?.url).trim();
+  // {amount} and {number} in the link stand for what is still to pay and the invoice's number.
+  if (/\{(amount|number)\}/i.test(url)) { const t = totals(inv); url = url.replace(/\{amount\}/gi, (Math.max(0, t.balance) / 10 ** t.decimals).toFixed(t.decimals)).replace(/\{number\}/gi, encodeURIComponent(inv.number)); }
   if (url && !/^[a-z][a-z\d+.-]*:/i.test(url)) url = 'https://' + url;
   try { const u = new URL(url); return u.protocol === 'https:' && u.hostname.includes('.') && !u.username ? u.href : ''; } catch { return ''; }
 }
@@ -464,3 +466,9 @@ export function invoicesFromRows(rows, base, today = new Date()) {
   }
   return { invoices, why: invoices.length ? '' : 'No lines with a description and a price were found.' };
 }
+
+// The sample sheet for many invoices at once: a row per line, rows with the same number belong together.
+export const SAMPLE_ROWS = [['Invoice number', 'Customer', 'Address', 'Email', 'Date', 'Due date', 'Description', 'Quantity', 'Unit', 'Price', 'Tax'],
+  ['INV-0101', 'Northwind Traders Inc.', '200 Market Avenue; Seattle, WA 98101', 'ap@northwind.example', '2026-03-09', '2026-04-08', 'Website redesign', 1, 'project', 4200, '8.5%'],
+  ['INV-0101', '', '', '', '', '', 'Copywriting', 12, 'hours', 85, '8.5%'],
+  ['INV-0102', 'Pine & Co', '3 Mill Lane; Leeds LS1 4AB', 'accounts@pine.example', '2026-03-09', '', 'Monthly retainer', 1, 'month', 1500, '8.5%']];

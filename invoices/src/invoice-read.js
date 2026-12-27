@@ -6,7 +6,7 @@
 //
 // Everything here works on plain rows of cells, so the same code reads a PDF
 // with text, a scan after OCR, and pasted text.
-import { CURRENCIES, emptyInvoice, emptyLine } from './invoice-model.js';
+import { CURRENCIES, currencyOf, emptyInvoice, emptyLine } from './invoice-model.js';
 
 // ---------- Rows of cells ----------
 
@@ -247,7 +247,7 @@ const anchor = (a, b) => Math.min(Math.abs(a.x - b.x), Math.abs(a.right - b.righ
 // pages: [{ rows, width }] from one of the builders above. options.dates: 'auto' | 'dmy' | 'mdy'.
 export function readInvoice(pages, options = {}) {
   pages = (pages || []).filter((p) => p && p.rows && p.rows.length);
-  const flags = {}, checks = [], fields = { kind: 'Invoice', number: '', date: '', due: '', po: '', seller: '', sellerTaxId: '', buyer: '', buyerAddress: '', buyerTaxId: '', email: '', iban: '', currency: '', subtotal: null, discount: null, shipping: null, tax: null, taxRate: null, total: null, paid: null, balance: null };
+  const flags = {}, checks = [], fields = { kind: 'Invoice', number: '', date: '', due: '', po: '', seller: '', sellerAddress: '', sellerTaxId: '', buyer: '', buyerAddress: '', buyerTaxId: '', email: '', iban: '', currency: '', subtotal: null, discount: null, shipping: null, tax: null, taxRate: null, total: null, paid: null, balance: null };
   const where = { lines: [] };
   if (!pages.length) return { fields, lines: [], checks, flags: { total: 'missing' }, status: 'empty', where };
   const all = pages.flatMap((p, n) => p.rows.map((row, i) => ({ ...row, page: n, index: i, width: p.width })));
@@ -326,6 +326,12 @@ export function readInvoice(pages, options = {}) {
       got[best.key] = got[best.key] ? got[best.key] + ' ' + cell.text : cell.text;
     }
     const n = (k) => { if (!got[k]) return null; const list = numbersIn(got[k], style, true); return list.length ? list[list.length - 1] : null; };
+    // Text that isn't lined up under its headings (a skewed photo, a pasted text): when a row has one cell per heading and
+    // only that order makes quantity times price come out at the amount, the order is right and the positions are not.
+    if (row.cells.length === cols.length && ['quantity', 'rate', 'amount'].every((k) => cols.some((c) => c.key === k))) {
+      const agrees = () => { const [q, p, a] = [n('quantity'), n('rate'), n('amount')]; return q && p && a && near(q.value * p.value, a.value, 0.011 + Math.abs(a.value) * 0.0005); };
+      if (!agrees()) { const was = { ...got }, inOrder = [...cols].sort((a, b) => a.x - b.x); for (const k of Object.keys(got)) delete got[k]; inOrder.forEach((c, k) => { got[c.key] = row.cells[k].text; }); if (!agrees()) { for (const k of Object.keys(got)) delete got[k]; Object.assign(got, was); } }
+    }
     const qty = n('quantity'), rate = n('rate'), amount = n('amount'), tax = n('tax'), disc = n('discount');
     const words = (got.description || '').trim(), code = (got.code || '').trim();
     if ((amount || (qty && rate)) && (words || code || pending)) {
@@ -572,6 +578,12 @@ export function readInvoice(pages, options = {}) {
   if (fields.buyer && L.attn.test(fields.buyer) && fields.buyer.replace(L.attn, '').trim()) fields.buyer = fields.buyer.replace(L.attn, '').trim();
   fields.seller = seller.replace(/\s+(?:tax\s+)?(?:invoice|rechnung|facture|factura)$/i, '').replace(/[,;:]+$/, '');
   if (!seller) flags.seller = 'missing';
+  // The seller's address: the lines set under the name, as far as they are an address and not the customer's.
+  if (seller && where.seller) {
+    const at = zone.findIndex((row) => row.page === where.seller.page && row.cells.some((c) => { const b = boxOf(row, c); return b.x0 === where.seller.x0 && b.y0 === where.seller.y0; }));
+    const c = at < 0 ? -1 : zone[at].cells.findIndex((x) => boxOf(zone[at], x).x0 === where.seller.x0);
+    if (c >= 0) fields.sellerAddress = column(at, c, seller).slice(1).filter((t) => t !== fields.buyer && !(buyerCell?.texts || []).includes(t) && !L.taxId.test(t) && !L.email.test(t) && !L.kind.test(t.trim()) && !/^(?:www\.|https?:)/i.test(t) && !/^\+?[\d\s()./-]{7,}$/.test(t)).join(', ');
+  }
   if (!fields.buyer) flags.buyer = 'missing'; else if (flags.buyer === 'missing') delete flags.buyer;
   for (const row of all) for (const cell of row.cells) {
     const id = L.taxId.exec(cell.text);
@@ -791,19 +803,71 @@ export function appendToBook(book, list) {
   return { book: { sheets }, added, skipped };
 }
 
-// What was read, as an invoice the maker can open and change.
+// What was read, as an invoice the maker can open and change. Line tax, item codes and a line's discount
+// come along, and prices with tax inside stay that way, so the total comes out as it was printed.
 export function toMakerInvoice(result, today = new Date()) {
-  const f = result.fields, inv = emptyInvoice(today);
+  const f = result.fields, inv = emptyInvoice(today), d = currencyOf(f.currency).decimals, near = (a, b) => Math.abs(a - b) <= 1.5 / 10 ** d;
   const kinds = { 'Credit note': 'credit', Receipt: 'receipt', Quote: 'quote', Proforma: 'proforma' };
   Object.assign(inv, { kind: kinds[f.kind] || 'invoice', number: f.number || inv.number, date: f.date || inv.date, terms: 'custom', due: f.due || '', po: f.po, currency: f.currency || inv.currency });
-  inv.from.name = f.seller; inv.from.taxId = f.sellerTaxId; inv.from.email = f.email;
+  inv.from.name = f.seller; inv.from.address = String(f.sellerAddress || '').replace(/, /g, '\n'); inv.from.taxId = f.sellerTaxId; inv.from.email = f.email;
   inv.to.name = f.buyer; inv.to.address = f.buyerAddress.replace(/, /g, '\n'); inv.to.taxId = f.buyerTaxId;
   if (f.iban) inv.payment = 'IBAN: ' + f.iban;
-  const rate = f.taxRate ?? 0;
-  inv.taxes = [{ id: 't1', name: 'Tax', rate }];
-  inv.lines = result.lines.length ? result.lines.map((l) => ({ ...emptyLine(), description: l.description, quantity: l.quantity ?? 1, unit: l.unit || '', rate: l.rate ?? l.amount ?? 0 })) : [{ ...emptyLine(), description: 'Total as read', quantity: 1, rate: f.subtotal ?? f.total ?? 0 }];
+  const rates = [...new Set(result.lines.map((l) => l.tax).filter((x) => Number.isFinite(x) && x > 0))];
+  // Several rates on the lines: each line keeps its own. Otherwise one rate for the whole invoice.
+  const several = rates.length > 1 || rates.length === 1 && result.lines.some((l) => l.tax === 0);
+  inv.taxes = several ? rates.slice(0, 6).map((rate, i) => ({ id: 't' + (i + 1), name: 'Tax', rate })) : [{ id: 't1', name: 'Tax', rate: f.taxRate ?? rates[0] ?? 0 }];
+  inv.lines = result.lines.length ? result.lines.map((l) => {
+    const quantity = l.quantity ?? 1, rate = l.rate ?? (l.amount !== null && l.amount !== undefined && quantity ? Math.round(l.amount / quantity * 1e6) / 1e6 : 0);
+    const cut = Number.isFinite(l.amount) && l.rate !== null && l.rate !== undefined ? quantity * rate - l.amount : 0;
+    return { ...emptyLine(), description: l.description, details: l.code ? String(l.code) : '', quantity, unit: l.unit || '', rate, ...(cut > 1.5 / 10 ** d && l.amount >= 0 ? { discount: Math.round(cut * 10 ** d) / 10 ** d, discountType: 'amount' } : {}), tax: several ? (l.tax > 0 ? 't' + (rates.indexOf(l.tax) + 1) : l.tax === 0 ? 'none' : null) : null };
+  }) : [{ ...emptyLine(), description: 'Total as read', quantity: 1, rate: f.subtotal ?? f.total ?? 0 }];
+  if (several) inv.settings.showLineTax = true;
+  if (inv.lines.some((l) => l.unit)) inv.settings.showUnit = true;
+  if (inv.lines.some((l) => l.discount)) inv.settings.showLineDiscount = true;
   inv.shipping = f.shipping || 0; inv.discount = f.discount || 0; inv.discountType = 'amount'; inv.paid = f.paid || 0;
+  const sum = result.lines.reduce((n, l) => n + (Number.isFinite(l.amount) ? l.amount : 0), 0);
+  if (f.tax > 0 && f.total !== null && result.lines.length && near(sum - inv.discount + inv.shipping, f.total) && !near(sum, f.subtotal ?? NaN)) inv.taxMode = 'inclusive';
   return inv;
+}
+
+// ---------- Reading a spot a person pointed at ----------
+
+// The words inside a box, given as shares of the page (0 to 1 from the top-left), read line by line.
+export function textInSpot(page, spot) {
+  const f = page?.frame;
+  if (!f || !spot) return '';
+  const w = f.x1 - f.x0, h = f.y1 - f.y0, x0 = f.x0 + spot.x0 * w, x1 = f.x0 + spot.x1 * w, y0 = f.y0 + spot.y0 * h, y1 = f.y0 + spot.y1 * h;
+  return page.rows.map((row) => row.cells.filter((c) => {
+    const top = c.y0 ?? row.y - row.size, bottom = c.y1 ?? row.y + row.size * 0.3, mid = (top + bottom) / 2;
+    return mid >= y0 && mid <= y1 && Math.min(c.right, x1) - Math.max(c.x, x0) > Math.min(c.right - c.x, x1 - x0) * 0.4;
+  }).map((c) => c.text).join('  ')).filter(Boolean).join('\n');
+}
+const MONEY_FIELDS = ['subtotal', 'discount', 'shipping', 'tax', 'total', 'paid', 'balance'];
+// A field's value out of such words, or null when they don't hold one.
+export function valueFromText(key, text, { style = 'en', order = 'dmy' } = {}) {
+  text = String(text || '').trim();
+  if (!text) return null;
+  if (key === 'date' || key === 'due') return parseDate(text, order)?.iso || null;
+  if (MONEY_FIELDS.includes(key)) return money(numbersIn(text, style, true)).pop()?.value ?? null;
+  if (key === 'currency') return currencyIn(text) || null;
+  if (key === 'buyerAddress' || key === 'sellerAddress') return text.split('\n').map((t) => t.trim()).join(', ');
+  const first = text.split('\n')[0].replace(/^[^:]{2,30}:\s*(?=\S)/, '').trim();
+  return first.slice(0, 120) || null;
+}
+
+// ---------- One long PDF with many invoices in it ----------
+
+// Where each invoice starts: a page with another invoice number, or one that says it is page 1. Returns lists of page indexes.
+export function splitBundle(pages, options = {}) {
+  const groups = [];
+  let current = '';
+  (pages || []).forEach((page, i) => {
+    const text = (page?.rows || []).map(textOf).join('\n'), first = /\b(?:page|seite|p[áa]gina|pagina|blad)\s*:?\s*1\s*(?:of|von|de|di|van|sur|\/)\s*\d/i.test(text), later = /\b(?:page|seite|p[áa]gina|pagina|blad)\s*:?\s*(?:[2-9]|\d{2,})\s*(?:of|von|de|di|van|sur|\/)\s*\d/i.test(text);
+    const got = readInvoice([page], options), number = got.flags.number ? '' : got.fields.number;
+    const starts = !groups.length || first || !later && number && number !== current && (current !== '' || got.fields.total !== null);
+    if (starts) { groups.push([i]); current = number; } else { groups[groups.length - 1].push(i); current ||= number; }
+  });
+  return groups;
 }
 
 // After a person corrects a field: do the sums agree now? Changes nothing but checks and status.
