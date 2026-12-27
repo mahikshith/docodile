@@ -29,7 +29,7 @@ export function settingsScreen(app) {
       app.refresh(); toast(n ? 'Brought back ' + added.docs + ' invoices, ' + added.clients + ' customers, ' + added.bills + ' bills and ' + added.items + ' items.' : 'Everything in that file was here already.', { time: 8000 });
     } catch (error) { toast(error.message || 'That backup couldn’t be read.', { bad: true }); }
   });
-  const count = lib.docs.size + lib.bills.size + lib.clients.size, repeats = dueList(lib.meta.repeats, app.iso());
+  const count = lib.docs.size + lib.bills.size + lib.clients.size + lib.entries.size, repeats = dueList(lib.meta.repeats, app.iso());
   const node = [app.top('Settings', { back: 'home' }),
     section('Tutorial', el('div', { class: 'card' }, el('p', { class: 'soft' }, 'What the buttons do, one screen at a time. The ? at the top of any screen does the same for that screen.'), el('div', { class: 'row' }, button('Start the tutorial', () => { forgetTour(); app.go('home'); }, { ic: 'help' })))),
     section('Colours', el('div', { class: 'card' }, colours, segments([['night', 'Night', 'moon'], ['day', 'Day', 'sun'], ['auto', 'As my device', 'gear']], look.get().mode, (v) => look.set({ mode: v }), { label: 'Night or day' }))),

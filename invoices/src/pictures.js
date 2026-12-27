@@ -18,6 +18,17 @@ export async function pictureFrom(file, maxW = 600, maxH = 600) {
     return await shrink(bmp, bmp.width, bmp.height, maxW, maxH, 600_000);
   } catch { throw new Error('That picture couldn’t be read. Use a PNG or JPG.'); }
 }
+// A photo of the job: sized for half a page across, on white, as a JPEG small enough that a dozen still make a light file.
+export async function photoFrom(file) {
+  let bmp;
+  try { bmp = await openImage(file); } catch { throw new Error((file.name || 'A picture') + ' couldn’t be read. Use a PNG, JPG or HEIC.'); }
+  const k = Math.min(1, 1300 / Math.max(bmp.width, bmp.height)), canvas = el('canvas', {});
+  canvas.width = Math.max(1, Math.round(bmp.width * k)); canvas.height = Math.max(1, Math.round(bmp.height * k));
+  const c = canvas.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, canvas.width, canvas.height); c.drawImage(bmp, 0, 0, canvas.width, canvas.height); bmp.close?.();
+  let data = '';
+  for (const quality of [0.82, 0.65, 0.45]) { data = canvas.toDataURL('image/jpeg', quality); if (data.length <= 700_000) break; }
+  return { data, width: canvas.width, height: canvas.height, caption: '' };
+}
 // Draw a signature with a finger, a pen or the mouse.
 export function signSheet(done) {
   const pad = el('canvas', { class: 'pad', width: 900, height: 320, 'aria-label': 'Draw your signature here' }), c = pad.getContext('2d'), said = el('div', {});

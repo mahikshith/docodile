@@ -21,7 +21,7 @@ const WALKS = {
     [null, 'Welcome to Docodile Invoices', 'Make an invoice, read a bill, and see who owes you. Want a quick look around? It takes about 20 seconds.'],
     ['.doors a[href="#new/invoice"]', 'Start here', 'Say who it is for and what you did. Save it as PDF, Word or Excel.'],
     ['.doors a[href="#read"]', 'Got a bill?', 'Take a photo or choose a PDF. It is typed up for you to check, then saved to Excel, Word or PDF.'],
-    [heading('Also here'), 'More than invoices', 'Quotes and receipts, scans you can edit, and a whole sheet of invoices at once.'],
+    [heading('Also here'), 'More than invoices', 'Quotes, receipts, your hours and costs, scans you can edit, and a whole sheet of invoices at once.'],
     ['#nav', 'Find it again', 'Invoices shows who has paid. Customers makes statements. Reports adds it all up.'],
     ['.nav-tab[href="#settings"]', 'Save a backup now and then', 'Everything stays on this device only. Settings puts it all in one file.'],
     ['.help', 'Lost? Press this', 'Every screen has one. It shows you around that screen. The whole tutorial is in Settings.'],
@@ -67,6 +67,11 @@ const WALKS = {
   customer: [
     [labelled('New invoice for them'), 'Next invoice', 'Their details are filled in already.'],
     [heading('Statement'), 'A statement', 'What you charged, what came in and what is owed, as PDF, Word or Excel.'],
+  ],
+  work: [
+    [labelled('Start a timer'), 'Working now?', 'It keeps counting when you close the app. Stop it and the hours are filled in.'],
+    ['.work-adds', 'Or note it later', 'Hours, what you spent and how far you drove, each for a customer.'],
+    [labelled('Make an invoice'), 'Then bill it', 'Tick what goes on. Each one can only be billed once.'],
   ],
   reports: [
     ['.stats', 'Your money at a glance', 'What you invoiced, what came in, your bills and the tax to pay.'],

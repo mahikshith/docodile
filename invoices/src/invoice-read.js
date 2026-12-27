@@ -821,12 +821,12 @@ export function findCopies(list) {
 
 // Adds new invoices to a workbook made here before (or any sheet whose first row uses these column names, in any order).
 // An invoice already in the sheet (same seller and number) is left out and counted.
-export function appendToBook(book, list) {
+export function appendToBook(book, list, own = []) {
   const sheets = (book?.sheets || []).map((s) => ({ name: s.name, rows: s.rows.map((r) => [...r]) }));
   const norm = (v) => String(v ?? '').trim().toLowerCase();
   const find = (columns, must) => sheets.find((s) => { const head = (s.rows[0] || []).map(norm); return must.every((m) => head.includes(norm(m))); });
   let main = find(INVOICE_COLUMNS, ['Invoice number', 'Total']), detail = sheets.find((s) => s !== main && (s.rows[0] || []).map(norm).includes('description') && (s.rows[0] || []).map(norm).includes('invoice number'));
-  if (!main) { main = { name: 'Invoices', rows: [INVOICE_COLUMNS] }; sheets.push(main); }
+  if (!main) { main = { name: 'Invoices', rows: [[...INVOICE_COLUMNS, ...own]] }; sheets.push(main); }
   if (!detail) { detail = { name: 'Lines', rows: [READ_LINE_COLUMNS] }; sheets.push(detail); }
   const place = (sheet, names, row) => { const head = sheet.rows[0].map(norm), out = Array(head.length).fill(''); names.forEach((name, i) => { const at = head.indexOf(norm(name)); if (at >= 0) out[at] = row[i]; }); return out; };
   const head = main.rows[0].map(norm), at = (name) => head.indexOf(name), get = (row, name) => at(name) >= 0 ? row[at(name)] : undefined;
@@ -837,7 +837,7 @@ export function appendToBook(book, list) {
     const mine = at('seller') >= 0 ? r.fields : { ...r.fields, seller: undefined };
     if (seen.some((old) => sameInvoice(mine, old))) { skipped++; continue; }
     seen.push(mine); added++;
-    main.rows.push(place(main, INVOICE_COLUMNS, invoiceRow(r)));
+    main.rows.push(place(main, [...INVOICE_COLUMNS, ...own], [...invoiceRow(r), ...own.map((name) => r.extra?.[name] || '')]));
     for (const line of lineRows(r)) detail.rows.push(place(detail, READ_LINE_COLUMNS, line));
   }
   return { book: { sheets }, added, skipped };
@@ -852,6 +852,7 @@ export function toMakerInvoice(result, today = new Date()) {
   inv.from.name = f.seller; inv.from.address = String(f.sellerAddress || '').replace(/, /g, '\n'); inv.from.taxId = f.sellerTaxId; inv.from.email = f.email;
   inv.to.name = f.buyer; inv.to.address = f.buyerAddress.replace(/, /g, '\n'); inv.to.taxId = f.buyerTaxId;
   if (f.iban) inv.payment = 'IBAN: ' + f.iban;
+  inv.extra = Object.entries(result.extra || {}).filter(([, v]) => v).slice(0, 6).map(([name, value]) => ({ name, value }));
   const rates = [...new Set(result.lines.map((l) => l.tax).filter((x) => Number.isFinite(x) && x > 0))];
   // Several rates on the lines: each line keeps its own. Otherwise one rate for the whole invoice.
   const several = rates.length > 1 || rates.length === 1 && result.lines.some((l) => l.tax === 0);
@@ -891,7 +892,7 @@ export function valueFromText(key, text, { style = 'en', order = 'dmy' } = {}) {
   if (MONEY_FIELDS.includes(key)) return money(numbersIn(text, style, true)).pop()?.value ?? null;
   if (key === 'currency') return currencyIn(text) || null;
   if (key === 'buyerAddress' || key === 'sellerAddress') return text.split('\n').map((t) => t.trim()).join(', ');
-  const first = text.split('\n')[0].replace(/^[^:]{2,30}:\s*(?=\S)/, '').trim();
+  const first = (key.startsWith('x:') ? text.split('\n').slice(0, 3).join(' ') : text.split('\n')[0]).replace(/^[^:]{2,30}:\s*(?=\S)/, '').trim();
   return first.slice(0, 120) || null;
 }
 

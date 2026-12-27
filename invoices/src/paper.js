@@ -5,7 +5,7 @@ import { invoicePdf } from './invoice-pdf.js';
 import { el, note } from './kit.js';
 import { note as log } from './log.js';
 
-const SHOWN = 4, NAMES = { from: 'your details', to: 'the customer', details: 'number and dates', lines: 'the lines', money: 'tax and discount', words: 'notes and terms', pay: 'how to pay', look: 'the logo' };
+const SHOWN = 4, NAMES = { from: 'your details', to: 'the customer', details: 'number and dates', lines: 'the lines', money: 'tax and discount', words: 'notes and terms', pay: 'how to pay', look: 'the logo', photos: 'the photos' };
 export async function pagesOf(bytes, scale, count = SHOWN) {
   const { renderPages, pageCount } = await import('./conv-pdf.js'), total = await pageCount(bytes.slice());
   const { images } = await renderPages(bytes.slice(), { scale, type: 'image/png', pages: Array.from({ length: Math.min(total, count) }, (_, i) => i + 1) });

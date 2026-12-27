@@ -6,6 +6,7 @@ import { fitsStandard } from './win-ansi.js';
 import { fontTracker } from './font-trim.js';
 import { LABELS, totals, formatMoney, formatDate, formatQuantity, formatNumber, formatRate, labelOf, titleOf, termText, templateOf, dueFor, currencyOf, payString, payUrl, cleanLayout } from './invoice-model.js';
 import { pageWord } from './invoice-words.js';
+import { drawSwissSlip, SLIP_HEIGHT } from './swiss-slip.js';
 
 const SIZES = { A4: [595.28, 841.89], Letter: [612, 792] };
 const four = (name) => [name + '-Regular.ttf', name + '-Bold.ttf', name + '-Italic.ttf'];
@@ -41,7 +42,7 @@ export async function invoicePdf(invoice, libs, options = {}) {
   const pdf = await PDFDocument.create({ updateMetadata: false });
   // Plain Latin text uses the fonts every PDF reader has, which keeps the file to a few kilobytes. Anything else (Greek, Cyrillic, a rupee sign) brings its own font.
   const words = [];
-  JSON.stringify(inv, (key, value) => { if (key === 'logo' || key === 'signatureImage') return undefined; if (typeof value === 'string') words.push(value); return value; });
+  JSON.stringify(inv, (key, value) => { if (key === 'logo' || key === 'signatureImage' || key === 'data') return undefined; if (typeof value === 'string') words.push(value); return value; });
   const printed = [...Object.keys(LABELS).map((k) => labelOf(inv, k)), titleOf(inv), formatDate(inv.date, 'long', lang)].join(' ');
   const standard = !options.hybrid && !!STD[face] && fitsStandard((words.join(' ') + printed).replace(/[\t\r]/g, ' ')) && fitsStandard(currencyOf(inv.currency).sign);
   let kit = false;
@@ -302,7 +303,7 @@ export async function invoicePdf(invoice, libs, options = {}) {
     area(part, X0 - 4, top + 5, noteW, ny + 4);
   }
   // A code the customer's banking app can scan: the account, the amount and the invoice number are in it.
-  const code = payString(inv).text, url = inv.pay.type === 'link' ? payUrl(inv) : '';
+  const paying = payString(inv), swiss = inv.pay.type === 'swiss' && paying.text && libs.qr ? paying : null, code = swiss ? '' : paying.text, url = inv.pay.type === 'link' ? payUrl(inv) : '';
   if (code && libs.qr) {
     try {
       const qr = (await libs.qr())(0, 'M'); qr.addData(code); qr.make();
@@ -311,7 +312,7 @@ export async function invoicePdf(invoice, libs, options = {}) {
       page.drawRectangle({ x: X0, y: ny - side - 8, width: side + 8, height: side + 8, color: white });
       for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) page.drawRectangle({ x: X0 + 4 + c * cell, y: ny - 4 - (r + 1) * cell, width: cell + 0.05, height: cell + 0.05, color: rgb(0, 0, 0) });
       const tx = X0 + side + 18, mid = ny - side / 2 + 2;
-      draw(word(url ? 'scanLink' : inv.pay.type === 'upi' ? 'scanUpi' : 'scanBank'), tx, mid + (url ? base : 0), { color: grey });
+      draw(word(url ? 'scanLink' : inv.pay.type === 'upi' ? 'scanUpi' : inv.pay.type === 'pix' ? 'scanPix' : 'scanBank'), tx, mid + (url ? base : 0), { color: grey });
       if (url) { const text = word('payOnline'), w = width(text, base + 1, F.b); draw(text, tx, mid - base * 0.6, { color: accent, font: F.b, size: base + 1 }); rule(tx, tx + w, mid - base * 0.6 - base * 1.15, accent, 0.7); link(url, tx, mid - base * 0.4, w, base * 1.6); link(url, X0, ny, side + 8, side + 8); }
       area('pay', X0 - 4, ny + 4, side + 170, ny - side - 10);
       ny -= side + 20;
@@ -327,11 +328,41 @@ export async function invoicePdf(invoice, libs, options = {}) {
     if (sign) page.drawImage(sign, { x: sx + 4, y: lineY + 2, width: sign.width * k, height: sh });
     rule(sx, X1, lineY, grey, 0.75); draw(word('signature'), sx, lineY - 4, { size: base - 1.5, color: grey });
     area('words', sx, y, 180, lineY - 14);
+    y = lineY - 14;
+  }
+  // Photos of the job, two to a row, each with its words under it.
+  const photos = (await Promise.all((inv.photos || []).map(async (p) => ({ image: await picture(p), words: p.caption.trim() })))).filter((p) => p.image);
+  if (photos.length) {
+    const gap = 16, colW = (room - gap) / 2, maxH = 210, size = base - 1;
+    const measured = photos.map((p) => { const k = Math.min(colW / p.image.width, maxH / p.image.height), lines = p.words ? wrap(p.words, size, colW) : []; return { ...p, lines, w: p.image.width * k, h: p.image.height * k }; }), rowsOf = [];
+    for (let i = 0; i < measured.length; i += 2) rowsOf.push(measured.slice(i, i + 2));
+    const tall = (row) => Math.max(...row.map((p) => p.h + p.lines.length * size * 1.35 + 6)) + 12;
+    y -= 14;
+    if (y - tall(rowsOf[0]) - base * 2 < bottom) newPage();
+    draw(word('photos').toUpperCase(), X0, y, { size: base - 2, color: grey, font: F.b }); y -= base * 1.8;
+    let top = y;
+    for (const row of rowsOf) {
+      if (y - tall(row) < bottom) { area('photos', X0 - 4, top + 4, room + 8, y); newPage(); top = y; }
+      row.forEach((p, i) => { const x = X0 + i * (colW + gap); page.drawImage(p.image, { x, y: y - p.h, width: p.w, height: p.h }); p.lines.forEach((l, n) => draw(l, x, y - p.h - 6 - n * size * 1.35, { size, color: soft })); });
+      y -= tall(row);
+    }
+    area('photos', X0 - 4, top + 4, room + 8, y);
+  }
+  // The Swiss payment slip fills the foot of an A4 page. It goes on the last one when that is A4, white and has room, else on a page of its own.
+  let slip = null;
+  if (swiss) {
+    const [aw, ah] = SIZES.A4, tight = y < SLIP_HEIGHT + 44;
+    if (W !== aw || strip || lay.paper === 'tint' || tight) { page = pdf.addPage([aw, ah]); pages.push(page); }
+    slip = page;
+    const own = face === 'sans' ? [F.r, F.b] : standard ? [await pdf.embedFont(STD.sans[0]), await pdf.embedFont(STD.sans[1])] : [await embed(FILES.sans[0]), await embed(FILES.sans[1])], letters = standard ? null : new Set(own[0].getCharacterSet());
+    const printable = (v) => typeof v === 'string' ? Array.from(v).filter((c) => letters ? letters.has(c.codePointAt(0)) : fitsStandard(c)).join('') : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, printable(x)])) : v;
+    drawSwissSlip(page, { text: swiss.text, bill: printable(swiss.bill), language: lang }, { rgb, qr: await libs.qr(), regular: own[0], bold: own[1], use: (font, text) => { if (!standard) tracker.use(font, text); } });
+    areas.push({ part: 'pay', page: pages.length, x: 0, y: 1 - SLIP_HEIGHT / ah, w: 1, h: SLIP_HEIGHT / ah });
   }
   const foot = lay.footer.trim();
   if (foot || pages.length > 1) pages.forEach((p, i) => {
     page = p;
-    const count = pages.length > 1 ? inv.number + '  ·  ' + L('page') + ' ' + (i + 1) + ' / ' + pages.length : '', at = Math.max(18, M - 6);
+    const count = pages.length > 1 ? inv.number + '  ·  ' + L('page') + ' ' + (i + 1) + ' / ' + pages.length : '', at = p === slip ? SLIP_HEIGHT + 30 : Math.max(18, M - 6);
     if (count) draw(count, X0, at, { size: base - 1.5, color: grey, align: 'right', w: room });
     if (foot) draw(wrap(foot, base - 1.5, count ? room - width(clean(count), base - 1.5) - 16 : room)[0], X0, at, { size: base - 1.5, color: grey, align: count ? 'left' : 'center', w: room });
   });

@@ -4,13 +4,14 @@
 import { el, icon, button, field, text, pick, segments, tick, sheet, note, toast, filePicker, empty } from './kit.js';
 import * as libs from './libs.js';
 import { invoicePdf } from './invoice-pdf.js';
-import { toMakerInvoice, invoiceBooks, appendToBook, accountingFiles, ACCOUNTING } from './invoice-read.js';
+import { toMakerInvoice, appendToBook, accountingFiles, ACCOUNTING } from './invoice-read.js';
 import { makerFromEinvoice } from './einvoice.js';
 import { TEMPLATES, normalize } from './invoice-model.js';
-import { invoiceDoc, invoiceSheet, readBooks, cleanColumns, defaultColumns, PICKABLE, nameFor, NAME_PARTS } from './formats.js';
+import { invoiceDoc, invoiceSheet, readBooks, cleanColumns, defaultColumns, pickable, nameFor, NAME_PARTS } from './formats.js';
 import { downloadAll, safeName, TYPES } from './save.js';
 import { pagesOf } from './paper.js';
 import { ocrLanguage } from './ocr-note.js';
+import { cleanOwn } from './own-fields.js';
 import { stateChip, storage } from './reader.js';
 import { note as log } from './log.js';
 
@@ -54,7 +55,9 @@ export function formatScreen(app) {
   const back = app.format?.bills ? 'bills' : chosen.length === 1 && app.reads.length === 1 ? 'read/0' : 'read';
   if (!chosen.length) return { node: [app.top('Change the format', { back: 'read' }), empty('sheet', 'Nothing chosen yet', 'Read a bill first, then save it as something else.', button('Read a bill', () => app.go('read'), { kind: 'main' }))], title: 'Change the format' };
   const prefs = app.lib.meta.prefs || {}, keeps = chosen.every(hasPage), many = chosen.length > 1;
-  const pref = { look: keeps ? prefs.formatLook || 'original' : 'mine', as: prefs.formatAs || 'pdf', layout: LAYOUTS.some(([id]) => id === prefs.formatLayout) ? prefs.formatLayout : 'book', design: prefs.formatDesign || 'mine', columns: cleanColumns(prefs.columns) };
+  // Your own fields: the ones asked for now, and any an older kept bill still carries.
+  const own = [...new Set([...cleanOwn(prefs.ownFields).map((f) => f.name), ...chosen.flatMap((r) => Object.keys(r.extra || {}).filter((k) => r.extra[k]))])];
+  const pref = { look: keeps ? prefs.formatLook || 'original' : 'mine', as: prefs.formatAs || 'pdf', layout: LAYOUTS.some(([id]) => id === prefs.formatLayout) ? prefs.formatLayout : 'book', design: prefs.formatDesign || 'mine', columns: Array.isArray(prefs.columns) && prefs.columns.length ? cleanColumns(prefs.columns, own) : defaultColumns(own) };
   const save_ = (change) => { Object.assign(pref, change); app.lib.setPrefs({ formatLook: keeps ? pref.look : prefs.formatLook, formatAs: pref.as, formatLayout: pref.layout, formatDesign: pref.design, columns: pref.columns }); draw(); };
   const designs = [['mine', 'The one I used last'], ...[...app.lib.designs.values()].map((d) => ['d:' + d.id, d.name]), ...TEMPLATES.map((t) => ['t:' + t.id, t.name])];
   const settingsOf = () => { const base = app.lib.meta.business?.settings || {}; if (pref.design.startsWith('d:')) return app.lib.designs.get(pref.design.slice(2))?.settings || base; return pref.design.startsWith('t:') ? { ...base, template: pref.design.slice(2), accent: '' } : base; };
@@ -104,24 +107,24 @@ export function formatScreen(app) {
   // Which columns, under which names, in which order: kept for next time.
   function columns() {
     let cols = pref.columns.map((c) => ({ ...c }));
-    const box = el('ul', { class: 'order' }), paint = () => box.replaceChildren(...[...cols, ...PICKABLE.filter((k) => !cols.some((c) => c.key === k)).map((key) => ({ key, name: key, off: true }))].map((c, i) => el('li', { class: 'order-row' }, tick('', !c.off, (on) => { if (on) cols.push({ key: c.key, name: c.name }); else if (cols.length > 1) cols = cols.filter((x) => x.key !== c.key); paint(); }), text(c.name, (v) => { const it = cols.find((x) => x.key === c.key); if (it) it.name = v || c.key; }, { 'aria-label': 'Name of the column ' + c.key, disabled: c.off || null, maxlength: 60 }),
+    const box = el('ul', { class: 'order' }), paint = () => box.replaceChildren(...[...cols, ...pickable(own).filter((k) => !cols.some((c) => c.key === k)).map((key) => ({ key, name: key.replace(/^x:/, ''), off: true }))].map((c, i) => el('li', { class: 'order-row' }, tick('', !c.off, (on) => { if (on) cols.push({ key: c.key, name: c.name }); else if (cols.length > 1) cols = cols.filter((x) => x.key !== c.key); paint(); }), text(c.name, (v) => { const it = cols.find((x) => x.key === c.key); if (it) it.name = v || c.key; }, { 'aria-label': 'Name of the column ' + c.key, disabled: c.off || null, maxlength: 60 }),
       el('span', { class: 'order-move' }, button('', () => { cols.splice(i - 1, 0, cols.splice(i, 1)[0]); paint(); }, { ic: 'up', kind: 'quiet', aria: 'Move ' + c.key + ' left', cls: !c.off && i ? '' : 'gone' }), button('', () => { cols.splice(i + 1, 0, cols.splice(i, 1)[0]); paint(); }, { ic: 'down', kind: 'quiet', aria: 'Move ' + c.key + ' right', cls: !c.off && i < cols.length - 1 ? '' : 'gone' })))));
     paint();
-    sheet('Columns', box, { foot: (close) => [button('Put back', () => { cols = defaultColumns(); paint(); }, { kind: 'quiet' }), button('Use these', () => { save_({ columns: cleanColumns(cols) }); close(); }, { kind: 'main' })] });
+    sheet('Columns', box, { foot: (close) => [button('Put back', () => { cols = defaultColumns(own); paint(); }, { kind: 'quiet' }), button('Use these', () => { save_({ columns: cleanColumns(cols, own) }); close(); }, { kind: 'main' })] });
   }
   const book = filePicker('.xlsx', async ([file]) => {
     try {
-      const { readXlsx, writeXlsx } = await import('./conv-data.js'), { book: merged, added, skipped } = appendToBook(await readXlsx(new Uint8Array(await file.arrayBuffer())), chosen);
+      const { readXlsx, writeXlsx } = await import('./conv-data.js'), { book: merged, added, skipped } = appendToBook(await readXlsx(new Uint8Array(await file.arrayBuffer())), chosen, own);
       await downloadAll([{ data: await writeXlsx(merged), name: safeName(file.name.replace(/\.xlsx$/i, '')) + '-updated.xlsx' }], 'x.zip');
       say('Added ' + added + (added === 1 ? ' bill' : ' bills') + ' to a copy of your file' + (skipped ? '; ' + skipped + ' already in it were left out' : '') + '. Your columns are kept; colours and formulas in the old file are not.');
     } catch (error) { say(error.message || 'That Excel file couldn’t be read.', true); }
   });
-  async function csv() { const { writeDelimited } = await import('./conv-data.js'), [flat] = invoiceBooks(chosen, 'flat'); await downloadAll([{ data: '\ufeff' + writeDelimited(flat.sheets[0].rows, ',', { safe: true }), name: 'invoices-' + app.iso() + '.csv' }], 'x.zip'); say('Saved a CSV with a row per line.'); }
+  async function csv() { const { writeDelimited } = await import('./conv-data.js'), [flat] = readBooks(chosen, { layout: 'flat', columns: pref.columns }), rows = flat.sheets[0].rows.map((row) => row.map((c) => c && typeof c === 'object' ? c.v ?? '' : c)); await downloadAll([{ data: '\ufeff' + writeDelimited(rows, ',', { safe: true }), name: 'invoices-' + app.iso() + '.csv' }], 'x.zip'); say('Saved a CSV with a row per line.'); }
   // For Xero or QuickBooks: their own import layout. What is typed here is kept on this device and never put in a message.
   function books() {
     const KEY = 'whitewash-invoice-accounting', kept = (() => { try { const got = JSON.parse(storage()?.getItem(KEY) || '{}'); return got && typeof got === 'object' ? got : {}; } catch { return {}; } })();
     let target = kept.target === 'quickbooks' ? 'quickbooks' : 'xero';
-    const body = el('div', {}), of = () => ({ account: '', tax: '', dates: /^en-(US|CA|PH)$/i.test(navigator.language || '') ? 'mdy' : 'dmy', ...(kept[target] && typeof kept[target] === 'object' ? kept[target] : {}) }), keep = (change) => { kept.target = target; kept[target] = { ...of(), ...change }; try { storage()?.setItem(KEY, JSON.stringify(kept)); } catch { /* used for this visit */ } };
+    const body = el('div', { class: 'stack' }), of = () => ({ account: '', tax: '', dates: /^en-(US|CA|PH)$/i.test(navigator.language || '') ? 'mdy' : 'dmy', ...(kept[target] && typeof kept[target] === 'object' ? kept[target] : {}) }), keep = (change) => { kept.target = target; kept[target] = { ...of(), ...change }; try { storage()?.setItem(KEY, JSON.stringify(kept)); } catch { /* used for this visit */ } };
     const said = el('div', {}), paint = () => { const o = of(), xero = target === 'xero'; body.replaceChildren(segments(ACCOUNTING, target, (v) => { target = v; keep({}); paint(); }, { label: 'For' }), field(xero ? 'Account code' : 'Account', text(o.account, (v) => keep({ account: v.slice(0, 120) }), { placeholder: xero ? '429' : 'Purchases' })), field(xero ? 'Tax rate name' : 'Tax code, if you use tax', text(o.tax, (v) => keep({ tax: v.slice(0, 120) }), { placeholder: xero ? '20% (VAT on Expenses)' : '' })), field('Dates', pick([['dmy', 'Day first'], ['mdy', 'Month first']], o.dates, (v) => keep({ dates: v }))), said); };
     paint();
     sheet('For accounting software', body, { foot: (close) => [button('Cancel', close), button('Save', async () => {

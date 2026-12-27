@@ -79,6 +79,8 @@ export function invoiceDoc(inv) {
     { t: 'table', head: 0, widths: [0.72, 0.28], align: ['right', 'right'], rows: sums.map(([a, b], i) => [cell(a, i === sums.length - 1 ? { b: true } : {}), cell(money(b), i === sums.length - 1 ? { b: true } : {})]) },
     ...words.flatMap(([h, text]) => [...(h ? [{ t: 'p', runs: [run(h, { b: true, color: '6B7280' })] }] : []), { t: 'p', runs: [run(text)] }]),
     ...(url ? [{ t: 'p', runs: [run(pageWord(lang, 'payOnline'), { href: url })] }] : []),
+    ...(inv.photos.length ? [{ t: 'h', level: 2, runs: [run(pageWord(lang, 'photos'))], color: accent }] : []),
+    ...inv.photos.flatMap((p) => [{ t: 'img', bytes: Uint8Array.from(atob(p.data.split(',')[1]), (c) => c.charCodeAt(0)), mime: /^data:image\/png/.test(p.data) ? 'image/png' : 'image/jpeg', width: Math.round(p.width * Math.min(1, 460 / p.width, 380 / p.height)), height: Math.round(p.height * Math.min(1, 460 / p.width, 380 / p.height)), alt: p.caption }, ...(p.caption.trim() ? [{ t: 'p', runs: [run(p.caption, { size: 9, color: '6B7280' })] }] : [])]),
   ] };
 }
 
@@ -88,12 +90,17 @@ export function invoiceDoc(inv) {
 const VALUE = Object.fromEntries(INVOICE_COLUMNS.map((name, i) => [name, (r) => invoiceRow(r)[i]]));
 VALUE['Seller address'] = (r) => r.fields.sellerAddress || '';
 VALUE['Pages read from'] = (r) => ({ scan: 'Scan', photo: 'Photo', einvoice: 'E-invoice data', text: 'PDF text' })[r.via] || '';
+const OWN = 'x:';   // a field of the person's own (own-fields.js), as 'x:Project'
+const valueOf = (key, r) => key.startsWith(OWN) ? r.extra?.[key.slice(2)] || '' : VALUE[key](r);
 export const PICKABLE = [...INVOICE_COLUMNS.slice(0, 7), 'Seller address', ...INVOICE_COLUMNS.slice(7), 'Pages read from'];
-export const defaultColumns = () => INVOICE_COLUMNS.map((key) => ({ key, name: key }));
+export const pickable = (own = []) => [...PICKABLE, ...own.map((name) => OWN + name)];
+export const defaultColumns = (own = []) => { const all = INVOICE_COLUMNS.map((key) => ({ key, name: key })); all.splice(-1, 0, ...own.map((name) => ({ key: OWN + name, name }))); return all; };
 // A saved column layout made safe: known columns once each, in order, with a name.
-export function cleanColumns(list) {
-  const out = (Array.isArray(list) ? list : []).filter((c, i, all) => c && PICKABLE.includes(c.key) && all.findIndex((x) => x && x.key === c.key) === i).map((c) => ({ key: c.key, name: String(c.name || c.key).slice(0, 60) }));
-  return out.length ? out : defaultColumns();
+// `own` names the fields of the person's own; without it any are let through.
+export function cleanColumns(list, own = null) {
+  const known = (key) => PICKABLE.includes(key) || typeof key === 'string' && key.startsWith(OWN) && (!own || own.includes(key.slice(2)));
+  const out = (Array.isArray(list) ? list : []).filter((c, i, all) => c && known(c.key) && all.findIndex((x) => x && x.key === c.key) === i).map((c) => ({ key: c.key, name: String(c.name || c.key).slice(0, 60) }));
+  return out.length ? out : defaultColumns(own || []);
 }
 const MONEY = new Set(['Subtotal', 'Discount', 'Shipping', 'Tax', 'Total', 'Paid', 'Balance due']), DATE = new Set(['Invoice date', 'Due date']);
 const typed = (key, v, currency) => MONEY.has(key) ? { v: v === '' ? '' : Number(v), kind: 'money', currency } : DATE.has(key) ? { v, kind: /^\d{4}-\d\d-\d\d$/.test(v) ? 'date' : 'text' } : key === 'Tax rate %' ? { v, kind: typeof v === 'number' ? 'percent' : 'text' } : { v, kind: 'text' };
@@ -103,10 +110,10 @@ export function readBooks(list, { layout = 'book', columns = defaultColumns() } 
   columns = cleanColumns(columns);
   const one = [...new Set(list.map((r) => r.fields.currency))].length === 1;
   const sheetOfInvoices = () => {
-    const rows = [columns.map((c) => ({ v: c.name, style: 'head', kind: MONEY.has(c.key) ? 'money' : 'text' })), ...list.map((r) => columns.map((c) => typed(c.key, VALUE[c.key](r), r.fields.currency)))];
+    const rows = [columns.map((c) => ({ v: c.name, style: 'head', kind: MONEY.has(c.key) ? 'money' : 'text' })), ...list.map((r) => columns.map((c) => typed(c.key, valueOf(c.key, r), r.fields.currency)))];
     const last = rows.length;
     // Different currencies can't be added up, so the sum row is only there when they are all the same.
-    if (one && list.length > 1 && columns.some((c) => MONEY.has(c.key))) { rows.push(columns.map((c, i) => MONEY.has(c.key) ? { f: 'SUM(' + columnName(i) + '2:' + columnName(i) + last + ')', v: Math.round(list.reduce((n, r) => n + (Number(VALUE[c.key](r)) || 0), 0) * 1000) / 1000, kind: 'money', currency: list[0].fields.currency, style: 'total' } : { v: i === columns.findIndex((x) => !MONEY.has(x.key)) ? 'Total' : '', style: 'total', kind: 'text' })); }
+    if (one && list.length > 1 && columns.some((c) => MONEY.has(c.key))) { rows.push(columns.map((c, i) => MONEY.has(c.key) ? { f: 'SUM(' + columnName(i) + '2:' + columnName(i) + last + ')', v: Math.round(list.reduce((n, r) => n + (Number(valueOf(c.key, r)) || 0), 0) * 1000) / 1000, kind: 'money', currency: list[0].fields.currency, style: 'total' } : { v: i === columns.findIndex((x) => !MONEY.has(x.key)) ? 'Total' : '', style: 'total', kind: 'text' })); }
     return { name: 'Invoices', rows, freeze: 1, filter: 'A1:' + columnName(columns.length - 1) + last };
   };
   const lineCells = (r, row) => { const q = r.lines[row], n = lineRows(r)[row]; return n.map((v, i) => i === 7 || i === 9 ? { v: v === '' ? '' : Number(v), kind: 'money', currency: r.fields.currency } : i === 5 ? { v, kind: typeof v === 'number' ? 'number' : 'text' } : i === 8 ? { v, kind: typeof v === 'number' ? 'percent' : 'text' } : i === 2 ? { v, kind: 'int' } : { v, kind: 'text' }).map((c, i) => i === 9 && Number.isFinite(q.quantity) && Number.isFinite(q.rate) && Number.isFinite(q.amount) && Math.abs(q.quantity * q.rate - q.amount) < 0.005 ? { ...c, product: true } : c); };
@@ -115,13 +122,13 @@ export function readBooks(list, { layout = 'book', columns = defaultColumns() } 
   const headLines = (from = 0) => READ_LINE_COLUMNS.slice(from).map((h, i) => ({ v: h, style: 'head', kind: [5, 7, 8, 9].includes(i + from) ? 'money' : 'text' }));
   if (layout === 'flat') {
     const keep = columns, rows = [[...keep.map((c) => ({ v: c.name, style: 'head' })), ...headLines(2)]];
-    for (const r of list) { const head = keep.map((c) => typed(c.key, VALUE[c.key](r), r.fields.currency)); if (!r.lines.length) rows.push(head); r.lines.forEach((_, i) => rows.push([...head, ...place(lineCells(r, i), rows.length + 1, keep.length - 2).slice(2)])); }
+    for (const r of list) { const head = keep.map((c) => typed(c.key, valueOf(c.key, r), r.fields.currency)); if (!r.lines.length) rows.push(head); r.lines.forEach((_, i) => rows.push([...head, ...place(lineCells(r, i), rows.length + 1, keep.length - 2).slice(2)])); }
     return [{ name: 'invoices.xlsx', sheets: [{ name: 'Invoice lines', rows, freeze: 1, filter: 'A1:' + columnName(rows[0].length - 1) + rows.length }] }];
   }
   if (layout === 'tabs' || layout === 'each') {
     const nameOf = (r, i) => (r.fields.number || (r.file || '').replace(/\.[^.]+$/, '') || 'Invoice ' + (i + 1)).replace(/[\\/?*[\]:<>|"]/g, '-').slice(0, 28);
     const single = (r, i) => {
-      const rows = [[{ v: (r.fields.kind || 'Invoice') + ' ' + r.fields.number, style: 'title' }], [], ...columns.map((c) => [{ v: c.name, style: 'label' }, typed(c.key, VALUE[c.key](r), r.fields.currency)]), []];
+      const rows = [[{ v: (r.fields.kind || 'Invoice') + ' ' + r.fields.number, style: 'title' }], [], ...columns.map((c) => [{ v: c.name, style: 'label' }, typed(c.key, valueOf(c.key, r), r.fields.currency)]), []];
       if (r.lines.length) { rows.push(headLines(2)); const first = rows.length + 1; r.lines.forEach((_, n) => rows.push(place(lineCells(r, n), rows.length + 1, -2).slice(2))); rows.push([...Array(6).fill({ v: '', style: 'total' }), { v: 'Total', style: 'total' }, { f: 'SUM(H' + first + ':H' + rows.length + ')', v: Math.round(r.lines.reduce((n, l) => n + (l.amount || 0), 0) * 1000) / 1000, kind: 'money', currency: r.fields.currency, style: 'total' }]); }
       return { name: nameOf(r, i), rows, widths: [16, 40, 22, 11, 10, 14, 10, 14] };
     };

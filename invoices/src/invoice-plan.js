@@ -27,7 +27,7 @@ export function stepDate(start, every, n = 1) {
 export function makeRepeat(invoice, every, today = new Date()) {
   if (!MONTHS[every] && every !== 'weekly') throw new Error('Pick how often it repeats.');
   const inv = normalize(JSON.parse(JSON.stringify(invoice)), today);
-  const template = { ...inv, number: '', payments: [], paid: 0 };
+  const template = { ...inv, number: '', payments: [], paid: 0, photos: [] };
   return { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), every, start: inv.date, made: 1, last: String(inv.number || ''), invoice: template };
 }
 export const nextDate = (repeat) => stepDate(repeat.start, repeat.every, repeat.made);

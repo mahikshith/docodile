@@ -54,7 +54,7 @@ export const tutorial = [
   ...[[320, 568], [390, 844], [844, 390], [1280, 860]].map(([width, height]) => ({ name: 'Tutorial: every screen at ' + width + ' by ' + height, with: { width, height, reducedMotion: 'reduce' }, run: async (t) => {
     const { page } = t, ids = await t.seed([{ to: 'Northlight Bakery', days: -60, lines: [['Menu design', 6, 85]], from: { name: 'Rowan Studio' } }, { to: 'Olive Tree Dental', lines: [['Posters', 2, 40]] }]); let steps = 0;
     await t.read([{ name: 'bill.pdf', bytes: (await t.bill({ number: 'NW-7' })).bytes }]); await page.waitForFunction(() => /^#read\/0/.test(location.hash));
-    const screens = ['read/0', 'read', 'home', 'invoices', 'bills', 'customers', 'customer/Northlight%20Bakery', 'reports', 'settings', 'scan', 'edit/' + ids[0], 'new/quote'];
+    const screens = ['read/0', 'read', 'home', 'invoices', 'bills', 'customers', 'customer/Northlight%20Bakery', 'reports', 'settings', 'scan', 'work', 'edit/' + ids[0], 'new/quote'];
     for (const route of screens) { await t.go(route); await page.locator('#main .help').click(); assert.ok(await box(page).count(), route + ' has nothing to show'); steps += (await walk(page, 60)).length; }
     await t.go('read/0'); await t.tap('Save as…'); await page.waitForFunction(() => document.body.dataset.screen === 'format'); await page.locator('#main .help').click(); steps += (await walk(page, 60)).length;
     await t.go('read/0'); await page.waitForTimeout(500); await t.shot('tour-bill-' + width);

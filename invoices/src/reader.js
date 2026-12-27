@@ -3,9 +3,10 @@
 // Bills, or make an invoice of your own from one.
 import { el, icon, button, field, text, pick, tick, filePicker, dropZone, sheet, menu, note, toast, empty } from './kit.js';
 import { audit, findCopies, boxOnPage, toMakerInvoice, textInSpot, valueFromText, readInvoice } from './invoice-read.js';
-import { loadMemory, saveMemory, forgetAll, learn, learnSpot, SPOT_FIELDS } from './invoice-learn.js';
+import { loadMemory, saveMemory, forgetAll, learn, learnSpot, spotKey } from './invoice-learn.js';
 import { makerFromEinvoice } from './einvoice.js';
 import { OCR_LANGUAGES, ocrLanguage, setOcrLanguage } from './ocr-note.js';
+import { cleanOwn, findOwn, nameTaken, ownKey, MAX_OWN } from './own-fields.js';
 import { readFile, readPages, readable, ACCEPT, MAX_FILES } from './reading.js';
 import { formatMoney, toMinor, currencyOf, normalize } from './invoice-model.js';
 import { makeId } from './library.js';
@@ -21,12 +22,32 @@ export const stateChip = (r) => { const [ic, words, cls] = STATE[r.status] || ST
 export const billMoney = (app, value, code) => value === null || value === undefined || value === '' ? '' : formatMoney(toMinor(value, currencyOf(code).decimals), code || 'USD', app.numbers());
 const settings = { order: 'auto', split: 'auto' };
 let busy = null, croc = null;
+export const ownOf = (app) => cleanOwn(app.lib.meta.prefs?.ownFields);
+// A field of your own, asked for once and then looked for on every bill, the ones already open too.
+export function addOwn(app, after) {
+  const f = { name: '', words: '' }, said = el('div', {});
+  sheet('A field of your own', [el('p', { class: 'sheet-words' }, 'Something else you want off your bills. It is looked for on every bill and gets its own column in Excel.'), field('What to call it', text('', (v) => { f.name = v; }, { placeholder: 'Project', maxlength: 40 })), field('Other words the paper may use for it', text('', (v) => { f.words = v; }, { placeholder: 'Job, Site, Project no.', maxlength: 200 }), '', 'With a comma between them. Leave it empty if it is the same word.'), said],
+    { foot: (close) => [button('Cancel', close), button('Look for it', async () => {
+      const have = ownOf(app), name = f.name.trim();
+      const why = !name ? 'Give it a name.' : nameTaken(name) ? 'That one is read already. Pick another name.' : have.some((x) => x.name.toLowerCase() === name.toLowerCase()) ? 'You have a field with that name.' : have.length >= MAX_OWN ? 'Up to ' + MAX_OWN + ' fields. Take one away first.' : '';
+      if (why) { said.replaceChildren(note(why, true)); return; }
+      const [mine] = cleanOwn([f]), prefs = app.lib.meta.prefs || {}, columns = Array.isArray(prefs.columns) && prefs.columns.length ? [...prefs.columns, { key: ownKey(mine.name), name: mine.name }] : prefs.columns;
+      await app.lib.setPrefs({ ownFields: [...have, mine], columns });
+      for (const r of app.reads) { const got = findOwn(r.source, [mine]); r.extra = { ...(r.extra || {}), ...got.extra }; if (r.where) Object.assign(r.where, got.where); }
+      close(); after(mine);
+    }, { kind: 'main' })] });
+}
+export async function dropOwn(app, name, after) {
+  const was = app.lib.meta.prefs || {}, key = ownKey(name);
+  await app.lib.setPrefs({ ownFields: ownOf(app).filter((f) => f.name !== name), columns: Array.isArray(was.columns) ? was.columns.filter((c) => c.key !== key) : was.columns });
+  after(); toast('It is no longer looked for.', { action: 'Undo', run: async () => { await app.lib.setPrefs({ ownFields: was.ownFields, columns: was.columns }); after(); } });
+}
 
 // What a reading becomes under Bills: the fields, never the picture.
 export async function keepBill(app, r) {
   const same = [...app.lib.bills.values()].find((b) => b.fields.number && b.fields.number === r.fields.number && b.fields.seller === r.fields.seller && b.fields.total === r.fields.total);
   if (same) { r.kept = same.id; return false; }
-  const b = await app.lib.put('bills', { id: makeId('b'), file: r.file, fields: r.fields, lines: r.lines, status: r.status });
+  const b = await app.lib.put('bills', { id: makeId('b'), file: r.file, fields: r.fields, lines: r.lines, status: r.status, extra: r.extra });
   r.kept = b?.id || ''; return !!b;
 }
 export async function copyToMaker(app, r) {
@@ -56,7 +77,7 @@ function listScreen(app) {
     while (busy.length) {
       const file = busy.shift(), all = done + busy.length + 1, tell = (words, part) => croc.set((all > 1 ? 'File ' + (done + 1) + ' of ' + all + '. ' : '') + words, (done + Math.min(0.95, part || 0.1)) / all);
       tell('Opening it');
-      try { const got = await readFile(file, { memory: loadMemory(storage()), ...settings, tell }); if (got.length > 1) bundles += got.length; reads.push(...got); }
+      try { const got = await readFile(file, { memory: loadMemory(storage()), ...settings, own: ownOf(app), tell }); if (got.length > 1) bundles += got.length; reads.push(...got); }
       catch (error) { failed++; reads.push({ ...readInvoice([]), file: file.name, source: [], via: 'failed', pictures: [], original: file, problem: error.message || 'could not be opened' }); log('invoice', 'A file could not be read: ' + (error.message || '')); }
       done++; if (live) draw(); else if (location.hash === '#read' && busy.length) app.refresh();
     }
@@ -82,7 +103,7 @@ function listScreen(app) {
   const language = () => (OCR_LANGUAGES.find(([c]) => c === ocrLanguage()) || ['', 'English'])[1];
   const options = () => sheet('How to read them', [field('Language on photos and scans', pick(OCR_LANGUAGES, ocrLanguage(), (v) => { setOcrLanguage(v); more.querySelector('span').textContent = language(); })), field('Dates like 03/04/2026', pick([['auto', 'Work it out'], ['dmy', 'Day first'], ['mdy', 'Month first']], settings.order, (v) => { settings.order = v; reread(); })), field('A PDF with many pages', pick([['auto', 'Find where each invoice starts'], ['each', 'Every page is its own invoice'], ['one', 'It is all one invoice']], settings.split, (v) => { settings.split = v; })),
     loadMemory(storage()).suppliers.length ? button('Forget what I taught it', () => { forgetAll(storage()); toast('Forgotten.'); }, { kind: 'quiet', ic: 'undo' }) : null], { foot: (close) => button('Done', close, { kind: 'main' }) });
-  function reread() { const memory = loadMemory(storage()); app.reads.forEach((r, i) => { if (r.source?.length) { const { taught, ...rest } = r; app.reads[i] = { ...rest, ...readPages(r.source, memory, settings.order) }; } }); draw(); }
+  function reread() { const memory = loadMemory(storage()); app.reads.forEach((r, i) => { if (r.source?.length) { const { taught, ...rest } = r; app.reads[i] = { ...rest, ...readPages(r.source, memory, settings.order, ownOf(app)) }; } }); draw(); }
   const more = button(language(), options, { ic: 'gear', kind: 'quiet', tip: 'Language, dates and pages' });
   const drop = el('section', { class: 'card drop' }, el('div', { class: 'drop-ic' }, icon('camera')), el('p', { class: 'hero-big' }, 'Drop bills here'), el('p', { class: 'soft' }, 'Photos, scans, PDFs and e-invoices. Many at once is fine.'), el('div', { class: 'row row-mid' }, button('Choose files', () => chooser.click(), { kind: 'main', ic: 'upload' }), matchMedia('(pointer: coarse)').matches ? button('Take a photo', () => camera.click(), { ic: 'camera' }) : null, more), chooser, camera);
   if (busy && croc) work.append(croc.node);
@@ -117,19 +138,20 @@ function reviewScreen(app, at) {
     const r = now(), words = textInSpot(r.source?.[page], b), value = valueFromText(pointing, words, { style: r.style, order: r.order });
     if (value === null) { toast('Nothing that fits was read there. Try a slightly bigger box.', { bad: true }); return; }
     const got = learnSpot(loadMemory(storage()), r.read?.fields || r.fields, pointing, { page, ...b }), kept = got.learned && saveMemory(storage(), got.memory);
-    r.fields[pointing] = value; if (r.flags) delete r.flags[pointing]; if (r.where) delete r.where[pointing];
+    if (pointing.startsWith('x:')) r.extra = { ...(r.extra || {}), [pointing.slice(2)]: value }; else r.fields[pointing] = value;
+    if (r.flags) delete r.flags[pointing]; if (r.where) delete r.where[pointing];
     reads[at] = audit(r); point(''); drawFields();
     toast(kept ? 'Got it. The next bill from them is read there too.' : 'Filled in.');
   });
   const point = (key) => { pointing = key; cover.hidden = !key; box.classList.toggle('pointing', !!key); if (key) { toast('Draw a box round it on the picture.'); box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } };
   if (img) box.append(cover);
 
-  const why = el('ul', { class: 'why' }), chipBox = el('span', {}), fields = el('div', {}), lines = el('div', {});
+  const why = el('ul', { class: 'why' }), chipBox = el('span', {}), fields = el('div', {}), mine = el('div', {}), lines = el('div', {});
   const li = (ok, words) => el('li', { class: ok ? 'why-ok' : 'why-bad' }, icon(ok ? 'check' : 'alert'), el('span', {}, words));
   function drawWhy() {
     const r = now(), copies = (findCopies(reads) || {})[at] || [];
     chipBox.replaceChildren(stateChip(r));
-    why.replaceChildren(...(r.problem ? [li(false, 'This file ' + r.problem + '.')] : [...copies.map((j) => li(false, 'Looks like a copy of ' + (reads[j].file || 'bill ' + (j + 1)) + '.')), ...Object.keys(r.taught || {}).map((k) => li(true, (FIELD_NAMES[k] || k) + ' is from what you taught it')), ...r.checks.map((c) => li(c.ok, c.text)), ...Object.entries(r.flags).map(([k, v]) => li(v === 'worked out', v === 'worked out' ? FIELD_NAMES[k] + ' is not printed on it: worked out from the other numbers' : v === 'guess' ? FIELD_NAMES[k] + ' is a best guess' : v === 'missing' ? FIELD_NAMES[k] + ' was not found' : FIELD_NAMES[k] + ': ' + v))]));
+    why.replaceChildren(...(r.problem ? [li(false, 'This file ' + r.problem + '.')] : [...copies.map((j) => li(false, 'Looks like a copy of ' + (reads[j].file || 'bill ' + (j + 1)) + '.')), ...Object.keys(r.taught || {}).map((k) => li(true, (FIELD_NAMES[k] || k.replace(/^x:/, '')) + ' is from what you taught it')), ...r.checks.map((c) => li(c.ok, c.text)), ...Object.entries(r.flags).map(([k, v]) => li(v === 'worked out', v === 'worked out' ? FIELD_NAMES[k] + ' is not printed on it: worked out from the other numbers' : v === 'guess' ? FIELD_NAMES[k] + ' is a best guess' : v === 'missing' ? FIELD_NAMES[k] + ' was not found' : FIELD_NAMES[k] + ': ' + v))]));
   }
   const toNumber = (v) => { const n = Number(String(v).replace(/\s/g, '').replace(',', '.')); return String(v).trim() === '' || !Number.isFinite(n) ? null : n; };
   const edited = () => { reads[at] = audit(now()); drawWhy(); };
@@ -145,10 +167,19 @@ function reviewScreen(app, at) {
       if (r.flags[key]) input.classList.add('input-flag');
       input.addEventListener('focus', () => showAt(now().where?.[key]));
       if (['seller', 'buyer', 'currency', 'date'].includes(key)) input.addEventListener('change', teach);
-      const can = img && r.source?.length && SPOT_FIELDS.includes(key);
+      const can = img && r.source?.length && spotKey(key);
       return field(label, can ? el('span', { class: 'pair' }, input, button('', () => point(key), { ic: 'point', kind: 'quiet', aria: 'Point at ' + label.toLowerCase() + ' on the page', tip: 'Point at it on the page' })) : input, /address/i.test(key) ? 'field-wide' : '');
     })));
-    drawLines(); drawWhy();
+    drawOwn(); drawLines(); drawWhy();
+  }
+  // Your own fields, under the ones every bill has.
+  function drawOwn() {
+    const list = ownOf(app);
+    mine.replaceChildren(el('h3', { class: 'minor' }, 'Your own fields'), ...(list.length ? list.map(({ name }) => {
+      const key = ownKey(name), input = text(now().extra?.[name] || '', (v) => { const x = now(); x.extra = { ...(x.extra || {}), [name]: v.slice(0, 200) }; if (x.where) delete x.where[key]; if (x.taught) delete x.taught[key]; spot.hidden = true; }, { k: 'own.' + name, maxlength: 200, placeholder: 'Not found on this one' });
+      input.addEventListener('focus', () => showAt(now().where?.[key]));
+      return el('div', { class: 'ownrow' }, field(name, input), img && now().source?.length ? button('', () => point(key), { ic: 'point', kind: 'quiet', aria: 'Point at ' + name + ' on the page', tip: 'Point at it on the page' }) : null, button('', () => dropOwn(app, name, drawOwn), { ic: 'close', kind: 'quiet', aria: 'Stop looking for ' + name }));
+    }) : [el('p', { class: 'soft' }, 'A project, a job number, a service period: anything else you want in your Excel file.')]), el('div', { class: 'row' }, list.length < MAX_OWN ? button('Add a field', () => addOwn(app, () => { drawOwn(); drawWhy(); }), { ic: 'plus', kind: 'quiet' }) : null));
   }
   function drawLines() {
     const r = now(), cell = (line, key, num, i) => { const node = text(line[key] ?? '', (v) => { line[key] = num ? toNumber(v) : v; if (now().where?.lines) now().where.lines[i] = null; spot.hidden = true; edited(); }, { 'aria-label': key, class: 'input' + (num ? ' input-num' : ''), k: 'r.' + i + key, ...(num ? { inputmode: 'decimal' } : {}) }); node.addEventListener('focus', () => showAt(now().where?.lines?.[i])); return node; };
@@ -160,7 +191,7 @@ function reviewScreen(app, at) {
   const steps = reads.length > 1 ? el('div', { class: 'row steps' }, el('a', { class: 'btn btn-quiet' + (at ? '' : ' gone'), href: '#read/' + (at - 1) }, icon('back'), el('span', {}, 'Back')), el('span', { class: 'soft' }, (at + 1) + ' of ' + reads.length), el('a', { class: 'btn btn-quiet' + (at < reads.length - 1 ? '' : ' gone'), href: '#read/' + (at + 1) }, el('span', {}, 'Next'), icon('next'))) : null;
   const via = { scan: 'Read from a scan', photo: 'Read from a photo', einvoice: 'Read from the e-invoice data in the file', text: 'Read from the PDF’s own text' }[r0.via] || '';
   const node = [app.top(r0.fields.seller || 'Check this bill', { back: 'read', actions: [more] }), el('div', { class: 'row bill-state' }, chipBox), steps, el('div', { class: 'two two-proof' }, el('div', { class: 'proof' }, img ? el('div', { class: 'proof-box' }, box) : el('div', { class: 'card' }, empty('invoice', r0.via === 'einvoice' ? 'An e-invoice' : 'No picture', r0.via === 'einvoice' ? 'It is data, so there is nothing to look at.' : 'This file has no page to show.')), el('div', { class: 'row row-mid' }, urls.length > 1 ? button('', () => turn(page - 1), { ic: 'back', kind: 'quiet', aria: 'Page before' }) : null, caption, urls.length > 1 ? button('', () => turn(page + 1), { ic: 'next', kind: 'quiet', aria: 'Next page' }) : null)),
-    el('div', { class: 'form' }, el('section', { class: 'card' }, via ? el('p', { class: 'soft' }, via + '.') : null, why, fields), el('section', { class: 'card' }, lines))),
+    el('div', { class: 'form' }, el('section', { class: 'card' }, via ? el('p', { class: 'soft' }, via + '.') : null, why, fields, mine), el('section', { class: 'card' }, lines))),
   el('div', { class: 'dock' }, button('Make my own copy', () => copyToMaker(app, now()), { ic: 'pencil' }), button('Save as…', () => { app.format = { which: [at] }; app.go('format'); }, { kind: 'main', ic: 'save' }))];
   return { node, title: 'Check a bill', leave: () => urls.forEach((u) => URL.revokeObjectURL(u)) };
 }
