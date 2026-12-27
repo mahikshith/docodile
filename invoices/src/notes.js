@@ -93,7 +93,7 @@ export const noteMark = (app, at) => { for (const n of app.lib.notes.values()) i
 export const noteRow = (app, n) => el('div', { class: 'todo' }, disc('note', 'is-sent'), el('button', { type: 'button', class: 'todo-words todo-open', onclick: () => noteSheet(app, { ...n, free: true }) }, el('strong', {}, lineOf(n)), el('small', {}, [placeOf(app, n).name, n.on === app.iso() ? 'today' : 'since ' + shortDate(n.on, app.iso())].filter(Boolean).join(', '))), button('Done', () => settle(app, n, app.refresh), { cls: 'btn-small' }));
 
 export function notesScreen(app) {
-  const all = newest(app.lib.notes.values()), rows = el('div', {}), fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(), add = () => noteSheet(app, { free: true });
+  const all = newest(app.lib.notes.values()), rows = el('div', { class: 'rows' }), fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(), add = () => noteSheet(app, { free: true });
   let find = '', shown = 60;
   const draw = () => {
     const words = fold(find).split(/\s+/).filter(Boolean), got = all.filter((n) => { const t = fold([n.words, placeOf(app, n).name, ...n.files.map((f) => f.name)].join(' ')); return words.every((w) => t.includes(w)); });

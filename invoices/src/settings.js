@@ -1,6 +1,5 @@
 // Settings: colours, your details, a backup, working offline, and the log.
 import { el, icon, button, field, text, pick, tick, segments, sheet, ask, toast, filePicker, disc, goRow, foldRow, initials } from './kit.js';
-import { forgetTour } from './tour.js';
 import { CURRENCIES, NUMBER_STYLES, DATE_STYLES, TERMS, emptyInvoice, normalize, formatDate } from './invoice-model.js';
 import { OCR_LANGUAGES, ocrLanguage, setOcrLanguage } from './ocr-note.js';
 import { forgetAll } from './invoice-learn.js';
@@ -12,7 +11,7 @@ import { landOfId } from './tax-rules.js';
 import { accountCard } from './account.js';
 import { account, logOut } from './drive.js';
 
-const PALETTES = [['emerald', 'Emerald', ['#051C15', '#184638', '#E9BC58', '#9AF5C4']], ['aubergine', 'Aubergine', ['#190B22', '#412852', '#FFAB7D', '#D3AEFF']], ['lagoon', 'Lagoon', ['#031A25', '#144657', '#4FE0D3', '#FFB199']], ['black', 'Black', ['#0A0A0C', '#28282E', '#80808C', '#F2F2F5']]];
+const PALETTES = [['black', 'Black', ['#0A0A0C', '#28282E', '#80808C', '#F2F2F5']], ['emerald', 'Emerald', ['#051C15', '#184638', '#E9BC58', '#9AF5C4']], ['aubergine', 'Aubergine', ['#190B22', '#412852', '#FFAB7D', '#D3AEFF']], ['lagoon', 'Lagoon', ['#031A25', '#144657', '#4FE0D3', '#FFB199']]];
 export const backupName = (iso) => 'docodile-invoices-backup-' + iso + '.json';
 export async function saveBackup(app) { if (await download(JSON.stringify(app.lib.backup()), backupName(app.iso())) === false) return; await app.lib.setPrefs({ backedUp: app.iso() }); saved('Saved. Keep that file somewhere safe.'); }
 
@@ -47,7 +46,7 @@ export function settingsScreen(app) {
     el('div', { class: 'card card-list' }, foldRow('brush', 'Colours', PALETTES.find(([id]) => id === look.get().palette)?.[1] || '', [colours, segments([['night', 'Night', 'moon'], ['day', 'Day', 'sun'], ['auto', 'Auto', 'gear']], look.get().mode, (v) => look.set({ mode: v }), { label: 'Night or day' })]),
       foldRow('text', 'Reading bills', (OCR_LANGUAGES.find(([c]) => c === ocrLanguage()) || ['', 'English'])[1], [field('Language on photos and scans', pick(OCR_LANGUAGES, ocrLanguage(), setOcrLanguage)), el('div', { class: 'row' }, button('Forget what I taught it', () => { let s = null; try { s = localStorage; } catch { /* none */ } forgetAll(s); toast('Forgotten. Bills are read as they come.'); }, { ic: 'undo' }))]),
       phone() ? null : foldRow('link', 'Use it offline', '', offline())),
-    el('div', { class: 'card card-list' }, goRow('help', 'Start the tutorial', '', () => { forgetTour(); app.go('home'); }), goRow('text', 'See the log', '', showLog), goRow('bin', 'Delete everything', '', async () => { if (await ask('Delete everything?', 'Everything on this device goes, with no undo. A backup file still works.' + (account(lib) ? ' You are logged out, and the copy in your Google Drive stays until you delete it there.' : ''), 'Delete it all', { danger: true })) { await logOut(app); await lib.wipe(); app.reads = []; app.go('home'); toast('Everything is gone from this device.'); } }, { danger: true })),
+    el('div', { class: 'card card-list' }, goRow('help', 'Help', '', '#help'), goRow('text', 'See the log', '', showLog), goRow('bin', 'Delete everything', '', async () => { if (await ask('Delete everything?', 'Everything on this device goes, with no undo. A backup file still works.' + (account(lib) ? ' You are logged out, and the copy in your Google Drive stays until you delete it there.' : ''), 'Delete it all', { danger: true })) { await logOut(app); await lib.wipe(); app.reads = []; app.go('home'); toast('Everything is gone from this device.'); } }, { danger: true })),
     el('p', { class: 'soft about' }, (account(lib) ? 'Only your own Google Drive gets a copy. ' : 'Free. Nothing is uploaded. ') + 'Version ' + (siteVersion() || '') + '. ', phone() ? null : el('a', { href: '../' }, 'More Docodile tools'))];
   return { node, title: 'Settings', leave: () => { if (timer) { clearTimeout(timer); return write(); } } };
 }

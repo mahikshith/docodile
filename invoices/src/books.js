@@ -1,12 +1,12 @@
 // The lists: what you sent (with where each one stands) and the bills you kept.
-import { el, icon, button, segments, sheet, menu, toast, empty, filePicker, disc } from './kit.js';
+import { el, icon, button, segments, sheet, menu, toast, empty, disc, tile, room } from './kit.js';
 import { docRow, list, section, money } from './doc-bits.js';
 import { statusOf } from './library.js';
 import { totals, kindOf, formatDate, normalize } from './invoice-model.js';
 import { toMakerInvoice } from './invoice-read.js';
 import { billMoney } from './reader.js';
-import { importSheet, sampleSheet } from './sheet-import.js';
-import { newMenu, link } from './home.js';
+import { sheetPicker, fromSheet, sampleSheet } from './sheet-import.js';
+import { newMenu, link, example } from './home.js';
 import { booksOut } from './books-out.js';
 import { download, saved } from './save.js';
 import { wordsAt } from './note-book.js';
@@ -19,9 +19,9 @@ const wordsOf = (app, doc) => { const inv = doc.invoice, t = totals(inv); return
 export const fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 export function invoicesScreen(app, arg) {
-  const docs = app.lib.list(), today = app.iso(), picker = filePicker('.xlsx,.xlsm,.ods,.csv,.tsv', ([file]) => importSheet(app, file));
+  const docs = app.lib.list(), today = app.iso(), picker = sheetPicker(app);
   let filter = FILTERS.some(([id]) => id === arg) ? arg : 'all', find = app.find || '', shown = 60;
-  const rows = el('div', {}), search = el('label', { class: 'search' }, icon('search'), el('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search invoices', value: find, oninput: (e) => { find = app.find = e.target.value; shown = 60; draw(); } }));
+  const rows = el('div', { class: 'rows' }), search = el('label', { class: 'search' }, icon('search'), el('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search invoices', value: find, oninput: (e) => { find = app.find = e.target.value; shown = 60; draw(); } }));
   const index = new Map(docs.map((d) => [d.id, fold(wordsOf(app, d))]));
   function draw() {
     const words = fold(find).split(/\s+/).filter(Boolean), got = docs.filter((d) => fits(d, filter, today) && words.every((w) => index.get(d.id).includes(w)));
@@ -31,7 +31,7 @@ export function invoicesScreen(app, arg) {
   }
   draw();
   const more = button('', () => menu('Invoices', [['invoice', 'Quote, receipt or another type', () => newMenu(app)], ['upload', 'Many invoices from a sheet', () => picker.click(), { note: 'Excel or CSV, one row per line' }], ['save', 'Get a sample sheet to fill in', () => sampleSheet()], docs.length && ['sheet', 'Save to Excel', () => saveList(app, docs)], docs.length && ['box', 'For Xero or QuickBooks', () => booksOut(app), {}]]), { ic: 'more', kind: 'quiet', aria: 'More' });
-  return { node: [app.top('Invoices', { actions: [more] }), docs.length ? search : null, !docs.length ? null : segments(FILTERS, filter, (v) => { filter = v; shown = 60; app.swap('invoices' + (v === 'all' ? '' : '/' + v)); draw(); }, { label: 'Show', cls: 'seg-scroll' }), rows, picker, docs.length ? el('div', { class: 'dock dock-end' }, link('New invoice', '#new/invoice', { kind: 'main', ic: 'plus' })) : null], title: 'Invoices' };
+  return { node: [app.top('Invoices', { actions: [more] }), el('div', { class: 'half' }, docs.length ? search : null, !docs.length ? null : segments(FILTERS, filter, (v) => { filter = v; shown = 60; app.swap('invoices' + (v === 'all' ? '' : '/' + v)); draw(); }, { label: 'Show', cls: 'seg-scroll' }), rows, picker), room(tile('invoice', 'Quote or receipt', () => newMenu(app)), tile('sheet', 'Excel to invoices', () => fromSheet(picker)), tile('clock', 'Time and costs', '#work'), docs.length ? tile('save', 'Save to Excel', () => saveList(app, docs)) : tile('eye', 'See an example', () => example(app))), docs.length ? el('div', { class: 'dock dock-end' }, link('New invoice', '#new/invoice', { kind: 'main', ic: 'plus' })) : null], title: 'Invoices' };
 }
 async function saveList(app, docs) {
   const { writeStyledXlsx } = await import('./sheet-write.js'), head = ['Number', 'Type', 'Status', 'Date', 'Due', 'Customer', 'Currency', 'Before tax', 'Tax', 'Total', 'Paid', 'Balance'];
@@ -41,7 +41,7 @@ async function saveList(app, docs) {
 }
 
 export function billsScreen(app, arg) {
-  const bills = [...app.lib.bills.values()].sort((a, b) => (b.fields.date || '').localeCompare(a.fields.date || '') || b.added - a.added), picked = new Set(), rows = el('div', {}), dock = el('div', { class: 'dock' });
+  const bills = [...app.lib.bills.values()].sort((a, b) => (b.fields.date || '').localeCompare(a.fields.date || '') || b.added - a.added), picked = new Set(), rows = el('div', { class: 'rows' }), dock = el('div', { class: 'dock' });
   let find = '';
   const search = el('label', { class: 'search' }, icon('search'), el('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search bills', oninput: (e) => { find = e.target.value; draw(); } }));
   function paintDock() { if (bills.length) dock.replaceChildren(...(picked.size ? [button('Clear', () => { picked.clear(); draw(); }, { kind: 'quiet' }), button('Save ' + picked.size + ' as…', () => { app.format = { bills: [...picked] }; app.go('format'); }, { kind: 'main', ic: 'sheet' })] : [bills.length ? button('Save all as…', () => { app.format = { bills: bills.map((b) => b.id) }; app.go('format'); }, { ic: 'sheet' }) : null, link('Read a bill', '#read', { kind: 'main', ic: 'camera' })].filter(Boolean))); }
@@ -52,7 +52,7 @@ export function billsScreen(app, arg) {
     paintDock();
   }
   draw();
-  return { node: [app.top('Bills', {}), bills.length ? search : null, rows, bills.length ? dock : null], title: 'Bills', ready: () => { const b = arg && app.lib.bills.get(arg); if (b) { app.swap('bills'); billSheet(app, b); } } };
+  return { node: [app.top('Bills', {}), el('div', { class: 'half' }, bills.length ? search : null, rows), room(tile('sheet', 'Bills to Excel', '#read'), tile('text', 'Edit a scan', '#scan'), tile('chart', 'Tax to pay', '#reports'), tile('note', 'Notes', '#notes')), bills.length ? dock : null], title: 'Bills', ready: () => { const b = arg && app.lib.bills.get(arg); if (b) { app.swap('bills'); billSheet(app, b); } } };
 }
 function billSheet(app, b) {
   const f = b.fields, row = (name, value) => value === '' || value === null || value === undefined ? null : el('div', { class: 'sum' }, el('span', {}, name), el('span', {}, value)), m = (v) => billMoney(app, v, f.currency);

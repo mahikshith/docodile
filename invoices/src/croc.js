@@ -73,3 +73,6 @@ export function converter({ label = 'Reading', foot = null } = {}) {
     },
   };
 }
+
+// The ghost finger of the tutorial. Its tip is the top left of the box it is drawn in.
+export const finger = () => shape('svg', { viewBox: '0 0 46 58', width: 40, height: 50, class: 'finger' }, shape('path', { d: 'M20 2a5.5 5.5 0 0 1 5.5 5.5V25l11.5 3.1a7 7 0 0 1 5.1 7.9l-1.9 12.2A8.5 8.5 0 0 1 31.8 55.5H22.4a9 9 0 0 1-7.3-3.7L5 37.9a4.6 4.6 0 0 1 6.7-6.2l2.8 2.5V7.5A5.5 5.5 0 0 1 20 2z' }));

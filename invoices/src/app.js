@@ -1,25 +1,25 @@
 // Docodile Invoices: starts the library, draws the bar, and shows the screen the address names.
 //   #home  #invoices  #bills  #customers  #customer/<name>  #reports  #settings
-//   #work  #new/<kind>  #edit/<id>  #read  #read/<n>  #format  #scan
+//   #help  #work  #new/<kind>  #edit/<id>  #read  #read/<n>  #format  #scan
 import { watch, note } from './log.js';
 import { el, icon, toast, closeSheets, button } from './kit.js';
 import { openLibrary } from './library.js';
 import { loadStore } from './invoice-store.js';
 import { isoDate, KINDS } from './invoice-model.js';
 import { receiveFiles } from './handoff.js';
-import { offerTour, endTour } from './tour.js';
+import { offerTour, leaveTour } from './tour.js';
 import { canLogIn, watchDrive } from './drive.js';
 import { moveTo } from './move.js';
 
 watch();
 const main = document.getElementById('main'), nav = document.getElementById('nav');
 const TABS = [['home', 'Home', 'home'], ['invoices', 'Invoices', 'invoice'], ['bills', 'Bills', 'bill'], ['customers', 'Customers', 'people'], ['reports', 'Reports', 'chart'], ['settings', 'Settings', 'gear']];
-const TAB_OF = { new: 'invoices', edit: 'invoices', read: 'bills', format: 'bills', scan: 'home', work: 'home', customer: 'customers' };
+const TAB_OF = { new: 'invoices', edit: 'invoices', read: 'bills', format: 'bills', scan: 'home', work: 'home', help: 'home', customer: 'customers' };
 // Each screen is loaded when it is first opened, so Home is quick.
 const SCREENS = {
   home: () => import('./home.js').then((m) => m.homeScreen), invoices: () => import('./books.js').then((m) => m.invoicesScreen), bills: () => import('./books.js').then((m) => m.billsScreen),
   customers: () => import('./people.js').then((m) => m.customersScreen), customer: () => import('./people.js').then((m) => m.customerScreen), reports: () => import('./reports.js').then((m) => m.reportsScreen), settings: () => import('./settings.js').then((m) => m.settingsScreen),
-  notes: () => import('./notes.js').then((m) => m.notesScreen), work: () => import('./work.js').then((m) => m.workScreen),
+  notes: () => import('./notes.js').then((m) => m.notesScreen), work: () => import('./work.js').then((m) => m.workScreen), help: () => import('./help.js').then((m) => m.helpScreen),
   new: () => import('./maker.js').then((m) => m.newScreen), edit: () => import('./maker.js').then((m) => m.makerScreen), read: () => import('./reader.js').then((m) => m.readerScreen), format: () => import('./reformat.js').then((m) => m.formatScreen), scan: () => import('./scan-edit.js').then((m) => m.scanScreen),
 };
 
@@ -32,7 +32,7 @@ const app = {
   refresh: () => show({ keep: true }),
 };
 // Where a screen lies: a deeper one comes from the right and goes back to the left, a tab comes from its own side.
-const depth = (hash) => { const [name, arg] = hash.split('/'); return name === 'format' ? 3 : name === 'new' || name === 'edit' || name === 'read' && arg ? 2 : ['read', 'scan', 'work', 'notes', 'customer', 'settings'].includes(name) ? 1 : 0; };
+const depth = (hash) => { const [name, arg] = hash.split('/'); return name === 'format' ? 3 : name === 'new' || name === 'edit' || name === 'read' && arg ? 2 : ['read', 'scan', 'work', 'notes', 'customer', 'settings', 'help'].includes(name) ? 1 : 0; };
 const wayTo = (to, from) => { const deep = depth(to) - depth(from), tab = (h) => TABS.findIndex(([id]) => id === h.split('/')[0]); return deep > 0 ? 'deeper' : deep < 0 ? 'back' : tab(to) >= tab(from) ? 'right' : 'left'; };
 let leave = null, run = 0, at = '', came = '';   // came: the screen this one was opened from, where Back goes
 
@@ -48,6 +48,16 @@ app.top = (title, { back = '', actions = [], brand = false } = {}) => el('header
 const wide = matchMedia('(min-width:900px)');
 function placeDock() { const dock = main.querySelector(':scope > .dock, .top-side > .dock'), side = main.querySelector('.top-side'); if (dock && side) (wide.matches ? side : main).append(dock); }
 wide.addEventListener('change', placeDock);
+// Screens fill the height there is. A short list leaves room, so the other things to do there come out of their menu as
+// buttons that grow under it; a long one takes the room back, and on a wide screen they move beside it. Not while
+// somebody searches: nothing should jump under their fingers.
+const broad = matchMedia('(min-width:1200px)');
+function fit() {
+  const more = main.querySelector(':scope > .room'); if (!more || main.querySelector('.search input')?.value) return;
+  main.classList.remove('beside'); main.classList.add('fitting'); more.hidden = true; const full = innerHeight - main.offsetHeight < 120; main.classList.remove('fitting');
+  more.hidden = full && !broad.matches; main.classList.toggle('beside', full && broad.matches);
+}
+addEventListener('resize', fit);
 
 async function show({ keep = false } = {}) {
   const mine = ++run, hash = location.hash.replace(/^#/, '') || 'home', cut = hash.indexOf('/'), name = cut < 0 ? hash : hash.slice(0, cut);
@@ -56,7 +66,7 @@ async function show({ keep = false } = {}) {
   if (!Object.hasOwn(SCREENS, name)) { location.replace('#home'); return; }
   try { await leave?.(); } catch (error) { note('error', 'Leaving a screen failed: ' + error.message); }
   leave = null;
-  if (!keep) { closeSheets(); endTour(); }
+  if (!keep) { closeSheets(); leaveTour(); }
   if (at && at !== hash) came = depth(at) < depth(hash) ? at : depth(at) > depth(hash) ? '' : came;
   try {
     const screen = await SCREENS[name]();
@@ -67,7 +77,8 @@ async function show({ keep = false } = {}) {
     const y = window.scrollY, from = at, rows = () => [...main.querySelectorAll('.fold-row')], opened = keep && from === hash ? rows().filter((d) => d.open).map((d) => d.querySelector('.fold-name').textContent) : [], swap = () => {
       main.className = 'main main-' + name; main.replaceChildren(...[got.node].flat().filter(Boolean));
       for (const d of rows()) if (opened.includes(d.querySelector('.fold-name').textContent)) d.open = true;
-      placeDock(); drawNav(TAB_OF[name] || name);
+      placeDock(); fit();
+      drawNav(TAB_OF[name] || name);
       document.body.dataset.screen = name;
       if (keep && from === hash) window.scrollTo(0, y); else { window.scrollTo(0, 0); if (from) main.focus({ preventScroll: true }); }
       got.ready?.();

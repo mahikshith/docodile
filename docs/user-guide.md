@@ -926,7 +926,7 @@ Opens **Docodile Invoices**, an app of its own at `/invoices/` on the same addre
 
 **In one line.** On Home, type or dictate "Harbor Coffee, kitchen refit 1280" into the box that starts with "Type it". It shows what it understood as you type: the customer, each line and the total. Press the arrow and the invoice opens, filled in. Several lines work too: "Pine & Sons, 3 hours of painting at 45, materials 60".
 
-**New here?** The first time you open the app a short tutorial lights up the buttons one by one and says what each is for. "Skip" ends it for good. To see it again, press "Start the tutorial" in Settings. The **?** at the top of every screen explains just that screen.
+**New here?** The first time you open the app it offers to make an invoice with you. A ghost finger shows where to press, you press the real thing, and it goes on to the next step until the invoice is ready to send. "Skip" ends it, and nothing comes back by itself. **Help** (the **?** on Home, or in Settings) has the same for other jobs: read a bill, turn many bills into one Excel file, mark an invoice paid, change the look, make a quote, keep a note, keep a copy, change the colours. The **?** at the top of every other screen explains just that screen.
 
 **Send it.** Under "Save or send":
 
@@ -998,7 +998,7 @@ A note is saved as you close it. It is never printed or sent. A customer's page 
 - **Bills** has the bills you kept. Tick some, or "Save all as…", to save them to Excel together.
 - **Customers** keeps each customer's details and invoices, and makes a **statement** (what was charged, what came in, what is owed) as PDF, Word or Excel.
 - **Reports** has invoiced and received by month, tax to pay, and who owes you, one currency at a time, with "Save to Excel". "Month by month" opens the table.
-- **Settings** (the small sliders on Home, or the left side on a computer) is a short list; press a row to open it. It has the colours (Emerald, Aubergine, Lagoon or Black, by night or day), your details, **Backup** ("Save a backup", "Bring one back", which is also how you move to another phone or computer), "Use it offline" and "Delete everything".
+- **Settings** (the small sliders on Home, or the left side on a computer) is a short list; press a row to open it. It has the colours (Black, which is how the app starts, Emerald, Aubergine or Lagoon, by night or day), your details, **Backup** ("Save a backup", "Bring one back", which is also how you move to another phone or computer), "Use it offline" and "Delete everything".
 - **Log in with Google** (Settings, and on Home; only when the site's owner has turned it on, see `google-login.md`) keeps a copy of everything in your own Google Drive, in a hidden folder only this app can open. Lose the device or remove the app, log in again, and it all comes back.
   - A change is saved a few seconds after you make it. On the website Google asks for a press about once an hour: Home then shows "Save your last changes". The Android app renews it by itself.
   - Two devices can share one account. The newest version of each invoice wins, and what you delete on one goes from the other.

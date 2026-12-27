@@ -179,6 +179,8 @@ export const goRow = (ic, name, words, act, { danger = false } = {}) => el(typeo
 
 // A small square that opens something, for a grid of them: a sign and one or two words.
 export const tile = (ic, name, act) => el(typeof act === 'string' ? 'a' : 'button', { class: 'tile', ...(typeof act === 'string' ? { href: act } : { type: 'button', onclick: act }) }, icon(ic), el('span', {}, name));
+// More to do, shown while a screen has room for it: under a short list on a phone, beside the list on a wide screen (fit in app.js).
+export const room = (...tiles) => el('aside', { class: 'room', 'aria-label': 'More' }, el('div', { class: 'tiles' }, tiles));
 // A row that opens in place: a sign, a name, and how it stands now.
 export const foldRow = (ic, name, brief, body, { open = false, late = false } = {}) => el('details', { class: 'fold fold-row', open }, el('summary', {}, disc(ic), el('span', { class: 'fold-name' }, name), el('span', { class: 'fold-brief' + (late ? ' is-late' : '') }, brief), icon('down', 'fold-arrow')), el('div', { class: 'fold-body' }, body));
 

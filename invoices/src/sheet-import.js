@@ -2,8 +2,10 @@
 import { invoicesFromRows, linesFromRows, normalize, emptyInvoice, SAMPLE_ROWS } from './invoice-model.js';
 import { writeStyledXlsx } from './sheet-write.js';
 import { download } from './save.js';
-import { toast } from './kit.js';
+import { toast, menu, filePicker } from './kit.js';
 
+export const sheetPicker = (app) => filePicker('.xlsx,.xlsm,.ods,.csv,.tsv', ([file]) => importSheet(app, file));
+export const fromSheet = (picker) => menu('Invoices from Excel', [['upload', 'Choose my sheet', () => picker.click(), { note: 'Excel or CSV, one row per line' }], ['save', 'Get a sample to fill in', () => sampleSheet()]]);
 export async function rowsOfSheet(file) {
   if (file.size > 20_000_000) throw new Error('That file is over 20 MB.');
   const ext = (file.name.split('.').pop() || '').toLowerCase(), bytes = new Uint8Array(await file.arrayBuffer()), data = await import('./conv-data.js');

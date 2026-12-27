@@ -1,6 +1,6 @@
 // Home: what you are owed and when it should come, an invoice in one line, what needs you today, and
 // the two things people come for just above the thumb.
-import { el, icon, button, menu, filePicker, toast, disc, tile } from './kit.js';
+import { el, icon, button, menu, toast, disc, tile } from './kit.js';
 import { croc } from './croc.js';
 import { docRow, list, section, money, chase, fillFromRepeat, nameOf, shortDate } from './doc-bits.js';
 import { owedSummary, statusOf, daysBetween } from './library.js';
@@ -13,7 +13,7 @@ import { noteRow } from './notes.js';
 import { expected } from './pay-habit.js';
 import { freshInvoice } from './maker.js';
 import { toBill, groupWork, cleanTimer, ranFor, clock } from './work-log.js';
-import { importSheet, sampleSheet } from './sheet-import.js';
+import { sheetPicker, fromSheet } from './sheet-import.js';
 import { accountTodo, loginButton } from './account.js';
 
 export const link = (label, href, { kind = 'plain', ic = '', cls = '' } = {}) => el('a', { class: 'btn btn-' + kind + ' ' + cls, href }, ic ? icon(ic) : null, el('span', {}, label));
@@ -21,6 +21,8 @@ export function newMenu(app) {
   const names = { estimate: 'A rough price', proforma: 'A bill before the goods', credit: 'Takes money off a bill' };
   menu('What do you need?', KINDS.map((k) => ['invoice', k.name, () => app.go('new/' + k.id), { note: names[k.id] }]));
 }
+
+export async function example(app) { const doc = await app.lib.saveDoc({ invoice: { ...sampleInvoice(app.today()), number: app.lib.freeNumber('invoice') }, state: 'draft' }); app.go('edit/' + doc.id); toast('An example to play with. Delete it when you are done.'); }
 
 // An invoice typed or spoken in one line. What was understood shows while typing; Enter opens it, filled in.
 function quickLine(app) {
@@ -50,10 +52,9 @@ function quickLine(app) {
 }
 
 export function homeScreen(app) {
-  const { lib } = app, today = app.iso(), docs = lib.list(), owed = owedSummary(docs, today), picker = filePicker('.xlsx,.xlsm,.ods,.csv,.tsv', ([file]) => importSheet(app, file));
-  const fromSheet = () => menu('Invoices from Excel', [['upload', 'Choose my sheet', () => picker.click(), { note: 'Excel or CSV, one row per line' }], ['save', 'Get a sample to fill in', () => sampleSheet()]]);
+  const { lib } = app, today = app.iso(), docs = lib.list(), owed = owedSummary(docs, today), picker = sheetPicker(app);
   const doors = el('div', { class: 'dock doors' }, link('Read a bill', '#read', { ic: 'camera' }), link('New invoice', '#new/invoice', { kind: 'main', ic: 'plus' }));
-  const other = section('Tools', el('div', { class: 'tiles' }, tile('invoice', 'Quote or receipt', () => newMenu(app)), tile('clock', 'Time and costs', '#work'), tile('note', 'Notes', '#notes'), tile('bill', 'Bills to Excel', '#read'), tile('sheet', 'Excel to invoices', fromSheet), tile('text', 'Edit a scan', '#scan')), picker);
+  const other = section('Tools', el('div', { class: 'tiles' }, tile('invoice', 'Quote or receipt', () => newMenu(app)), tile('clock', 'Time and costs', '#work'), tile('note', 'Notes', '#notes'), tile('bill', 'Bills to Excel', '#read'), tile('sheet', 'Excel to invoices', () => fromSheet(picker)), tile('text', 'Edit a scan', '#scan')), picker);
   const node = [app.top('Docodile Invoices', { brand: true, actions: [el('a', { class: 'btn btn-quiet btn-round off-rail', href: '#settings', 'aria-label': 'Settings' }, icon('gear'))] })];
   // Work that waits for an invoice, and a timer that is still running.
   const todoRow = (sign, name, words, ...buttons) => el('div', { class: 'todo' }, sign, el('span', { class: 'todo-words' }, el('strong', {}, name), el('small', {}, words)), ...buttons);
@@ -64,7 +65,7 @@ export function homeScreen(app) {
 
   if (!docs.length) {
     node.push(el('section', { class: 'card hero' }, croc('hungry'), el('p', { class: 'hero-big' }, 'Your first invoice takes about a minute.'), el('p', {}, 'No account. It stays on this device.')), quickLine(app), el('div', { class: 'row row-mid' },
-      button('See an example', async () => { const doc = await lib.saveDoc({ invoice: { ...sampleInvoice(app.today()), number: lib.freeNumber('invoice') }, state: 'draft' }); app.go('edit/' + doc.id); toast('An example to play with. Delete it when you are done.'); }, { kind: 'quiet', ic: 'eye' }), loginButton(app)), work.length ? section('Needs you', el('div', { class: 'card card-list' }, work)) : null, other, doors);
+      button('See an example', () => example(app), { kind: 'quiet', ic: 'eye' }), loginButton(app)), work.length ? section('Needs you', el('div', { class: 'card card-list' }, work)) : null, other, doors);
     return { node, title: 'Home' };
   }
 

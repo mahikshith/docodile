@@ -1,5 +1,5 @@
 // Customers: their details, what each owes, and a statement to send them.
-import { el, icon, button, field, text, sheet, menu, ask, toast, empty, pick, note, disc, initials } from './kit.js';
+import { el, icon, button, field, text, sheet, menu, ask, toast, empty, pick, note, disc, initials, tile, room } from './kit.js';
 import * as libs from './libs.js';
 import { docRow, list, section, money } from './doc-bits.js';
 import { emailPanel } from './send.js';
@@ -9,6 +9,7 @@ import { statementDoc, statementSheet } from './formats.js';
 import { fold } from './books.js';
 import { download, safeName, saved } from './save.js';
 import { link } from './home.js';
+import { sheetPicker, fromSheet } from './sheet-import.js';
 import { habitOf, habitWords } from './pay-habit.js';
 import { notesPart } from './notes.js';
 
@@ -33,13 +34,13 @@ function edit(app, was, after) {
     }, { kind: 'main' })] });
 }
 export function customersScreen(app) {
-  const all = everyone(app), owed = agedOwed([...app.lib.docs.values()], app.iso()), rows = el('div', {});
+  const all = everyone(app), owed = agedOwed([...app.lib.docs.values()], app.iso()), rows = el('div', { class: 'rows' }), picker = sheetPicker(app);
   let find = '';
   const draw = () => { const words = fold(find).split(/\s+/).filter(Boolean), got = all.filter((c) => words.every((w) => fold([c.name, c.saved?.email, c.saved?.address, c.saved?.note].join(' ')).includes(w)));
     rows.replaceChildren(got.length ? list(got.slice(0, 500).map((c) => { const due = owed.filter((o) => o.name === c.name), late = due.some((o) => o.total > o.current); return el('a', { class: 'line-row', href: '#customer/' + encodeURIComponent(c.name) }, disc('', due.length ? late ? 'is-overdue' : 'is-sent' : '', initials(c.name)), el('span', { class: 'line-main' }, el('strong', {}, c.name), el('small', {}, c.docs.length ? c.docs.length + ' in all' : c.saved?.email || 'Nothing sent yet')), el('span', { class: 'line-side' }, due.length ? [el('strong', { class: 'amount' }, money(app, due[0].total, due[0].currency)), late ? el('small', { class: 'is-late' }, 'Late') : null] : c.docs.some((d) => d.state !== 'draft' && d.invoice.kind === 'invoice') ? el('small', {}, 'Paid up') : null)); }))
       : empty(find ? 'look' : 'rest', find ? 'Nobody matches' : 'No customers yet', find ? '' : 'Anyone you invoice lands here by itself.', button('Add a customer', () => edit(app, null, () => app.refresh()), { kind: 'main', ic: 'plus' }))); };
   draw();
-  return { node: [app.top('Customers', {}), all.length ? el('label', { class: 'search' }, icon('search'), el('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search customers', oninput: (e) => { find = e.target.value; draw(); } })) : null, rows, all.length ? el('div', { class: 'dock dock-end' }, button('Add a customer', () => edit(app, null, () => app.refresh()), { kind: 'main', ic: 'plus' })) : null], title: 'Customers' };
+  return { node: [app.top('Customers', {}), el('div', { class: 'half' }, all.length ? el('label', { class: 'search' }, icon('search'), el('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search customers', oninput: (e) => { find = e.target.value; draw(); } })) : null, rows, picker), room(tile('invoice', 'New invoice', '#new/invoice'), tile('sheet', 'Excel to invoices', () => fromSheet(picker)), tile('chart', 'Who owes you', '#reports'), tile('note', 'Notes', '#notes')), all.length ? el('div', { class: 'dock dock-end' }, button('Add a customer', () => edit(app, null, () => app.refresh()), { kind: 'main', ic: 'plus' })) : null], title: 'Customers' };
 }
 export function customerScreen(app, name) {
   const who = everyone(app).find((c) => c.name === name);

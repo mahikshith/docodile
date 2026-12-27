@@ -54,7 +54,7 @@ export const fresh = [
   } },
   { name: 'Few words: every screen stays under its count', run: async (t) => {
     // Words of ours and theirs in sight before any scrolling, with three invoices in the library. A new line of help has to earn its place.
-    const ids = await t.seed([{ to: 'Late Ltd', days: -40 }, { to: 'Waiting Ltd', days: -2 }, { to: 'Draft Ltd', state: 'draft' }]), most = { home: 50, invoices: 40, bills: 25, customers: 30, reports: 45, settings: 50, read: 30, scan: 25, work: 30, notes: 25, 'new/invoice': 45, ['edit/' + ids[0]]: 50 }, said = [];
+    const ids = await t.seed([{ to: 'Late Ltd', days: -40 }, { to: 'Waiting Ltd', days: -2 }, { to: 'Draft Ltd', state: 'draft' }]), most = { home: 50, invoices: 45, bills: 30, customers: 35, reports: 45, settings: 50, read: 30, scan: 25, work: 30, notes: 25, 'new/invoice': 45, ['edit/' + ids[0]]: 50 }, said = [];
     for (const [route, limit] of Object.entries(most)) {
       await t.go(route); await t.page.waitForTimeout(250);
       const n = await t.page.evaluate(() => { let n = 0; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let x; x = w.nextNode();) { const e = x.parentElement; if (e.closest('.skip, option, datalist, svg, script, .paper') || !e.checkVisibility({ visibilityProperty: true })) continue; const r = document.createRange(); r.selectNode(x); const b = r.getBoundingClientRect(); if (b.width > 1 && b.top < innerHeight) n += x.textContent.split(/\s+/).filter((y) => /\p{L}/u.test(y)).length; } return n; });
@@ -62,4 +62,14 @@ export const fresh = [
     }
     return said.join(', ');
   } },
+  ...[[390, 844], [430, 932], [820, 1180], [1440, 900]].map(([width, height]) => ({ name: 'No empty screens at ' + width + ' by ' + height, with: { width, height }, run: async (t) => {
+    // How much of the screen lies bare under the last thing on it, with nothing in the library and with one invoice.
+    const { page } = t, bare = () => page.evaluate(() => { let last = 0; for (const e of document.querySelectorAll('#main *')) { if (e.closest('.dock, .top')) continue; const r = e.getBoundingClientRect(); if (r.width > 1 && r.height > 1 && (e.matches('a, button, input, summary') || getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)' || !e.children.length)) last = Math.max(last, r.bottom + scrollY); } const bars = innerWidth < 900 ? [...document.querySelectorAll('#main > .dock, .nav')].filter((e) => e.offsetHeight).map((e) => e.getBoundingClientRect().top) : []; return Math.round((Math.min(innerHeight, ...bars) - last) / innerHeight * 100); });
+    let worst = ['', 0]; const look = async (route, tag) => { await t.go(route); await page.waitForTimeout(120); const n = await bare(); if (n > worst[1]) worst = [tag + route, n]; assert.ok(n <= 15, tag + route + ' leaves ' + n + '% bare'); };
+    for (const route of ['home', 'invoices', 'bills', 'customers', 'reports', 'read', 'scan', 'work', 'notes', 'format']) await look(route, 'empty ');
+    await t.seed([{ to: 'Olive Tree Dental' }]); for (const route of ['home', 'invoices', 'customers', 'reports']) await look(route, 'one ');
+    // With a long list the extra buttons step back.
+    await t.seed(Array.from({ length: 14 }, (_, i) => ({ to: 'Customer ' + i }))); await t.go('invoices'); await page.waitForTimeout(120); assert.equal(await page.locator('.room').isVisible(), width >= 1200);
+    return 'at most ' + worst[1] + '%' + (worst[0] ? ', ' + worst[0] : '');
+  } })),
 ];

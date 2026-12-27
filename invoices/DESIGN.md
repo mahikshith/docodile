@@ -4,9 +4,9 @@ Rules for every screen. The tokens are at the top of `src/app.css`.
 
 ## Look
 
-- **One thing to press.** The accent (`--primary`, gold in Emerald) is only for the main action, and for the ring while something is read. What is picked uses ink or `--second`.
+- **One thing to press.** The accent (`--primary`: near white in Black, gold in Emerald) is only for the main action, and for the ring while something is read. What is picked uses ink or `--second`.
 - **Tone, not outlines.** Canvas, surface, raised: each a step lighter. No borders round cards, no card inside a card. Fields are wells a step darker, with their name inside.
-- **Never white or cream.** The only white is the paper of the invoice itself, and the main button in Black by night.
+- **Never white or cream.** The only white is the paper of the invoice itself, and the main button in Black by night. Black is how the app starts; the other palettes are a choice in Settings.
 - **Corners** get tighter inwards: sheet 32, card 24, inside a card 16, field 14. Buttons are pills.
 - **Letters.** Inter, four sizes (.8125, .9375, 1, 1.0625 rem) and one title (1.75). Bricolage Grotesque only for titles and money. Digits are tabular.
 - **Status** is an icon and a word, never colour alone.
@@ -31,6 +31,19 @@ A screen is for doing, not for reading. `tests/browser/fresh.mjs` counts the wor
 - Wide screen: tabs in a rail on the left, the main button in the title bar, menus open beside their button.
 - Everything pressed is at least 40 px high, 44 and up for most.
 - Notes for yourself sit on the thing they are about, not behind a floating plus.
+
+## No empty screens
+
+`tests/browser/fresh.mjs` measures how much of a screen lies bare under the last thing on it: 15% at most, on a phone, a tablet and a computer.
+
+- What a screen is for grows into the height there is: the place to drop bills, an empty list with its button, the tiles on Home.
+- A short list leaves room. Other things to do there come out of their menu as large tiles under it (`room` in `kit.js`, `fit` in `app.js`). A long list takes the room back, and on a wide screen the tiles move beside it.
+- Nothing is added only to fill. A tile is always something people do from there.
+
+## The tutorial
+
+- A guide does a whole job on the real screens: a ghost finger on the one thing to press, one short line, Skip and Next. The person's own press moves it on, Next presses for them, and what is dark is out of reach.
+- It starts by itself once, for the first invoice. All guides are under Help. A new screen or job gets its steps in `tour.js`.
 
 ## Motion
 
