@@ -167,7 +167,7 @@ const SUMMARY = [
   ['balance', /^(balance due|(total )?amount due( on( \w+)?)?|total due|due payable|somme à payer|montant à payer|należność ogółem|do zapłaty|balance|amount payable|net payable|total payable|amount to pay|to pay|please pay|pay this amount|offener betrag|fälliger betrag|restbetrag|noch zu zahlen|zahlbetrag|zu zahlen|net à payer|reste à payer|solde( dû)?|saldo|importe a pagar|total a pagar|te betalen)$/],
   ['paid', /^(amount paid|paid|paid to date|payments?( received)?|less (payment|deposit)s?|deposit( paid| received)?|(erhaltene |geleistete )?anzahlung(en)?|bereits (be)?zahlt|abzüglich anzahlung(en)?|bezahlt|acompte|déjà payé|payé|pagado|pagato|betaald)$/],
   ['total', /^(grand total|invoice total|total for this invoice|total facture|factuur totaal|totaal factuur|rechnungssumme|razem|total amount|total (incl\w*|inc|with)( \w+){0,3}|total t ?t ?c|montant t ?t ?c|gesamtbetrag( brutto)?|gesamtsumme( brutto)?|bruttosumme|rechnungssumme brutto|brutto gesamt|gesamt brutto|summe brutto|gesamtbetrag (inkl\w*|mit) (ust|mwst|umsatzsteuer)|rechnungsbetrag|endbetrag|bruttobetrag|gesamt|summe|brutto|totale|totaal( incl\w*( \w+)?)?|importe total|total factura|total( \w{3})?)$/],
-  ['tax', /^((total |sales |state |local |output )?(tax|vat|v a t|gst|hst|pst|qst|cgst|sgst|igst|ust|mwst|umsatzsteuer|mehrwertsteuer|tva|t v a|iva|i v a|btw|imposto|impuestos?)( amount| total| bedrag| betrag| montant)?( incl\w*| included)?|kwota vat|total taxes|(summe|gesamtbetrag|betrag) (der )?(umsatzsteuer|mehrwertsteuer|steuern?|ust|mwst)|steuer(betrag|summe)|umsatzsteuerbetrag|(ust|mwst|umsatzsteuer) gesamt|(zzgl|inkl|incl|plus|dont|davon) (mwst|ust|tva|iva|btw|vat|umsatzsteuer|mehrwertsteuer)|(tax|vat|gst|tva|iva|mwst|btw) (on|sur|auf)( \w+)?)$/],
+  ['tax', /^((total |sales |state |local |output )?(tax|vat|v a t|gst|hst|pst|qst|cgst|sgst|igst|ust|mwst|umsatzsteuer|mehrwertsteuer|tva|t v a|iva|i v a|btw|imposto|impuestos?)( amount| total| bedrag| betrag| montant)?( incl\w*| included)?|kwota vat|total taxes|(summe|gesamtbetrag|betrag) (der )?(umsatzsteuer|mehrwertsteuer|steuern?|ust|mwst)|steuer(betrag|summe)( in)?|umsatzsteuerbetrag|(ust|mwst|umsatzsteuer) gesamt|(zzgl|inkl|incl|plus|dont|davon) (mwst|ust|tva|iva|btw|vat|umsatzsteuer|mehrwertsteuer)|(tax|vat|gst|tva|iva|mwst|btw) (on|sur|auf)( \w+)?)$/],
   ['discount', /^((total |less )?(discount|rabatt|remise|descuento|sconto|korting|desconto|nachlass)s?|gesamtbetrag der abschläge|(abzgl |abzüglich )?(sonder)?(nachlass|rabatt))$/],
   ['shipping', /^(gesamtbetrag der zuschläge|zzgl versandkosten|shipping( (and|&) handling)?|shipping cost|delivery( fee| charge)?|freight|postage|carriage|p & p|handling|versand(kosten)?|porto|livraison|frais de (port|livraison)|env[ií]o|gastos de env[ií]o|spedizione|verzendkosten)$/],
 ];
@@ -183,14 +183,14 @@ export function summaryKind(text) {
 }
 
 const HEADS = [
-  ['code', /^(item (no|code|number)|sku|code|art ?nr|artikel ?nr|artikelnummer|product code|part (no|number)|hsn( sac)?|ref|pos|no|s no|sr no|sl no|line|position|référence|reference)$/],
+  ['code', /^(gtin|ean|upc|item (no|code|number)|sku|code|art ?nr|artikel ?nr|artikelnummer|product code|part (no|number)|hsn( sac)?|ref|pos|no|s no|sr no|sl no|line|position|référence|reference)$/],
   ['description', /^(description|title|nazwa towaru|lp nazwa towaru|item|items|item description|product|products|product name|produkt|produkte|produit|produits|producto|productos|prodotto|prodotti|produto|produtos|producten|service|services|particulars|details|name|article|artikelbeschreibung|leistungsbeschreibung|positionsbeschreibung|artikelbezeichnung|produktbezeichnung|warenbezeichnung|bezeichnung|beschreibung|leistung|artikel|désignation|designation|libellé|descripci[oó]n|concepto|descrizione|omschrijving|descri[cç][aã]o|description of (goods|services|work)( \w+){0,3}|goods|work|task|activity)$/],
   ['quantity', /^(qty|quantity|qnty|hoeveelheid|nombre|ilość|hours|hrs|units|count|menge|anzahl|quantité|qté|cantidad|cant|quantità|aantal|qtd|pcs|days|nos)$/],
   ['unit', /^(unit|uom|einheit|unité|unidad)$/],
   ['rate', /^(rate|price|vk preis|verkaufspreis|prijs per stuk|stukprijs|cena|unit price|unit cost|cost|price each|each|einzelpreis( netto)?|netto ?preis|netto einzelpreis|preis einheit|preis|e preis|stückpreis|prix( unitaire)?|p u( h ?t)?|precio( unitario)?|prezzo( unitario)?|prijs|stuksprijs|pre[cç]o( unit[aá]rio)?|unit rate|hourly rate|mrp|net price|list price)$/],
   ['discount', /^(discount|disc|rabatt|rabat|remise|descuento|sconto|korting)$/],
   ['tax', /^((tax|taxes|vat|gst|mwst|ust|tva|iva|btw)( rate| satz)?|steuersatz)$/],
-  ['amount', /^(amount|total|zeilenbetrag|gesamtpreis|prijs( incl\w*( btw)?)?|totaalprijs|wartość brutto|line total|sum|net|net amount|subtotal|sub total|betrag|gesamt(preis)?|summe|montant( h ?t)?|total h ?t|importe|importo|totale|bedrag|totaal|valor|nettobetrag|positionsbetrag( ohne ust)?|betrag netto|gesamt netto|gesamtbetrag|entgelt|extended( price)?|ext price|value|total price|price total)$/],
+  ['amount', /^(amount|total|zeilenbetrag|gesamtpreis|prijs( incl\w*( btw)?)?|totaalprijs|wartość brutto|line total|sum|net|net amount|subtotal|sub total|betrag|gesamt(preis)?|summe|montant( h ?t)?|total h ?t|importe|importo|totale|bedrag|totaal|valor|nettobetrag|nettowert|positionsbetrag( ohne ust)?|betrag netto|gesamt netto|gesamtbetrag|entgelt|extended( price)?|ext price|value|total price|price total)$/],
 ];
 const headKind = (text) => { const clean = letters(text); if (!clean || clean.length > 36) return null; for (const words of [clean, unkern(clean)]) for (const [kind, re] of HEADS) if (re.test(words)) return kind; return null; };
 
@@ -281,27 +281,35 @@ export function readInvoice(pages, options = {}) {
 
   // ---- The lines table ----
   const used = new Set(), key = (row) => row.page + ':' + row.index;
+  // The table of taxes under the lines has headings much like theirs.
+  const isTaxTable = (row) => /steuer ?betrag|basisbetrag|(?:ust|mwst)\.?.{0,2}betrag|\b(?:vat|tax|gst) am(?:ou|o)?nt|tax(?:able)? base|base imponible|montant de (?:la )?tva/i.test(textOf(row)) && !row.cells.some((c) => /^(?:qty|quantity|menge|anzahl|quantité|cantidad|hours|units)\b/i.test(c.text));
   const headerOf = (row) => {
     const cols = [], add = (kind, x, right) => {
       if (kind === 'description' && cols.some((c) => c.key === 'description') && !cols.some((c) => c.key === 'code')) cols.find((c) => c.key === 'description').key = 'code';
       if (kind && !cols.some((c) => c.key === kind)) cols.push({ key: kind, x, right });
     };
+    const plain = row.cells.filter((c) => headKind(c.text)).length;
     for (const cell of row.cells) {
-      const kind = headKind(cell.text);
+      let kind = headKind(cell.text);
+      // A heading broken over two rows: "Positions-" with "betrag" under it.
+      if (!kind && plain && /\p{L}{3}[-‐]$/u.test(cell.text)) { const under = all.slice(all.indexOf(row) + 1).slice(0, 2).filter((r) => r.page === row.page).flatMap((r) => r.cells).find((c) => Math.min(c.right, cell.right) - Math.max(c.x, cell.x) > 0 && /^\p{L}/u.test(c.text)); if (under) kind = headKind(cell.text.slice(0, -1) + under.text.toLowerCase()); }
       if (kind) { add(kind, cell.x, cell.right); continue; }
       // Two headings set so close that they came out as one cell ("Disc.% Taxes"): try every place to cut it.
       const words = cell.text.split(/\s+/), per = (cell.right - cell.x) / (cell.text.length || 1);
       for (let k = 1; k < words.length; k++) {
         const left = words.slice(0, k).join(' '), right = words.slice(k).join(' '), a = headKind(left), b = headKind(right);
         if (a && b) { add(a, cell.x, cell.x + left.length * per); add(b, cell.right - right.length * per, cell.right); break; }
+        // Next to other headings, the last words of a longer one are enough: "Pos Art-No Description".
+        if (b === 'description' && plain >= 2 && k === words.length - 1) add(b, cell.right - right.length * per, cell.right);
       }
     }
-    // The table of taxes under the lines has headings much like theirs.
-    if (/steuer ?betrag|basisbetrag|(?:ust|mwst)\.?.{0,2}betrag|\b(?:vat|tax|gst) am(?:ou|o)?nt|tax(?:able)? base|base imponible|montant de (?:la )?tva/i.test(textOf(row)) && !row.cells.some((c) => /^(?:qty|quantity|menge|anzahl|quantité|cantidad|hours|units)\b/i.test(c.text))) return null;
+    if (isTaxTable(row)) return null;
     // "Amount  Product  Price  Total": the first amount is how many.
     const cells = row.cells.map((c) => [headKind(c.text), c]), what = cells.find(([k]) => k === 'description'), sums = cells.filter(([k]) => k === 'amount');
     if (what && sums.length === 2 && sums[0][1].x < what[1].x && !cols.some((c) => c.key === 'quantity')) { const first = cols.find((c) => c.key === 'amount'); first.key = 'quantity'; cols.push({ key: 'amount', x: sums[1][1].x, right: sums[1][1].right }); }
     const has = (k) => cols.some((c) => c.key === k);
+    // Headings in two rows, with what was sold named in the second.
+    if (plain >= 3 && !has('description')) { const next = all[all.indexOf(row) + 1], c = next && next.page === row.page && next.y - row.y < row.size * 2.2 && next.cells.find((x) => headKind(x.text) === 'description'); if (c) { add('description', c.x, c.right); cols.sort((a, b) => a.x - b.x); } }
     return (has('description') || has('code')) && (has('amount') || has('rate')) && cols.length >= 2 || (has('quantity') && has('rate') && has('amount')) ? cols : null;
   };
   const lines = [];
@@ -316,14 +324,19 @@ export function readInvoice(pages, options = {}) {
       if (again > i) { i = again; row = all[i]; }
     }
     const head = headerOf(row);
+    if (!head && cols && lines.length && row.cells.length > 2 && isTaxTable(row)) { ended = true; break; }
     if (head) { if (!cols) tableStart = i; cols = head; used.add(key(row)); pending = ''; lastPage = row.page; continue; }
     if (!cols) continue;
     const text = textOf(row).trim();
     if (L.skipRow.test(text)) { used.add(key(row)); continue; }
-    const kinds = row.cells.map((c) => summaryKind(c.text));
     const hasMoney = row.cells.some((c) => money(numbersIn(c.text, style, true)).length);
+    // "Paper  9.90  20 pcs  19 % VAT  198.00" is a line that names its tax, not the sum of the tax: words come first, with two more numbers beside the tax.
+    const named = row.cells.map((c) => summaryKind(c.text)), at = named.findIndex((k) => k === 'tax'), wordy = row.cells.findIndex((c, k) => !named[k] && /\p{L}{3}/u.test(c.text));
+    const isLine = at > 0 && wordy >= 0 && wordy < at && named.every((k) => !k || k === 'tax') && row.cells.filter((c, k) => !named[k] && k > wordy && numbersIn(c.text, style, true).length).length >= 2, kinds = isLine ? [] : named;
     if (kinds.some((k) => k === 'total' || k === 'balance') || (hasMoney && kinds.some((k) => k === 'tax' || k === 'paid'))) { ended = true; break; }
     if (hasMoney && kinds.some(Boolean)) continue;
+    // How the price of the line above came about: "Gross price 1.50  Allowance 2 %".
+    if (lines.length && /^(?:brutto ?preis|gross price|artikel(?:gesamt)?rabatt|rechnungsrabatt|basisbetrag|basis)\s*\d?\s*:/i.test(text)) { used.add(key(row)); continue; }
     // Everything else between the headings and the sums belongs to the table (second heading lines, notes under a line): it is never a sum.
     used.add(key(row));
     // Each cell goes to the heading it lines up with: by its left edge, its right edge or its middle.
@@ -332,8 +345,10 @@ export function readInvoice(pages, options = {}) {
       let best = null, bestD = Infinity;
       for (const c of cols) { const d = anchor(cell, c); if (d < bestD) { best = c; bestD = d; } }
       const wide = cols.find((c) => c.key === 'description');
-      if (wide && cell.x >= wide.x - slack(row) * 0.3 && cell.right <= (cols[cols.indexOf(wide) + 1]?.x ?? Infinity) - 1 && best.key !== 'code') best = wide, bestD = 0;
-      if (bestD > slack(row)) continue;
+      // Under a heading set in the middle of a wide first column, the words start far to its left.
+      const first = wide && cols.every((c) => c === wide || c.x > wide.x);
+      if (wide && (first || cell.x >= wide.x - slack(row) * 0.3) && cell.right <= Math.min(...cols.filter((c) => c.x > wide.x).map((c) => c.x)) - 1 && best.key !== 'code') best = wide, bestD = 0;
+      if (bestD > slack(row)) { if (cell === row.cells[row.cells.length - 1] && !cols.some((c) => c.key === 'amount') && cols.every((c) => c.right < cell.x) && numbersIn(cell.text, style, true).length) got.amount = cell.text; continue; }
       got[best.key] = got[best.key] ? got[best.key] + ' ' + cell.text : cell.text;
     }
     const n = (k) => { if (!got[k]) return null; const list = numbersIn(got[k], style, true); return list.length ? list[list.length - 1] : null; };
@@ -384,13 +399,14 @@ export function readInvoice(pages, options = {}) {
     if (used.has(key(row))) continue;
     row.cells.forEach((cell, c) => {
       const kind = summaryKind(cell.text);
-      if (!kind) return;
+      // "VAT %" with no number is the heading of a column of rates.
+      if (!kind || kind === 'tax' && /^[^\d]*%\s*\]?$/.test(cell.text)) return;
       const own = numbersIn(cell.text, style, true), rate = own.find((n) => n.percent);
       // The amount is to the right, up to the next label; failing that, in the label's own cell; failing that, straight below.
       let value = null, box = null;
       for (let k = c + 1; k < row.cells.length; k++) { if (summaryKind(row.cells[k].text)) break; const got = money(numbersIn(row.cells[k].text, style, true)).pop(); if (got) { value = got; box = boxOf(row, row.cells[k]); } }
       if (!value) { value = money(own).pop(); box = boxOf(row, cell); }
-      if (!value) for (let d = 1; d <= 2 && !value; d++) { const below = all[i + d]; if (!below || below.page !== row.page) break; for (const b of below.cells.filter((x) => anchor(x, cell) < slack(row) * 0.6)) { const under = money(numbersIn(b.text, style, true)).pop(); if (under) { value = under; box = boxOf(below, b); break; } } }
+      if (!value) for (let d = 1; d <= 2 && !value; d++) { const below = all[i + d]; if (!below || below.page !== row.page) break; for (const b of below.cells.filter((x) => anchor(x, cell) < slack(row) * 0.6)) { const under = /\p{L}{4}/u.test(b.text) ? null : money(numbersIn(b.text, style, true)).pop(); if (under) { value = under; box = boxOf(below, b); break; } } }
       const rightRate = rate || row.cells.slice(c + 1).flatMap((x) => numbersIn(x.text, style)).find((n) => n.percent);
       if (value) found[kind].push({ value: Math.abs(value.value) === 0 ? 0 : value.value, rate: rightRate ? rightRate.value : null, at: i, box });
     });

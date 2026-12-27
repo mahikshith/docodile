@@ -528,3 +528,89 @@ test('a German table with Pos, Produkt and Beschreibung keeps the words, not the
   assert.deepEqual(r.lines.map((l) => [l.code, l.description, l.amount]), [['1', 'EQ4 #57811, 30 TB (17.01.2026 - 16.02.2026)', 41.18], ['2', 'zusätzliche IP, Server #57811 (17.01.2026 - 16.02.2026)', 0.84]]);
   assert.equal(r.fields.total, 50);
 });
+
+// ---- Long bill tables ----
+const table = (body) => read(`
+Harbour Supplies Ltd
+Invoice No: HS-2041        Invoice date: 12 March 2026
+Bill to: Oakfield Joinery Ltd
+${body}`);
+const got = (r) => r.lines.map((l) => [l.quantity, l.rate, l.amount]);
+
+test('a tax rate named inside each line does not end the table', () => {
+  const r = table(`
+Description            Unit price     Qty        VAT            Amount
+Oak boards             9.90           20 pcs     20% VAT        198.00
+Brass hinges           5.50           50 pcs     20% VAT        275.00
+Children's workbook    8.00           10 pcs     0% VAT         80.00
+
+                                      Subtotal                  553.00
+                                      VAT (20%)                 94.60
+                                      Total                     647.60
+`);
+  assert.deepEqual(got(r), [[20, 9.9, 198], [50, 5.5, 275], [10, 8, 80]]);
+  assert.equal(r.fields.tax, 94.6);
+  assert.equal(r.fields.total, 647.6);
+});
+
+test('a line of tax with its own base and rate is still the tax, not something bought', () => {
+  const r = table(`
+Description            Qty        Unit price     Amount
+Oak boards             20         9.90           198.00
+VAT                    20%        198.00         39.60
+Total                                            237.60
+`);
+  assert.deepEqual(got(r), [[20, 9.9, 198]]);
+  assert.equal(r.fields.tax, 39.6);
+});
+
+test('headings broken over two rows, and three headings that ran together', () => {
+  const r = table(`
+Pos Art-Nr Beschreibung          Nettopreis     Menge       Positions-
+                                                            betrag
+Trennblätter A4                  9,90           20          198,00
+Joghurt Banane                   5,50           50          275,00
+Zahlbetrag                                                  473,00
+`);
+  assert.deepEqual(got(r), [[20, 9.9, 198], [50, 5.5, 275]]);
+});
+
+test('the table of taxes and the notes on a price under a line are not lines', () => {
+  const r = table(`
+Beschreibung           Menge       Nettopreis     Gesamtpreis
+Gelierzucker           50          1,45           72,50
+Bruttopreis: 1,50      2           1,00
+Bierbrau Pils          15          12,00          180,00
+
+Steuersatz             Basisbetrag                Steuerbetrag
+7 %                    72,50                      5,08
+19 %                   180,00                     34,20
+Bruttosumme                                       291,78
+`);
+  assert.deepEqual(got(r), [[50, 1.45, 72.5], [15, 12, 180]]);
+  assert.equal(r.fields.tax, 39.28);
+});
+
+test('the name of what was sold is a heading in the second row, and its words come after the numbers', () => {
+  const r = table(`
+GTIN              Art-Nr-Lieferant         Menge       Nettopreis     Nettowert
+Art-Nr-Kunde      Artikelbezeichnung
+4123456000014     ZS997                    100         1,00           100,00
+                  Zitronensäure 100ml
+4123456000021     GZ250                    50          1,45           72,50
+                  Gelierzucker Extra
+Endbetrag                                                             172,50
+`);
+  assert.deepEqual(got(r), [[100, 1, 100], [50, 1.45, 72.5]]);
+  assert.match(r.lines[0].description, /Zitronensäure/);
+});
+
+test('a line total with no heading of its own is still the line total', () => {
+  const r = table(`
+                Description       Quantity     Unit price
+Nougat 250g                       8            4.55              36.40
+Biscuits 300g                     20           3.20              64.00
+Total                                                            100.40
+`);
+  assert.deepEqual(r.lines.map((l) => l.amount), [36.4, 64]);
+});
