@@ -60,7 +60,10 @@ export async function build(target = here('../dist/')) {
     group.files.push('./' + file); group.bytes += (await stat(join(out, file))).size;
   }
   const version = hash.digest('hex').slice(0, 12);
-  await writeFile(join(out, 'offline.json'), JSON.stringify({ version, shell, engines }, null, 1) + '\n');
+  // What it takes to make and see a PDF, fetched quietly after the first visit so the first trip offline can already send an invoice.
+  const first = engines.flatMap((g) => g.files).filter((f) => /\/(pdf-lib\.esm\.min\.js|pdfjs\/pdf(\.worker)?\.min\.mjs)$/.test(f));
+  if (first.length !== 3) throw new Error('The PDF engine files have moved: ' + first.join(', '));
+  await writeFile(join(out, 'offline.json'), JSON.stringify({ version, shell, first, engines }, null, 1) + '\n');
   return { out, version, shared: shared.sort(), files: shell.length - 1 };
 }
 

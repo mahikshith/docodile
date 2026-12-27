@@ -10,17 +10,24 @@ import { fileURLToPath } from 'node:url';
 import { join, normalize } from 'node:path';
 import { journeys } from './journeys.mjs';
 import { nasties } from './nasties.mjs';
+import { fromDocodile } from './from-docodile.mjs';
 import { unzipSync, strFromU8 } from '../../../website/dist/vendor/fflate.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const DIST = fileURLToPath(new URL('../../dist/', import.meta.url)), SHOTS = process.env.SHOTS || '';
 const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', woff2: 'font/woff2', wasm: 'application/wasm', webmanifest: 'application/manifest+json' };
-const server = http.createServer(async (q, r) => {
-  try { const path = normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)).replace(/\/$/, '/index.html'), body = await readFile(join(DIST, path)); r.writeHead(200, { 'content-type': TYPES[path.split('.').pop()] || 'application/octet-stream' }); r.end(body); } catch { r.writeHead(404); r.end(); }
-});
-await new Promise((ok) => server.listen(0, ok));
-const url = 'http://localhost:' + server.address().port + '/', browser = await chromium.launch();
-const only = process.argv.slice(2).filter((a) => !a.startsWith('-')).join(' ').toLowerCase(), cases = [...journeys, ...nasties].filter((c) => only.split('|').some((w) => c.name.toLowerCase().includes(w)));
+const SITE = join(DIST, '../../website/dist');
+async function serve(place) {
+  const server = http.createServer(async (q, r) => {
+    try { const path = normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)).replace(/\/$/, '/index.html'), body = await readFile(place(path)); r.writeHead(200, { 'content-type': TYPES[path.split('.').pop()] || 'application/octet-stream' }); r.end(body); } catch { r.writeHead(404); r.end(); }
+  });
+  await new Promise((ok) => server.listen(0, ok));
+  return { url: 'http://localhost:' + server.address().port + '/' };
+}
+// The app alone, and the whole site as it is published: Docodile at the top, this app at /invoices/.
+const { url } = await serve((path) => join(DIST, path)), { url: site } = await serve((path) => path.startsWith('/invoices/') ? join(DIST, path.slice(9)) : join(SITE, path));
+const browser = await chromium.launch();
+const only = process.argv.slice(2).filter((a) => !a.startsWith('-')).join(' ').toLowerCase(), cases = [...journeys, ...fromDocodile, ...nasties].filter((c) => only.split('|').some((w) => c.name.toLowerCase().includes(w)));
 if (SHOTS) await mkdir(SHOTS, { recursive: true });
 
 // What each case gets: a fresh browser profile with the app open, and short ways to do what a person does.
@@ -34,7 +41,7 @@ async function make({ width = 390, height = 844, before = null, allow = [], sw =
   if (before) await ctx.addInitScript(before);
   const page = await ctx.newPage(); watch(page);
   const t = {
-    url, ctx, page, faults, watch, context: make,
+    url, site, ctx, page, faults, watch, context: make,
     async start(p = page) { await p.goto(url + hash); await p.locator('.nav-tab').first().waitFor({ state: 'attached' }); },
     go: async (route, p = page) => { await p.evaluate((x) => { location.hash = x; }, route); await p.waitForTimeout(250); },
     lib: (fn, arg) => page.evaluate(fn, arg),
@@ -80,7 +87,7 @@ async function worker() {
 }
 const at = Date.now();
 await Promise.all([worker(), worker(), worker(), worker()]);
-await browser.close(); server.close();
+await browser.close();
 const bad = results.filter((r) => !r.ok);
 console.log('\n' + (results.length - bad.length) + ' of ' + results.length + ' passed in ' + Math.round((Date.now() - at) / 1000) + ' s' + (bad.length ? '. Failed: ' + bad.map((r) => r.name).join('; ') : ''));
 process.exit(bad.length ? 1 : 0);

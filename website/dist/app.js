@@ -29,6 +29,7 @@ import { showDev, loadDev } from './dev-ui.js';
 import { FORMATS } from './convert.js';
 import { routeNote } from './notes.js';
 import { formatBytes } from './images.js';
+import { invoicesAddress, handOver } from './invoices-link.js';
 
 const $ = (id) => document.getElementById(id);
 let active = null;
@@ -90,6 +91,8 @@ function route() {
   const useCases = location.hash.split('?')[0] === '#use-cases';
   const formatsPage = location.hash.split('?')[0] === '#formats';
   active = filter || useCases || formatsPage ? null : toolFromHash(location.hash);
+  // Invoices are an app of their own. It takes this entry's place, so Back returns to where the person was.
+  if (active?.mode === 'app') { location.replace(invoicesAddress(active.id)); return; }
   const ready = active?.state === 'ready';
   const office = ready && active.mode === 'office';
   const image = ready && active.mode === 'image';
@@ -143,7 +146,7 @@ function route() {
   showResume(mode === 'resume' ? active : null);
   const sideViews = { office: 'office-view', image: 'image-view', pdf: 'pdf-view', wipe: 'wipe-view', archive: 'archive-view', ocr: 'ocr-view', scan: 'scan-view', imgedit: 'imgedit-view', offline: 'offline-view', dev: 'dev-view' };
   const sideView = ready ? (separate ? sideViews[mode] : 'tool-view') : null;
-  for (const id of ['tool-view', ...Object.values(sideViews)]) drawAside($(id), id === sideView && !['pdf-edit', 'invoice', 'receipt', 'quote', 'cite', 'cite-check'].includes(active?.id) ? active : null);
+  for (const id of ['tool-view', ...Object.values(sideViews)]) drawAside($(id), id === sideView && !['pdf-edit', 'cite', 'cite-check'].includes(active?.id) ? active : null);
   $('upcoming-view').hidden = !active || ready;
   $('tools-menu').open = false;
   document.title = active ? (mode === 'convert' ? convertView(active).title : active.title) + ' · ' + BRAND : useCases ? 'Use cases · ' + BRAND : formatsPage ? 'Every conversion · ' + BRAND : filter ? (filter.heading || filter.title + ' tools') + ' · ' + BRAND : BRAND + ': every file tool, in your browser';
@@ -366,7 +369,7 @@ const privacy = () => dialog('Privacy', [
   'Everything happens in this browser tab. Your text and files are never uploaded, there’s no account, and there are no analytics.',
   'Check it yourself: open your browser’s developer tools (F12), go to the Network tab, then humanize or convert a file. You’ll only see this site’s own scripts loading, never your file going out. The page’s security policy also blocks it from talking to any other server, with one exception: pressing Look up in the Citation generator sends the DOI, ISBN or title you typed, and nothing else, to Crossref, DataCite or Open Library.',
   'Or load the page, turn on airplane mode, and humanize some pasted text: it still works. Tools you have used once keep working offline too, and “Use offline” downloads the rest in one go.',
-  'This browser keeps your theme, your drafts (resume, Write, LaTeX, invoices and their customers and items, citation lists), the OCR language you picked, what Invoices to Excel learned from your corrections and your accounting settings, a copy of the site’s own files so it works offline, and a log of what the site did (Log, at the foot of the page; no file names or contents). None of it leaves your device. Your browser’s “clear site data” removes all of it. The site host still sees ordinary page requests, like any website.',
+  'This browser keeps your theme, your drafts (resume, Write, LaTeX, citation lists), everything you keep in Docodile Invoices (invoices, customers, bills and what it learned from your corrections), the OCR language you picked, a copy of the site’s own files so it works offline, and a log of what the site did (Log, at the foot of the page; no file names or contents). None of it leaves your device. Your browser’s “clear site data” removes all of it. The site host still sees ordinary page requests, like any website.',
 ]);
 $('privacy').addEventListener('click', privacy);
 $('trust-check')?.addEventListener('click', privacy);
@@ -426,8 +429,13 @@ async function runAction(action, files) {
   if (action.to) { for (const file of files) await quickConvertFile(file, action.to); return; }
   if (action.wipe) { quickWipe(files); return; }
   if (action.zip) { quickZip(files); return; }
-  await openTool(action.tool);
   const tool = toolFromHash('#' + action.tool);
+  if (tool.mode === 'app') {
+    try { await handOver(files); } catch { island.fail('Couldn’t pass the file on', 'Open Docodile Invoices and choose it there.'); return; }
+    location.assign(invoicesAddress(tool.id));
+    return;
+  }
+  await openTool(action.tool);
   if (tool.mode === 'office') loadOfficeFile(files[0]);
   else if (tool.mode === 'image') loadImages(files);
   else if (tool.mode === 'convert') loadConvert(files);
