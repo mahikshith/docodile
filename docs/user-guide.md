@@ -924,6 +924,8 @@ Opens **Docodile Invoices**, an app of its own at `/invoices/` on the same addre
 
 **Example.** You are a freelance designer in the UK. Type the client's name, "Logo design", 1 and 450, pick "UK VAT 20%" under Tax, discount and payments, and press "Save or send", then PDF. Next month, open the same invoice and choose "Make a copy": it gets the next number and today's date.
 
+**New here?** The first time you open the app a short tutorial lights up the buttons one by one and says what each is for. "Skip" ends it for good. To see it again, press "Tutorial" on Home or "Start the tutorial" in Settings. The **?** at the top of every screen explains just that screen.
+
 **Tax, prices and money.**
 
 - Tax presets for the US, UK, the big EU countries, India (CGST + SGST or IGST), Canada, Australia, New Zealand, Singapore, South Africa and the UAE; change any rate, or add several taxes, a tax on top of a tax, prices that include tax, and reverse charge.
