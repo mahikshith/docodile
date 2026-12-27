@@ -160,47 +160,53 @@ const near = (a, b, slack = 0.011) => Math.abs(a - b) <= slack + 1e-9;
 // ---------- Labels ----------
 
 const letters = (text) => String(text).toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[\d%$€£₹¥.,:;#*()/\\+=|_-]+/g, ' ').replace(/\b(usd|eur|gbp|inr|chf|cad|aud)\b/g, ' ').replace(/\s+/g, ' ').trim();
+// Some PDFs set letters so loosely after an r that a space is read there: "Br uttosumme".
+const unkern = (words) => words.replace(/r (?=\p{Ll})/gu, 'r');
 const SUMMARY = [
-  ['subtotal', /^(sub ?total( \w+){0,2}|exclusief btw|excl btw|wartość netto|net (amount|total|value|sum)|total (net|excl\w*|before|ex|without)( \w+){0,3}|taxable (amount|value)|amount before tax|zwischensumme|nettobetrag|netto(summe)?|summe netto|total h ?t|sous total|montant h ?t|total hors taxes?|base imponible|imponibile|subtotaal|totaal excl\w*( \w+)?)$/],
-  ['balance', /^(balance due|(total )?amount due( on( \w+)?)?|total due|somme à payer|montant à payer|należność ogółem|do zapłaty|balance|amount payable|net payable|total payable|amount to pay|to pay|please pay|pay this amount|offener betrag|zahlbetrag|zu zahlen|net à payer|reste à payer|solde( dû)?|saldo|importe a pagar|total a pagar|te betalen)$/],
-  ['paid', /^(amount paid|paid|paid to date|payments?( received)?|less (payment|deposit)s?|deposit( paid| received)?|anzahlung|bereits bezahlt|bezahlt|acompte|déjà payé|payé|pagado|pagato|betaald)$/],
-  ['total', /^(grand total|invoice total|total for this invoice|total facture|factuur totaal|totaal factuur|rechnungssumme|razem|total amount|total (incl\w*|inc|with)( \w+){0,3}|total t ?t ?c|montant t ?t ?c|gesamtbetrag|gesamtsumme|rechnungsbetrag|endbetrag|bruttobetrag|gesamt|summe|brutto|totale|totaal( incl\w*( \w+)?)?|importe total|total factura|total( \w{3})?)$/],
-  ['tax', /^((total |sales |state |local |output )?(tax|vat|v a t|gst|hst|pst|qst|cgst|sgst|igst|ust|mwst|umsatzsteuer|mehrwertsteuer|tva|t v a|iva|i v a|btw|imposto|impuestos?)( amount| total| bedrag| betrag| montant)?( incl\w*| included)?|kwota vat|(zzgl|inkl|incl|plus|dont|davon) (mwst|ust|tva|iva|btw|vat|umsatzsteuer|mehrwertsteuer)|(tax|vat|gst|tva|iva|mwst|btw) (on|sur|auf)( \w+)?)$/],
-  ['discount', /^((total |less )?(discount|rabatt|remise|descuento|sconto|korting|desconto|nachlass)s?)$/],
-  ['shipping', /^(shipping( (and|&) handling)?|shipping cost|delivery( fee| charge)?|freight|postage|carriage|p & p|handling|versand(kosten)?|porto|livraison|frais de (port|livraison)|env[ií]o|gastos de env[ií]o|spedizione|verzendkosten)$/],
+  ['subtotal', /^(sub ?total( \w+){0,2}|exclusief btw|excl btw|wartość netto|net (amount|total|value|sum)|total (net|excl\w*|before|ex|without)( \w+){0,3}|taxable (amount|value)|amount before tax|zwischensumme|nettobetrag|netto(summe)?|summe netto|total h ?t|sous total|montant h ?t|total hors taxes?|base imponible|imponibile|subtotaal|positionssumme|summe der positionen|nettosumme|rechnungssumme (netto|ohne (ust|umsatzsteuer|mwst))|gesamt(betrag|summe)? netto|summe ohne (ust|mwst)|netto gesamt|totaal excl\w*( \w+)?)$/],
+  ['balance', /^(balance due|(total )?amount due( on( \w+)?)?|total due|due payable|somme à payer|montant à payer|należność ogółem|do zapłaty|balance|amount payable|net payable|total payable|amount to pay|to pay|please pay|pay this amount|offener betrag|fälliger betrag|restbetrag|noch zu zahlen|zahlbetrag|zu zahlen|net à payer|reste à payer|solde( dû)?|saldo|importe a pagar|total a pagar|te betalen)$/],
+  ['paid', /^(amount paid|paid|paid to date|payments?( received)?|less (payment|deposit)s?|deposit( paid| received)?|(erhaltene |geleistete )?anzahlung(en)?|bereits (be)?zahlt|abzüglich anzahlung(en)?|bezahlt|acompte|déjà payé|payé|pagado|pagato|betaald)$/],
+  ['total', /^(grand total|invoice total|total for this invoice|total facture|factuur totaal|totaal factuur|rechnungssumme|razem|total amount|total (incl\w*|inc|with)( \w+){0,3}|total t ?t ?c|montant t ?t ?c|gesamtbetrag( brutto)?|gesamtsumme( brutto)?|bruttosumme|rechnungssumme brutto|brutto gesamt|gesamt brutto|summe brutto|gesamtbetrag (inkl\w*|mit) (ust|mwst|umsatzsteuer)|rechnungsbetrag|endbetrag|bruttobetrag|gesamt|summe|brutto|totale|totaal( incl\w*( \w+)?)?|importe total|total factura|total( \w{3})?)$/],
+  ['tax', /^((total |sales |state |local |output )?(tax|vat|v a t|gst|hst|pst|qst|cgst|sgst|igst|ust|mwst|umsatzsteuer|mehrwertsteuer|tva|t v a|iva|i v a|btw|imposto|impuestos?)( amount| total| bedrag| betrag| montant)?( incl\w*| included)?|kwota vat|total taxes|(summe|gesamtbetrag|betrag) (der )?(umsatzsteuer|mehrwertsteuer|steuern?|ust|mwst)|steuer(betrag|summe)|umsatzsteuerbetrag|(ust|mwst|umsatzsteuer) gesamt|(zzgl|inkl|incl|plus|dont|davon) (mwst|ust|tva|iva|btw|vat|umsatzsteuer|mehrwertsteuer)|(tax|vat|gst|tva|iva|mwst|btw) (on|sur|auf)( \w+)?)$/],
+  ['discount', /^((total |less )?(discount|rabatt|remise|descuento|sconto|korting|desconto|nachlass)s?|gesamtbetrag der abschläge|(abzgl |abzüglich )?(sonder)?(nachlass|rabatt))$/],
+  ['shipping', /^(gesamtbetrag der zuschläge|zzgl versandkosten|shipping( (and|&) handling)?|shipping cost|delivery( fee| charge)?|freight|postage|carriage|p & p|handling|versand(kosten)?|porto|livraison|frais de (port|livraison)|env[ií]o|gastos de env[ií]o|spedizione|verzendkosten)$/],
 ];
 // What a summary cell is about ("Sales tax (8.5%)" is tax; "Tax consulting" is nothing).
 export function summaryKind(text) {
   if (/\b(id|no|number|nr|reg|registration|nummer|identification|numéro)\b|gstin/i.test(String(text).replace(/[\d.,%]+/g, ' ')) && /\b(tax|vat|gst|tva|iva|ust|mwst|btw)\b/i.test(text)) return null;
+  // A line of small print can run straight into the sum beside it.
+  if (/\p{L}rechnungssumme brutto|\drechnungssumme brutto/iu.test(text)) return 'total';
   const clean = letters(text);
   if (!clean || clean.length > 40) return null;
-  for (const [kind, re] of SUMMARY) if (re.test(clean)) return kind;
+  for (const words of [clean, unkern(clean)]) for (const [kind, re] of SUMMARY) if (re.test(words)) return kind;
   return null;
 }
 
 const HEADS = [
   ['code', /^(item (no|code|number)|sku|code|art ?nr|artikel ?nr|artikelnummer|product code|part (no|number)|hsn( sac)?|ref|pos|no|s no|sr no|sl no|line|position|référence|reference)$/],
-  ['description', /^(description|title|nazwa towaru|lp nazwa towaru|item|items|item description|product|products|product name|produkt|produkte|produit|produits|producto|productos|prodotto|prodotti|produto|produtos|producten|service|services|particulars|details|name|article|bezeichnung|beschreibung|leistung|artikel|désignation|designation|libellé|descripci[oó]n|concepto|descrizione|omschrijving|descri[cç][aã]o|description of (goods|services|work)( \w+){0,3}|goods|work|task|activity)$/],
+  ['description', /^(description|title|nazwa towaru|lp nazwa towaru|item|items|item description|product|products|product name|produkt|produkte|produit|produits|producto|productos|prodotto|prodotti|produto|produtos|producten|service|services|particulars|details|name|article|artikelbeschreibung|leistungsbeschreibung|positionsbeschreibung|artikelbezeichnung|produktbezeichnung|warenbezeichnung|bezeichnung|beschreibung|leistung|artikel|désignation|designation|libellé|descripci[oó]n|concepto|descrizione|omschrijving|descri[cç][aã]o|description of (goods|services|work)( \w+){0,3}|goods|work|task|activity)$/],
   ['quantity', /^(qty|quantity|qnty|hoeveelheid|nombre|ilość|hours|hrs|units|count|menge|anzahl|quantité|qté|cantidad|cant|quantità|aantal|qtd|pcs|days|nos)$/],
   ['unit', /^(unit|uom|einheit|unité|unidad)$/],
-  ['rate', /^(rate|price|vk preis|verkaufspreis|prijs per stuk|stukprijs|cena|unit price|unit cost|cost|price each|each|einzelpreis|preis|e preis|stückpreis|prix( unitaire)?|p u( h ?t)?|precio( unitario)?|prezzo( unitario)?|prijs|stuksprijs|pre[cç]o( unit[aá]rio)?|unit rate|hourly rate|mrp|net price|list price)$/],
+  ['rate', /^(rate|price|vk preis|verkaufspreis|prijs per stuk|stukprijs|cena|unit price|unit cost|cost|price each|each|einzelpreis( netto)?|netto ?preis|netto einzelpreis|preis einheit|preis|e preis|stückpreis|prix( unitaire)?|p u( h ?t)?|precio( unitario)?|prezzo( unitario)?|prijs|stuksprijs|pre[cç]o( unit[aá]rio)?|unit rate|hourly rate|mrp|net price|list price)$/],
   ['discount', /^(discount|disc|rabatt|rabat|remise|descuento|sconto|korting)$/],
-  ['tax', /^((tax|taxes|vat|gst|mwst|ust|tva|iva|btw)( rate)?)$/],
-  ['amount', /^(amount|total|zeilenbetrag|gesamtpreis|prijs( incl\w*( btw)?)?|totaalprijs|wartość brutto|line total|sum|net|net amount|subtotal|sub total|betrag|gesamt(preis)?|summe|montant( h ?t)?|total h ?t|importe|importo|totale|bedrag|totaal|valor|extended( price)?|ext price|value|total price|price total)$/],
+  ['tax', /^((tax|taxes|vat|gst|mwst|ust|tva|iva|btw)( rate| satz)?|steuersatz)$/],
+  ['amount', /^(amount|total|zeilenbetrag|gesamtpreis|prijs( incl\w*( btw)?)?|totaalprijs|wartość brutto|line total|sum|net|net amount|subtotal|sub total|betrag|gesamt(preis)?|summe|montant( h ?t)?|total h ?t|importe|importo|totale|bedrag|totaal|valor|nettobetrag|positionsbetrag( ohne ust)?|betrag netto|gesamt netto|gesamtbetrag|entgelt|extended( price)?|ext price|value|total price|price total)$/],
 ];
-const headKind = (text) => { const clean = letters(text); if (!clean || clean.length > 36) return null; for (const [kind, re] of HEADS) if (re.test(clean)) return kind; return null; };
+const headKind = (text) => { const clean = letters(text); if (!clean || clean.length > 36) return null; for (const words of [clean, unkern(clean)]) for (const [kind, re] of HEADS) if (re.test(words)) return kind; return null; };
 
 const L = {
-  number: /\b(?:(?:tax\s+)?invoice|inv|bill|receipt|credit\s*note|facture|rechnungs?|factura|fattura|factuur|fatura|faktura|document|beleg)\s*[-.]?\s*(?:(?:no|nos|num|number|nr|nummer|numéro|numero|número|id)(?![\p{L}\d])\.?|n[°º])|\b(?:invoice|inv|facture|rechnung|factura)\s*#|\b(?:rechnungsnummer|rechnungsnr|factuurnummer|belegnummer|fakturanummer)(?![\p{L}\d])\.?/iu,
+  number: /(?<![\p{L}])(?:(?:tax\s+)?invoice|inv|bill|receipt|credit\s*note|facture|avoir|(?:\p{L}{2,18})?rechnungs?(?:\s+de[sr]\s+\p{L}{3,20})?|rechnungskor ?rektur|gutschrift|factura|fattura|factuur|fatura|faktura|document|beleg)\s*(?:\([^)]{1,60}\)\s*){0,2}[-.]?\s*(?:(?:no|nos|num|number|nr|nummer|numéro|numero|número|id)(?![\p{L}\d])\.?|n[°º])|\b(?:invoice|inv|facture|rechnung|factura)\s*#|\b(?:rechnungsnummer|rechnungsnr|factuurnummer|belegnummer|fakturanummer)(?![\p{L}\d])\.?/iu,
   numberBare: /^(?:no|number|nr|#|n[°º]|invoice|factuur|rechnung|facture|factura|fattura)\.?\s*:?$/i,
-  numberLoose: /\b(?:invoice|rechnung|facture|factura|fattura|receipt)[ \t]+#?[ \t]?([A-Z]{0,6}[-/]?\d[\w\-/]*)/i,
+  // Hotels, tickets and shops number the booking or the order, and print no invoice number at all.
+  numberOther: /\b(?:booking|reservation|confirmation|order|ticket|transaction|bestel|bestell|commande|pedido)\s*[-.]?\s*(?:(?:no|num|number|nr|nummer|numéro|numero|número|id|ref|reference|code)(?![\p{L}\d])\.?|n[°º]|#)/iu,
+  numberLoose: /\b(?:invoice|rechnung|rechnungskorrektur|gutschrift|credit note|avoir|facture|factura|fattura|receipt)[ \t]+#?[ \t]?([A-Z]{0,6}[-/]?\d[\w\-/]*)/i,
   date: /(?<![\p{L}\d])(?:invoice\s*date|date\s*of\s*(?:issue|invoice)|issue\s*date|issued(?:\s*on)?|bill(?:ing)?\s*date|receipt\s*date|rechnungsdatum|belegdatum|date\s*de\s*(?:la\s*)?factur(?:e|ation)|date\s*d[’']émission|fecha\s*de\s*(?:emisi[oó]n|factura)|data\s*(?:fattura|de\s*emiss[aã]o|emissione|documento)|factuur\s*datum|data\s*wystawienia|dated)(?![\p{L}\d])/iu,
   dateWeak: /(?<![\p{L}])(?:date|datum|fecha|data)(?![\p{L}\d])/iu,
   notInvoiceDate: /(?<![\p{L}\d])(?:due|deliver\w*|ship\w*|order|payment|fällig\w*|liefer\w*|échéance|venc\w*|scadenza|period|from|to|until|service)(?![\p{L}\d])/iu,
   due: /(?<![\p{L}\d])(?:due\s*date|date\s*limite(?:\s*de\s*paiement)?|termin\s*płatności|payment\s*due(?:\s*date)?|date\s*due|due\s*(?:by|on)|pay\s*by|payable\s*by|due|fällig(?:keit)?(?:sdatum)?(?:\s*am)?|zahlbar\s*bis|zahlungsziel|(?:date\s*d[’'])?échéance|echeance|(?:fecha\s*de\s*)?vencimiento|scadenza|vervaldatum|vencimento)(?![\p{L}\d])/iu,
   po: /(?<![\p{L}\d])(?:p\.?\s?o\.?\s*(?:number|no|nr|#)|p\.?o\.?(?=\s*[:#])|purchase\s*order(?:\s*(?:number|no|#))?|order\s*(?:number|no|nr|#|ref(?:erence)?)|your\s*(?:order|ref(?:erence)?)|bestellnummer|bestell-?nr|bon\s*de\s*commande|n[°º]\s*de\s*commande|n[°º]\s*pedido|ordine)(?![\p{L}\d])\.?/iu,
-  buyer: /^(?:bill(?:ed)?\s*to|billing\s*address|invoice\s*address|rechnungsanschrift|invoice(?:d)?\s*to|sold\s*to|customer(?:\s*name)?|client(?:\s*name)?|recipient|to|buyer|guest(?:\s*name)?|patient(?:\s*name)?|rechnung\s*an|rechnungsadresse|rechnungsempfänger|kunde|facturé\s*à|facturer\s*à|destinataire|adressé\s*à|facturar\s*a|cliente|destinatario|aan|klant|para|nabywca|factuuradres)(?![\p{L}])(?:\s*address)?\s*:?\s*/iu,
-  seller: /^(?:from|seller|vendor|supplier|issued\s*by|sold\s*by|payee|remit\s*to|von|absender|lieferant|de|émetteur|vendeur|proveedor|emisor|fornitore|van|sprzedawca)\s*:\s*|^(?:from|seller|vendor|supplier|issued\s*by|sold\s*by|absender|lieferant|émetteur|vendeur|proveedor|emisor|fornitore)$/iu,
+  buyer: /^(?:bill(?:ed)?\s*to|billing\s*address|invoice\s*address|rechnungsanschrift|invoice(?:d)?\s*to|sold\s*to|customer(?:\s*name)?|client(?:\s*name)?|recipient|to|buyer|guest(?:\s*name)?|patient(?:\s*name)?|rechnung\s*an|rechnungsadresse|rechnungsempfänger|käufer(?:\s*\/\s*leistungsempfänger)?|leistungsempfänger|kunde|facturé\s*à|facturer\s*à|destinataire|adressé\s*à|facturar\s*a|cliente|destinatario|aan|klant|para|nabywca|factuuradres)(?![\p{L}])(?:\s*address)?\s*:?\s*/iu,
+  seller: /^(?:from|seller|vendor|supplier|issued\s*by|sold\s*by|payee|remit\s*to|von|absender|ver\s?käufer|rechnungssteller|rechnungsersteller|lieferant|de|émetteur|vendeur|proveedor|emisor|fornitore|van|sprzedawca)\s*:\s*|^(?:from|seller|vendor|supplier|issued\s*by|sold\s*by|absender|ver\s?käufer|rechnungssteller|rechnungsersteller|lieferant|émetteur|vendeur|proveedor|emisor|fornitore)$/iu,
   shipTo: /^(?:ship(?:ped|ping)?\s*to|deliver(?:ed|y)?\s*to|(?:shipping|delivery)\s*address|lieferadresse|lieferanschrift|afleveradres|adresse\s*de\s*livraison|livr[ée]\s*à|direcci[oó]n\s*de\s*env[ií]o|enviar\s*a)\s*:?\s*$/iu,
   attn: /^(?:attn|attention|for\s*the\s*attention\s*of|t\.?\s?a\.?\s?v|z\.?\s?hd?|zu\s*händen(?:\s*von)?|c\/o|à\s*l[’']attention\s*de|a\s*la\s*atenci[oó]n\s*de)\.?\s*:?\s+/iu,
   legal: /(?<![\p{L}])(?:si[èe]ge\s*social|registered\s*(?:office|address|in)|regd\.?\s*office|au\s*capital|share\s*capital|rcs|siret|siren|hrb|hra|handelsregister|registergericht|amtsgericht|kvk|company\s*(?:no|number|reg\w*)|cin|gesch[äa]ftsf[üu]hr\w*|vorstand)(?![\p{L}])/iu,
@@ -290,6 +296,11 @@ export function readInvoice(pages, options = {}) {
         if (a && b) { add(a, cell.x, cell.x + left.length * per); add(b, cell.right - right.length * per, cell.right); break; }
       }
     }
+    // The table of taxes under the lines has headings much like theirs.
+    if (/steuer ?betrag|basisbetrag|(?:ust|mwst)\.?.{0,2}betrag|\b(?:vat|tax|gst) am(?:ou|o)?nt|tax(?:able)? base|base imponible|montant de (?:la )?tva/i.test(textOf(row)) && !row.cells.some((c) => /^(?:qty|quantity|menge|anzahl|quantité|cantidad|hours|units)\b/i.test(c.text))) return null;
+    // "Amount  Product  Price  Total": the first amount is how many.
+    const cells = row.cells.map((c) => [headKind(c.text), c]), what = cells.find(([k]) => k === 'description'), sums = cells.filter(([k]) => k === 'amount');
+    if (what && sums.length === 2 && sums[0][1].x < what[1].x && !cols.some((c) => c.key === 'quantity')) { const first = cols.find((c) => c.key === 'amount'); first.key = 'quantity'; cols.push({ key: 'amount', x: sums[1][1].x, right: sums[1][1].right }); }
     const has = (k) => cols.some((c) => c.key === k);
     return (has('description') || has('code')) && (has('amount') || has('rate')) && cols.length >= 2 || (has('quantity') && has('rate') && has('amount')) ? cols : null;
   };
@@ -365,6 +376,8 @@ export function readInvoice(pages, options = {}) {
   }
 
   // ---- Sums ----
+  // A row of the tax table is not something that was bought.
+  if (lines.some((l) => /\p{L}{2}/u.test(l.description) && summaryKind(l.description) !== 'tax')) for (let k = lines.length - 1; k >= 0; k--) { const d = String(lines[k].description || ''); if (/^(?:steuerbasisbetrag|umsatzsteuerbefreit|iban)|^(?:umsatzsteuer|mehrwertsteuer|ust|mwst|vat|tva|iva|btw|gst|sales tax)\b[^\p{L}]*\p{L}{0,2}[^\p{L}]*$/iu.test(d) || d && !/\p{L}{2}/u.test(d) && /[€$£%]/.test(d)) { lines.splice(k, 1); where.lines.splice(k, 1); } }
   const found = { subtotal: [], total: [], tax: [], discount: [], shipping: [], paid: [], balance: [] };
   for (let i = 0; i < all.length; i++) {
     const row = all[i];
@@ -393,6 +406,8 @@ export function readInvoice(pages, options = {}) {
   if (fields.total === null && fields.balance !== null) { fields.total = round2(fields.balance + (fields.paid || 0)); }
   const lineSum = lines.length ? round2(lines.reduce((s, l) => s + (l.amount || 0), 0)) : null;
   if (found.tax.length) {
+    // Each rate, and then their sum: the sum is the tax, not twice as much.
+    if (found.tax.length > 1) { const every = found.tax.reduce((n, t) => n + t.value, 0), whole_ = [...found.tax].reverse().find((t) => t.value && near(t.value * 2, every, 0.03)); if (whole_) found.tax = [whole_]; }
     const sum = round2(found.tax.reduce((s, t) => s + t.value, 0)), base = fields.subtotal ?? lineSum;
     const need = fields.total !== null && base !== null ? round2(fields.total - base - (fields.shipping || 0) + (fields.discount || 0)) : null;
     const one = need !== null ? found.tax.find((t) => near(t.value, need, 0.02)) : null;
@@ -400,6 +415,24 @@ export function readInvoice(pages, options = {}) {
     where.tax = fields.tax === sum ? found.tax.map((t) => t.box).reduce(union, null) : (one || found.tax[0]).box;
     const rates = [...new Set(found.tax.map((t) => t.rate).filter((r) => r !== null))];
     fields.taxRate = rates.length === 1 ? rates[0] : rates.length > 1 && near(sum, fields.tax) ? round2(rates.reduce((a, b) => a + b, 0)) : null;
+  }
+
+  // The table of taxes settles it: "129.37  7 %  9.06" and "64.40  19 %  12.24" are what is taxed, the rate and the tax,
+  // and when they add up to the total there is nothing left to guess.
+  if (fields.total !== null && !(fields.tax !== null && fields.subtotal !== null && near(fields.subtotal - (fields.discount || 0) + (fields.shipping || 0) + fields.tax, fields.total, 0.021))) {
+    const parts = [];
+    for (const row of all) {
+      if (used.has(key(row))) continue;
+      const got = row.cells.flatMap((c) => numbersIn(c.text, style, true).map((n) => ({ ...n, cell: c }))), sums = got.filter((n) => !n.percent);
+      let hit = null;
+      for (const rate of got.filter((n) => n.value > 0 && n.value <= 30)) for (let i = 0; i < sums.length && !hit; i++) for (let k = i + 1; k < sums.length && !hit; k++) if (sums[i] !== rate && sums[k] !== rate && sums[i].value && near(sums[k].value, sums[i].value * rate.value / 100, 0.011)) hit = { base: sums[i].value, tax: sums[k].value, rate: rate.value, row, cell: sums[k].cell };
+      if (hit && !parts.some((p) => p.base === hit.base && p.rate === hit.rate)) parts.push(hit);
+    }
+    const base = round2(parts.reduce((n, p) => n + p.base, 0)), tax = round2(parts.reduce((n, p) => n + p.tax, 0));
+    if (parts.length && near(base + tax, fields.total, 0.021)) {
+      fields.tax = tax; where.tax = parts.map((p) => boxOf(p.row, p.cell)).reduce(union, null); fields.taxRate = parts.length === 1 ? parts[0].rate : null;
+      if (fields.subtotal === null || !near(fields.subtotal - (fields.discount || 0) + (fields.shipping || 0) + tax, fields.total, 0.021)) fields.subtotal = base;
+    }
   }
 
   if (found.subtotal.length > 1 && fields.total !== null) { const fit = found.subtotal.find((c) => near(c.value + (fields.tax || 0) + (fields.shipping || 0) - (fields.discount || 0), fields.total, 0.021)); if (fit) { fields.subtotal = fit.value; where.subtotal = fit.box; } }
@@ -451,13 +484,15 @@ export function readInvoice(pages, options = {}) {
   const placeOf = (text) => { for (const row of all) for (const cell of row.cells) if (text && cell.text.includes(text)) return boxOf(row, cell); return null; };
   const token = (text) => { const t = String(text).replace(/^[#:\s]+/, ''); if (parseDate(t) && parseDate(t).index === 0) return null; const m = /^(?:[A-Z]{1,3} )?[A-Z0-9][\w\-/.]*\d[\w\-/]*|^\d+/i.exec(t); return m && m[0].length <= 30 ? m[0].replace(/[.]+$/, '') : null; };
   const loose = (L.numberLoose.exec(whole) || [])[1] || '';
-  fields.number = seek(L.number, token, { name: 'number' }) || (loose && !(parseDate(loose)?.index === 0) ? (where.number = placeOf(loose), loose) : '') || seek(L.numberBare, token, { name: 'number' }) || '';
+  fields.number = seek(L.number, token, { name: 'number' }) || (loose && !(parseDate(loose)?.index === 0) ? (where.number = placeOf(loose), loose) : '') || seek(L.numberBare, token, { name: 'number' }) || seek(L.numberOther, token, { name: 'number' }) || '';
   if (!fields.number) { flags.number = 'missing'; delete where.number; }
   const dated = (text) => parseDate(text, order);
   const notes = [];
   const mainDate = seek(L.date, dated, { name: 'date' }) || seek(L.dateWeak, dated, { name: 'date', skip: (text, m) => L.notInvoiceDate.test(text.slice(0, m.index)) || L.due.test(text.slice(Math.max(0, m.index - 14), m.index + m[0].length + 24)) });
   const dueDate = seek(L.due, dated, { name: 'due' });
   let first = mainDate;
+  // "Rechnung Nr. 471102 vom 05.06.2018": the date said with the number beats any other on the page.
+  if (fields.number && where.date === undefined || fields.number && !seek(L.date, dated)) { const at = whole.indexOf(fields.number), after = at < 0 ? '' : whole.slice(at + fields.number.length, at + fields.number.length + 40), m = /^[^\n]{0,6}?\s(?:vom|von|from|of|du|del|van|dated|issued at|issued on)\s+(.*)/i.exec(after), d = m && dated(m[1]); if (d) { first = d; where.date = placeOf(fields.number); } }
   if (!first) { for (const row of all.slice(0, 40)) { const d = dated(textOf(row)); if (d && !L.due.test(textOf(row))) { first = d; flags.date = 'guess'; where.date = boxOf(row, row.cells.find((c) => dated(c.text)) || row.cells[0]); break; } } }
   if (first) fields.date = first.iso; else flags.date = 'missing';
   if (dueDate) fields.due = dueDate.iso;
@@ -472,7 +507,7 @@ export function readInvoice(pages, options = {}) {
   // ---- Who it is from and for ----
   const top = all.filter((row) => row.page === 0 && (tableStart < 0 || row.index < all[tableStart].index || all[tableStart].page > 0));
   const zone = top.length ? top : all.filter((row) => row.page === 0).slice(0, 25);
-  const isLabel = (text) => L.number.test(text) || L.date.test(text) || L.due.test(text) || L.po.test(text) || L.dateWeak.test(text) || summaryKind(text) || /^(?:terms|payment terms|currency|page|tel|phone|fax|email|e-mail|web|www|ship\s*to|deliver\s*to|lieferadresse|afleveradres|factuuradres|(?:delivery|shipping|billing|invoice)\s*address|nip|adres)\b/i.test(text);
+  const isLabel = (text) => L.number.test(text) || L.date.test(text) || L.due.test(text) || L.po.test(text) || L.dateWeak.test(text) || summaryKind(text) || /^(?:kunden-?\s?(?:nummer|nr)|customer (?:no|number|id)|betr[aä]ge? in|hinweis|terms|payment terms|currency|page|tel|phone|fax|email|e-mail|web|www|ship\s*to|deliver\s*to|lieferadresse|afleveradres|factuuradres|(?:delivery|shipping|billing|invoice)\s*address|nip|adres)\b/i.test(text);
   const column = (i, c, name) => {
     const row = zone[i], cell = row.cells[c], out = [], boxes = [];
     if (name) { out.push(name); boxes.push(boxOf(row, cell)); }
@@ -480,8 +515,12 @@ export function readInvoice(pages, options = {}) {
     for (let d = i + 1; d < zone.length && out.length < 6; d++) {
       const below = zone[d];
       if (below.y - prevY > below.size * 3.4) break;
-      const b = below.cells.find((x) => Math.abs(x.x - cell.x) < slack(row) * 0.5);
+      let b = below.cells.find((x) => Math.abs(x.x - cell.x) < slack(row) * 0.5);
       if (!b) { if (out.length) break; continue; }
+      // A block set out as "Number: 471", "Name: Pine Co": the numbers are passed over, the name and address are taken without their labels.
+      const said = /^(?:(?:globale\s*)?nummer|gln|kunden-?\s*nr\.?|lief(?:eranten)?-?\s*nr\.?|(?:customer|supplier|account)\s*(?:no|number|id)\.?|id)(?![\p{L}])/iu.test(b.text), named = /^(?:name|firma|company|anschrift|address|adresse)\s*:\s*(.*)$/iu.exec(b.text);
+      if (said && !out.length) { prevY = below.y; continue; }
+      if (named) { const next = below.cells[below.cells.indexOf(b) + 1]; if (named[1]) b = { ...b, text: named[1] }; else if (next) b = next; else { prevY = below.y; continue; } }
       if (isLabel(b.text) || L.buyer.test(b.text) && b.text.length < 30) { if (out.length) break; prevY = below.y; continue; }
       out.push(b.text); boxes.push(boxOf(below, b)); prevY = below.y;
     }
@@ -496,6 +535,7 @@ export function readInvoice(pages, options = {}) {
     const rest = cell.text.slice(m[0].length).trim(), beside = zone[i].cells[c + 1];
     // The name can sit beside the label ("Customer:  Pine Co") with the address under the name.
     const side = !rest && beside && /\p{L}{2}/u.test(beside.text) && !isLabel(beside.text) && !L.buyer.test(beside.text) && !parseDate(beside.text);
+    if (rest && !/\p{L}{2}/u.test(rest)) continue;   // "Customer: 2" is their number, not their name
     const got = side ? column(i, c + 1, beside.text) : column(i, c, rest && !isLabel(rest) ? rest : '');
     if (got.length) { fields.buyer = got[0]; where.buyer = got.boxes[0]; fields.buyerAddress = got.slice(1).filter((t) => !L.taxId.test(t) && !L.email.test(t)).join(', '); buyerCell = { x: cell.x, from: zone[i].y, to: zone[i].y + (got.length + 1) * zone[i].size * 2.2, texts: got }; break outer; }
   }
@@ -504,7 +544,7 @@ export function readInvoice(pages, options = {}) {
   for (let i = 0; i < zone.length; i++) zone[i].cells.forEach((cell, c) => { if (L.shipTo.test(cell.text.trim())) for (const t of column(i, c, '')) shipped.add(t); });
   const nameLike = (t) => /\p{L}{2}/u.test(t) && !/^\d/.test(t) && t.length <= 70 && !isLabel(t) && !L.kind.test(t.trim()) && !/^(?:tax\s+)?(?:invoice|receipt|rechnung|facture|factura|fattura|factuur|faktura|kopie|copy)(?![\p{L}])/iu.test(t.trim()) && !L.buyer.test(t) && !L.shipTo.test(t) && !parseDate(t) && !L.email.test(t) && !/^(?:www\.|https?:)/i.test(t) && !/^\+?[\d\s()./-]{7,}$/.test(t)
     // A bare heading word or a code is not a name.
-    && !/^(?:order|klant|kunde|client|customer|account|reference|ref|artikel|item|guest|hotel details)\.?:?$/i.test(t.trim()) && !(/\d/.test(t) && !/\s/.test(t.trim()));
+    && !/^(?:order|klant|kunde|client|customer|account|reference|ref|artikel|item|guest|hotel details|(?:vat|tax|customer|client|account|order)\s*(?:no|number|id)|kunden ?nummer|.{0,20}nummer|rechnungs-?\s?korrektur|gutschrift|avoir)\.?\s*:?$/i.test(t.trim()) && !/https?:|www\.|\+?\d{2,}(?:[ ./-]?\d{2,}){3,}/.test(t) && !(/\d/.test(t) && !/\s/.test(t.trim()));
   let seller = '', how = '';
   const take = (row, cell, text, kind) => { seller = text; how = kind; where.seller = boxOf(row, cell); };
   for (let i = 0; i < zone.length && !seller; i++) for (let c = 0; c < zone[i].cells.length && !seller; c++) {
