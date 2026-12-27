@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readInvoice, rowsFromText, rowsFromItems, rowsFromOcr, parseDate, amountOf, summaryKind, ibanOk, invoiceBooks, appendToBook, toMakerInvoice, INVOICE_COLUMNS } from '../dist/invoice-read.js';
@@ -613,4 +614,14 @@ Biscuits 300g                     20           3.20              64.00
 Total                                                            100.40
 `);
   assert.deepEqual(r.lines.map((l) => l.amount), [36.4, 64]);
+});
+
+// Made-up bills in the shapes US, UK, Canadian and Australian firms use, printed to PDF and read back into rows with their places.
+const BILLS = JSON.parse(await readFile(new URL('./fixtures/us-uk-bills.json', import.meta.url), 'utf8'));
+for (const { name, want, pages } of BILLS) test('reads every field and line of the ' + name + ' bill', () => {
+  const r = readInvoice(pages), said = (x) => typeof x === 'string' ? x.replace(/’/g, "'") : x || null;
+  for (const [key, value] of Object.entries(want)) {
+    if (key === 'lines') assert.deepEqual(r.lines.map((l) => l.amount), value);
+    else assert.equal(said(r.fields[key]), said(value), key);
+  }
 });
