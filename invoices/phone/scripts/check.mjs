@@ -18,7 +18,7 @@ const url = 'http://localhost:' + server.address().port + '/';
 
 function fake({ full = false, deny = false } = {}) {
   const files = new Map(), on = {}, gone = () => { throw new Error('File does not exist'); }, key = (o) => o.directory + ':' + o.path;
-  window.__phone = { files, on, shares: [], mails: [], held: [], bars: [], shared: [] };
+  window.__phone = { files, on, shares: [], mails: [], held: [], bars: [], shared: [], asks: [] };
   window.Capacitor = { isNativePlatform: () => true, convertFileSrc: (u) => u.replace('file://', location.origin + '/_file_'), Plugins: {
     Filesystem: {
       stat: async (o) => files.has(key(o)) ? {} : gone(), rmdir: async (o) => { for (const k of files.keys()) if (k.startsWith(key(o) + '/')) files.delete(k); },
@@ -26,6 +26,7 @@ function fake({ full = false, deny = false } = {}) {
     Share: { share: async (o) => { window.__phone.shares.push(o); if (window.__phone.cancel) throw new Error('Share canceled'); } },
     LocalNotifications: { requestPermissions: async () => ({ display: deny ? 'denied' : 'granted' }), getPending: async () => ({ notifications: window.__phone.held.map(({ id }) => ({ id })) }), cancel: async (o) => { const ids = o.notifications.map((n) => n.id); window.__phone.held = window.__phone.held.filter((n) => !ids.includes(n.id)); }, schedule: async (o) => { window.__phone.held.push(...o.notifications); }, addListener: (name, run) => { on[name] = run; } },
     Mail: { compose: async (o) => { if (window.__phone.noMail) throw Object.assign(new Error('No mail app'), { code: 'NO_APP' }); window.__phone.mails.push(o); } },
+    Google: { forget: async () => {}, authorize: async (o) => { window.__phone.asks.push(o); const how = window.__phone.google; if (how) throw Object.assign(new Error('no'), { code: how }); return window.__phone.mustAsk && !o.ask ? {} : { token: 'key-1' }; } },
     SystemBars: { setStyle: async (o) => { window.__phone.bars.push(o.style); } },
     SharedFiles: { getShared: async () => ({ files: window.__phone.shared, skipped: 0 }), addListener: (name, run) => { on[name] = run; }, clear: async () => {} },
   } };
@@ -112,6 +113,19 @@ await check('A PDF bill shared from another app opens in the reader', async (pag
   await page.waitForFunction(() => document.body.dataset.screen === 'read'); await page.waitForFunction(() => window.docodileInvoices.reads.length === 1, null, { timeout: 60_000 });
   assert.ok(await page.evaluate(() => window.docodileInvoices.reads[0].fields.total > 0));
   await page.evaluate(() => window.__phone.on.shared({ files: [], skipped: 1 })); await page.getByText('Couldn’t open that file.').waitFor();
+});
+await check('Logs in with the phone’s own Google account, and saves again without a press', async (page) => {
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }; let file = null, saves = 0;
+  await page.route('https://openidconnect.googleapis.com/**', (r) => r.fulfill({ headers: cors, json: { email: 'me@oak.example' } }));
+  await page.route('https://www.googleapis.com/**', (r) => { const q = r.request(), about = () => ({ id: 'f1', md5Checksum: 'm' + saves }); if (q.method() === 'OPTIONS') return r.fulfill({ headers: cors }); if (q.url().includes('/upload/')) { file = q.postDataBuffer(); saves++; return r.fulfill({ headers: cors, json: about() }); } return r.fulfill({ headers: cors, json: { files: file ? [about()] : [] } }); });
+  await page.route(url, async (r) => { const got = await r.fetch(); await r.fulfill({ response: got, body: (await got.text()).replace('name="google-client" content=""', 'name="google-client" content="test-id"') }); });
+  await page.reload(); await page.waitForFunction(() => document.body.dataset.screen === 'home'); await add(page, {}); await go(page, 'settings', 'settings');
+  const how = (code) => page.evaluate((code) => { window.__phone.google = code; }, code), login = () => press(page, 'Log in with Google');
+  await how('CLOSED'); await login(); await page.waitForFunction(() => window.__phone.asks.length === 1); await how('NOT_SET_UP'); await login(); await page.getByText('isn’t registered with Google yet').waitFor(); assert.equal(saves, 0);
+  await how(''); await login(); await page.getByText('Last saved to your Google Drive').waitFor(); assert.equal(saves, 1); if (shots) { await page.getByText('me@oak.example').scrollIntoViewIfNeeded(); await page.screenshot({ path: shots + '/login.png' }); }
+  // The app is closed and opened again: the phone renews the key by itself.
+  await page.reload(); await page.waitForFunction(() => document.body.dataset.screen === 'settings'); await add(page, { number: 'INV-8' }); await page.waitForFunction(() => window.docodileInvoices.lib.meta.google.dirty === false, null, { timeout: 15000 }); assert.equal(saves, 2);
+  assert.ok((await page.evaluate(() => window.__phone.asks)).every((o) => !o.ask && o.email === 'me@oak.example')); assert.equal(await page.evaluate(() => typeof window.google), 'undefined'); assert.ok(!(await page.locator('#main').innerText()).includes('Press “Save now”'));
 });
 await check('Night and day keep the clock readable', async (page) => {
   assert.equal(await page.evaluate(() => window.__phone.bars.at(-1)), 'DARK'); await page.evaluate(() => window.docodileLook.set({ mode: 'day' })); await page.waitForFunction(() => window.__phone.bars.at(-1) === 'LIGHT');

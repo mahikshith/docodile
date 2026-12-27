@@ -914,7 +914,7 @@ Turns a file into another format: Word, PDF, Markdown, Excel, EPUB, pictures, so
 
 #### **Invoice maker**
 
-Opens **Docodile Invoices**, an app of its own at `/invoices/` on the same address. It makes invoices, quotes, estimates, proformas, receipts, credit notes, purchase orders and delivery notes, keeps track of who has paid, and reads the bills you get. No sign-up, no watermark, and everything stays on your device. Anything you kept in the old invoice maker (your details, customers, items, open drafts, repeating invoices, numbering) is there the first time you open it.
+Opens **Docodile Invoices**, an app of its own at `/invoices/` on the same address. It makes invoices, quotes, estimates, proformas, receipts, credit notes, purchase orders and delivery notes, keeps track of who has paid, and reads the bills you get. No sign-up, no watermark, and everything stays on your device unless you log in to keep a copy in your own Google Drive. Anything you kept in the old invoice maker (your details, customers, items, open drafts, repeating invoices, numbering) is there the first time you open it.
 
 1. Open Convert, then Invoice maker. You can also open the app itself and press "New invoice", or "Quote, receipt and more" for another type.
 2. Under **Bill to**, type who it is for. A customer you have used before fills in by itself.
@@ -968,6 +968,10 @@ It goes out from your own account, so replies come to you.
 - **Customers** keeps each customer's details and invoices, and makes a **statement** (what was charged, what came in, what is owed) as PDF, Word or Excel.
 - **Reports** has invoiced and received by month, tax to pay, and who owes you, one currency at a time, with "Save to Excel".
 - **Settings** has the colours (Emerald Vault, Aubergine Dusk, Deep Lagoon, by night or day), your details, **Backup** ("Save a backup", "Bring one back", which is also how you move to another phone or computer), "Use it offline" and "Delete everything".
+- **Log in with Google** (Settings, and on Home; only when the site's owner has turned it on, see `google-login.md`) keeps a copy of everything in your own Google Drive, in a hidden folder only this app can open. Lose the device or remove the app, log in again, and it all comes back.
+  - A change is saved a few seconds after you make it. On the website Google asks for a press about once an hour: Home then shows "Save your last changes". The Android app renews it by itself.
+  - Two devices can share one account. The newest version of each invoice wins, and what you delete on one goes from the other.
+  - "Log out" leaves your invoices on the device and in your Drive. "Delete the copy" removes it from your Drive. Removing Docodile Invoices under "Manage apps" in Google Drive deletes the copy too.
 - **Many invoices from a sheet** turns an Excel or CSV list into one invoice per number. "Get a sample sheet to fill in" shows the columns.
 
 **On an Android phone.** A test copy of the app is built on GitHub (Actions, "Docodile Invoices, Android app"); it is not in the Play Store yet. It has the same screens, works without internet from the start, and adds:
@@ -975,7 +979,7 @@ It goes out from your own account, so replies come to you.
 - Files are saved in Documents › Docodile Invoices, and "Email it" opens your mail app with the address, the message and the PDF in place.
 - **Reminders** (Settings): "Tell me when an invoice is due" shows a message at nine on the day, a week later if it is still unpaid, and when a repeating invoice should go out.
 - In Gmail, WhatsApp or Files, **Share** a bill to Docodile Invoices and it is read.
-- Removing the app removes your invoices, so save a backup first. To bring over what you made in the browser, save a backup there and bring it back in the app.
+- Removing the app removes your invoices from the phone, so log in with Google or save a backup first. To bring over what you made in the browser, save a backup there and bring it back in the app.
 
 **E-invoices.** Under **E-invoice** in the maker, "Make it an e-invoice too" adds the file that public offices and many businesses in Europe ask for:
 
@@ -983,7 +987,7 @@ It goes out from your own account, so replies come to you.
 - It fills in what it can and asks for the rest: Leitweg-ID or Buyer reference, electronic addresses (an e-mail address, or a Peppol ID such as `0088:1234567890123`), delivery date, why a line has no tax, and how it is paid. **Still needed** lists what is missing.
 
 - **Limits:** 500 lines an invoice. A web page cannot attach a file to an email, so "Email it" leaves the PDF in your downloads for you to add; the Android app attaches it. No card payments are taken, only your own payment link is shown. Peppol needs an access point, a service you sign up to. An e-invoice has one tax rate per line. ZUGFeRD / Factur-X is made at the EN 16931 level only.
-- **Tips:** save a backup now and then, because clearing the browser's data clears your invoices too. Tax rules are yours to check; the presets are starting points, because rates change.
+- **Tips:** log in with Google or save a backup now and then, because clearing the browser's data clears your invoices too. Tax rules are yours to check; the presets are starting points, because rates change.
 
 #### **Quote maker**
 

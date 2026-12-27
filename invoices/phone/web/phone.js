@@ -9,7 +9,7 @@ import { isOwed } from './library.js';
 import { dueList } from './invoice-plan.js';
 import { dueFor } from './invoice-model.js';
 
-const cap = window.Capacitor, { Filesystem, Share, LocalNotifications, SharedFiles, SystemBars, Mail } = cap?.Plugins || {};
+const cap = window.Capacitor, { Filesystem, Share, LocalNotifications, SharedFiles, SystemBars, Mail, Google } = cap?.Plugins || {};
 const FOLDER = 'Docodile Invoices', CHUNK = 3 * 1024 * 1024; // a multiple of 3, so every piece is whole base64
 const app = () => window.docodileInvoices;
 
@@ -72,6 +72,12 @@ window.docodilePhone = {
       try { await (uri ? shareUris([uri], { title: subject, text: body }) : Share.share({ title: subject, text: body })); return true; } catch (closed) { if (closed?.name === 'AbortError' || /cancel/i.test(closed?.message || '')) return false; throw closed; }
     }
   },
+  // Google's key for the copy in Drive. Asks only when `ask` is set; null when the person has to be asked first or turned back.
+  async google({ scopes, email, ask }) {
+    try { const { token } = await Google.authorize({ scopes, email, ask }); return token ? { value: token } : null; }
+    catch (error) { if (error?.code === 'CLOSED') return null; note('error', 'Google login: ' + error?.message); throw new Error(error?.code === 'NOT_SET_UP' ? 'This copy of the app isn’t registered with Google yet.' : 'Google didn’t let you in. Try again in a moment.'); }
+  },
+  forgetGoogle: (token) => { Google.forget({ token }).catch(() => {}); },
   // Turns reminders on or off; false when the phone doesn't allow them.
   async remind(on) {
     if (on && (await LocalNotifications.requestPermissions()).display !== 'granted') return false;

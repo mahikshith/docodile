@@ -8,6 +8,7 @@ import { loadStore } from './invoice-store.js';
 import { isoDate, KINDS } from './invoice-model.js';
 import { receiveFiles } from './handoff.js';
 import { offerTour, endTour } from './tour.js';
+import { canLogIn, watchDrive } from './drive.js';
 
 watch();
 const main = document.getElementById('main'), nav = document.getElementById('nav');
@@ -87,6 +88,7 @@ async function start() {
   addEventListener('drop', (event) => { if (event.defaultPrevented || !event.dataTransfer?.files.length) return; event.preventDefault(); app.handed = [...event.dataTransfer.files]; app.go('read'); });
   app.handed = await receiveFiles().catch(() => []);
   await show();
+  if (canLogIn()) watchDrive(app);
   if (!app.lib.kept) toast('This browser won’t keep your invoices (private window?). Download what you make.', { bad: true, time: 12000 });
   if (!window.docodilePhone && (location.protocol === 'https:' || /^(localhost|127\.)/.test(location.hostname))) navigator.serviceWorker?.register('./sw.js').catch(() => {});
 }

@@ -145,22 +145,33 @@ export function holdUnsaved(doc) {
 }
 function takeUnsaved(docs) { try { const got = JSON.parse(localStorage.getItem(UNSAVED) || 'null'); localStorage.removeItem(UNSAVED); if (got?.noPhotos) got.invoice.photos = docs.get(got.id)?.invoice.photos || []; return cleanDoc(got); } catch { return null; } }
 
-const META = { business: null, numbers: [], repeats: [], prefs: {} };
+// gone: what was deleted and when, so a copy from another device doesn't bring it back. when: when your details and the repeats were last changed.
+const META = { business: null, numbers: [], repeats: [], prefs: {}, gone: {}, when: {} }, MOST_GONE = 5000;
+const plain = (v) => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+// A row as it is kept: cleaned, with the moment it was last changed.
+const rowOf = (s, raw) => { const v = CLEAN[s](raw); return v && s !== 'docs' && s !== 'meta' ? { ...v, changed: Number(raw.changed) || 0 } : v; };
 export async function openLibrary({ store, legacy = null, today = () => new Date() } = {}) {
   let disk = store;
   if (!disk) { try { disk = await browserStore(); } catch { disk = memoryStore(); } }
   const lib = { kept: disk.kept !== false, problem: '', docs: new Map(), bills: new Map(), clients: new Map(), items: new Map(), designs: new Map(), entries: new Map(), meta: { ...META } };
   const listeners = new Set();
-  const tell = (what) => { for (const fn of listeners) fn(what); };
+  const tell = (what, id) => { for (const fn of listeners) fn(what, id); };
   lib.onChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
   const load = async () => {
-    for (const s of STORES) { const rows = await disk.all(s); if (s === 'meta') { lib.meta = { ...META }; for (const m of rows) lib.meta[m.id] = m.value; lib.meta.repeats = cleanRepeats(lib.meta.repeats); if (!Array.isArray(lib.meta.numbers)) lib.meta.numbers = []; } else { lib[s] = new Map(); for (const raw of rows) { const v = CLEAN[s](raw); if (v) lib[s].set(v.id, v); } } }
+    for (const s of STORES) { const rows = await disk.all(s); if (s === 'meta') { lib.meta = { ...META }; for (const m of rows) lib.meta[m.id] = m.value; lib.meta.repeats = cleanRepeats(lib.meta.repeats); if (!Array.isArray(lib.meta.numbers)) lib.meta.numbers = []; lib.meta.gone = plain(lib.meta.gone); lib.meta.when = plain(lib.meta.when); } else { lib[s] = new Map(); for (const raw of rows) { const v = rowOf(s, raw); if (v) lib[s].set(v.id, v); } } }
   };
   await load();
   const write = async (job) => { try { await job(); lib.problem = ''; return true; } catch (error) { lib.problem = /quota/i.test((error?.name || '') + error?.message) ? 'This device is out of room.' : 'This browser won’t keep it.'; tell('problem'); return false; } };
-  lib.put = async (s, value) => { const v = CLEAN[s](value); if (!v) return null; lib[s].set(v.id, v); tell(s); await write(() => disk.put(s, v)); return v; };
-  lib.remove = async (s, id) => { const was = lib[s].get(id); lib[s].delete(id); tell(s); await write(() => disk.remove(s, id)); return was; };
-  lib.setMeta = async (id, value) => { lib.meta[id] = value; tell('meta'); return write(() => disk.put('meta', { id, value: copy(value) })); };
+  const note = (id, value) => { lib.meta[id] = value; return write(() => disk.put('meta', { id, value: copy(value) })); };
+  lib.put = async (s, value) => {
+    const v = rowOf(s, value); if (!v) return null;
+    const back = v.id in lib.meta.gone;
+    if (back || s !== 'docs') v.changed = Date.now();
+    if (back) { const { [v.id]: _, ...gone } = lib.meta.gone; await note('gone', gone); }
+    lib[s].set(v.id, v); tell(s); await write(() => disk.put(s, v)); return v;
+  };
+  lib.remove = async (s, id) => { const was = lib[s].get(id); lib[s].delete(id); if (was) note('gone', Object.fromEntries([...Object.entries(lib.meta.gone), [id, Date.now()]].slice(-MOST_GONE))); tell(s); await write(() => disk.remove(s, id)); return was; };
+  lib.setMeta = async (id, value) => { lib.meta[id] = value; if (id === 'business' || id === 'repeats') note('when', { ...lib.meta.when, [id]: Date.now() }); tell('meta', id); return write(() => disk.put('meta', { id, value: copy(value) })); };
   lib.setPrefs = (change) => lib.setMeta('prefs', { ...(lib.meta.prefs || {}), ...change });
 
   // The old maker kept its things under one key in the small storage of the same site: bring them over once.
@@ -197,7 +208,7 @@ export async function openLibrary({ store, legacy = null, today = () => new Date
   };
 
   // ---- One file with everything ----
-  lib.backup = () => ({ docodileInvoicesBackup: 1, saved: isoDate(today()), docs: [...lib.docs.values()], bills: [...lib.bills.values()], clients: [...lib.clients.values()], items: [...lib.items.values()], designs: [...lib.designs.values()], entries: [...lib.entries.values()], meta: Object.fromEntries(Object.entries(lib.meta).filter(([k]) => ['business', 'numbers', 'repeats', 'prefs'].includes(k))) });
+  lib.backup = () => ({ docodileInvoicesBackup: 1, saved: isoDate(today()), docs: [...lib.docs.values()], bills: [...lib.bills.values()], clients: [...lib.clients.values()], items: [...lib.items.values()], designs: [...lib.designs.values()], entries: [...lib.entries.values()], meta: Object.fromEntries(Object.entries(lib.meta).filter(([k]) => ['business', 'numbers', 'repeats', 'prefs', 'gone', 'when'].includes(k))) });
   // Adds what the file has. Where both have the same thing, the one changed last is kept, so nothing newer is lost.
   lib.restore = async (raw) => {
     if (!raw || typeof raw !== 'object' || !raw.docodileInvoicesBackup) throw new Error('That isn’t a Docodile Invoices backup.');
@@ -215,6 +226,40 @@ export async function openLibrary({ store, legacy = null, today = () => new Date
     if (Array.isArray(m.numbers)) await lib.setMeta('numbers', [...new Set([...m.numbers.map((n) => str(n, 60)).filter(Boolean), ...lib.meta.numbers])].slice(-2000));
     const repeats = cleanRepeats(m.repeats).filter((r) => !lib.meta.repeats.some((x) => x.id === r.id));
     if (repeats.length) await lib.setMeta('repeats', [...lib.meta.repeats, ...repeats].slice(0, 50));
+    return added;
+  };
+  // The copy another device saved. Unlike a backup someone brings back by hand, it also says what was deleted, and
+  // the newest of each thing wins. first: this device has never seen the copy, so repeats of both are kept.
+  lib.merge = async (raw, { first = false } = {}) => {
+    if (!raw || typeof raw !== 'object' || !raw.docodileInvoicesBackup) throw new Error('The copy in your Google Drive can’t be read. It was left as it is.');
+    if (raw.docodileInvoicesBackup > 1) throw new Error('A newer version of the app saved the copy in your Google Drive. Update this one first.');
+    const added = { docs: 0, bills: 0, clients: 0, items: 0, designs: 0, entries: 0 }, m = plain(raw.meta), gone = { ...lib.meta.gone };
+    for (const [id, at] of Object.entries(plain(m.gone))) if (Number(at)) gone[id] = Math.max(Number(at), gone[id] || 0);
+    const drop = async (s, id) => { lib[s].delete(id); await write(() => disk.remove(s, id)); };
+    for (const s of Object.keys(added)) {
+      const key = { clients: 'name', items: 'description' }[s], named = key ? new Map([...lib[s].values()].map((x) => [x[key], x])) : null;
+      for (const row of Array.isArray(raw[s]) ? raw[s] : []) {
+        const v = rowOf(s, row);
+        if (!v || gone[v.id] >= v.changed) continue;
+        const here = lib[s].get(v.id) || named?.get(v[key]);
+        // The same customer saved on both devices: one stays, and both devices pick the same id for it.
+        if (here && here.id !== v.id) {
+          const id = here.id < v.id ? here.id : v.id;
+          if (here.changed >= v.changed) { if (id === here.id) continue; Object.assign(v, here); }
+          v.id = id; if (id !== here.id) await drop(s, here.id);
+        } else if (here && here.changed >= v.changed) continue;
+        lib[s].set(v.id, v); named?.set(v[key], v); await write(() => disk.put(s, v)); added[s]++;
+      }
+      for (const v of [...lib[s].values()]) if (gone[v.id] >= v.changed) { await drop(s, v.id); added[s]++; }
+    }
+    await note('gone', Object.fromEntries(Object.entries(gone).filter(([id]) => !Object.keys(added).some((s) => lib[s].has(id))).sort((a, b) => a[1] - b[1]).slice(-MOST_GONE)));
+    const theirs = plain(m.when), mine = lib.meta.when, when = { ...mine }, newer = (id) => Number(theirs[id] || 0) > Number(mine[id] || 0);
+    if (m.business && typeof m.business === 'object' && (!lib.meta.business || newer('business'))) { await note('business', m.business); when.business = Number(theirs.business) || 0; }
+    const repeats = cleanRepeats(m.repeats);
+    if (first) { const more = repeats.filter((r) => !lib.meta.repeats.some((x) => x.id === r.id)); if (more.length) { await note('repeats', [...lib.meta.repeats, ...more].slice(0, 50)); when.repeats = Date.now(); } }
+    else if (newer('repeats')) { await note('repeats', repeats); when.repeats = Number(theirs.repeats); }
+    if (Array.isArray(m.numbers)) await note('numbers', [...new Set([...m.numbers.map((n) => str(n, 60)).filter(Boolean), ...lib.meta.numbers])].slice(-2000));
+    await note('when', when); tell('merge');
     return added;
   };
   lib.wipe = async () => { for (const s of STORES) await write(() => disk.clear(s)); await load(); await lib.setMeta('moved', true); tell('all'); };

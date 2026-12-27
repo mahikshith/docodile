@@ -23,7 +23,7 @@ const WALKS = {
     ['.doors a[href="#read"]', 'Got a bill?', 'Take a photo or choose a PDF. It is typed up for you to check, then saved to Excel, Word or PDF.'],
     [heading('Also here'), 'More than invoices', 'Quotes, receipts, your hours and costs, scans you can edit, and a whole sheet of invoices at once.'],
     ['#nav', 'Find it again', 'Invoices shows who has paid. Customers makes statements. Reports adds it all up.'],
-    ['.nav-tab[href="#settings"]', 'Save a backup now and then', 'Everything stays on this device only. Settings puts it all in one file.'],
+    ['.nav-tab[href="#settings"]', 'Keep a copy', 'Everything is kept on this device. Settings makes a copy, so you don’t lose it.'],
     ['.help', 'Lost? Press this', 'Every screen has one. It shows you around that screen. The whole tutorial is in Settings.'],
   ],
   maker: [

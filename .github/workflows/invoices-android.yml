@@ -31,9 +31,18 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run sync
+      # Google login only works for a key Google knows. Without the secret every build gets a new key.
+      # How to make it: docs/google-login.md
+      - name: Use the owner's test key
+        env:
+          TEST_KEY: ${{ secrets.INVOICES_TEST_KEY }}
+        run: |
+          if [ -n "$TEST_KEY" ]; then mkdir -p ~/.android && printf '%s' "$TEST_KEY" | base64 -d > ~/.android/debug.keystore; else echo "No INVOICES_TEST_KEY: this copy gets a key of its own." >> "$GITHUB_STEP_SUMMARY"; fi
       - name: Build the test copy
         working-directory: invoices/phone/android
         run: ./gradlew --no-daemon assembleDebug
+      - name: Show the key's SHA-1
+        run: keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep 'SHA1:' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: docodile-invoices-test-app
