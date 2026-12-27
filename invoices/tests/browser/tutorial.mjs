@@ -21,12 +21,12 @@ export const tutorial = [
   { name: 'Tutorial: the first time, to a first invoice', with: { tour: true }, run: async (t) => {
     const { page } = t; await box(page).waitFor();
     assert.equal(await name(page), 'Welcome to Docodile Invoices');
-    for (let i = 0; i < 6; i++) await next(page);
+    for (let i = 0; i < 7; i++) await next(page);
     assert.equal(await page.locator('.tour-next').innerText(), 'Make my first invoice'); await next(page);
     await page.waitForFunction(() => document.body.dataset.screen === 'new'); await box(page).waitFor(); assert.equal(await name(page), 'Who is it for?');
     const steps = await walk(page); await t.type('to.name', 'Harbour & Pine');
     await t.go('home'); await again(t); assert.equal(await box(page).count(), 0, 'it came back by itself'); await t.go('new/quote'); assert.equal(await box(page).count(), 0);
-    return '7 steps on Home, ' + steps.length + ' in the maker';
+    return '8 steps on Home, ' + steps.length + ' in the maker';
   } },
   { name: 'Tutorial: skipped, and then wanted after all', with: { tour: true }, run: async (t) => {
     const { page } = t; await box(page).waitFor(); await t.tap('Skip'); assert.equal(await box(page).count(), 0);
@@ -37,14 +37,14 @@ export const tutorial = [
   } },
   { name: 'Tutorial: a tap on the lit button does its job, the Back key closes it', with: { tour: true }, run: async (t) => {
     const { page } = t; await box(page).waitFor(); await page.mouse.click(5, 5); assert.equal(await name(page), 'Welcome to Docodile Invoices', 'a stray tap started it');
-    await next(page); await page.waitForTimeout(380); const b = await page.locator('.doors a').first().boundingBox(); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    await next(page); await page.waitForTimeout(380); const b = await page.locator('.doors a[href="#new/invoice"]').boundingBox(); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
     await page.waitForFunction(() => document.body.dataset.screen === 'new'); await box(page).waitFor(); assert.equal(await name(page), 'Who is it for?');
     await page.goBack(); await page.waitForFunction(() => document.body.dataset.screen === 'home'); assert.equal(await box(page).count(), 0);
     return 'opened a new invoice';
   } },
   { name: 'Tutorial: by keyboard alone', with: { tour: true, width: 1280, height: 860 }, run: async (t) => {
     const { page } = t; await box(page).waitFor(); await page.keyboard.press('Enter'); assert.equal(await name(page), 'Start here');
-    await page.keyboard.press('ArrowRight'); assert.equal(await name(page), 'Got a bill?'); await page.keyboard.press('ArrowLeft'); assert.equal(await name(page), 'Start here');
+    await page.keyboard.press('ArrowRight'); assert.equal(await name(page), 'Or in one line'); await page.keyboard.press('ArrowLeft'); assert.equal(await name(page), 'Start here');
     for (let i = 0; i < 6; i++) { await page.keyboard.press('Tab'); assert.ok(await page.evaluate(() => document.activeElement === document.body || !!document.activeElement.closest('.tour')), 'Tab went behind the tutorial'); }
     await page.keyboard.press('Escape'); assert.equal(await box(page).count(), 0); return 'Enter, arrows, Tab, Escape';
   } },
@@ -54,7 +54,7 @@ export const tutorial = [
   ...[[320, 568], [390, 844], [844, 390], [1280, 860]].map(([width, height]) => ({ name: 'Tutorial: every screen at ' + width + ' by ' + height, with: { width, height, reducedMotion: 'reduce' }, run: async (t) => {
     const { page } = t, ids = await t.seed([{ to: 'Northlight Bakery', days: -60, lines: [['Menu design', 6, 85]], from: { name: 'Rowan Studio' } }, { to: 'Olive Tree Dental', lines: [['Posters', 2, 40]] }]); let steps = 0;
     await t.read([{ name: 'bill.pdf', bytes: (await t.bill({ number: 'NW-7' })).bytes }]); await page.waitForFunction(() => /^#read\/0/.test(location.hash));
-    const screens = ['read/0', 'read', 'home', 'invoices', 'bills', 'customers', 'customer/Northlight%20Bakery', 'reports', 'settings', 'scan', 'work', 'edit/' + ids[0], 'new/quote'];
+    const screens = ['read/0', 'read', 'home', 'invoices', 'bills', 'customers', 'customer/Northlight%20Bakery', 'reports', 'settings', 'scan', 'work', 'notes', 'edit/' + ids[0], 'new/quote'];
     for (const route of screens) { await t.go(route); await page.locator('#main .help').click(); assert.ok(await box(page).count(), route + ' has nothing to show'); steps += (await walk(page, 60)).length; }
     await t.go('read/0'); await t.tap('Save as…'); await page.waitForFunction(() => document.body.dataset.screen === 'format'); await page.locator('#main .help').click(); steps += (await walk(page, 60)).length;
     await t.go('read/0'); await page.waitForTimeout(500); await t.shot('tour-bill-' + width);

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 
 const has = (words_, ...words) => { const text = words_.replace(/\s+/g, ' '); for (const w of words) assert.ok(text.includes(w), 'missing "' + w + '" in: ' + text.replace(/\s+/g, ' ').slice(0, 260)); };
-const SCREENS = ['home', 'invoices', 'bills', 'customers', 'reports', 'settings', 'read', 'scan', 'new/invoice', 'new/quote', 'work'];
+const SCREENS = ['home', 'invoices', 'bills', 'customers', 'reports', 'settings', 'read', 'scan', 'new/invoice', 'new/quote', 'work', 'notes'];
 
 export const journeys = [
   { name: 'First invoice, from an empty app to a PDF', run: async (t) => {
@@ -126,14 +126,14 @@ export const journeys = [
       const bad = await t.page.evaluate(() => {
         const out = []; if (document.documentElement.scrollWidth > innerWidth) out.push('wider than the screen by ' + (document.documentElement.scrollWidth - innerWidth));
         for (const n of document.querySelectorAll('button, a[href], input:not([type=file]):not([type=checkbox]), select, textarea, .tick')) {
-          if (n.closest('[hidden], details:not([open]) .fold-body') || n.matches('.skip, .paper-spot, .gone, .about a, .table a')) continue; const r0 = n.getBoundingClientRect(); if (!r0.width || getComputedStyle(n).visibility === 'hidden') continue;
+          if (n.closest('[hidden], details:not([open]) .fold-body') || n.matches('.skip, .paper-spot, .gone, .about a, .table a')) continue; const r0 = (n.closest('label') || n).getBoundingClientRect();   /* a field is pressed anywhere in its label */ if (!r0.width || getComputedStyle(n).visibility === 'hidden') continue;
           if (r0.height < 39.5) out.push('too small to tap (' + Math.round(r0.height) + '): ' + (n.textContent || n.getAttribute('aria-label') || n.dataset.k).trim().slice(0, 30));
         }
         return out;
       }); assert.deepEqual(bad, [], route + ': ' + bad.join('; ')); looked++;
     }
     // The fields must really be under the finger, not under the preview (that broke in the redesign preview once).
-    await t.go('edit/' + ids[0]); for (const k of ['l.what', 'to.name', 'l.p']) { const n = t.page.locator('[data-k^="' + k + '"]').first(); await n.scrollIntoViewIfNeeded(); await n.evaluate((x) => x.scrollIntoView({ block: 'center' })); assert.ok(await n.evaluate((x) => { const r = x.getBoundingClientRect(), at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return at === x; }), k + ' is covered'); }
+    await t.go('edit/' + ids[0]); await t.page.waitForFunction(() => !document.documentElement.dataset.way); for (const k of ['l.what', 'to.name', 'l.p']) { const n = t.page.locator('[data-k^="' + k + '"]').first(); await n.scrollIntoViewIfNeeded(); await n.evaluate((x) => x.scrollIntoView({ block: 'center' })); assert.ok(await n.evaluate((x) => { const r = x.getBoundingClientRect(), at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return at === x; }), k + ' is covered'); }
     await t.shot('fit-' + width); return looked + ' screens';
   } })),
 ];

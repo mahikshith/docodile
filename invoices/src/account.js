@@ -1,5 +1,5 @@
 // What the person sees of the login: the card in Settings, the offer on Home, and the messages.
-import { el, icon, button, ask, toast } from './kit.js';
+import { el, button, ask, toast, disc } from './kit.js';
 import { section } from './doc-bits.js';
 import { formatDate, isoDate } from './invoice-model.js';
 import { phone } from './save.js';
@@ -38,7 +38,7 @@ export function accountCard(app) {
 // On Home, among what needs you: a press Google asks for, or the offer to log in once there is something to lose.
 export function accountTodo(app, count) {
   if (!canLogIn()) return [];
-  const { lib } = app, mine = account(lib), row = (ic, title, small, ...buttons) => [el('div', { class: 'todo' }, icon(ic), el('span', { class: 'todo-words' }, el('strong', {}, title), el('small', {}, small)), ...buttons)];
+  const { lib } = app, mine = account(lib), row = (ic, title, small, ...buttons) => [el('div', { class: 'todo' }, disc(ic), el('span', { class: 'todo-words' }, el('strong', {}, title), el('small', {}, small)), ...buttons)];
   if (mine) return needsPress(lib) ? row('lock', mine.dirty ? 'Save your last changes' : 'Get the newest from your Drive', 'Google asks for this now and then', button(mine.dirty ? 'Save' : 'Get it', press(app), { cls: 'btn-small' })) : [];
   if (count < 2 || lib.meta.prefs?.noLogin) return [];
   return row('lock', 'Don’t lose your invoices', 'Keep a copy in your Google Drive', button('Log in', press(app), { cls: 'btn-small' }), button('', async () => { await lib.setPrefs({ noLogin: true }); app.refresh(); toast('You can log in later, in Settings.'); }, { ic: 'close', kind: 'quiet', aria: 'Not now' }));

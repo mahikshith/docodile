@@ -34,7 +34,7 @@ const pack = (value) => through(JSON.stringify(value), new CompressionStream('gz
 async function unpack(bytes) { try { return JSON.parse(new TextDecoder().decode(await through(bytes, new DecompressionStream('gzip')))); } catch { throw new Error('The copy in your Google Drive can’t be read. It was left as it is.'); } }
 
 // Is there anything here that the copy doesn't have? It happens when two devices saved at the same moment.
-const marks = (all) => [...['docs', 'bills', 'clients', 'items', 'designs', 'entries'].flatMap((s) => (Array.isArray(all[s]) ? all[s] : []).map((x) => s + ' ' + x?.id + ' ' + (x?.changed || 0))), ...Object.keys(all.meta?.gone || {}), ...Object.entries(all.meta?.when || {}).map(String)];
+const marks = (all) => [...['docs', 'bills', 'clients', 'items', 'designs', 'entries', 'notes'].flatMap((s) => (Array.isArray(all[s]) ? all[s] : []).map((x) => s + ' ' + x?.id + ' ' + (x?.changed || 0))), ...Object.keys(all.meta?.gone || {}), ...Object.entries(all.meta?.when || {}).map(String)];
 const lacks = (theirs, ours) => { const has = new Set(marks(theirs)); return marks(ours).some((m) => !has.has(m)); };
 
 // ---------- What the app sees ----------

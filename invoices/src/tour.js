@@ -20,16 +20,18 @@ const WALKS = {
   home: [
     [null, 'Welcome to Docodile Invoices', 'Make an invoice, read a bill, and see who owes you. Want a quick look around? It takes about 20 seconds.'],
     ['.doors a[href="#new/invoice"]', 'Start here', 'Say who it is for and what you did. Save it as PDF, Word or Excel.'],
+    ['.quick', 'Or in one line', 'Type or say “Harbor Coffee, kitchen refit 1280” and it fills itself in.'],
     ['.doors a[href="#read"]', 'Got a bill?', 'Take a photo or choose a PDF. It is typed up for you to check, then saved to Excel, Word or PDF.'],
-    [heading('Also here'), 'More than invoices', 'Quotes, receipts, your hours and costs, scans you can edit, and a whole sheet of invoices at once.'],
-    ['#nav', 'Find it again', 'Invoices shows who has paid. Customers makes statements. Reports adds it all up.'],
-    ['.nav-tab[href="#settings"]', 'Keep a copy', 'Everything is kept on this device. Settings makes a copy, so you don’t lose it.'],
+    [heading('More to do here'), 'More than invoices', 'Quotes, receipts, your hours and costs, scans you can edit, and a whole sheet of invoices at once.'],
+    ['#nav', 'Find it again', 'Invoices shows who has paid. Bills holds what you owe. Customers makes statements, and Reports adds it all up.'],
+    [() => [...document.querySelectorAll('a[href="#settings"]')].find((a) => a.getClientRects().length), 'Keep a copy', 'Everything is kept on this device. Settings makes a copy, so you don’t lose it.'],
     ['.help', 'Lost? Press this', 'Every screen has one. It shows you around that screen. The whole tutorial is in Settings.'],
   ],
   maker: [
     [part('to'), 'Who is it for?', 'A customer you used before fills in by itself.'],
     [part('lines'), 'What did you do?', 'A few words, how many, and the price. It adds itself up.'],
     [part('from'), 'You, just once', 'Your name, details and logo. The next invoice has them already.'],
+    [part('notes'), 'Something to remember?', 'Write it here, with a photo or a file. Your customer never sees it.'],
     ['.maker-tabs', 'Make it yours', 'Design has the looks, colours, columns and language.'],
     [labelled('Money received', '.maker-head'), 'When the money comes', 'Press this and it is marked as paid. If it is late, “Ask for it” writes the message.'],
     ['.dock .btn-main', 'Then send it', 'PDF, Word, Excel or an e-invoice. It stays under Invoices, so you can see who has paid.'],
@@ -54,7 +56,6 @@ const WALKS = {
     ['.search', 'Find any invoice', 'By customer, number, item or amount.'],
     ['.seg-scroll', 'Who has paid?', 'Unpaid and Overdue show who still owes you.'],
     [() => document.querySelector('#main .line-row'), 'Open one', 'Mark it paid, ask for the money, copy it or turn a quote into an invoice.'],
-    [labelled('Bills'), 'The bills you get', 'Bills you read and keep are on this side.'],
   ],
   bills: [
     [() => document.querySelector('#main .line-row')?.closest('.card') || document.querySelector('#main .empty'), 'Bills to pay', 'Read a bill and choose “Keep in Bills”. They count in your reports.'],
@@ -73,6 +74,10 @@ const WALKS = {
     ['.work-adds', 'Or note it later', 'Hours, what you spent and how far you drove, each for a customer.'],
     [labelled('Make an invoice'), 'Then bill it', 'Tick what goes on. Each one can only be billed once.'],
   ],
+  notes: [
+    [labelled('Add a note'), 'Notes for yourself', 'Words, photos and files. They are never printed or sent. Give one a day and it shows on Home that morning.'],
+    ['.noted', 'Everything in one place', 'Notes from invoices, bills and customers come together here. Press one to change it.'],
+  ],
   reports: [
     ['.stats', 'Your money at a glance', 'What you invoiced, what came in, your bills and the tax to pay.'],
     [heading('Who owes you'), 'Who is late', 'Sorted by how many days. Press a name to see their invoices.'],
@@ -82,7 +87,7 @@ const WALKS = {
   settings: [
     [heading('Colours'), 'Your colours', 'Three palettes, by night or by day.'],
     [heading('Backup'), 'Your safety net', 'One file with everything in it. It is also how you move to a new phone.'],
-    [heading('You, on every new invoice'), 'You, on every invoice', 'Fill this in once and every new invoice has it.'],
+    [() => document.querySelector('.me'), 'You, on every invoice', 'Fill this in once and every new invoice has it.'],
   ],
   scan: [
     ['.drop', 'Start with a page', 'A photo, scan or PDF of anything. Its words and tables become text you can change.'],

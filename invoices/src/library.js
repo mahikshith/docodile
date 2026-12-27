@@ -6,8 +6,9 @@ import { normalize, totals, dueFor, kindOf, isoDate, addDays, currencyOf, number
 import { cleanRepeats } from './invoice-plan.js';
 import { cleanEntry } from './work-log.js';
 import { cleanOthers } from './own-fields.js';
+import { cleanNote } from './note-book.js';
 
-export const DB_NAME = 'docodile-invoices', STORES = ['docs', 'bills', 'clients', 'items', 'designs', 'entries', 'meta'];
+export const DB_NAME = 'docodile-invoices', STORES = ['docs', 'bills', 'clients', 'items', 'designs', 'entries', 'notes', 'meta'];
 let seed = 0;
 export const makeId = (prefix = 'd') => prefix + Date.now().toString(36) + (seed++).toString(36) + Math.random().toString(36).slice(2, 6);
 const copy = (v) => typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v));
@@ -24,7 +25,7 @@ export function browserStore(idb = globalThis.indexedDB) {
   const ask = (request) => new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
   return new Promise((resolve, reject) => {
     if (!idb) { reject(new Error('no database')); return; }
-    const open = idb.open(DB_NAME, 2);
+    const open = idb.open(DB_NAME, 3);
     open.onupgradeneeded = () => { for (const s of STORES) if (!open.result.objectStoreNames.contains(s)) open.result.createObjectStore(s, { keyPath: 'id' }); };
     open.onerror = () => reject(open.error); open.onblocked = () => reject(new Error('blocked'));
     open.onsuccess = () => {
@@ -54,7 +55,7 @@ export function cleanBill(b) {
   return { id: str(b.id, 60) || makeId('b'), file: str(b.file, 200), fields, lines, status: ['ok', 'check', 'empty'].includes(b.status) ? b.status : 'check', paid: !!b.paid, paidOn: isIso(b.paidOn) ? b.paidOn : '', extra: Object.fromEntries(Object.entries(b.extra && typeof b.extra === 'object' ? b.extra : {}).slice(0, 12).map(([k, v]) => [str(k, 40), str(v, 200)])), others: cleanOthers(b.others), added: Number(b.added) || Date.now(), category: str(b.category, 60) };
 }
 const cleanDesign = (d) => d && str(d.name).trim() && d.settings ? { id: str(d.id, 60) || makeId('s'), name: str(d.name, 60), settings: normalize({ settings: d.settings }).settings } : null;
-const CLEAN = { docs: cleanDoc, clients: cleanClient, items: cleanItem, bills: cleanBill, designs: cleanDesign, entries: cleanEntry, meta: (m) => m && m.id ? m : null };
+const CLEAN = { docs: cleanDoc, clients: cleanClient, items: cleanItem, bills: cleanBill, designs: cleanDesign, entries: cleanEntry, notes: cleanNote, meta: (m) => m && m.id ? m : null };
 
 // ---------- Status ----------
 
@@ -209,11 +210,11 @@ export async function openLibrary({ store, legacy = null, today = () => new Date
   };
 
   // ---- One file with everything ----
-  lib.backup = () => ({ docodileInvoicesBackup: 1, saved: isoDate(today()), docs: [...lib.docs.values()], bills: [...lib.bills.values()], clients: [...lib.clients.values()], items: [...lib.items.values()], designs: [...lib.designs.values()], entries: [...lib.entries.values()], meta: Object.fromEntries(Object.entries(lib.meta).filter(([k]) => ['business', 'numbers', 'repeats', 'prefs', 'gone', 'when'].includes(k))) });
+  lib.backup = () => ({ docodileInvoicesBackup: 1, saved: isoDate(today()), docs: [...lib.docs.values()], bills: [...lib.bills.values()], clients: [...lib.clients.values()], items: [...lib.items.values()], designs: [...lib.designs.values()], entries: [...lib.entries.values()], notes: [...lib.notes.values()], meta: Object.fromEntries(Object.entries(lib.meta).filter(([k]) => ['business', 'numbers', 'repeats', 'prefs', 'gone', 'when'].includes(k))) });
   // Adds what the file has. Where both have the same thing, the one changed last is kept, so nothing newer is lost.
   lib.restore = async (raw) => {
     if (!raw || typeof raw !== 'object' || !raw.docodileInvoicesBackup) throw new Error('That isn’t a Docodile Invoices backup.');
-    const added = { docs: 0, bills: 0, clients: 0, items: 0, designs: 0, entries: 0 };
+    const added = { docs: 0, bills: 0, clients: 0, items: 0, designs: 0, entries: 0, notes: 0 };
     const same = { clients: (a, b) => a.name === b.name, items: (a, b) => a.description === b.description };
     for (const s of Object.keys(added)) for (const row of (Array.isArray(raw[s]) ? raw[s] : []).slice(0, 20000)) {
       const v = CLEAN[s](row);
@@ -234,7 +235,7 @@ export async function openLibrary({ store, legacy = null, today = () => new Date
   lib.merge = async (raw, { first = false } = {}) => {
     if (!raw || typeof raw !== 'object' || !raw.docodileInvoicesBackup) throw new Error('The copy in your Google Drive can’t be read. It was left as it is.');
     if (raw.docodileInvoicesBackup > 1) throw new Error('A newer version of the app saved the copy in your Google Drive. Update this one first.');
-    const added = { docs: 0, bills: 0, clients: 0, items: 0, designs: 0, entries: 0 }, m = plain(raw.meta), gone = { ...lib.meta.gone };
+    const added = { docs: 0, bills: 0, clients: 0, items: 0, designs: 0, entries: 0, notes: 0 }, m = plain(raw.meta), gone = { ...lib.meta.gone };
     for (const [id, at] of Object.entries(plain(m.gone))) if (Number(at)) gone[id] = Math.max(Number(at), gone[id] || 0);
     const drop = async (s, id) => { lib[s].delete(id); await write(() => disk.remove(s, id)); };
     for (const s of Object.keys(added)) {

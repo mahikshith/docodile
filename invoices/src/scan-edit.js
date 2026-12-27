@@ -6,7 +6,8 @@ import * as libs from './libs.js';
 import { pagesOf } from './paper.js';
 import { downloadAll, safeName, copyText, saved } from './save.js';
 import { ocrLanguage, setOcrLanguage, OCR_LANGUAGES } from './ocr-note.js';
-import { chewer } from './croc.js';
+import { converter, croc as pose } from './croc.js';
+import { become } from './move.js';
 import { note as log } from './log.js';
 
 const KINDS = [['h1', 'Title'], ['h2', 'Heading'], ['h3', 'Small heading'], ['p', 'Text'], ['li', 'List'], ['ol', 'Numbered list'], ['quote', 'Quote'], ['hr', 'Line across'], ['break', 'New page']];
@@ -55,17 +56,17 @@ export function scanScreen(app) {
   const look = { font: '', page: app.lib.meta.business?.settings?.page || 'A4', margin: 'normal', accent: '', ...(app.lib.meta.prefs?.scanLook || {}) };
   const place = el('div', {}), chooser = filePicker('.pdf,image/*,.heic', (f) => take(f), { multiple: true });
   async function take(files) {
-    const croc = chewer(); place.replaceChildren(croc.node); croc.set('Getting ready', 0);
+    const croc = converter(); become(() => place.replaceChildren(croc.node), [[() => place.querySelector('.croc, .croc-work'), 'croc']]); croc.page(files[0]); croc.set('Getting ready', 0);
     try {
-      const got = await readDocument(files, croc.set); croc.stop();
-      const blocks = cleanBlocks(got.doc.blocks);
+      const got = await readDocument(files, croc.set), blocks = cleanBlocks(got.doc.blocks);
+      if (blocks.length) await croc.done('Read'); else croc.stop();
       if (!blocks.length) { place.replaceChildren(start()); toast('No words were found. Try a sharper photo with more light.', { bad: true }); return; }
       doc = app.scanDoc = { title: '', blocks, file: files[0].name.replace(/\.[^.]+$/, '') }; past = app.scanPast = [];
       if (live) { draw(); if (got.via === 'scan' && got.sure < 70) toast('This page was hard to read. Check it carefully.', { bad: true }); }
     } catch (error) { croc.stop(); log('error', 'A page could not be read: ' + error.message); if (live) { place.replaceChildren(start()); toast(error.message || 'That file couldn’t be read.', { bad: true }); } }
   }
   function start() {
-    const drop = el('section', { class: 'card drop' }, el('div', { class: 'drop-ic' }, icon('text')), el('p', { class: 'hero-big' }, 'Drop a photo, scan or PDF'), el('p', { class: 'soft' }, 'Its words and tables become text you can change. Save it as PDF, Word or Excel.'), el('div', { class: 'row row-mid' }, button('Choose a file', () => chooser.click(), { kind: 'main', ic: 'upload' }), field('Language', pick(OCR_LANGUAGES, ocrLanguage(), setOcrLanguage), 'field-line')));
+    const drop = el('section', { class: 'card drop' }, pose('hungry'), el('p', { class: 'hero-big' }, matchMedia('(pointer: coarse)').matches ? 'A photo, scan or PDF' : 'Drop a photo, scan or PDF'), el('p', { class: 'soft' }, 'Its words and tables become text you can change. Save it as PDF, Word or Excel.'), el('div', { class: 'row row-mid' }, button('Choose a file', () => chooser.click(), { kind: 'main', ic: 'upload' })), field('Language', pick(OCR_LANGUAGES, ocrLanguage(), setOcrLanguage), 'field-line'));
     dropZone(drop, take); return drop;
   }
   const remember = () => { past.push(JSON.stringify(doc.blocks, (k, v) => v instanceof Uint8Array ? undefined : v).length < 2_000_000 ? structuredClone(doc.blocks) : null); if (past.length > 40) past.shift(); };

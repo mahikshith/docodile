@@ -1,14 +1,16 @@
 // "Save or send": one sheet with every way an invoice leaves the app, and a
 // short list of what looks wrong before it does. Nothing on that list stops you.
-import { el, icon, button, sheet, note, toast, tick } from './kit.js';
+import { el, icon, button, sheet, note, toast, tick, segments } from './kit.js';
+import { thumbnail, paper } from './paper.js';
 import * as libs from './libs.js';
 import { invoicePdf } from './invoice-pdf.js';
-import { totals, dueFor, kindOf } from './invoice-model.js';
+import { totals, dueFor, kindOf, formatMoney } from './invoice-model.js';
 import { invoiceSheet, invoiceDoc } from './formats.js';
 import { fileNameFor } from './doc-bits.js';
 import { emailPanel, messageIt, invoiceWords, emailFor } from './send.js';
 import { download, canShare, blobOf, phone, saved } from './save.js';
 import { einvoiceXml, formatOf } from './einvoice.js';
+import { become } from './move.js';
 import { note as log } from './log.js';
 
 export function checksFor(app, doc) {
@@ -58,14 +60,34 @@ export function savePanel(app, { doc, invoice, checks, done }) {
   let left = false;
   const email = () => { if (left) return; left = true; close(); emailPanel(app, { words: { to: known, ...words }, make: () => FILES.pdf(invoice), sent: async (to) => { if (doc.id) await app.lib.rememberFrom({ ...invoice, to: { ...invoice.to, email: known || to } }); await done(mark); } }); };
   const way = (ic, name, small, act, main) => { const b = el('button', { type: 'button', class: 'save-tile' + (main ? ' save-main' : '') }, icon(ic), el('span', { class: 'menu-words' }, el('strong', {}, name), el('small', {}, small))); b.addEventListener('click', async () => { if (b.getAttribute('aria-busy') === 'true') return; b.setAttribute('aria-busy', 'true'); await act(); b.removeAttribute('aria-busy'); }); return b; };
+  // The page as it will arrive, small. A tap shows it full size.
+  const shot = el('img', { alt: '' }), t = totals(invoice);
+  thumbnail(invoice).then((src) => { shot.src = src; shot.classList.add('thumb-on'); }).catch(() => {});
+  const frame = el('span', { class: 'shown-page' }, shot);
+  const seen = el('button', { type: 'button', class: 'shown', onclick: () => seePage(invoice, frame) }, frame, el('span', { class: 'shown-words' }, el('strong', {}, (kindOf(invoice).name + ' ' + invoice.number).trim()), el('span', {}, invoice.to.name.trim() || 'No customer yet'), invoice.kind === 'delivery' ? null : el('span', { class: 'soft' }, formatMoney(t.paid ? t.balance : t.total, t.currency, invoice.settings.numbers)), el('span', { class: 'shown-see' }, icon('eye'), 'See the page')));
   const { close } = sheet('Save or send', [
+    seen,
     checks.length ? el('div', { class: 'checks' }, el('strong', {}, 'Before you send it'), el('ul', {}, checks.map((c) => el('li', {}, c)))) : null,
     el('div', { class: 'save-tiles' }, way('mail', 'Email it', 'Subject and message are filled in', email, true), way('share', 'Message it', canShare() ? 'WhatsApp, texts and more' : 'WhatsApp', run('pdf', (file) => messageIt(file, words, canShare())))),
     el('h3', { class: 'part-title' }, 'Or save it'),
-    el('div', { class: 'save-tiles' }, kinds.map((kind) => way(...NAMES[kind], save(kind)))),
+    el('div', { class: 'save-tiles save-files' }, kinds.map((kind) => way(...NAMES[kind], save(kind)))),
     phone() ? null : el('div', { class: 'row' }, button('Print', run('pdf', (file) => printPdf(blobOf(file.data, file.name))), { ic: 'pdf' })),
     doc.state === 'draft' ? tick('Mark it as sent', mark, (v) => { mark = v; }) : null, said]);
 }
+// The finished page, as large as the screen gives, or the Excel file as a table. The small page grows into it and goes back.
+async function seePage(invoice, small) {
+  const src = small.querySelector('img').src, first = src ? el('img', { src, alt: '' }) : null;
+  await first?.decode().catch(() => {});
+  const page = paper({ get: () => invoice, first }), box = el('div', {}, page.node), pair = [[() => small, 'page']], big = [[() => page.node.isConnected ? page.node.firstElementChild : null, 'page']];
+  const show = async (as) => {
+    if (as === 'pdf') { box.replaceChildren(page.node); page.draw(); return; }
+    box.replaceChildren(sheetTable(invoiceSheet(invoice).sheets[0].rows));
+  };
+  become(() => sheet('How it looks', [segments([['pdf', 'PDF', 'pdf'], ['excel', 'Excel', 'sheet']], 'pdf', show, { label: 'Show as' }), box], { wide: true, still: true, leave: (shut) => become(shut, big, pair), onClose: page.stop }), pair, big);
+  page.draw();
+}
+// Rows for an Excel file, drawn as a table.
+export const sheetTable = (rows, most = 60) => el('div', { class: 'sheet-look', tabindex: 0 }, el('table', {}, rows.slice(0, most).map((row) => el('tr', {}, row.slice(0, 30).map((c) => { const cell = c && typeof c === 'object' ? c : { v: c }; return el(cell.style === 'head' ? 'th' : 'td', { class: [cell.style === 'total' ? 'is-total' : '', ['money', 'number', 'percent'].includes(cell.kind) ? 'is-num' : ''].join(' ') }, cell.v === null || cell.v === undefined ? '' : cell.kind === 'money' && typeof cell.v === 'number' ? cell.v.toFixed(2) : String(cell.v)); })))));
 // The browser's own print window, on the PDF itself, so paper and screen are the same page.
 export function printPdf(blob) {
   const url = URL.createObjectURL(blob), tab = window.open(url, '_blank');

@@ -9,16 +9,17 @@ import { isoDate, KINDS } from './invoice-model.js';
 import { receiveFiles } from './handoff.js';
 import { offerTour, endTour } from './tour.js';
 import { canLogIn, watchDrive } from './drive.js';
+import { moveTo } from './move.js';
 
 watch();
 const main = document.getElementById('main'), nav = document.getElementById('nav');
-const TABS = [['home', 'Home', 'home'], ['invoices', 'Invoices', 'invoice'], ['customers', 'Customers', 'people'], ['reports', 'Reports', 'chart'], ['settings', 'Settings', 'gear']];
-const TAB_OF = { new: 'invoices', edit: 'invoices', bills: 'invoices', read: 'home', format: 'home', scan: 'home', work: 'home', customer: 'customers' };
+const TABS = [['home', 'Home', 'home'], ['invoices', 'Invoices', 'invoice'], ['bills', 'Bills', 'bill'], ['customers', 'Customers', 'people'], ['reports', 'Reports', 'chart'], ['settings', 'Settings', 'gear']];
+const TAB_OF = { new: 'invoices', edit: 'invoices', read: 'bills', format: 'bills', scan: 'home', work: 'home', customer: 'customers' };
 // Each screen is loaded when it is first opened, so Home is quick.
 const SCREENS = {
   home: () => import('./home.js').then((m) => m.homeScreen), invoices: () => import('./books.js').then((m) => m.invoicesScreen), bills: () => import('./books.js').then((m) => m.billsScreen),
   customers: () => import('./people.js').then((m) => m.customersScreen), customer: () => import('./people.js').then((m) => m.customerScreen), reports: () => import('./reports.js').then((m) => m.reportsScreen), settings: () => import('./settings.js').then((m) => m.settingsScreen),
-  work: () => import('./work.js').then((m) => m.workScreen),
+  notes: () => import('./notes.js').then((m) => m.notesScreen), work: () => import('./work.js').then((m) => m.workScreen),
   new: () => import('./maker.js').then((m) => m.newScreen), edit: () => import('./maker.js').then((m) => m.makerScreen), read: () => import('./reader.js').then((m) => m.readerScreen), format: () => import('./reformat.js').then((m) => m.formatScreen), scan: () => import('./scan-edit.js').then((m) => m.scanScreen),
 };
 
@@ -30,15 +31,18 @@ const app = {
   swap: (to) => { history.replaceState(null, '', '#' + to); },
   refresh: () => show({ keep: true }),
 };
-let leave = null, run = 0, at = '';
+// Where a screen lies: a deeper one comes from the right and goes back to the left, a tab comes from its own side.
+const depth = (hash) => { const [name, arg] = hash.split('/'); return name === 'format' ? 3 : name === 'new' || name === 'edit' || name === 'read' && arg ? 2 : ['read', 'scan', 'work', 'notes', 'customer', 'settings'].includes(name) ? 1 : 0; };
+const wayTo = (to, from) => { const deep = depth(to) - depth(from), tab = (h) => TABS.findIndex(([id]) => id === h.split('/')[0]); return deep > 0 ? 'deeper' : deep < 0 ? 'back' : tab(to) >= tab(from) ? 'right' : 'left'; };
+let leave = null, run = 0, at = '', came = '';   // came: the screen this one was opened from, where Back goes
 
 function drawNav(tab) {
   nav.replaceChildren(el('a', { class: 'nav-brand', href: '#home' }, el('img', { src: './mark.svg', width: 34, height: 34, alt: '' }), el('span', {}, 'Docodile Invoices')),
-    ...TABS.map(([id, name, ic]) => el('a', { class: 'nav-tab', href: '#' + id, 'aria-current': id === tab ? 'page' : null }, icon(ic), el('span', {}, name))),
+    ...TABS.map(([id, name, ic]) => el('a', { class: 'nav-tab' + (id === 'settings' ? ' nav-late' : ''), href: '#' + id, 'aria-current': id === tab ? 'page' : null }, id === tab ? el('i', { class: 'nav-plate' }) : null, icon(ic), el('span', {}, name))),
     el('a', { class: 'nav-more', href: '../' }, icon('box'), el('span', {}, 'More Docodile tools')));
 }
 // title, back link and buttons at the top of a screen.
-app.top = (title, { back = '', actions = [], brand = false } = {}) => el('header', { class: 'top' }, back ? el('a', { class: 'btn btn-quiet btn-round', href: '#' + back, 'aria-label': 'Back' }, icon('back')) : brand ? el('img', { class: 'top-mark', src: './mark.svg', width: 40, height: 40, alt: '' }) : null, el('h1', {}, title), el('div', { class: 'top-side' }, actions));
+app.top = (title, { back = '', actions = [], brand = false } = {}) => el('header', { class: 'top' + (brand ? ' top-brand' : '') }, back ? el('a', { class: 'btn btn-quiet btn-round', href: '#' + (came || back), 'aria-label': 'Back' }, icon('back')) : brand ? el('img', { class: 'top-mark off-rail', src: './mark.svg', width: 38, height: 38, alt: '' }) : null, el('h1', {}, brand ? [el('span', { class: 'off-rail' }, title), el('span', { class: 'on-rail' }, 'Home')] : title), el('div', { class: 'top-side' }, actions));
 
 // The screen's main button floats above the thumb on a phone. On a wide screen it sits in the title bar.
 const wide = matchMedia('(min-width:900px)');
@@ -53,21 +57,23 @@ async function show({ keep = false } = {}) {
   try { await leave?.(); } catch (error) { note('error', 'Leaving a screen failed: ' + error.message); }
   leave = null;
   if (!keep) { closeSheets(); endTour(); }
+  if (at && at !== hash) came = depth(at) < depth(hash) ? at : depth(at) > depth(hash) ? '' : came;
   try {
     const screen = await SCREENS[name]();
     if (mine !== run) return;
     const got = await screen(app, arg);
     if (mine !== run || !got) return;
-    const y = window.scrollY;
-    main.className = 'main main-' + name; main.replaceChildren(...[got.node].flat().filter(Boolean));
-    placeDock(); leave = got.leave || null;
-    drawNav(TAB_OF[name] || name);
+    const y = window.scrollY, from = at, swap = () => {
+      main.className = 'main main-' + name; main.replaceChildren(...[got.node].flat().filter(Boolean));
+      placeDock(); drawNav(TAB_OF[name] || name);
+      document.body.dataset.screen = name;
+      if (keep && from === hash) window.scrollTo(0, y); else { window.scrollTo(0, 0); if (from) main.focus({ preventScroll: true }); }
+      got.ready?.();
+      offerTour(app, name, arg);
+    };
+    leave = got.leave || null; at = hash;
     document.title = (got.title ? got.title + ' · ' : '') + 'Docodile Invoices';
-    document.body.dataset.screen = name;
-    if (keep && at === hash) window.scrollTo(0, y); else { window.scrollTo(0, 0); if (at) main.focus({ preventScroll: true }); }
-    at = hash;
-    got.ready?.();
-    offerTour(app, name, arg);
+    if (keep || !from) swap(); else moveTo({ main, from, to: hash, way: wayTo(hash, from), swap });
   } catch (error) {
     if (mine !== run) return;
     note('error', 'A screen could not be drawn: ' + (error?.message || error), { screen: name });

@@ -8,6 +8,7 @@ import { notices } from './notices.js';
 import { isOwed } from './library.js';
 import { dueList } from './invoice-plan.js';
 import { dueFor } from './invoice-model.js';
+import { lineOf } from './note-book.js';
 
 const cap = window.Capacitor, { Filesystem, Share, LocalNotifications, SharedFiles, SystemBars, Mail, Google } = cap?.Plugins || {};
 const FOLDER = 'Docodile Invoices', CHUNK = 3 * 1024 * 1024; // a multiple of 3, so every piece is whole base64
@@ -52,6 +53,7 @@ async function plan() {
   const list = notices({
     invoices: lib.list().filter((d) => isOwed(d, today)).map((d) => ({ id: d.id, number: d.invoice.number, client: d.invoice.to.name.trim(), due: dueFor(d.invoice) })),
     repeats: dueList(lib.meta.repeats, today).map((x) => ({ client: x.repeat.invoice?.to?.name || '', next: x.next })),
+    notes: [...lib.notes.values()].filter((n) => n.on && !n.done).map((n) => ({ line: lineOf(n), on: n.on })),
   });
   if (list.length) await LocalNotifications.schedule({ notifications: list.map((n) => ({ id: n.id, title: n.title, body: n.body, extra: { go: n.go }, isExactNotification: false, schedule: { at: n.when, allowWhileIdle: true } })) });
 }

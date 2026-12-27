@@ -12,7 +12,9 @@ import { downloadAll, safeName, phone, TYPES } from './save.js';
 import { pagesOf } from './paper.js';
 import { ocrLanguage } from './ocr-note.js';
 import { cleanOwn, REST } from './own-fields.js';
-import { stateChip, storage } from './reader.js';
+import { stateChip, storage, billAt } from './reader.js';
+import { wordsAt } from './note-book.js';
+import { sheetTable } from './saving.js';
 import { note as log } from './log.js';
 
 const LAYOUTS = [['book', 'One file: a sheet of invoices and a sheet of lines'], ['flat', 'One file, one sheet: a row per line'], ['tabs', 'One file, a tab per invoice'], ['each', 'A file per invoice']];
@@ -42,8 +44,10 @@ export async function originalAs(r, kind, tell = () => {}) {
   const { blocksFromOcr } = await import('./conv-ocr.js');
   return toDocx(blocksFromOcr(await ocrOf(r, tell)));
 }
+const NOTE = 'My note';
 // The same invoice in a design of yours. It is a copy of someone's document, and says so at the foot.
-export function redesigned(r, settings, today) {
+export function redesigned(from, settings, today) {
+  const { [NOTE]: _, ...extra } = from.extra || {}, r = { ...from, extra };   // what you wrote for yourself stays off the page
   const inv = normalize(r.einvoice ? makerFromEinvoice(r, today) : toMakerInvoice(r, today), today), own = inv.settings;
   inv.settings = normalize({ settings: { ...settings, signature: false, showUnit: own.showUnit, showLineTax: own.showLineTax, showLineDiscount: own.showLineDiscount } }).settings;
   if (!inv.settings.layout.footer) inv.settings.layout.footer = 'Copy, laid out anew from the original' + (r.fields.number ? ' ' + r.fields.number : '');
@@ -52,8 +56,10 @@ export function redesigned(r, settings, today) {
 
 export function formatScreen(app) {
   const chosen = app.format?.bills ? app.format.bills.map((id) => app.lib.bills.get(id)).filter(Boolean).map((b) => ({ ...b, checks: [], flags: {}, via: 'kept' })) : (app.format?.which || []).map((i) => app.reads[i]).filter(Boolean);
+  // What you wrote about a bill goes with it, in a column you can switch off.
+  for (const [i, r] of chosen.entries()) { const words = wordsAt(app.lib.notes.values(), app.format.bills ? 'bill:' + r.id : billAt(r)); if (words) chosen[i] = { ...r, extra: { ...(r.extra || {}), [NOTE]: words } }; }
   const back = app.format?.bills ? 'bills' : chosen.length === 1 && app.reads.length === 1 ? 'read/0' : 'read';
-  if (!chosen.length) return { node: [app.top('Change the format', { back: 'read' }), empty('sheet', 'Nothing chosen yet', 'Read a bill first, then save it as something else.', button('Read a bill', () => app.go('read'), { kind: 'main' }))], title: 'Change the format' };
+  if (!chosen.length) return { node: [app.top('Change the format', { back: 'read' }), empty('hungry', 'Nothing chosen yet', 'Read a bill first, then save it as something else.', button('Read a bill', () => app.go('read'), { kind: 'main' }))], title: 'Change the format' };
   const prefs = app.lib.meta.prefs || {}, keeps = chosen.every(hasPage), many = chosen.length > 1;
   // Your own fields: the ones asked for now, and any an older kept bill still carries.
   const own = [...new Set([...cleanOwn(prefs.ownFields).map((f) => f.name), ...chosen.flatMap((r) => Object.keys(r.extra || {}).filter((k) => r.extra[k]))])];
@@ -90,8 +96,8 @@ export function formatScreen(app) {
     const r = chosen[0];
     try {
       if (pref.as === 'excel' && pref.look === 'original') {
-        const rows = readBooks(chosen, { layout: pref.layout, columns: pref.columns })[0].sheets[0].rows.slice(0, 12);
-        preview.replaceChildren(el('div', { class: 'sheet-look' }, el('table', {}, rows.map((row) => el('tr', {}, row.slice(0, 30).map((c) => { const cell = c && typeof c === 'object' ? c : { v: c }; return el(cell.style === 'head' ? 'th' : 'td', { class: [cell.style === 'total' ? 'is-total' : '', ['money', 'number', 'percent'].includes(cell.kind) ? 'is-num' : ''].join(' ') }, cell.v === null || cell.v === undefined ? '' : cell.kind === 'money' && typeof cell.v === 'number' ? cell.v.toFixed(2) : String(cell.v)); })))))); return;
+        const rows = readBooks(chosen, { layout: pref.layout, columns: pref.columns, off: pref.off })[0].sheets[0].rows.slice(0, 40);
+        preview.replaceChildren(sheetTable(rows)); return;
       }
       let images = [];
       if (pref.look === 'mine') images = (await pagesOf((await invoicePdf(redesigned(r, settingsOf(), app.today()), libs)).bytes, 1.4, 1)).images.map((x) => x.blob); else images = (r.pictures || []).slice(0, 1);

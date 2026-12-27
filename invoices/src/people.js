@@ -1,5 +1,5 @@
 // Customers: their details, what each owes, and a statement to send them.
-import { el, icon, button, field, text, sheet, menu, ask, toast, empty, pick, note } from './kit.js';
+import { el, icon, button, field, text, sheet, menu, ask, toast, empty, pick, note, disc, initials } from './kit.js';
 import * as libs from './libs.js';
 import { docRow, list, section, money } from './doc-bits.js';
 import { emailPanel } from './send.js';
@@ -9,6 +9,8 @@ import { statementDoc, statementSheet } from './formats.js';
 import { fold } from './books.js';
 import { download, safeName, saved } from './save.js';
 import { link } from './home.js';
+import { habitOf, habitWords } from './pay-habit.js';
+import { notesPart } from './notes.js';
 
 // Saved customers and everyone an invoice was ever made for.
 export function everyone(app) {
@@ -18,7 +20,7 @@ export function everyone(app) {
 }
 function edit(app, was, after) {
   const c = { name: '', address: '', email: '', phone: '', taxId: '', note: '', ...(was || {}) }, problem = el('div', {});
-  sheet(was ? 'Customer details' : 'New customer', [field('Name', text(c.name, (v) => { c.name = v; })), field('Address', text(c.address, (v) => { c.address = v; }, { rows: 3 })), el('div', { class: 'grid2' }, field('Email', text(c.email, (v) => { c.email = v; }, { type: 'email' })), field('Phone', text(c.phone, (v) => { c.phone = v; }, { type: 'tel' }))), field('Tax ID', text(c.taxId, (v) => { c.taxId = v; })), field('A note for yourself', text(c.note, (v) => { c.note = v; }, { rows: 1 })), problem],
+  sheet(was ? 'Customer details' : 'New customer', [field('Name', text(c.name, (v) => { c.name = v; })), field('Address', text(c.address, (v) => { c.address = v; }, { rows: 3 })), el('div', { class: 'grid2' }, field('Email', text(c.email, (v) => { c.email = v; }, { type: 'email' })), field('Phone', text(c.phone, (v) => { c.phone = v; }, { type: 'tel' }))), field('Tax ID', text(c.taxId, (v) => { c.taxId = v; })), c.note ? field('A note for yourself', text(c.note, (v) => { c.note = v; }, { rows: 1 })) : null, problem],
     { foot: (close) => [button('Cancel', close), button('Save', async () => {
       if (!c.name.trim()) { problem.replaceChildren(note('A customer needs a name.', true)); return; }
       const clash = [...app.lib.clients.values()].find((x) => x.name.trim() === c.name.trim() && x.id !== c.id);
@@ -26,6 +28,7 @@ function edit(app, was, after) {
       const saved = await app.lib.put('clients', { ...c, name: c.name.trim() });
       // Drafts still carry the old name: they follow. What was sent stays as it was sent.
       if (was?.name && was.name !== saved.name) for (const d of app.lib.docs.values()) if (d.state === 'draft' && d.invoice.to.name === was.name) await app.lib.saveDoc({ ...d, invoice: { ...d.invoice, to: { ...d.invoice.to, name: saved.name } } });
+      if (was?.name && was.name !== saved.name) for (const n of app.lib.notes.values()) if (n.at === 'who:' + was.name.trim()) await app.lib.put('notes', { ...n, at: 'who:' + saved.name, about: saved.name });
       close(); toast('Saved.'); after(saved);
     }, { kind: 'main' })] });
 }
@@ -33,8 +36,8 @@ export function customersScreen(app) {
   const all = everyone(app), owed = agedOwed([...app.lib.docs.values()], app.iso()), rows = el('div', {});
   let find = '';
   const draw = () => { const words = fold(find).split(/\s+/).filter(Boolean), got = all.filter((c) => words.every((w) => fold([c.name, c.saved?.email, c.saved?.address, c.saved?.note].join(' ')).includes(w)));
-    rows.replaceChildren(got.length ? list(got.slice(0, 500).map((c) => { const due = owed.filter((o) => o.name === c.name), late = due.some((o) => o.total > o.current); return el('a', { class: 'line-row', href: '#customer/' + encodeURIComponent(c.name) }, el('span', { class: 'line-main' }, el('strong', {}, c.name), el('small', {}, c.docs.length ? c.docs.length + (c.docs.length === 1 ? ' document' : ' documents') : c.saved?.email || 'Nothing sent yet')), el('span', { class: 'line-side' }, due.length ? [el('strong', { class: 'amount' }, money(app, due[0].total, due[0].currency)), el('small', { class: late ? 'is-late' : '' }, late ? 'owes you, some late' : 'owes you')] : el('small', {}, 'Nothing owed'))); }))
-      : empty('people', find ? 'Nobody matches' : 'No customers yet', find ? 'Try another word.' : 'They are added by themselves when you send an invoice. Or add one now.', button('Add a customer', () => edit(app, null, () => app.refresh()), { kind: 'main', ic: 'plus' }))); };
+    rows.replaceChildren(got.length ? list(got.slice(0, 500).map((c) => { const due = owed.filter((o) => o.name === c.name), late = due.some((o) => o.total > o.current); return el('a', { class: 'line-row', href: '#customer/' + encodeURIComponent(c.name) }, disc('', due.length ? late ? 'is-overdue' : 'is-sent' : '', initials(c.name)), el('span', { class: 'line-main' }, el('strong', {}, c.name), el('small', {}, c.docs.length ? c.docs.length + (c.docs.length === 1 ? ' document' : ' documents') : c.saved?.email || 'Nothing sent yet')), el('span', { class: 'line-side' }, due.length ? [el('strong', { class: 'amount' }, money(app, due[0].total, due[0].currency)), el('small', { class: late ? 'is-late' : '' }, late ? 'some is late' : 'owes you')] : el('small', {}, c.docs.some((d) => d.state !== 'draft' && d.invoice.kind === 'invoice') ? 'All paid' : ''))); }))
+      : empty(find ? 'look' : 'rest', find ? 'Nobody matches' : 'No customers yet', find ? 'Try another word.' : 'They are added by themselves when you send an invoice. Or add one now.', button('Add a customer', () => edit(app, null, () => app.refresh()), { kind: 'main', ic: 'plus' }))); };
   draw();
   return { node: [app.top('Customers', {}), all.length ? el('label', { class: 'search' }, icon('search'), el('input', { type: 'search', placeholder: 'Name, email or place', 'aria-label': 'Search customers', oninput: (e) => { find = e.target.value; draw(); } })) : null, rows, all.length ? el('div', { class: 'dock dock-end' }, button('Add a customer', () => edit(app, null, () => app.refresh()), { kind: 'main', ic: 'plus' })) : null], title: 'Customers' };
 }
@@ -53,7 +56,8 @@ export function customerScreen(app, name) {
       s.rows.length || s.opening ? el('div', { class: 'row' }, button('PDF', () => save('pdf'), { ic: 'pdf' }), button('Word', () => save('docx'), { ic: 'word' }), button('Excel', () => save('xlsx'), { ic: 'sheet' }), button('Email it', () => { const me = lib.meta.business?.from?.name?.trim() || ''; emailPanel(app, { words: { to: c.email || '', subject: 'Statement' + (me ? ' from ' + me : ''), body: 'Hello ' + name + ',\n\nPlease find attached your statement. ' + (s.balance > 0 ? 'The balance due is ' + money(app, s.balance, code) + '.' : 'Nothing is due.') + '\n\nThank you' + (me ? ',\n' + me : '') }, make: async () => ({ data: await as.pdf(), name: file('pdf') }) }); }, { ic: 'mail', kind: 'quiet' })) : null)));
   }
   if (docs.length) drawAccount();
-  const details = [c.email, c.phone, String(c.address || '').replace(/\n/g, ', '), c.taxId, c.note].filter(Boolean);
+  const habit = habitWords(habitOf(lib.docs.values(), name)), details = [habit && el('strong', {}, habit), c.email, c.phone, String(c.address || '').replace(/\n/g, ', '), c.taxId, c.note].filter(Boolean);
   const more = button('', () => menu(name, [['pencil', 'Change details', () => edit(app, who.saved || { ...c, id: undefined, name }, (s) => app.go('customer/' + encodeURIComponent(s.name)))], who.saved && ['bin', 'Forget this customer', async () => { if (!await ask('Forget this customer?', 'Their saved details go. Invoices you made for them stay.', 'Forget', { danger: true })) return; const was = who.saved; await lib.remove('clients', was.id); app.go('customers'); toast('Forgotten.', { action: 'Undo', run: () => lib.put('clients', was).then(app.refresh) }); }, { danger: true }]]), { ic: 'more', kind: 'quiet', aria: 'More' });
-  return { node: [app.top(name, { back: 'customers', actions: [more] }), el('div', { class: 'card' }, details.length ? details.map((d) => el('p', { class: 'soft' }, d)) : el('p', { class: 'soft' }, 'No address or email yet.'), el('div', { class: 'row' }, button('New invoice for them', () => { app.newWith = { to: { name, address: c.address || '', email: c.email || '', phone: c.phone || '', taxId: c.taxId || '' } }; app.go('new/invoice'); }, { kind: 'main', ic: 'plus' }), button('Change details', () => edit(app, who.saved || { ...c, id: undefined, name }, (s) => app.go('customer/' + encodeURIComponent(s.name))), { ic: 'pencil', kind: 'quiet' }))), docs.length ? section('Invoices', list(docs.slice(0, 30).map((d) => docRow(app, d, { theirs: true })))) : null, account], title: 'Customer' };
+  return { node: [app.top(name, { back: 'customers', actions: [more] }), el('div', { class: 'card' }, details.length ? details.map((d) => el('p', { class: 'soft' }, d)) : el('p', { class: 'soft' }, 'No address or email yet.'), el('div', { class: 'row' }, button('New invoice for them', () => { app.newWith = { to: { name, address: c.address || '', email: c.email || '', phone: c.phone || '', taxId: c.taxId || '' } }; app.go('new/invoice'); }, { kind: 'main', ic: 'plus' }), button('Change details', () => edit(app, who.saved || { ...c, id: undefined, name }, (s) => app.go('customer/' + encodeURIComponent(s.name))), { ic: 'pencil', kind: 'quiet' }))), docs.length ? section('Invoices', list(docs.slice(0, 30).map((d) => docRow(app, d, { theirs: true })))) : null,
+    notesPart(app, () => ['who:' + name, ...docs.map((d) => 'doc:' + d.id)], () => ({ at: 'who:' + name, about: name }), { where: true }), account], title: 'Customer' };
 }

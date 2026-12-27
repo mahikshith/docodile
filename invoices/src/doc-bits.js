@@ -1,11 +1,12 @@
 // What screens share about invoices: how one looks in a list, and everything
 // that can be done with it (mark it sent, take a payment, chase it, copy it).
-import { el, icon, button, sheet, menu, ask, toast, field, text, number, pick, segments, note, tick } from './kit.js';
+import { el, icon, button, sheet, menu, ask, toast, field, text, number, pick, segments, note, tick, disc } from './kit.js';
 import { totals, formatMoney, formatDate, dueFor, kindOf, normalize, newId, currencyOf } from './invoice-model.js';
 import { statusOf, STATUS_WORDS, deriveDoc, daysBetween } from './library.js';
 import { EVERY, makeRepeat, dueList, fillRepeat, reminderIcs, MAX_REPEATS } from './invoice-plan.js';
 import { download, copyText, safeName, saved } from './save.js';
 import { openMail, emailFor } from './send.js';
+import { noteMark } from './notes.js';
 
 const STATUS_ICONS = { draft: 'pencil', sent: 'sent', part: 'half', paid: 'check', overdue: 'clock', accepted: 'check', declined: 'close', expired: 'clock', void: 'stop' };
 export const chip = (status) => el('span', { class: 'chip chip-' + status }, icon(STATUS_ICONS[status]), STATUS_WORDS[status]);
@@ -25,8 +26,8 @@ export function whenWords(app, doc) {
 // theirs: on a customer's own page their name says nothing new, so the row says what it was for.
 export function docRow(app, doc, { theirs = false } = {}) {
   const inv = doc.invoice, t = totals(inv), status = statusOf(doc, app.iso()), amount = status === 'part' || status === 'overdue' ? t.balance : t.total;
-  return el('a', { class: 'line-row', href: '#edit/' + doc.id }, el('span', { class: 'line-main' }, el('strong', {}, theirs && inv.lines.find((l) => l.description.trim())?.description || nameOf(doc)), el('small', {}, (inv.kind === 'invoice' ? '' : kindOf(inv).name + ' ') + (inv.number || 'No number') + ', ' + whenWords(app, doc))),
-    el('span', { class: 'line-side' }, el('strong', { class: 'amount' + (status === 'void' ? ' amount-void' : '') }, inv.kind === 'delivery' ? '' : money(app, inv.kind === 'credit' ? -amount : amount, t.currency)), chip(status)));
+  return el('a', { class: 'line-row', href: '#edit/' + doc.id }, disc(STATUS_ICONS[status], 'is-' + status), el('span', { class: 'line-main' }, el('strong', {}, theirs && inv.lines.find((l) => l.description.trim())?.description || nameOf(doc), noteMark(app, 'doc:' + doc.id)), el('small', {}, (inv.kind === 'invoice' ? '' : kindOf(inv).name + ' ') + (inv.number || 'No number') + ', ' + whenWords(app, doc))),
+    el('span', { class: 'line-side' }, el('strong', { class: 'amount' + (status === 'void' ? ' amount-void' : '') }, inv.kind === 'delivery' ? '' : money(app, inv.kind === 'credit' ? -amount : amount, t.currency)), el('span', { class: 'state is-' + status }, STATUS_WORDS[status])));
 }
 export const list = (...rows) => el('div', { class: 'card card-list' }, rows);
 export const section = (title, ...kids) => el('section', { class: 'part' }, title ? el('h2', { class: 'part-title' }, title) : null, kids);
@@ -53,7 +54,7 @@ export function takePayment(app, doc, after) {
     const next = normalize({ ...inv, payments: [...inv.payments, { id: newId(), date: pay.date, note: pay.note, amount: pay.amount }] });
     await app.lib.saveDoc({ ...doc, invoice: next, state: 'sent', sent: doc.sent || app.iso() });
     const over = totals(next).overpaid;
-    close(); toast(over ? 'Saved. That is more than was owed.' : totals(next).balance <= 0 ? 'Paid in full.' : 'Payment saved.', { action: 'Undo', run: () => app.lib.saveDoc(doc).then(() => (after || app.refresh)()) });
+    close(); toast(over ? 'Saved. That is more than was owed.' : totals(next).balance <= 0 ? 'Paid in full.' : 'Payment saved.', { croc: !over && totals(next).balance <= 0, action: 'Undo', run: () => app.lib.saveDoc(doc).then(() => (after || app.refresh)()) });
     (after || app.refresh)();
   }, { kind: 'main' })] });
 }

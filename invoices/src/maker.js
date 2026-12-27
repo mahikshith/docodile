@@ -11,6 +11,9 @@ import { savePanel, checksFor } from './saving.js';
 import { einvoiceSection, takesEinvoice } from './einvoice-form.js';
 import { linesFrom, toBill } from './work-log.js';
 import { pictureFrom, photoFrom, signSheet } from './pictures.js';
+import { notesAt } from './note-book.js';
+import { notesPart, aboutDoc } from './notes.js';
+import { habitOf, habitWords } from './pay-habit.js';
 
 // Starting points only: tax rates change, so every rate stays editable.
 const TAXES = [['No tax', [['Tax', 0]]], ['US sales tax (type your rate)', [['Sales tax', 0]]], ['UK VAT 20%', [['VAT', 20]]], ['Germany USt 19%', [['USt', 19]]], ['France TVA 20%', [['TVA', 20]]], ['Spain IVA 21%', [['IVA', 21]]], ['Italy IVA 22%', [['IVA', 22]]], ['Netherlands btw 21%', [['btw', 21]]], ['Ireland VAT 23%', [['VAT', 23]]], ['EU VAT (type your rate)', [['VAT', 0]]],
@@ -59,8 +62,8 @@ export function makerScreen(app, id, fresh = null) {
   const hidden = () => { if (document.visibilityState === 'hidden') parting(); };
   addEventListener('pagehide', parting); document.addEventListener('visibilitychange', hidden);
 
-  const form = el('div', { class: 'form' }), page = paper({ get: snapshot, onPart: openPart }), sums = el('div', { class: 'sums' }), head = el('div', { class: 'maker-head' }), warn = el('div', { class: 'maker-warn' });
-  const amounts = [], open = { to: true, lines: true, money: false, details: false, from: !inv.from.name.trim(), words: false, photos: false, einvoice: false };
+  const form = el('div', { class: 'form' }), page = paper({ get: snapshot, onPart: openPart }), sums = el('div', { class: 'sums' }), head = el('div', { class: 'maker-head' }), sum = el('div', { class: 'maker-sum' }), warn = el('div', { class: 'maker-warn' });
+  const amounts = [], open = { to: true, lines: true, money: false, details: false, from: !inv.from.name.trim(), words: false, photos: false, notes: false, einvoice: false };
   const money = (v) => formatMoney(v, inv.currency, inv.settings.numbers);
 
   function changed(again = false) {
@@ -73,7 +76,8 @@ export function makerScreen(app, id, fresh = null) {
   const now = () => ({ ...doc, invoice: inv });
   function paintHead() {
     const status = statusOf(now(), app.iso()), t = totals(inv);
-    head.replaceChildren(el('div', { class: 'maker-sum' }, el('span', {}, t.paid ? 'Balance due' : 'Total'), el('strong', {}, inv.kind === 'delivery' ? '' : money(t.paid ? t.balance : t.total))), chip(status),
+    sum.replaceChildren(el('span', {}, t.paid ? 'Balance due' : 'Total'), el('strong', {}, inv.kind === 'delivery' ? '' : money(t.paid ? t.balance : t.total)));
+    head.replaceChildren(chip(status),
       el('div', { class: 'row maker-acts' }, ['sent', 'part', 'overdue'].includes(status) && !['quote', 'estimate', 'order', 'credit', 'delivery'].includes(inv.kind) ? button('Money received', () => flushThen(() => takePayment(app, now(), reload)), { ic: 'money', cls: 'btn-small' }) : null, status === 'overdue' ? button('Ask for it', () => chase(app, now()), { ic: 'mail', cls: 'btn-small' }) : null));
     const said = [];
     if (inv.number && lib.numberTaken(inv.number, doc.id)) said.push(el('div', { class: 'note note-bad' }, icon('alert'), el('span', {}, 'You already have one numbered ' + inv.number + '. '), button('Use ' + lib.freeNumber(inv.kind), () => { inv.number = lib.freeNumber(inv.kind); changed(true); }, { cls: 'btn-small' })));
@@ -112,7 +116,8 @@ export function makerScreen(app, id, fresh = null) {
       if (known && !inv.to.address.trim() && !inv.to.email.trim()) { Object.assign(inv.to, { address: known.address, email: known.email, phone: known.phone, taxId: known.taxId }); changed(true); return; }
       changed(waiting().length !== before);   // work noted for them brings its button
     }, { k: 'to.name', list: 'clients', placeholder: 'Customer or company', autocapitalize: 'words' });
-    return part('to', { order: 'Supplier' }[inv.kind] || 'Bill to', inv.to.name, names, field('Name', name),
+    const habit = inv.kind === 'invoice' ? habitWords(habitOf(lib.docs.values(), inv.to.name)) : '';
+    return part('to', { order: 'Supplier' }[inv.kind] || 'Bill to', inv.to.name, names, field('Name', name, '', habit),
       field('Address', text(inv.to.address, set(inv.to, 'address'), { rows: 2, k: 'to.address' })),
       el('div', { class: 'grid2' }, field('Email', text(inv.to.email, set(inv.to, 'email'), { type: 'email', k: 'to.email', inputmode: 'email' })), more ? field('Their tax ID', text(inv.to.taxId, set(inv.to, 'taxId'), { k: 'to.tax' })) : null),
       more ? field('Ship to, if different', text(inv.shipTo, set(inv, 'shipTo'), { rows: 1, k: 'shipTo' })) : el('div', { class: 'row' }, button('Tax ID or delivery address', () => { open.toMore = true; changed(true); form.querySelector('[data-k="to.tax"]')?.focus(); }, { ic: 'plus', kind: 'quiet' })));
@@ -228,10 +233,15 @@ export function makerScreen(app, id, fresh = null) {
       inv.photos.map((p, i) => el('div', { class: 'photorow' }, el('img', { src: p.data, alt: p.caption || 'Photo ' + (i + 1) }), field('Words under it', text(p.caption, set(p, 'caption'), { k: 'ph.' + i, maxlength: 200, placeholder: 'Before' })), el('span', { class: 'photo-acts' }, i ? button('', () => move(i, i - 1), { ic: 'up', kind: 'quiet', aria: 'Move photo ' + (i + 1) + ' up' }) : null, button('', () => { const [gone] = inv.photos.splice(i, 1); changed(true); toast('Photo removed.', { action: 'Undo', run: () => { inv.photos.splice(i, 0, gone); changed(true); } }); }, { ic: 'close', kind: 'quiet', aria: 'Remove photo ' + (i + 1) })))),
       inv.photos.length < MAX_PHOTOS ? el('div', { class: 'row' }, button('Add photos', () => chooser.click(), { ic: 'camera' })) : null, note('They go at the end of the PDF and the Word file.'));
   }
+  // For yourself, never on the page.
+  function notesPiece() {
+    const at = () => [doc.id && 'doc:' + doc.id], n = notesAt(lib.notes.values(), ...at()).length, again = () => { if (tab === 'form') paint(); };
+    return part('notes', 'My notes', n ? n + (n === 1 ? ' note' : ' notes') : 'Only you see them', notesPart(app, at, async () => { if (!doc.id || saving) await keep(); return doc.id ? { at: 'doc:' + doc.id, about: aboutDoc(now()) } : null; }, { title: '', after: again }));
+  }
   const ctx = { app, get: () => inv, changed, snapshot, part, open, openPart: (k) => openPart(k), form };
   function paint() {
     if (tab === 'design') { form.replaceChildren(...[designPanel(ctx)].flat(2).filter(Boolean)); return; }
-    form.replaceChildren(...[toPart(), linesPart(), moneyPart(), detailsPart(), fromPart(), wordsPart(), photosPart(), takesEinvoice(inv) ? einvoiceSection(ctx) : null].filter(Boolean));
+    form.replaceChildren(...[toPart(), linesPart(), moneyPart(), detailsPart(), fromPart(), wordsPart(), photosPart(), notesPiece(), takesEinvoice(inv) ? einvoiceSection(ctx) : null].filter(Boolean));
     paintSums(); paintPay();
   }
 
@@ -242,7 +252,7 @@ export function makerScreen(app, id, fresh = null) {
   const blank = () => !inv.lines.some((l) => l.description.trim() || l.rate) && !inv.to.name.trim();
   const save = button('Save or send', () => flushThen(async () => { if (!doc.id && !blank()) await keep(); savePanel(app, { doc: now(), invoice: snapshot(), checks: checksFor(app, now()), done: async (sent) => { if (sent && doc.state === 'draft') await markSent(app, lib.docs.get(doc.id) || now(), true); if (doc.id) reload(); } }); }), { kind: 'main', ic: 'sent' });
   const more = button('', () => flushThen(async () => { if (!doc.id) await keep(); docMenu(app, lib.docs.get(doc.id) || now()); }), { ic: 'more', kind: 'quiet', aria: 'More' });
-  const node = [app.top(kindOf(inv).name + ' ' + (inv.number || ''), { back: 'invoices', actions: [more] }), warn, head, tabs, two, el('div', { class: 'dock' }, save)];
+  const node = [app.top(kindOf(inv).name + ' ' + (inv.number || ''), { back: 'invoices', actions: [more] }), warn, head, tabs, two, el('div', { class: 'dock dock-bar' }, sum, save)];
   paint(); paintHead();
   return { node, title: kindOf(inv).name, ready: () => { page.draw(); if (fresh && matchMedia('(hover: hover)').matches) form.querySelector('[data-k="to.name"]')?.focus({ preventScroll: true }); },
     leave: async () => { await flush(); page.stop(); removeEventListener('pagehide', parting); document.removeEventListener('visibilitychange', hidden); } };
