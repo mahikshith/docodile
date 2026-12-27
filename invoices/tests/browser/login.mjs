@@ -31,21 +31,21 @@ async function google(t, drive, page = t.page) {
 }
 async function device(t, drive, first = false) { const d = first ? t : await t.context({ open: false, allow: [/40[13]|50\d|ERR_/] }); await google(d, drive); await d.start(); await d.page.waitForFunction(() => document.body.dataset.screen === 'home'); return d; }
 const sync = (d) => d.page.evaluate(async () => (await import('./drive.js')).sync(window.docodileInvoices, { ask: true }).then((x) => x, (e) => e.message));
-const login = async (d) => { await d.go('settings'); await d.tap('Log in with Google'); await d.page.getByText('Last saved to your Google Drive').waitFor(); };
+const login = async (d) => { await d.setting('Google account'); await d.tap('Log in with Google'); await d.page.getByText('Last saved to your Google Drive').waitFor(); };
 const numbers = (d) => d.lib(() => window.docodileInvoices.lib.list().map((x) => x.invoice.number).sort());
 const mine = (d) => d.lib(() => window.docodileInvoices.lib.meta.google ?? null);
 const open = { open: false, allow: [/40[13]|50\d|ERR_/] };
 
 export const loginCases = [
   { name: 'Log in, lose the device, log in on another: everything comes back', with: { ...open }, limit: 60, run: async (t) => {
-    const drive = newDrive(), a = await device(t, drive, true); assert.equal(await a.page.getByText('Used it before? Log in').count(), 1); assert.equal(await a.lib(() => typeof window.google), 'undefined', 'Google’s script came before it was asked for');
+    const drive = newDrive(), a = await device(t, drive, true); assert.equal(await a.page.getByText('Log in').count(), 1); assert.equal(await a.lib(() => typeof window.google), 'undefined', 'Google’s script came before it was asked for');
     const [id] = await a.seed([{ to: 'Pine Co', number: 'INV-1', from: { name: 'Oak Ltd' } }, { to: 'Elm', number: 'INV-2', state: 'draft' }]); await a.lib(async () => { const { lib } = window.docodileInvoices; await lib.rememberFrom(lib.list().find((d) => d.invoice.number === 'INV-1').invoice); });
-    await a.go('customers'); await a.go('home'); await a.page.getByText('Don’t lose your invoices').scrollIntoViewIfNeeded(); await a.shot('login-home'); await login(a); await a.shot('login-settings');
+    await a.go('customers'); await a.go('home'); await a.page.getByText('Keep a copy').scrollIntoViewIfNeeded(); await a.shot('login-home'); await login(a); await a.shot('login-settings');
     assert.equal(drive.files.size, 1); assert.equal(drive.open(drive).docs.length, 2); const [ask] = await a.lib(() => window.asked); assert.deepEqual([ask.id, ask.hint, ask.scope.includes('drive.appdata'), /auth\/drive( |$)/.test(ask.scope)], ['test-id', '', true, false]);
     // A change saves itself, once, and not again when nothing changed.
     await a.lib(async (x) => { const { lib } = window.docodileInvoices, d = lib.docs.get(x); for (const n of ['a', 'b', 'c']) await lib.saveDoc({ ...d, invoice: { ...d.invoice, notes: 'Thanks ' + n } }); }, id); assert.equal((await mine(a)).dirty, true);
     const before = drive.writes; await a.page.waitForFunction(() => window.docodileInvoices.lib.meta.google.dirty === false, null, { timeout: 15000 }); assert.equal(drive.writes, before + 1); assert.equal(drive.open(drive).docs.find((d) => d.id === id).invoice.notes, 'Thanks c'); await sync(a); assert.equal(drive.writes, before + 1); assert.equal(drive.reads, 0);
-    const b = await device(t, drive); await b.tap('Used it before? Log in'); await b.page.getByText('Brought in 2 invoices').waitFor(); assert.deepEqual(await numbers(b), ['INV-1', 'INV-2']); has(await b.text(), 'Pine Co');
+    const b = await device(t, drive); await b.tap('Log in'); await b.page.getByText('Brought in 2 invoices').waitFor(); assert.deepEqual(await numbers(b), ['INV-1', 'INV-2']); has(await b.text(), 'Pine Co');
     assert.equal(await b.lib(() => window.docodileInvoices.lib.meta.business.from.name), 'Oak Ltd'); assert.equal(await b.lib(() => window.docodileInvoices.lib.freeNumber('invoice')), 'INV-3'); assert.equal(await b.lib(() => [...window.docodileInvoices.lib.clients.values()].map((c) => c.name).join()), 'Pine Co');
     const kept = await a.lib(async () => { const all = []; for (const { name } of await indexedDB.databases()) { const db = await new Promise((ok) => { const o = indexedDB.open(name); o.onsuccess = () => ok(o.result); }); for (const s of db.objectStoreNames) all.push(await new Promise((ok) => { const g = db.transaction(s).objectStore(s).getAll(); g.onsuccess = () => ok(g.result); })); db.close(); } return JSON.stringify([all, { ...localStorage }, { ...sessionStorage }]); });
     assert.ok(!kept.includes('key-1'), 'the key was kept'); assert.ok(!(await a.lib(async () => (await import('./log.js')).logText([]))).includes('oak.example'), 'the address is in the log'); assert.ok(!JSON.stringify(drive.open(drive)).includes('me@oak.example'));
@@ -68,7 +68,7 @@ export const loginCases = [
     await login(c); assert.equal(drive.files.size, 1); assert.deepEqual(await numbers(c), ['INV-1', 'INV-20', 'INV-30', 'INV-9']);
   } },
   { name: 'Logging in when it goes wrong: turned back, blocked, full, damaged, offline, another account', with: { ...open }, limit: 60, run: async (t) => {
-    const drive = newDrive(), a = await device(t, drive, true), { page } = a; await a.seed([{ to: 'Pine', number: 'INV-1' }]); await a.go('settings'); const press = () => a.tap('Log in with Google'), next = (v) => a.lib((x) => { window.next = x; }, v), said = (w) => page.locator('.toast').filter({ hasText: w }).last().waitFor();
+    const drive = newDrive(), a = await device(t, drive, true), { page } = a; await a.seed([{ to: 'Pine', number: 'INV-1' }]); await a.setting('Google account'); const press = () => a.tap('Log in with Google'), next = (v) => a.lib((x) => { window.next = x; }, v), said = (w) => page.locator('.toast').filter({ hasText: w }).last().waitFor();
     await next('popup_closed'); await press(); await page.waitForFunction(() => window.asked?.length === 1); await page.waitForTimeout(200); assert.equal(await page.locator('.toast-bad').count(), 0); assert.equal(await mine(a), null);
     await next('popup_failed_to_open'); await press(); await said('blocked Google’s window'); await next('half'); await press(); await said('tick the box'); assert.equal(drive.files.size, 0); await next('ok');
     // A copy that can't be read, or that a newer app made, is never written over.
@@ -86,7 +86,7 @@ export const loginCases = [
     const size = await a.lib((x) => JSON.stringify(window.docodileInvoices.lib.docs.get(x)).length, id); await login(a); assert.ok(size > 9e6, size); assert.equal(drive.big, 1, 'a big copy goes in the way Google asks for'); assert.equal(JSON.stringify(drive.open(drive).docs[0]).length, size);
     await a.tap('Log out'); await page.getByText('Logged out.').waitFor(); assert.equal(await mine(a), null); assert.deepEqual(await numbers(a), ['INV-1']); assert.equal(drive.files.size, 1); const w = drive.writes; await a.lib(async () => { const { lib } = window.docodileInvoices; await lib.saveDoc(lib.list()[0]); }); await page.waitForTimeout(300); assert.equal(drive.writes, w);
     await login(a); await a.tap('Delete everything'); has(await page.locator('dialog[open]').innerText(), 'the copy in your Google Drive stays'); await a.tap('Delete it all'); await page.waitForFunction(() => window.docodileInvoices.lib.docs.size === 0 && document.body.dataset.screen === 'home'); assert.equal(await mine(a) ?? null, null); assert.equal(drive.open(drive).docs.length, 1);
-    await a.tap('Used it before? Log in'); await page.getByText('Brought in 1 invoice ').waitFor(); await a.go('settings'); await a.tap('Delete the copy'); await a.tap('Delete the copy', page.locator('dialog[open]')); await page.getByText('The copy in your Google Drive is gone.').waitFor(); assert.equal(drive.files.size, 0); assert.deepEqual(await numbers(a), ['INV-1']);
+    await a.tap('Log in'); await page.getByText('Brought in 1 invoice ').waitFor(); await a.setting('Google account'); await a.tap('Delete the copy'); await a.tap('Delete the copy', page.locator('dialog[open]')); await page.getByText('The copy in your Google Drive is gone.').waitFor(); assert.equal(drive.files.size, 0); assert.deepEqual(await numbers(a), ['INV-1']);
     return Math.round(size / 1e6) + ' MB';
   } },
   { name: 'Without a Google client nothing about logging in shows', run: async (t) => { await t.seed([{ to: 'A' }, { to: 'B' }, { to: 'C' }]); await t.go('settings'); assert.ok(!/Google|Log in/.test(await t.text())); await t.go('home'); assert.ok(!/Google|Log in/.test(await t.text())); } },

@@ -58,6 +58,8 @@ const names = (page) => page.evaluate(() => [...window.__phone.files.keys()]);
   assert.equal(notices({ invoices: Array.from({ length: 500 }, (_, i) => ({ id: String(i), number: String(i), client: '', due: '2026-06-01' })) }, now).length, MOST);
 }
 
+// Settings, with one of its rows opened.
+const setting = async (page, name) => { await go(page, 'settings', 'settings'); await page.locator('.fold-row').filter({ has: page.locator('.fold-name', { hasText: name }) }).locator('summary').click(); };
 await check('Saves the PDF in Documents, and a second one beside it', async (page) => {
   const id = await add(page, {}); await go(page, 'edit/' + id, 'edit');
   for (let i = 0; i < 2; i++) { await press(page, 'Save or send'); await page.locator('.save-tile').filter({ hasText: 'PDF' }).click(); await page.getByText('Saved in Documents, Docodile Invoices.').first().waitFor(); await page.locator('dialog[open]').waitFor({ state: 'detached' }); }
@@ -83,11 +85,11 @@ await check('Sends by message with the PDF and the words', async (page) => {
   const sent = await page.evaluate(() => window.__phone.shares[0]); assert.match(sent.text, /Pine Co/); assert.match(sent.files[0], /CACHE:send\/.*\.pdf$/);
 });
 await check('A full phone says so, and a backup that failed is not counted', async (page) => {
-  await add(page, {}); await go(page, 'settings', 'settings'); await press(page, 'Save a backup');
+  await add(page, {}); await setting(page, 'Backup'); await press(page, 'Save a backup');
   await page.getByText('Couldn’t save it.').waitFor(); assert.equal(await page.evaluate(() => window.docodileInvoices.lib.meta.prefs?.backedUp || ''), '');
 }, { full: true });
 await check('Reminders: on, moved when an invoice is paid, off, and a tap opens the invoice', async (page) => {
-  const id = await add(page, { terms: 'custom', due: day(5) }); await add(page, { number: 'INV-8', terms: 'custom', due: day(3) }, 'draft'); await go(page, 'settings', 'settings');
+  const id = await add(page, { terms: 'custom', due: day(5) }); await add(page, { number: 'INV-8', terms: 'custom', due: day(3) }, 'draft'); await setting(page, 'Reminders');
   assert.equal(await page.getByText('Use it offline').count(), 0); assert.equal(await page.evaluate(() => window.__phone.held.length), 0);
   await page.getByText('Tell me when an invoice is due').click(); await page.waitForFunction(() => window.__phone.held.length === 2);
   if (shots) { await page.getByText('Tell me when an invoice is due').scrollIntoViewIfNeeded(); await page.screenshot({ path: shots + '/reminders.png' }); }
@@ -98,7 +100,7 @@ await check('Reminders: on, moved when an invoice is paid, off, and a tap opens 
   await page.evaluate(() => window.__phone.on.localNotificationActionPerformed({ notification: { extra: { go: 'edit/gone' } } })); await page.waitForFunction(() => document.body.dataset.screen === 'home');
 });
 await check('A phone that blocks reminders leaves the switch off', async (page) => {
-  await go(page, 'settings', 'settings'); await page.getByText('Tell me when an invoice is due').click(); await page.getByText('Your phone blocks messages').waitFor();
+  await setting(page, 'Reminders'); await page.getByText('Tell me when an invoice is due').click(); await page.getByText('Your phone blocks messages').waitFor();
   assert.equal(await page.getByRole('checkbox', { name: 'Tell me when an invoice is due' }).isChecked(), false);
 }, { deny: true });
 await check('The back button closes a sheet, steps back, and leaves from Home', async (page) => {
@@ -119,7 +121,7 @@ await check('Logs in with the phone’s own Google account, and saves again with
   await page.route('https://openidconnect.googleapis.com/**', (r) => r.fulfill({ headers: cors, json: { email: 'me@oak.example' } }));
   await page.route('https://www.googleapis.com/**', (r) => { const q = r.request(), about = () => ({ id: 'f1', md5Checksum: 'm' + saves }); if (q.method() === 'OPTIONS') return r.fulfill({ headers: cors }); if (q.url().includes('/upload/')) { file = q.postDataBuffer(); saves++; return r.fulfill({ headers: cors, json: about() }); } return r.fulfill({ headers: cors, json: { files: file ? [about()] : [] } }); });
   await page.route(url, async (r) => { const got = await r.fetch(); await r.fulfill({ response: got, body: (await got.text()).replace('name="google-client" content=""', 'name="google-client" content="test-id"') }); });
-  await page.reload(); await page.waitForFunction(() => document.body.dataset.screen === 'home'); await add(page, {}); await go(page, 'settings', 'settings');
+  await page.reload(); await page.waitForFunction(() => document.body.dataset.screen === 'home'); await add(page, {}); await setting(page, 'Google account');
   const how = (code) => page.evaluate((code) => { window.__phone.google = code; }, code), login = () => press(page, 'Log in with Google');
   await how('CLOSED'); await login(); await page.waitForFunction(() => window.__phone.asks.length === 1); await how('NOT_SET_UP'); await login(); await page.getByText('isn’t registered with Google yet').waitFor(); assert.equal(saves, 0);
   await how(''); await login(); await page.getByText('Last saved to your Google Drive').waitFor(); assert.equal(saves, 1); if (shots) { await page.getByText('me@oak.example').scrollIntoViewIfNeeded(); await page.screenshot({ path: shots + '/login.png' }); }

@@ -97,7 +97,7 @@ export function notesScreen(app) {
   let find = '', shown = 60;
   const draw = () => {
     const words = fold(find).split(/\s+/).filter(Boolean), got = all.filter((n) => { const t = fold([n.words, placeOf(app, n).name, ...n.files.map((f) => f.name)].join(' ')); return words.every((w) => t.includes(w)); });
-    rows.replaceChildren(...(got.length ? [list(got.slice(0, shown).map((n) => row(app, n, { after: app.refresh }))), got.length > shown ? button('Show more', () => { shown += 200; draw(); }, { kind: 'quiet' }) : null].filter(Boolean) : [find ? empty('look', 'Nothing matches', 'Try another word.') : empty('rest', 'No notes yet', 'What was agreed, a photo of the site, a file you’ll need again. Only you see them.')]));
+    rows.replaceChildren(...(got.length ? [list(got.slice(0, shown).map((n) => row(app, n, { after: app.refresh }))), got.length > shown ? button('Show more', () => { shown += 200; draw(); }, { kind: 'quiet' }) : null].filter(Boolean) : [find ? empty('look', 'Nothing matches', 'Try another word.') : empty('rest', 'No notes yet', 'Words, photos and files. Only you see them.')]));
   };
   draw();
   return { node: [app.top('Notes', { back: 'home' }), all.length ? el('label', { class: 'search' }, icon('search'), el('input', { type: 'search', placeholder: 'Words, customer or file', 'aria-label': 'Search notes', oninput: (e) => { find = e.target.value; shown = 60; draw(); } })) : null, rows, el('div', { class: 'dock dock-end' }, button('Add a note', add, { kind: 'main', ic: 'plus' }))], title: 'Notes' };

@@ -41,7 +41,7 @@ export const FILES = {
     return { data: got.xml, name: fileNameFor(inv, 'xml') };
   },
 };
-export const NAMES = { pdf: ['pdf', 'PDF', 'To send or print'], word: ['word', 'Word', 'Every word can be changed'], excel: ['sheet', 'Excel', 'Sums stay live'], einvoice: ['check', 'E-invoice', 'For software and public offices'] };
+export const NAMES = { pdf: ['pdf', 'PDF'], word: ['word', 'Word'], excel: ['sheet', 'Excel'], einvoice: ['check', 'E-invoice'] };
 
 export function savePanel(app, { doc, invoice, checks, done }) {
   let mark = doc.state === 'draft';
@@ -62,19 +62,17 @@ export function savePanel(app, { doc, invoice, checks, done }) {
   const words = invoiceWords(invoice), known = emailFor(app.lib, invoice.to);
   let left = false;
   const email = () => { if (left) return; left = true; close(); emailPanel(app, { words: { to: known, ...words }, make: () => FILES.pdf(invoice), sent: async (to) => { if (doc.id) await app.lib.rememberFrom({ ...invoice, to: { ...invoice.to, email: known || to } }); await done(mark); } }); };
-  const way = (ic, name, small, act, main) => { const b = el('button', { type: 'button', class: 'save-tile' + (main ? ' save-main' : '') }, icon(ic), el('span', { class: 'menu-words' }, el('strong', {}, name), el('small', {}, small))); b.addEventListener('click', async () => { if (b.getAttribute('aria-busy') === 'true') return; b.setAttribute('aria-busy', 'true'); await act(); b.removeAttribute('aria-busy'); }); return b; };
+  const way = (ic, name, act, main) => { const b = el('button', { type: 'button', class: 'save-tile' + (main ? ' save-main' : '') }, icon(ic), el('span', { class: 'menu-words' }, el('strong', {}, name))); b.addEventListener('click', async () => { if (b.getAttribute('aria-busy') === 'true') return; b.setAttribute('aria-busy', 'true'); await act(); b.removeAttribute('aria-busy'); }); return b; };
   // The page as it will arrive, small. A tap shows it full size.
   const shot = el('img', { alt: '' }), t = totals(invoice);
   thumbnail(invoice).then((src) => { shot.src = src; shot.classList.add('thumb-on'); }).catch(() => {});
   const frame = el('span', { class: 'shown-page' }, shot);
-  const seen = el('button', { type: 'button', class: 'shown', onclick: () => seePage(invoice, frame) }, frame, el('span', { class: 'shown-words' }, el('strong', {}, (kindOf(invoice).name + ' ' + invoice.number).trim()), el('span', {}, invoice.to.name.trim() || 'No customer yet'), invoice.kind === 'delivery' ? null : el('span', { class: 'soft' }, formatMoney(t.paid ? t.balance : t.total, t.currency, invoice.settings.numbers)), el('span', { class: 'shown-see' }, icon('eye'), 'See the page')));
+  const seen = el('button', { type: 'button', class: 'shown', 'aria-label': 'See the page', onclick: () => seePage(invoice, frame) }, frame, el('span', { class: 'shown-words' }, el('strong', {}, (kindOf(invoice).name + ' ' + invoice.number).trim()), el('span', {}, invoice.to.name.trim() || 'No customer yet'), invoice.kind === 'delivery' ? null : el('span', { class: 'soft' }, formatMoney(t.paid ? t.balance : t.total, t.currency, invoice.settings.numbers))), el('span', { class: 'shown-see' }, icon('eye')));
   const { close } = sheet('Save or send', [
     seen,
     checks.length ? el('div', { class: 'checks' }, el('strong', {}, 'Before you send it'), el('ul', {}, checks.map((c) => el('li', {}, c)))) : null,
-    el('div', { class: 'save-tiles' }, way('mail', 'Email it', 'Subject and message are filled in', email, true), way('share', 'Message it', canShare() ? 'WhatsApp, texts and more' : 'WhatsApp', run('pdf', (file) => messageIt(file, words, canShare())))),
-    el('h3', { class: 'part-title' }, 'Or save it'),
-    el('div', { class: 'save-tiles save-files' }, kinds.map((kind) => way(...NAMES[kind], save(kind)))),
-    phone() ? null : el('div', { class: 'row' }, button('Print', run('pdf', (file) => printPdf(blobOf(file.data, file.name))), { ic: 'pdf' })),
+    el('div', { class: 'save-tiles' }, way('mail', 'Email it', email, true), way('share', canShare() ? 'Message it' : 'WhatsApp', run('pdf', (file) => messageIt(file, words, canShare())))),
+        el('div', { class: 'save-tiles save-files' }, kinds.map((kind) => way(NAMES[kind][0], NAMES[kind][1], save(kind))), phone() ? null : way('print', 'Print', run('pdf', (file) => printPdf(blobOf(file.data, file.name))))),
     doc.state === 'draft' ? tick('Mark it as sent', mark, (v) => { mark = v; }) : null, said]);
 }
 // The finished page, as large as the screen gives, or the Excel file as a table. The small page grows into it and goes back.

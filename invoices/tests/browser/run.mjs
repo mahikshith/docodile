@@ -55,7 +55,10 @@ async function make({ width = 390, height = 844, before = null, allow = [], sw =
     text: () => page.locator('#main').innerText(),
     tap: (name, root = page) => root.getByRole('button', { name, exact: typeof name === 'string' }).first().click(),
     file: async (act) => { const [d] = await Promise.all([page.waitForEvent('download', { timeout: 45000 }), act()]); const path = await d.path(); return { name: d.suggestedFilename(), bytes: await readFile(path) }; },
-    type: (k, value) => page.locator('[data-k^="' + k + '"]').first().fill(value),
+    // Opens the part a field sits in first, as a person would.
+    type: async (k, value) => { const field = page.locator('[data-k^="' + k + '"]').first(), shut = page.locator('details:not([open])').filter({ has: field }); if (await shut.count()) await shut.first().locator('summary').first().click(); await field.fill(value); },
+    // A row in Settings that opens in place.
+    setting: async (name) => { await t.go('settings'); const row = page.locator('.fold-row').filter({ has: page.locator('.fold-name', { hasText: name }) }); if (!await row.evaluate((n) => n.open)) await row.locator('summary').click(); },
     open: async (part) => { const d = page.locator('details[data-part="' + part + '"]'); if (!await d.evaluate((n) => n.open)) await d.locator('summary').click(); },
     // The words of a saved file: PDFs read back with the app's own reader, Word and Excel straight from their parts.
     words: async (bytes, kind) => {

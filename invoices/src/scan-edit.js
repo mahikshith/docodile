@@ -66,7 +66,7 @@ export function scanScreen(app) {
     } catch (error) { croc.stop(); log('error', 'A page could not be read: ' + error.message); if (live) { place.replaceChildren(start()); toast(error.message || 'That file couldn’t be read.', { bad: true }); } }
   }
   function start() {
-    const drop = el('section', { class: 'card drop' }, pose('hungry'), el('p', { class: 'hero-big' }, matchMedia('(pointer: coarse)').matches ? 'A photo, scan or PDF' : 'Drop a photo, scan or PDF'), el('p', { class: 'soft' }, 'Its words and tables become text you can change. Save it as PDF, Word or Excel.'), el('div', { class: 'row row-mid' }, button('Choose a file', () => chooser.click(), { kind: 'main', ic: 'upload' })), field('Language', pick(OCR_LANGUAGES, ocrLanguage(), setOcrLanguage), 'field-line'));
+    const drop = el('section', { class: 'card drop' }, pose('hungry'), el('p', { class: 'hero-big' }, matchMedia('(pointer: coarse)').matches ? 'A photo, scan or PDF' : 'Drop a photo, scan or PDF'), el('p', { class: 'soft' }, 'Becomes text you can change.'), el('div', { class: 'row row-mid' }, button('Choose a file', () => chooser.click(), { kind: 'main', ic: 'upload' })), field('Language', pick(OCR_LANGUAGES, ocrLanguage(), setOcrLanguage), 'field-line'));
     dropZone(drop, take); return drop;
   }
   const remember = () => { past.push(JSON.stringify(doc.blocks, (k, v) => v instanceof Uint8Array ? undefined : v).length < 2_000_000 ? structuredClone(doc.blocks) : null); if (past.length > 40) past.shift(); };

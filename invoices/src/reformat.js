@@ -59,7 +59,7 @@ export function formatScreen(app) {
   // What you wrote about a bill goes with it, in a column you can switch off.
   for (const [i, r] of chosen.entries()) { const words = wordsAt(app.lib.notes.values(), app.format.bills ? 'bill:' + r.id : billAt(r)); if (words) chosen[i] = { ...r, extra: { ...(r.extra || {}), [NOTE]: words } }; }
   const back = app.format?.bills ? 'bills' : chosen.length === 1 && app.reads.length === 1 ? 'read/0' : 'read';
-  if (!chosen.length) return { node: [app.top('Change the format', { back: 'read' }), empty('hungry', 'Nothing chosen yet', 'Read a bill first, then save it as something else.', button('Read a bill', () => app.go('read'), { kind: 'main' }))], title: 'Change the format' };
+  if (!chosen.length) return { node: [app.top('Change the format', { back: 'read' }), empty('hungry', 'Nothing chosen yet', 'Read a bill first.', button('Read a bill', () => app.go('read'), { kind: 'main' }))], title: 'Change the format' };
   const prefs = app.lib.meta.prefs || {}, keeps = chosen.every(hasPage), many = chosen.length > 1;
   // Your own fields: the ones asked for now, and any an older kept bill still carries.
   const own = [...new Set([...cleanOwn(prefs.ownFields).map((f) => f.name), ...chosen.flatMap((r) => Object.keys(r.extra || {}).filter((k) => r.extra[k]))])];
@@ -106,11 +106,11 @@ export function formatScreen(app) {
       preview.replaceChildren(...urls.map((u) => el('div', { class: 'paper-page' }, el('img', { src: u, alt: pref.look === 'mine' ? 'The bill in your design' : 'The page as it came' }))));
     } catch (error) { if (mine === run) preview.replaceChildren(note('The preview couldn’t be drawn: ' + error.message, true)); }
   }
-  const NAMES = { pdf: ['pdf', 'PDF', pref_ => pref_ === 'original' ? 'The same page, with text you can search' : 'Your design, ready to print'], word: ['word', 'Word', (p) => p === 'original' ? 'Its words and tables, to change' : 'Your design, every word to change'], excel: ['sheet', 'Excel', (p) => p === 'original' ? 'A list of them, sums stay live' : 'Laid out like an invoice, sums stay live'] };
+  const NAMES = { pdf: ['pdf', 'PDF'], word: ['word', 'Word'], excel: ['sheet', 'Excel'] };
   function draw() {
     choice.replaceChildren(...[
       keeps || pref.as === 'excel' ? el('div', {}, el('h2', { class: 'part-title' }, 'Look'), segments(pref.as === 'excel' ? [['original', 'As a list'], ['mine', 'Like an invoice']] : [['original', 'Keep the original'], ['mine', 'Use my design']], pref.look, (v) => save_({ look: v }), { label: 'Look' })) : null,
-      el('h2', { class: 'part-title' }, 'Save as'), el('div', { class: 'save-tiles', role: 'radiogroup', 'aria-label': 'Save as' }, Object.entries(NAMES).map(([id, [ic, name, words]]) => el('button', { type: 'button', role: 'radio', class: 'save-tile' + (pref.as === id ? ' save-on' : ''), 'aria-checked': String(pref.as === id), onclick: () => save_({ as: id, ...(!keeps ? { look: id === 'excel' ? 'original' : 'mine' } : {}) }) }, icon(ic), el('span', { class: 'menu-words' }, el('strong', {}, name), el('small', {}, words(pref.look))), pref.as === id ? icon('check', 'save-go') : null))),
+      el('h2', { class: 'part-title' }, 'Save as'), el('div', { class: 'save-tiles save-files', role: 'radiogroup', 'aria-label': 'Save as' }, Object.entries(NAMES).map(([id, [ic, name]]) => el('button', { type: 'button', role: 'radio', class: 'save-tile' + (pref.as === id ? ' save-on' : ''), 'aria-checked': String(pref.as === id), onclick: () => save_({ as: id, ...(!keeps ? { look: id === 'excel' ? 'original' : 'mine' } : {}) }) }, icon(ic), el('span', { class: 'menu-words' }, el('strong', {}, name)), pref.as === id ? icon('check', 'save-go') : null))),
       pref.look === 'mine' ? field('Design', pick(designs, designs.some(([id]) => id === pref.design) ? pref.design : 'mine', (v) => save_({ design: v }))) : null,
       pref.as === 'excel' && pref.look === 'original' ? el('div', {}, field('Put them in', pick(LAYOUTS, pref.layout, (v) => save_({ layout: v }))), el('div', { class: 'row' }, button('Choose columns', columns, { ic: 'sheet' }), button('Add to my Excel file', () => book.click(), { ic: 'plus', kind: 'quiet' }))) : null,
     ].filter(Boolean));

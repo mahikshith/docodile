@@ -1,7 +1,7 @@
 // The colours, set before the page draws so there is no flash of another palette.
 (() => {
-  const KEY = 'docodile-invoices-look', PALETTES = ['emerald', 'aubergine', 'lagoon'], MODES = ['night', 'day', 'auto'];
-  const BAR = { emerald: ['#051C15', '#A3C8B6'], aubergine: ['#190B22', '#BDA7D5'], lagoon: ['#031A25', '#96C6D2'] };
+  const KEY = 'docodile-invoices-look', PALETTES = ['emerald', 'aubergine', 'lagoon', 'black'], MODES = ['night', 'day', 'auto'];
+  const BAR = { emerald: ['#051C15', '#A3C8B6'], aubergine: ['#190B22', '#BDA7D5'], lagoon: ['#031A25', '#96C6D2'], black: ['#0A0A0C', '#B4B5BC'] };
   const light = window.matchMedia('(prefers-color-scheme: light)');
   let look = { palette: 'emerald', mode: 'night' };
   try { const got = JSON.parse(localStorage.getItem(KEY) || '{}'); if (PALETTES.includes(got.palette)) look.palette = got.palette; if (MODES.includes(got.mode)) look.mode = got.mode; } catch { /* storage off or broken: the default look */ }

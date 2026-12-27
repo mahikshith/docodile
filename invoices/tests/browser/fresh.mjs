@@ -13,7 +13,7 @@ export const fresh = [
   } },
   { name: 'Who really pays on time: on Home and on the customer', run: async (t) => {
     const paid = (n) => ({ to: 'Slow & Co', days: -120 + n * 10, terms: 'net30', lines: [['Work', 1, 100]], payments: [{ id: 'p' + n, date: day(-120 + n * 10 + 42), amount: 100 }] });
-    await t.seed([paid(0), paid(1), paid(2), { to: 'Slow & Co', days: -5, terms: 'net30' }]); await t.go('customer/Slow%20%26%20Co'); has(await t.text(), '12 days late'); await t.go('home'); has(await t.page.locator('.owed').innerText(), 'should pay about', '12 days late');
+    await t.seed([paid(0), paid(1), paid(2), { to: 'Slow & Co', days: -5, terms: 'net30' }]); await t.go('customer/Slow%20%26%20Co'); has(await t.text(), '12 days late'); await t.go('home'); has(await t.page.locator('.owed').innerText(), 'should pay about');
   } },
   { name: 'My notes: on an invoice with a photo and a file, on Home on the day, never in what is sent', limit: 90, run: async (t) => {
     const { page } = t, [id] = await t.seed([{ to: 'Pine & Sons', number: 'INV-7', from: { name: 'Oak' } }]); await t.go('edit/' + id); await t.open('notes'); await t.tap('Add a note'); await page.locator('dialog textarea').fill('Secret handshake\nCall about the deposit');
@@ -51,5 +51,15 @@ export const fresh = [
     const { page } = t, back = () => page.locator('.top a[aria-label=Back]').click(), at = (hash) => page.waitForFunction((h) => location.hash === h, hash); await t.seed([{ to: 'Pine' }]); await t.go('home'); await page.locator('.line-row').first().click(); await page.waitForFunction(() => document.body.dataset.screen === 'edit'); await back(); await at('#home');
     await t.go('customer/Pine'); await page.locator('.line-row').first().click(); await page.waitForFunction(() => document.body.dataset.screen === 'edit'); await back(); await at('#customer/Pine'); await back(); await at('#customers');
     await t.go('invoices/unpaid'); await page.locator('.line-row').first().click(); await page.waitForFunction(() => document.body.dataset.screen === 'edit'); await back(); await at('#invoices/unpaid');
+  } },
+  { name: 'Few words: every screen stays under its count', run: async (t) => {
+    // Words of ours and theirs in sight before any scrolling, with three invoices in the library. A new line of help has to earn its place.
+    const ids = await t.seed([{ to: 'Late Ltd', days: -40 }, { to: 'Waiting Ltd', days: -2 }, { to: 'Draft Ltd', state: 'draft' }]), most = { home: 50, invoices: 40, bills: 25, customers: 30, reports: 45, settings: 50, read: 30, scan: 25, work: 30, notes: 25, 'new/invoice': 45, ['edit/' + ids[0]]: 50 }, said = [];
+    for (const [route, limit] of Object.entries(most)) {
+      await t.go(route); await t.page.waitForTimeout(250);
+      const n = await t.page.evaluate(() => { let n = 0; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let x; x = w.nextNode();) { const e = x.parentElement; if (e.closest('.skip, option, datalist, svg, script, .paper') || !e.checkVisibility({ visibilityProperty: true })) continue; const r = document.createRange(); r.selectNode(x); const b = r.getBoundingClientRect(); if (b.width > 1 && b.top < innerHeight) n += x.textContent.split(/\s+/).filter((y) => /\p{L}/u.test(y)).length; } return n; });
+      said.push(route.split('/')[0] + ' ' + n); assert.ok(n <= limit, route + ' shows ' + n + ' words, more than ' + limit);
+    }
+    return said.join(', ');
   } },
 ];

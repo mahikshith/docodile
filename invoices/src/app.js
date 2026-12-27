@@ -63,8 +63,10 @@ async function show({ keep = false } = {}) {
     if (mine !== run) return;
     const got = await screen(app, arg);
     if (mine !== run || !got) return;
-    const y = window.scrollY, from = at, swap = () => {
+    // Drawn again in place, what was open stays open.
+    const y = window.scrollY, from = at, rows = () => [...main.querySelectorAll('.fold-row')], opened = keep && from === hash ? rows().filter((d) => d.open).map((d) => d.querySelector('.fold-name').textContent) : [], swap = () => {
       main.className = 'main main-' + name; main.replaceChildren(...[got.node].flat().filter(Boolean));
+      for (const d of rows()) if (opened.includes(d.querySelector('.fold-name').textContent)) d.open = true;
       placeDock(); drawNav(TAB_OF[name] || name);
       document.body.dataset.screen = name;
       if (keep && from === hash) window.scrollTo(0, y); else { window.scrollTo(0, 0); if (from) main.focus({ preventScroll: true }); }

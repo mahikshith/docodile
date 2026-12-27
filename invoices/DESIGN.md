@@ -6,15 +6,27 @@ Rules for every screen. The tokens are at the top of `src/app.css`.
 
 - **One thing to press.** The accent (`--primary`, gold in Emerald) is only for the main action, and for the ring while something is read. What is picked uses ink or `--second`.
 - **Tone, not outlines.** Canvas, surface, raised: each a step lighter. No borders round cards, no card inside a card. Fields are wells a step darker, with their name inside.
-- **Never white or cream.** The only white is the paper of the invoice itself.
+- **Never white or cream.** The only white is the paper of the invoice itself, and the main button in Black by night.
 - **Corners** get tighter inwards: sheet 32, card 24, inside a card 16, field 14. Buttons are pills.
 - **Letters.** Inter, four sizes (.8125, .9375, 1, 1.0625 rem) and one title (1.75). Bricolage Grotesque only for titles and money. Digits are tabular.
 - **Status** is an icon and a word, never colour alone.
 - **Words** are short and plain. A caveat stands only at the thing it is about.
 
+## Fewer words
+
+A screen is for doing, not for reading. `tests/browser/fresh.mjs` counts the words in sight on each one and fails when they grow back.
+
+- A button says what it does, so no second line explains it. A second line is only for a fact ("10 days late") or a word people may not know ("Proforma").
+- Say a thing once. A row says “10 days late”, not that and “Overdue” too. A total that is in the bar is not in the form as well.
+- Buttons are one to three words. Empty screens: a title and at most one short line.
+- Show what most people need; the rest is one press away behind a tile or a row that says how it stands now.
+- What went right waits behind one line (“2 checks passed”). What went wrong is said at once.
+- Explanations belong in `docs/user-guide.md`.
+
 ## Placement
 
 - Phone: five tabs in a glass bar, the main button just above it, within the thumb. Settings is the small gear on Home.
+- Making an invoice fits one phone screen: who, what, total, send. Everything else is a tile under it. A step-by-step version was tried: fewer words a screen, but two more taps on every invoice.
 - In an invoice the tab bar gives way to the total beside "Save or send".
 - Wide screen: tabs in a rail on the left, the main button in the title bar, menus open beside their button.
 - Everything pressed is at least 40 px high, 44 and up for most.

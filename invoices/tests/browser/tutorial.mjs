@@ -20,31 +20,31 @@ const again = async (t) => { await t.page.reload(); await t.page.locator('.nav-t
 export const tutorial = [
   { name: 'Tutorial: the first time, to a first invoice', with: { tour: true }, run: async (t) => {
     const { page } = t; await box(page).waitFor();
-    assert.equal(await name(page), 'Welcome to Docodile Invoices');
-    for (let i = 0; i < 7; i++) await next(page);
+    assert.equal(await name(page), 'Welcome');
+    for (let i = 0; i < 4; i++) await next(page);
     assert.equal(await page.locator('.tour-next').innerText(), 'Make my first invoice'); await next(page);
     await page.waitForFunction(() => document.body.dataset.screen === 'new'); await box(page).waitFor(); assert.equal(await name(page), 'Who is it for?');
     const steps = await walk(page); await t.type('to.name', 'Harbour & Pine');
     await t.go('home'); await again(t); assert.equal(await box(page).count(), 0, 'it came back by itself'); await t.go('new/quote'); assert.equal(await box(page).count(), 0);
-    return '8 steps on Home, ' + steps.length + ' in the maker';
+    return '5 steps on Home, ' + steps.length + ' in the maker';
   } },
   { name: 'Tutorial: skipped, and then wanted after all', with: { tour: true }, run: async (t) => {
     const { page } = t; await box(page).waitFor(); await t.tap('Skip'); assert.equal(await box(page).count(), 0);
     await t.go('new/invoice'); assert.equal(await box(page).count(), 0, 'Skip was not taken as skip'); await again(t); await t.go('home'); assert.equal(await box(page).count(), 0);
-    await t.tap('Show me around this screen'); assert.equal(await name(page), 'Welcome to Docodile Invoices'); await page.keyboard.press('Escape'); assert.equal(await box(page).count(), 0);
-    await t.go('settings'); await t.tap('Start the tutorial'); await box(page).waitFor(); assert.equal(await name(page), 'Welcome to Docodile Invoices');
+    await t.tap('Show me around this screen'); assert.equal(await name(page), 'Welcome'); await page.keyboard.press('Escape'); assert.equal(await box(page).count(), 0);
+    await t.go('settings'); await t.tap('Start the tutorial'); await box(page).waitFor(); assert.equal(await name(page), 'Welcome');
     return 'from Home and from Settings';
   } },
   { name: 'Tutorial: a tap on the lit button does its job, the Back key closes it', with: { tour: true }, run: async (t) => {
-    const { page } = t; await box(page).waitFor(); await page.mouse.click(5, 5); assert.equal(await name(page), 'Welcome to Docodile Invoices', 'a stray tap started it');
+    const { page } = t; await box(page).waitFor(); await page.mouse.click(5, 5); assert.equal(await name(page), 'Welcome', 'a stray tap started it');
     await next(page); await page.waitForTimeout(380); const b = await page.locator('.doors a[href="#new/invoice"]').boundingBox(); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
     await page.waitForFunction(() => document.body.dataset.screen === 'new'); await box(page).waitFor(); assert.equal(await name(page), 'Who is it for?');
     await page.goBack(); await page.waitForFunction(() => document.body.dataset.screen === 'home'); assert.equal(await box(page).count(), 0);
     return 'opened a new invoice';
   } },
   { name: 'Tutorial: by keyboard alone', with: { tour: true, width: 1280, height: 860 }, run: async (t) => {
-    const { page } = t; await box(page).waitFor(); await page.keyboard.press('Enter'); assert.equal(await name(page), 'Start here');
-    await page.keyboard.press('ArrowRight'); assert.equal(await name(page), 'Or in one line'); await page.keyboard.press('ArrowLeft'); assert.equal(await name(page), 'Start here');
+    const { page } = t; await box(page).waitFor(); await page.keyboard.press('Enter'); assert.equal(await name(page), 'Make an invoice');
+    await page.keyboard.press('ArrowRight'); assert.equal(await name(page), 'Got a bill?'); await page.keyboard.press('ArrowLeft'); assert.equal(await name(page), 'Make an invoice');
     for (let i = 0; i < 6; i++) { await page.keyboard.press('Tab'); assert.ok(await page.evaluate(() => document.activeElement === document.body || !!document.activeElement.closest('.tour')), 'Tab went behind the tutorial'); }
     await page.keyboard.press('Escape'); assert.equal(await box(page).count(), 0); return 'Enter, arrows, Tab, Escape';
   } },

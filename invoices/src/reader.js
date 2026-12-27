@@ -30,7 +30,7 @@ export const ownOf = (app) => cleanOwn(app.lib.meta.prefs?.ownFields);
 // A field of your own, asked for once and then looked for on every bill, the ones already open too.
 export function addOwn(app, after) {
   const f = { name: '', words: '' }, said = el('div', {});
-  sheet('A field of your own', [el('p', { class: 'sheet-words' }, 'Something else you want off your bills. It is looked for on every bill and gets its own column in Excel.'), field('What to call it', text('', (v) => { f.name = v; }, { placeholder: 'Project', maxlength: 40 })), field('Other words the paper may use for it', text('', (v) => { f.words = v; }, { placeholder: 'Job, Site, Project no.', maxlength: 200 }), '', 'With a comma between them. Leave it empty if it is the same word.'), said],
+  sheet('A field of your own', [el('p', { class: 'sheet-words' }, 'Looked for on every bill, with its own column in Excel.'), field('What to call it', text('', (v) => { f.name = v; }, { placeholder: 'Project', maxlength: 40 })), field('Other words the paper may use for it', text('', (v) => { f.words = v; }, { placeholder: 'Job, Site, Project no.', maxlength: 200 }), '', 'With commas. Can stay empty.'), said],
     { foot: (close) => [button('Cancel', close), button('Look for it', async () => {
       const have = ownOf(app), name = f.name.trim();
       const why = !name ? 'Give it a name.' : nameTaken(name) ? 'That one is read already. Pick another name.' : have.some((x) => x.name.toLowerCase() === name.toLowerCase()) ? 'You have a field with that name.' : have.length >= MAX_OWN ? 'Up to ' + MAX_OWN + ' fields. Take one away first.' : '';
@@ -109,7 +109,7 @@ function listScreen(app) {
     copies = {}; Object.entries(findCopies(reads) || {}).forEach(([k, v]) => { if (v?.length) copies[k] = v; });
     const doubt = reads.filter(isDoubtful).length, bills = reads.length - doubt, usable = (r) => r.status !== 'empty' && !isDoubtful(r), ok = reads.filter((r) => r.status === 'ok' && !isDoubtful(r)).length, good = reads.filter(usable);
     drop.classList.toggle('drop-small', !!reads.length); drop.querySelector('.hero-big').textContent = reads.length ? 'More bills' : touch ? 'Feed it a bill' : 'Drop bills here';
-    results.replaceChildren(...(reads.length ? [section(!good.length && !doubt ? 'Nothing could be read' : bills + (bills === 1 ? ' bill read' : ' bills read'), el('p', { class: 'soft' }, [!bills ? '' : !good.length ? 'Each line says why. A sharper photo often helps.' : ok === bills ? 'The sums agree on all of them.' : (ok || 'None') + ' with sums that agree. Open the others and check them.', doubt ? doubt + (doubt === 1 ? ' picture or page doesn’t look like a bill, so it is' : ' pictures or pages don’t look like bills, so they are') + ' not saved with the others.' : ''].filter(Boolean).join(' ')), list(reads.map(row))),
+    results.replaceChildren(...(reads.length ? [section(!good.length && !doubt ? 'Nothing could be read' : bills + (bills === 1 ? ' bill read' : ' bills read'), el('p', { class: 'soft' }, [!bills ? '' : !good.length ? 'A sharper photo often helps.' : ok === bills ? 'All sums agree.' : bills - ok + ' to check.', doubt ? doubt + (doubt === 1 ? ' doesn’t look like a bill' : ' don’t look like bills') + ', so not saved.' : ''].filter(Boolean).join(' ')), list(reads.map(row))),
       el('div', { class: 'dock' }, button('', () => { app.reads = []; app.refresh(); }, { kind: 'quiet', ic: 'bin', aria: 'Clear the list', tip: 'Clear the list' }), good.length ? button('Keep in Bills', async () => { let n = 0; for (const r of good) if (await keepBill(app, r)) n++; toast(n ? n + (n === 1 ? ' bill' : ' bills') + ' kept.' + (n < good.length ? ' The rest were there already.' : '') : 'They were kept already.'); }, { ic: 'save' }) : null, good.length ? button('Save as…', () => { app.format = { which: reads.map((_, i) => i).filter((i) => usable(reads[i])) }; app.go('format'); }, { kind: 'main', ic: 'sheet' }) : null)] : []));
   }
   const language = () => (OCR_LANGUAGES.find(([c]) => c === ocrLanguage()) || ['', 'English'])[1];
@@ -117,20 +117,20 @@ function listScreen(app) {
     loadMemory(storage()).suppliers.length ? button('Forget what I taught it', () => { forgetAll(storage()); toast('Forgotten.'); }, { kind: 'quiet', ic: 'undo' }) : null], { foot: (close) => button('Done', close, { kind: 'main' }) });
   function reread() { const memory = loadMemory(storage()); app.reads.forEach((r, i) => { if (r.source?.length) { const { taught, ...rest } = r; app.reads[i] = { ...rest, ...readPages(r.source, memory, settings.order, ownOf(app)) }; } }); draw(); }
   const more = button(language(), options, { ic: 'gear', kind: 'quiet', tip: 'Language, dates and pages' });
-  const touch = matchMedia('(pointer: coarse)').matches, drop = el('section', { class: 'card drop' }, pose('hungry'), el('p', { class: 'hero-big' }, touch ? 'Feed it a bill' : 'Drop bills here'), el('p', { class: 'soft' }, 'Photos, scans, PDFs and e-invoices. Many at once is fine.'), el('div', { class: 'row row-mid' }, button('Choose files', () => chooser.click(), { kind: touch ? 'plain' : 'main', ic: 'upload' }), touch ? button('Take a photo', () => camera.click(), { kind: 'main', ic: 'camera' }) : null), more, chooser, camera);
+  const touch = matchMedia('(pointer: coarse)').matches, drop = el('section', { class: 'card drop' }, pose('hungry'), el('p', { class: 'hero-big' }, touch ? 'Feed it a bill' : 'Drop bills here'), el('p', { class: 'soft' }, 'Photos or PDFs, one or many.'), el('div', { class: 'row row-mid' }, button('Choose files', () => chooser.click(), { kind: touch ? 'plain' : 'main', ic: 'upload' }), touch ? button('Take a photo', () => camera.click(), { kind: 'main', ic: 'camera' }) : null), more, chooser, camera);
   if (busy && croc) { work.append(croc.node); drop.hidden = true; }
   dropZone(drop, add);
   const paste = (event) => { const files = [...(event.clipboardData?.files || [])]; if (files.length) { event.preventDefault(); add(files); } };
   addEventListener('paste', paste);
   draw();
-  return { node: [app.top('Read a bill', { back: 'home' }), work, refused, drop, results, note('Read on this device by rules, not by an AI, and nothing is uploaded.')], title: 'Read a bill', ready: () => { if (app.handed.length) { const files = app.handed; app.handed = []; add(files); } }, leave: () => { live = false; removeEventListener('paste', paste); } };
+  return { node: [app.top('Read a bill', { back: 'home' }), work, refused, drop, results, note('Nothing is uploaded.')], title: 'Read a bill', ready: () => { if (app.handed.length) { const files = app.handed; app.handed = []; add(files); } }, leave: () => { live = false; removeEventListener('paste', paste); } };
 }
 
 // Not a bill, as far as can be seen. The person decides; until then it goes nowhere.
 function doubtScreen(app, at) {
   const r = app.reads[at], blank = r.look.is === 'blank', url = r.pictures?.[0] ? URL.createObjectURL(r.pictures[0]) : '', drop = () => { app.reads.splice(at, 1); app.go('read'); };
   const node = [app.top('Is this a bill?', { back: 'read' }), el('section', { class: 'card doubt' }, url ? el('img', { class: 'doubt-pic', src: url, alt: 'What you chose: ' + r.file }) : null,
-    el('div', { class: 'doubt-words' }, el('h2', {}, blank ? 'Nothing to read here' : 'This doesn’t look like a bill'), el('p', {}, lookWords(r.look)), el('p', { class: 'soft' }, blank ? 'If it is a bill, take it again: flat, close, in good light, the whole page in view.' : 'It is not saved or counted unless you say it is a bill. If it isn’t in English, pick its language first.'),
+    el('div', { class: 'doubt-words' }, el('h2', {}, blank ? 'Nothing to read here' : 'This doesn’t look like a bill'), el('p', {}, lookWords(r.look)), el('p', { class: 'soft' }, blank ? 'Take it again: flat, close, in good light.' : 'Not in English? Pick its language first.'),
       el('div', { class: 'row' }, button('Choose another', drop, { kind: 'main', ic: 'camera' }), button('It is a bill', () => { r.sure = true; app.refresh(); }, { ic: 'check' }), blank ? null : button('Just get its text', () => { app.scanFiles = [r.original]; app.go('scan'); }, { ic: 'text', kind: 'quiet' }))))];
   return { node, title: 'Is this a bill?', leave: () => { if (url) URL.revokeObjectURL(url); } };
 }
@@ -170,10 +170,15 @@ function reviewScreen(app, at) {
 
   const why = el('ul', { class: 'why' }), chipBox = el('span', {}), fields = el('div', {}), mine = el('div', {}), also = el('div', {}), lines = el('div', {});
   const li = (ok, words) => el('li', { class: ok ? 'why-ok' : 'why-bad' }, icon(ok ? 'check' : 'alert'), el('span', {}, words));
+  let whyOpen = false;
   function drawWhy() {
     const r = now(), copies = (findCopies(reads) || {})[at] || [];
     chipBox.replaceChildren(stateChip(r));
-    why.replaceChildren(...(r.problem ? [li(false, 'This file ' + r.problem + '.')] : [...copies.map((j) => li(false, 'Looks like a copy of ' + (reads[j].file || 'bill ' + (j + 1)) + '.')), ...Object.keys(r.taught || {}).map((k) => li(true, (FIELD_NAMES[k] || k.replace(/^x:/, '')) + ' is from what you taught it')), ...r.checks.map((c) => li(c.ok, c.text)), ...Object.entries(r.flags).map(([k, v]) => li(v === 'worked out', v === 'worked out' ? FIELD_NAMES[k] + ' is not printed on it: worked out from the other numbers' : v === 'guess' ? FIELD_NAMES[k] + ' is a best guess' : v === 'missing' ? FIELD_NAMES[k] + ' was not found' : FIELD_NAMES[k] + ': ' + v))]));
+    if (r.problem) { why.replaceChildren(li(false, 'This file ' + r.problem + '.')); return; }
+    const bad = [...copies.map((j) => 'Looks like a copy of ' + (reads[j].file || 'bill ' + (j + 1)) + '.'), ...r.checks.filter((c) => !c.ok).map((c) => c.text), ...Object.entries(r.flags).filter(([, v]) => v !== 'worked out').map(([k, v]) => v === 'guess' ? FIELD_NAMES[k] + ' is a best guess' : v === 'missing' ? FIELD_NAMES[k] + ' was not found' : FIELD_NAMES[k] + ': ' + v)];
+    const good = [...Object.keys(r.taught || {}).map((k) => (FIELD_NAMES[k] || k.replace(/^x:/, '')) + ' is from what you taught it'), ...r.checks.filter((c) => c.ok).map((c) => c.text), ...Object.entries(r.flags).filter(([, v]) => v === 'worked out').map(([k]) => FIELD_NAMES[k] + ' is not printed on it: worked out from the other numbers')];
+    // What is wrong is said at once; what was found right waits behind one line.
+    why.replaceChildren(...bad.map((w) => li(false, w)), ...(good.length ? [el('li', {}, el('details', { class: 'why-more', open: whyOpen, ontoggle: (e) => { whyOpen = e.target.open; } }, el('summary', {}, icon('check'), good.length + (good.length === 1 ? ' check passed' : ' checks passed'), icon('down', 'fold-arrow')), el('ul', { class: 'why' }, good.map((w) => li(true, w)))))] : []));
   }
   const toNumber = (v) => { const n = Number(String(v).replace(/\s/g, '').replace(',', '.')); return String(v).trim() === '' || !Number.isFinite(n) ? null : n; };
   const edited = () => { reads[at] = audit(now()); drawWhy(); };
@@ -184,13 +189,13 @@ function reviewScreen(app, at) {
   }
   function drawFields() {
     const r = now();
-    fields.replaceChildren(el('div', { class: 'grid2' }, FIELDS.map(([key, label, kind]) => {
+    fields.replaceChildren(el('div', { class: 'grid2 grid-tight' }, FIELDS.map(([key, label, kind]) => {
       const input = text(r.fields[key] ?? '', (v) => { const x = now(); x.fields[key] = kind === 'num' ? toNumber(v) : key === 'currency' ? v.trim().toUpperCase().slice(0, 3) : v; if (x.where) delete x.where[key]; if (x.taught) delete x.taught[key]; input.classList.remove('input-flag'); spot.hidden = true; edited(); }, { type: kind === 'date' ? 'date' : 'text', k: 'f.' + key, ...(kind === 'num' ? { inputmode: 'decimal' } : {}) });
       if (r.flags[key]) input.classList.add('input-flag');
       input.addEventListener('focus', () => showAt(now().where?.[key]));
       if (['seller', 'buyer', 'currency', 'date'].includes(key)) input.addEventListener('change', teach);
       const can = img && r.source?.length && spotKey(key);
-      return field(label, can ? el('span', { class: 'pair' }, input, button('', () => point(key), { ic: 'point', kind: 'quiet', aria: 'Point at ' + label.toLowerCase() + ' on the page', tip: 'Point at it on the page' })) : input, /address/i.test(key) ? 'field-wide' : '');
+      return field(label, can ? el('span', { class: 'pair' }, input, button('', () => point(key), { ic: 'point', kind: 'quiet', aria: 'Point at ' + label.toLowerCase() + ' on the page', tip: 'Point at it on the page' })) : input, /address|seller|buyer/i.test(key) ? 'field-wide' : '');
     })));
     drawOwn(); drawOthers(); drawLines(); drawWhy();
   }
@@ -202,11 +207,11 @@ function reviewScreen(app, at) {
   // Your own fields, under the ones every bill has.
   function drawOwn() {
     const list = ownOf(app);
-    mine.replaceChildren(el('h3', { class: 'minor' }, 'Your own fields'), ...(list.length ? list.map(({ name }) => {
+    mine.replaceChildren(...(list.length ? [el('h3', { class: 'minor' }, 'Your own fields')] : []), ...(list.length ? list.map(({ name }) => {
       const key = ownKey(name), input = text(now().extra?.[name] || '', (v) => { const x = now(); x.extra = { ...(x.extra || {}), [name]: v.slice(0, 200) }; if (x.where) delete x.where[key]; if (x.taught) delete x.taught[key]; spot.hidden = true; }, { k: 'own.' + name, maxlength: 200, placeholder: 'Not found on this one' });
       input.addEventListener('focus', () => showAt(now().where?.[key]));
       return el('div', { class: 'ownrow' }, field(name, input), img && now().source?.length ? button('', () => point(key), { ic: 'point', kind: 'quiet', aria: 'Point at ' + name + ' on the page', tip: 'Point at it on the page' }) : null, button('', () => dropOwn(app, name, drawOwn), { ic: 'close', kind: 'quiet', aria: 'Stop looking for ' + name }));
-    }) : [el('p', { class: 'soft' }, 'A project, a job number, a service period: anything else you want in your Excel file.')]), el('div', { class: 'row' }, list.length < MAX_OWN ? button('Add a field', () => addOwn(app, () => { drawOwn(); drawWhy(); }), { ic: 'plus', kind: 'quiet' }) : null));
+    }) : []), el('div', { class: 'row' }, list.length < MAX_OWN ? button('Add your own field', () => addOwn(app, () => { drawOwn(); drawWhy(); }), { ic: 'plus', kind: 'quiet' }) : null));
   }
   function drawLines() {
     const r = now(), cell = (line, key, num, i) => { const node = text(line[key] ?? '', (v) => { line[key] = num ? toNumber(v) : v; if (now().where?.lines) now().where.lines[i] = null; spot.hidden = true; edited(); }, { 'aria-label': key, class: 'input' + (num ? ' input-num' : ''), k: 'r.' + i + key, ...(num ? { inputmode: 'decimal' } : {}) }); node.addEventListener('focus', () => showAt(now().where?.lines?.[i])); return node; };
@@ -214,11 +219,10 @@ function reviewScreen(app, at) {
       button('Add a line', () => { now().lines.push({ description: '', code: '', quantity: 1, unit: '', rate: null, discount: '', tax: null, amount: null, page: 1 }); now().where?.lines?.push(null); drawFields(); lines.querySelector('.readline:last-child input')?.focus(); }, { ic: 'plus', kind: 'quiet' })));
   }
   drawFields(); if (img) turn(0);
-  const more = button('', () => menu(r0.file || 'This bill', [['invoice', 'Make my own copy of it', () => copyToMaker(app, now()), { note: 'Opens it in the maker to change' }], ['save', 'Keep in Bills', async () => toast(await keepBill(app, now()) ? 'Kept under Bills.' : 'It was kept already.')], ['text', 'Edit its text instead', () => { app.scanFiles = [r0.original]; app.go('scan'); }], ['bin', 'Take it off the list', () => { reads.splice(at, 1); app.go('read'); }, { danger: true }]]), { ic: 'more', kind: 'quiet', aria: 'More' });
+  const more = button('', () => menu(r0.file || 'This bill', [['invoice', 'Make my own copy of it', () => copyToMaker(app, now()), {}], ['save', 'Keep in Bills', async () => toast(await keepBill(app, now()) ? 'Kept under Bills.' : 'It was kept already.')], ['text', 'Edit its text instead', () => { app.scanFiles = [r0.original]; app.go('scan'); }], ['bin', 'Take it off the list', () => { reads.splice(at, 1); app.go('read'); }, { danger: true }]]), { ic: 'more', kind: 'quiet', aria: 'More' });
   const steps = reads.length > 1 ? el('div', { class: 'row steps' }, el('a', { class: 'btn btn-quiet' + (at ? '' : ' gone'), href: '#read/' + (at - 1) }, icon('back'), el('span', {}, 'Back')), el('span', { class: 'soft' }, (at + 1) + ' of ' + reads.length), el('a', { class: 'btn btn-quiet' + (at < reads.length - 1 ? '' : ' gone'), href: '#read/' + (at + 1) }, el('span', {}, 'Next'), icon('next'))) : null;
-  const via = { scan: 'Read from a scan', photo: 'Read from a photo', einvoice: 'Read from the e-invoice data in the file', text: 'Read from the PDF’s own text' }[r0.via] || '';
   const node = [app.top(r0.fields.seller || 'Check this bill', { back: 'read', actions: [more] }), el('div', { class: 'row bill-state' }, chipBox), steps, el('div', { class: 'two two-proof' }, el('div', { class: 'proof' }, img ? el('div', { class: 'proof-box' }, box) : el('div', { class: 'card' }, empty('rest', r0.via === 'einvoice' ? 'An e-invoice' : 'No picture', r0.via === 'einvoice' ? 'It is data, so there is nothing to look at.' : 'This file has no page to show.')), el('div', { class: 'row row-mid' }, urls.length > 1 ? button('', () => turn(page - 1), { ic: 'back', kind: 'quiet', aria: 'Page before' }) : null, caption, urls.length > 1 ? button('', () => turn(page + 1), { ic: 'next', kind: 'quiet', aria: 'Next page' }) : null)),
-    el('div', { class: 'form' }, el('section', { class: 'card' }, via ? el('p', { class: 'soft' }, via + '.') : null, why, fields, mine, also), el('section', { class: 'card' }, lines), notesPart(app, () => [billAt(now())], () => ({ at: billAt(now()), about: aboutBill(now()) })))),
+    el('div', { class: 'form' }, el('section', { class: 'card' }, why, fields, mine, also), el('section', { class: 'card' }, lines), notesPart(app, () => [billAt(now())], () => ({ at: billAt(now()), about: aboutBill(now()) })))),
   el('div', { class: 'dock' }, button('Make my own copy', () => copyToMaker(app, now()), { ic: 'pencil' }), button('Save as…', () => { app.format = { which: [at] }; app.go('format'); }, { kind: 'main', ic: 'save' }))];
   return { node, title: 'Check a bill', leave: () => urls.forEach((u) => URL.revokeObjectURL(u)) };
 }

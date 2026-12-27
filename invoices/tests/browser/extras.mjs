@@ -43,14 +43,14 @@ export const extras = [
     const { page } = t, [id] = await t.seed([{ to: 'Ash Ltd', days: -60, number: 'INV-3' }]); await links(t); await t.lib(() => window.docodileInvoices.lib.put('clients', { name: 'Ash Ltd', address: '', email: 'ash@x.example', phone: '', taxId: '', note: '' }));
     await t.go('customer/Ash%20Ltd'); await t.tap('Email it'); const d = page.locator('dialog[aria-label="Email it"]'); await d.waitFor(); assert.equal(await d.locator('[data-k="mail.to"]').inputValue(), 'ash@x.example');
     const f = await t.file(() => d.getByRole('button', { name: 'Open my email' }).click()); assert.match(f.name, /^Statement Ash Ltd .*\.pdf$/); await d.waitFor({ state: 'detached' }); has(new URL((await t.lib(() => window.went))[0]).searchParams.get('body'), 'The balance due is $100.00');
-    await t.go('edit/' + id); await t.tap('Ask for it'); await t.tap('Email', page.locator('dialog[open]')); await page.waitForFunction(() => window.went.length === 2); const u = new URL((await t.lib(() => window.went))[1]); assert.equal(u.host, 'mail.google.com'); assert.equal(u.searchParams.get('to'), 'ash@x.example'); has(u.searchParams.get('body'), 'INV-3');
+    await t.go('edit/' + id); await t.tap('Remind'); await t.tap('Email', page.locator('dialog[open]')); await page.waitForFunction(() => window.went.length === 2); const u = new URL((await t.lib(() => window.went))[1]); assert.equal(u.host, 'mail.google.com'); assert.equal(u.searchParams.get('to'), 'ash@x.example'); has(u.searchParams.get('body'), 'INV-3');
   } },
   { name: 'Message an invoice: the share sheet gets the PDF and the words, WhatsApp gets the words without one', run: async (t) => {
     const { page } = t, [a, b] = await t.seed([{ to: 'Elm', state: 'draft', number: 'INV-8' }, { to: 'Fir', state: 'draft', number: 'INV-9' }]); await links(t);
     await t.lib(() => { navigator.canShare = () => true; navigator.share = async (o) => { if (window.no) throw new DOMException('no', 'AbortError'); window.shared = { name: o.files[0].name, type: o.files[0].type, text: o.text }; }; window.no = true; });
     await t.go('edit/' + a); await t.tap('Save or send'); await t.tap(/^Message it/); await page.waitForTimeout(1500); assert.equal(await page.locator('.note-bad').count(), 0); assert.equal(await t.lib((x) => window.docodileInvoices.lib.docs.get(x).state, a), 'draft');
     await t.lib(() => { window.no = false; }); await t.tap(/^Message it/); await page.waitForFunction(() => window.shared); const s = await t.lib(() => window.shared); assert.deepEqual([s.name, s.type], ['Invoice INV-8.pdf', 'application/pdf']); has(s.text, 'Hello Elm', 'INV-8');
-    await t.lib(() => { navigator.canShare = () => false; }); await page.locator('dialog[open]').waitFor({ state: 'detached' }); await t.go('edit/' + b); await t.tap('Save or send'); const f = await t.file(() => t.tap(/^Message it/)); assert.equal(f.name, 'Invoice INV-9.pdf'); await page.waitForFunction(() => window.went.length === 1);
+    await t.lib(() => { navigator.canShare = () => false; }); await page.locator('dialog[open]').waitFor({ state: 'detached' }); await t.go('edit/' + b); await t.tap('Save or send'); const f = await t.file(() => t.tap(/^WhatsApp/)); assert.equal(f.name, 'Invoice INV-9.pdf'); await page.waitForFunction(() => window.went.length === 1);
     const u = new URL((await t.lib(() => window.went))[0]); assert.equal(u.host, 'wa.me'); has(u.searchParams.get('text'), 'Hello Fir', 'INV-9');
   } },
   { name: 'Photos on an invoice: in the PDF, in Word, after a reload', limit: 90, run: async (t) => {
@@ -72,7 +72,7 @@ export const extras = [
   } },
   { name: 'A field of your own: found, corrected, kept, in Excel, dropped', limit: 90, run: async (t) => {
     const { page } = t, b = await t.bill({ number: 'OW-1', extra: [{ name: 'Project', value: 'Blue Harbour' }] }), c = await t.bill({ number: 'OW-2', extra: [{ name: 'Project', value: 'Red Hill' }] });
-    await t.read([{ name: 'a.pdf', bytes: b.bytes }]); await t.tap('Add a field'); let d = page.locator('dialog[open]'); await t.tap('Look for it', d); has(await d.innerText(), 'Give it a name.');
+    await t.read([{ name: 'a.pdf', bytes: b.bytes }]); await t.tap('Add your own field'); let d = page.locator('dialog[open]'); await t.tap('Look for it', d); has(await d.innerText(), 'Give it a name.');
     await d.locator('input').first().fill('Total'); await t.tap('Look for it', d); has(await d.innerText(), 'read already'); await d.locator('input').first().fill('Project'); await t.tap('Look for it', d); await d.waitFor({ state: 'detached' });
     assert.equal(await page.locator('[data-k="own.Project"]').inputValue(), 'Blue Harbour'); await page.waitForTimeout(400); await t.shot('extra-own');
     await t.read([{ name: 'a.pdf', bytes: b.bytes }, { name: 'c.pdf', bytes: c.bytes }]); await t.go('read/1'); assert.equal(await page.locator('[data-k="own.Project"]').inputValue(), 'Red Hill'); await page.locator('[data-k="own.Project"]').fill('Red Hill 2');
@@ -99,8 +99,8 @@ export const extras = [
   } },
   { name: 'Time is in the backup and gone after Delete everything', run: async (t) => {
     const { page } = t; await t.go('work'); await addTime(t, { client: '李雷', what: '<b>x</b>', long: '0:45', rate: '10' }); const count = () => t.lib(() => window.docodileInvoices.lib.entries.size);
-    await t.go('settings'); const f = await t.file(() => t.tap('Save a backup')); await t.tap('Delete everything'); await t.tap('Delete it all'); await page.waitForTimeout(400); assert.equal(await count(), 0);
-    await t.go('settings'); await t.choose(() => t.tap('Bring one back'), f.name, 'application/json', f.bytes); await page.waitForTimeout(500); assert.equal(await count(), 1); await t.go('work'); has(await t.text(), '李雷', '<b>x</b>');
+    await t.setting('Backup'); const f = await t.file(() => t.tap('Save a backup')); await t.tap('Delete everything'); await t.tap('Delete it all'); await page.waitForTimeout(400); assert.equal(await count(), 0);
+    await t.setting('Backup'); await t.choose(() => t.tap('Bring one back'), f.name, 'application/json', f.bytes); await page.waitForTimeout(500); assert.equal(await count(), 1); await t.go('work'); has(await t.text(), '李雷', '<b>x</b>');
   } },
   { name: 'Invoices kept by the version before time and costs are still there', with: { open: false }, run: async (t) => {
     const { page } = t; await page.goto(t.url + 'mark.svg');

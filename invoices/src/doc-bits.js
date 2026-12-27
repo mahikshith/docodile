@@ -14,20 +14,22 @@ export const nameOf = (doc) => doc.invoice.to.name.trim() || 'No customer yet';
 export const titleFor = (doc) => (kindOf(doc.invoice).name + ' ' + doc.invoice.number).trim();
 export const fileNameFor = (inv, ext) => safeName((kindOf(inv).name + ' ' + (inv.number || '')).trim()) + '.' + ext;
 export const money = (app, minor, currency) => formatMoney(minor, currency, app.numbers());
-export const shortDate = (iso, today = '') => iso ? formatDate(iso, 'short').replace(today && iso.slice(0, 4) === today.slice(0, 4) ? / \d{4}$/ : /$^/, '') : '';
+// The year is only said when the day could be mistaken for another year's.
+export const shortDate = (iso, today = '') => iso ? formatDate(iso, 'short').replace(today && Math.abs(daysBetween(iso, today)) < 270 ? / \d{4}$/ : /$^/, '') : '';
 
+// Where one stands and since when, in one go: “10 days late”, “Due 25 Jan”, “Draft”.
 export function whenWords(app, doc) {
   const inv = doc.invoice, today = app.iso(), status = statusOf(doc, today), due = dueFor(inv), late = due ? daysBetween(due, today) : 0, last = inv.payments.map((p) => p.date).filter(Boolean).sort().pop();
   if (status === 'overdue') return late + (late === 1 ? ' day late' : ' days late');
-  if (status === 'paid') return last ? 'paid ' + shortDate(last, today) : shortDate(inv.date, today);
-  if (status === 'sent' || status === 'part') return !due || inv.kind === 'credit' ? shortDate(inv.date, today) : due === today ? 'due today' : (['quote', 'estimate'].includes(inv.kind) ? 'until ' : 'due ') + shortDate(due, today);
-  return shortDate(inv.date, today);
+  if (status === 'paid' && last) return 'Paid ' + shortDate(last, today);
+  if (status === 'sent' && due && inv.kind !== 'credit') return due === today ? 'Due today' : (['quote', 'estimate'].includes(inv.kind) ? 'Until ' : 'Due ') + shortDate(due, today);
+  return STATUS_WORDS[status];
 }
 // theirs: on a customer's own page their name says nothing new, so the row says what it was for.
 export function docRow(app, doc, { theirs = false } = {}) {
   const inv = doc.invoice, t = totals(inv), status = statusOf(doc, app.iso()), amount = status === 'part' || status === 'overdue' ? t.balance : t.total;
-  return el('a', { class: 'line-row', href: '#edit/' + doc.id }, disc(STATUS_ICONS[status], 'is-' + status), el('span', { class: 'line-main' }, el('strong', {}, theirs && inv.lines.find((l) => l.description.trim())?.description || nameOf(doc), noteMark(app, 'doc:' + doc.id)), el('small', {}, (inv.kind === 'invoice' ? '' : kindOf(inv).name + ' ') + (inv.number || 'No number') + ', ' + whenWords(app, doc))),
-    el('span', { class: 'line-side' }, el('strong', { class: 'amount' + (status === 'void' ? ' amount-void' : '') }, inv.kind === 'delivery' ? '' : money(app, inv.kind === 'credit' ? -amount : amount, t.currency)), el('span', { class: 'state is-' + status }, STATUS_WORDS[status])));
+  return el('a', { class: 'line-row', href: '#edit/' + doc.id }, disc(STATUS_ICONS[status], 'is-' + status), el('span', { class: 'line-main' }, el('strong', {}, theirs && inv.lines.find((l) => l.description.trim())?.description || nameOf(doc), noteMark(app, 'doc:' + doc.id)), el('small', {}, (inv.kind === 'invoice' ? '' : kindOf(inv).name + ' ') + (inv.number || 'No number'))),
+    el('span', { class: 'line-side' }, el('strong', { class: 'amount' + (status === 'void' ? ' amount-void' : '') }, inv.kind === 'delivery' ? '' : money(app, inv.kind === 'credit' ? -amount : amount, t.currency)), el('span', { class: 'state is-' + status }, whenWords(app, doc))));
 }
 export const list = (...rows) => el('div', { class: 'card card-list' }, rows);
 export const section = (title, ...kids) => el('section', { class: 'part' }, title ? el('h2', { class: 'part-title' }, title) : null, kids);
@@ -46,7 +48,7 @@ export function takePayment(app, doc, after) {
   const inv = doc.invoice, t = totals(inv), k = 10 ** t.decimals, pay = { amount: Math.max(0, t.balance) / k, date: app.iso(), note: '' };
   const problem = el('div', {}), sign = currencyOf(inv.currency).sign.trim();
   sheet('Money received', [
-    el('p', { class: 'sheet-words' }, 'Still to pay on ' + (inv.number || 'this invoice') + ': ' + money(app, t.balance, t.currency)),
+    el('p', { class: 'sheet-words' }, money(app, t.balance, t.currency) + ' still to pay'),
     field('Amount, in ' + sign, number(pay.amount, (v) => { pay.amount = v; }, { k: 'amount' })),
     el('div', { class: 'grid2' }, field('Date', text(pay.date, (v) => { pay.date = v; }, { type: 'date' })), field('Note', text('', (v) => { pay.note = v.slice(0, 80); }, { placeholder: 'Bank transfer', maxlength: 80 }))), problem,
   ], { foot: (close) => [button('Cancel', close), button('Save payment', async () => {
@@ -75,7 +77,7 @@ export async function removeDoc(app, doc) {
 export function repeatIt(app, doc) {
   let every = 'monthly';
   if (app.lib.meta.repeats.length >= MAX_REPEATS) { toast('Up to ' + MAX_REPEATS + ' repeating invoices. Stop one first.', { bad: true }); return; }
-  sheet('Repeat this', [el('p', { class: 'sheet-words' }, 'When the next one is due it shows on Home, filled in with its own number and date. Nothing is sent without you.'), segments(EVERY.map(([id, name]) => [id, name.replace('Every ', '').replace(/^./, (c) => c.toUpperCase())]), every, (v) => { every = v; }, { label: 'How often' })],
+  sheet('Repeat this', [el('p', { class: 'sheet-words' }, 'Each one waits on Home, filled in. You send it.'), segments(EVERY.map(([id, name]) => [id, name.replace('Every ', '').replace(/^./, (c) => c.toUpperCase())]), every, (v) => { every = v; }, { label: 'How often' })],
     { foot: (close) => [button('Cancel', close), button('Repeat it', async () => { const r = makeRepeat(doc.invoice, every, app.today()); await app.lib.setMeta('repeats', [...app.lib.meta.repeats, r]); close(); toast('Saved. The next one is due ' + formatDate(dueList([r], '')[0]?.next || '', 'short') + '.'); app.refresh(); }, { kind: 'main' })] });
 }
 export async function fillFromRepeat(app, repeat) {
@@ -112,7 +114,7 @@ export function chase(app, doc) {
   let tone = late > 30 ? 'last' : late > 10 ? 'firm' : 'soft', fee = 0, words = chaseText(doc, { tone, today });
   const box = text(words.body, (v) => { words.body = v; }, { rows: 11, 'aria-label': 'Message' });
   const again = () => { words = chaseText(doc, { tone, fee, today }); box.value = words.body; };
-  sheet('Ask for the money', [segments(TONES, tone, (v) => { tone = v; again(); }, { label: 'Tone' }), box, late > 0 ? field('Late fee, % a month', number(0, (v) => { fee = Math.min(100, v); again(); }, { placeholder: 'None' }), '', 'Only if your terms say so. Check what your country allows.') : null], {
+  sheet('Remind them', [segments(TONES, tone, (v) => { tone = v; again(); }, { label: 'Tone' }), box, late > 0 ? field('Late fee, % a month', number(0, (v) => { fee = Math.min(100, v); again(); }, { placeholder: 'None' }), '', 'Only if your terms say so.') : null], {
     foot: [button('Copy', async () => { toast(await copyText(words.body) ? 'Copied.' : 'Couldn’t copy. Select the text instead.'); }, { ic: 'copy' }), navigator.share ? button('Share', () => navigator.share({ title: words.subject, text: words.body }).catch(() => {}), { ic: 'share' }) : null, button('Email', () => openMail(app, { to: emailFor(app.lib, doc.invoice.to), ...words }), { ic: 'mail', kind: 'main' })] });
 }
 
@@ -122,13 +124,13 @@ export function docMenu(app, doc) {
   menu(titleFor(doc), [
     status === 'draft' && ['sent', 'Mark as sent', () => markSent(app, doc).then(app.refresh)],
     owes(doc) && ['money', 'Money received', () => takePayment(app, doc)],
-    owes(doc) && ['sent', 'part', 'overdue'].includes(status) && ['mail', 'Ask for the money', () => chase(app, doc), { note: 'A message ready to send' }],
+    owes(doc) && ['sent', 'part', 'overdue'].includes(status) && ['mail', 'Remind them', () => chase(app, doc)],
     quote && status !== 'accepted' && ['check', 'Accepted', set('accepted', 'Marked as accepted.')],
     quote && status !== 'declined' && ['close', 'Declined', set('declined', 'Marked as declined.')],
     (quote || inv.kind === 'proforma') && ['invoice', 'Make it an invoice', () => makeFrom(app, doc, 'invoice')],
-    ['copy', 'Make a copy', () => makeFrom(app, doc, 'copy'), { note: 'Next number, today’s date' }],
+    ['copy', 'Make a copy', () => makeFrom(app, doc, 'copy')],
     inv.kind === 'invoice' && ['invoice', 'Make a receipt', () => makeFrom(app, doc, 'receipt')],
-    inv.kind === 'invoice' && status !== 'draft' && ['undo', 'Make a credit note', () => makeFrom(app, doc, 'credit'), { note: 'To take back all or part of it' }],
+    inv.kind === 'invoice' && status !== 'draft' && ['undo', 'Make a credit note', () => makeFrom(app, doc, 'credit'), { note: 'Takes back all or part' }],
     ['repeat', 'Repeat it', () => repeatIt(app, doc)],
     dueFor(inv) && owes(doc) && ['bell', 'Calendar reminder', () => remindMe(doc)],
     status !== 'draft' && ['pencil', 'Back to draft', set('draft', 'It is a draft again.')],

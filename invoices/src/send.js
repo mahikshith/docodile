@@ -77,9 +77,9 @@ export function emailPanel(app, { words, make, sent = () => {} }) {
     } catch (error) { log('error', 'Emailing failed: ' + error.message); said.replaceChildren(note('That didn’t work: ' + (error.message || 'unknown problem'), true)); }
   };
   const { close } = sheet('Email it', [
-    field('To', to, '', 'An email address, or a customer’s name.'), el('datalist', { id: 'mail-names' }, contacts.slice(0, 500).map((c) => el('option', { value: c.email }, c.name))),
+    field('To', to), el('datalist', { id: 'mail-names' }, contacts.slice(0, 500).map((c) => el('option', { value: c.email }, c.name))),
     field('Subject', text(mail.subject, (v) => { mail.subject = v; }, { k: 'mail.subject' })), field('Message', text(mail.body, (v) => { mail.body = v; }, { rows: 8, k: 'mail.body' })),
-    onPhone ? null : field('Send with', pick(Object.entries(MAILERS).map(([id, [name]]) => [id, name]), via, (v) => { via = v; }, { k: 'mail.via' }), '', 'The PDF is saved to your downloads. Add it to the message before you send.'), said,
+    onPhone ? null : field('Send with', pick(Object.entries(MAILERS).map(([id, [name]]) => [id, name]), via, (v) => { via = v; }, { k: 'mail.via' }), '', 'The PDF goes to your downloads. Attach it.'), said,
   ], { foot: [button('Open my email', go, { kind: 'main', ic: 'mail' })] });
   if (!mail.to) to.focus();
 }
