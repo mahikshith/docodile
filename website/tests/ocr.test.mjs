@@ -259,7 +259,7 @@ test('every language offered has its data on the site and is known to the engine
 });
 
 test('every page that reads a picture passes the language on', () => {
-  for (const file of ['ocr-ui.js', 'scan-ui.js', 'invoice-read-ui.js', 'pdf-edit-ui.js', 'convert.js']) {
+  for (const file of ['ocr-ui.js', 'scan-ui.js', '../../invoices/src/reading.js', 'pdf-edit-ui.js', 'convert.js']) {
     const source = readSource(new URL('../dist/' + file, import.meta.url), 'utf8');
     const calls = source.match(/recognize\([^\n]*/g) || [];
     assert.ok(calls.length, file + ' no longer reads pictures: take it off this list');

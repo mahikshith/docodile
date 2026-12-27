@@ -3,7 +3,7 @@
 // The site's own files are copied on the first visit; the big engines are
 // copied when a tool first uses them, or all at once from "Use offline".
 const SHELL = 'ww-site-', ENGINES = 'ww-engines';
-const NEXT = new URL('./next/', self.registration.scope).pathname;
+const APART = ['./next/', './invoices/'].map((path) => new URL(path, self.registration.scope).pathname);
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -31,8 +31,8 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || request.headers.has('range')) return;
   const url = new URL(request.url);
   if (url.origin !== location.origin || url.pathname.endsWith('/sw.js')) return;
-  // The redesign preview at ./next/ is a separate site with its own offline copy: leave it alone.
-  if (url.pathname.startsWith(NEXT)) return;
+  // The redesign preview at ./next/ and Docodile Invoices at ./invoices/ keep their own offline copies: leave them alone.
+  if (APART.some((path) => url.pathname.startsWith(path))) return;
   event.respondWith(networkFirst(request, url));
 });
 

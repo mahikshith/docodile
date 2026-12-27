@@ -81,9 +81,9 @@ The bottom of every page lists every tool by name, with About, Contact, Use case
 Docodile has no server to store things on, so anything kept between visits is kept in your browser, on this device only:
 
 - your colour theme;
-- drafts: the resume (and its job list and cover letter), the Write page, the LaTeX editor, invoices with their customers and items, and citation lists;
+- drafts: the resume (and its job list and cover letter), the Write page, the LaTeX editor, and citation lists;
+- everything in Docodile Invoices: invoices, customers, items, bills you kept, designs, and what it learned from your corrections;
 - the language you picked for reading scans;
-- what Invoices to Excel learned from your corrections (names, currency and date order for up to 200 suppliers, never amounts or numbers) and your accounting settings;
 - a copy of the site's own files so it works offline;
 - a log of what the site did (no file names, no file contents, nothing you typed; the last 300 lines).
 
@@ -91,7 +91,7 @@ None of it leaves your device. Text pasted into Remove AI slop and the other pas
 
 **To clear everything,** use your browser's "clear site data". In Chrome or Edge: click the icon to the left of the web address, open Site settings, and press Delete data. In Firefox: click the padlock, then Clear cookies and site data. This removes all drafts, so save anything you need first (for example, the resume's "JSON backup" or an invoice PDF).
 
-**To clear one thing:** "Start over" in the resume builder deletes the resume; "Delete list" removes a citation list; "Forget what I taught it" clears what Invoices to Excel learned; "Clear" in the Log empties the log; "Remove the offline copy" on the Use it offline page frees the space the offline copy takes.
+**To clear one thing:** "Start over" in the resume builder deletes the resume; "Delete list" removes a citation list; in Docodile Invoices, Settings has "Forget what I taught it" and "Delete everything"; "Clear" in the Log empties the log; "Remove the offline copy" on the Use it offline page frees the space the offline copy takes.
 
 On a shared or work computer, clear the site data when you are done. Browser storage belongs to the web address, and other pages served from the same address can read it.
 
@@ -914,85 +914,100 @@ Turns a file into another format: Word, PDF, Markdown, Excel, EPUB, pictures, so
 
 #### **Invoice maker**
 
-Makes an invoice, quote, estimate, proforma, receipt, credit note, purchase order or delivery note as a real PDF, with no sign-up and no watermark.
+Opens **Docodile Invoices**, an app of its own at `/invoices/` on the same address. It makes invoices, quotes, estimates, proformas, receipts, credit notes, purchase orders and delivery notes, keeps track of who has paid, and reads the bills you get. No sign-up, no watermark, and everything stays on your device. Anything you kept in the old invoice maker (your details, customers, items, open drafts, repeating invoices, numbering) is there the first time you open it.
 
-1. Open Convert, then Invoice maker. The form is on the left and the real PDF on the right, redrawn as you type.
-2. Under **Type and look**, pick the type, one of eight looks, a colour, your logo and Paper (A4 or US Letter).
-3. Fill in your details and the customer's.
-4. Add lines: a description, quantity and price, with optional unit, discount and tax per line.
-5. Under **Tax, discount and payments**, pick a tax preset (UK VAT, India CGST + SGST, Canada GST + PST and others) and change any rate. Add a discount on the whole invoice, shipping, a deposit or part payments.
-6. Press "Download PDF".
+1. Open Convert, then Invoice maker. You can also open the app itself and press "New invoice", or "Quote, receipt and more" for another type.
+2. Under **Bill to**, type who it is for. A customer you have used before fills in by itself.
+3. Under **What you sold or did**, type a description, a quantity and a price. "Add a line" adds more; "Saved items" brings back things you sold before.
+4. Under **From you**, add your details and logo once. They are filled in on every later invoice.
+5. Press "Save or send" and pick PDF, Word, Excel or an e-invoice, or share, email or print it. Anything that looks wrong (no number, a due date before the invoice date, a total of zero) is listed first.
 
-**Example.** You are a freelance designer in the UK. Fill in your name and bank details once, add the client, add a line "Logo design, 1, £450", pick UK VAT 20%, and press "Download PDF". You get a one-page invoice of a few kilobytes, numbered INV-0001. Next month, "Next invoice" copies it with the next number and today's date.
+**Example.** You are a freelance designer in the UK. Type the client's name, "Logo design", 1 and 450, pick "UK VAT 20%" under Tax, discount and payments, and press "Save or send", then PDF. Next month, open the same invoice and choose "Make a copy": it gets the next number and today's date.
 
-**What else it does.**
+**New here?** The first time you open the app a short tutorial lights up the buttons one by one and says what each is for. "Skip" ends it for good. To see it again, press "Tutorial" on Home or "Start the tutorial" in Settings. The **?** at the top of every screen explains just that screen.
 
-- **Prices and tax:** prices that already include tax, reverse charge, compound taxes, rounding to 0.05, payment terms that work out the due date. Sums are counted in whole cents, so they never drift.
-- **Money and words:** 44 currencies, number styles (1,234.56 or 1.234,56 and others) and date styles, under **Number and dates** and **Wording and number style**. Every word on the page can be renamed, so it works in any language.
-- **Payments:** add a deposit and any part payments, each with a date and a note; each is a line on the PDF, followed by Balance due.
-- **Pay by phone:** a scan-to-pay code for euro bank transfers (SEPA) or UPI.
-- **Signature:** under **Notes and how to pay**, add a signature picture or draw one; it is printed above the signature line.
-- **Other outputs:** "Excel" gives the invoice and its lines as a workbook. "Email it" downloads the PDF and opens your mail app with the message written (a web page cannot attach the file for you, so attach it yourself). "Remind me" downloads a calendar file (.ics) for the due date, with a reminder that morning.
-- **Repeat invoices:** "Repeat this invoice" (every week, month, three months or year) keeps it as a template. A Due to send list at the top shows it when the next one is due; a click fills in the next number and date (31 January becomes 28 or 29 February, then 31 March).
-- **Many at once:** "Open" takes an invoice saved here, a sheet of lines (Excel or CSV, columns found by their headings), or a sheet of many invoices: rows that share an invoice number become one PDF each, in a ZIP. "Sample sheet for many invoices" shows the columns.
-- **Memory:** your details, customers and items are remembered in this browser only. If the browser's storage is full, the open draft is kept first and the page says so.
+**Tax, prices and money.**
 
-**E-invoices.** For invoices and credit notes, the second row of buttons has **E-invoice**. It makes the file that public offices and many businesses in Europe ask for:
+- Tax presets for the US, UK, the big EU countries, India (CGST + SGST or IGST), Canada, Australia, New Zealand, Singapore, South Africa and the UAE; change any rate, or add several taxes, a tax on top of a tax, prices that include tax, and reverse charge.
+- A discount on a line or on everything, shipping, rounding (to 0.05, 0.10 or a whole number), deposits and part payments. 44 currencies. Sums are counted in whole cents, so they never drift.
+
+**How it looks.** Press "Design".
+
+- Pick a look, colour, letters, page size, logo place, margins and table style. "Columns" shows, hides, renames and reorders the columns of the lines table. "Keep as my design" saves it for next time.
+- **Language on the page:** seven languages, with their number and date styles, and any word can be changed.
+
+**Getting paid.**
+
+- **How to pay:** bank details, a payment link (PayPal, Stripe, Wise and others; it becomes a button in the PDF), or a code to scan for euro bank transfers (SEPA) or UPI.
+- **Statuses:** draft, sent, overdue, part paid, paid, cancelled; quotes can be accepted or declined, and an accepted quote becomes an invoice in one tap. "Money received" records a payment. From an invoice you can also make a receipt or a credit note.
+- **Ask for the money:** writes the reminder for you, friendly, firm or final, in the "Ask for it" button of an unpaid invoice, with a late fee if your terms have one.
+- **Repeat this:** every week, month, three months or year. When the next one is due it waits on Home, filled in with its own number and date. Nothing is sent without you.
+- **Calendar reminder** saves a file for the due date.
+
+**The other screens.**
+
+- **Home** shows what you are owed, what is overdue and what is due to send.
+- **Invoices** has every invoice, quote and bill with a search box and filters. "Save this list to Excel" is under More.
+- **Customers** keeps each customer's details and invoices, and makes a **statement** (what was charged, what came in, what is owed) as PDF, Word or Excel.
+- **Reports** has invoiced and received by month, tax to pay, and who owes you, one currency at a time, with "Save to Excel".
+- **Settings** has the colours (Emerald Vault, Aubergine Dusk, Deep Lagoon, by night or day), your details, **Backup** ("Save a backup", "Bring one back", which is also how you move to another phone or computer), "Use it offline" and "Delete everything".
+- **Many invoices from a sheet** turns an Excel or CSV list into one invoice per number. "Get a sample sheet to fill in" shows the columns.
+
+**E-invoices.** Under **E-invoice** in the maker, "Make it an e-invoice too" adds the file that public offices and many businesses in Europe ask for:
 
 - XRechnung (UBL or CII), Peppol BIS Billing 3.0, plain EN 16931 in UBL or CII, or ZUGFeRD / Factur-X (one PDF that people read like any invoice and that carries the same data inside for the buyer's software; the usual choice between businesses in Germany and France).
-- It fills in what it can from the invoice (street, postcode, city and country, your VAT ID, contact, IBAN) and asks for the rest: Leitweg-ID or Buyer reference, electronic addresses (an e-mail address, or a Peppol ID such as `0088:1234567890123`), delivery date, why a line has no tax, and how it is paid.
-- A **Still needed** list says what is missing and empties as you type. "Download e-invoice" saves the file (an `.xml`, or the PDF for ZUGFeRD / Factur-X) only when nothing is missing.
-- "Open" takes an e-invoice (`.xml`) back into the form.
+- It fills in what it can and asks for the rest: Leitweg-ID or Buyer reference, electronic addresses (an e-mail address, or a Peppol ID such as `0088:1234567890123`), delivery date, why a line has no tax, and how it is paid. **Still needed** lists what is missing.
 
-- **Limits:** 500 lines an invoice. Nothing is sent for you: the repeat list and the calendar file are reminders only, and there are no online payments. An e-invoice has one tax rate per line and is not delivered for you (Peppol needs an access point, a service you sign up to). The ZUGFeRD / Factur-X PDF is made at the EN 16931 level only. Opened files up to 20 MB.
-- **Tips:** tax rules and invoice requirements are yours to check. The presets are starting points, because rates change. Save the PDF you send: the browser copy is a draft, not an archive.
+- **Limits:** 500 lines an invoice. A web page cannot attach a file to an email: "Share the PDF" does it on phones and browsers that allow sharing files, and "Email it" writes the message and leaves the PDF in your downloads for you to attach. No card payments are taken, only your own payment link is shown. Peppol needs an access point, a service you sign up to. An e-invoice has one tax rate per line. ZUGFeRD / Factur-X is made at the EN 16931 level only.
+- **Tips:** save a backup now and then, because clearing the browser's data clears your invoices too. Tax rules are yours to check; the presets are starting points, because rates change.
 
 #### **Quote maker**
 
-Opens the Invoice maker with Quote chosen, its own draft and its own numbers (QUO-0001 and on).
+Opens a new quote in Docodile Invoices, with its own numbers (QUO-0001 and on).
 
-1. Fill it in like an invoice and press "Download PDF".
-2. When the customer says yes, switch the Type box under Type and look to Invoice.
+1. Fill it in like an invoice, then "Save or send".
+2. When the customer says yes, open the quote and choose "Make it an invoice".
 
-**Example.** A plumber quotes for a new boiler: parts and labour as two lines, VAT added, valid for 30 days. When the job is done, the same details become the invoice.
+**Example.** A plumber quotes for a new boiler: parts and labour as two lines, VAT added, good for 30 days. When the job is done, the same details become the invoice.
 
 Everything else is described under [Invoice maker](#invoice-maker).
 
 #### **Receipt maker**
 
-Opens the Invoice maker with Receipt chosen, its own draft and its own numbers (REC-0001 and on).
+Opens a new receipt in Docodile Invoices, with its own numbers (REC-0001 and on).
 
-1. Fill in what was bought, add the payment under Tax, discount and payments, and press "Download PDF".
+1. Fill in what was bought, add the payment under Tax, discount and payments, and press "Save or send". For an invoice you made there, open it and choose "Make a receipt" instead.
 
-**Example.** You sell a used sofa for €200 cash and the buyer wants a receipt. Add one line, add a payment of €200 dated today, and download.
+**Example.** You sell a used sofa for €200 cash and the buyer wants a receipt. Add one line, add a payment of €200 dated today, and save the PDF.
 
 Everything else is described under [Invoice maker](#invoice-maker).
 
 #### **Invoices to Excel**
 
-Reads invoice PDFs, scans, phone photos and e-invoices, and puts the numbers, dates, totals and lines into one spreadsheet.
+Opens "Read a bill" in Docodile Invoices. It reads invoice PDFs, scans, phone photos and e-invoices, and saves them as Excel or in another format.
 
-1. Open Convert, then Invoices to Excel, or drop a PDF on the homepage and pick Invoice to Excel. Press "Choose invoices".
-2. Each invoice is read into a card beside a picture of its first page: who it is from, number, date, due date, who it is billed to, PO number, currency, subtotal, tax, total and the lines.
-3. Check each card. "Sums agree" means the lines add up and subtotal plus tax equals the total. "Check this one" gives the reason: the sums disagree, something was not found, or a value is a best guess.
-4. Fix any field by typing. Click a field and a box shows where it was read on the page picture.
-5. Press "Save to Excel" and pick a layout: one workbook with an Invoices sheet and a Lines sheet, one sheet with a row per line, one workbook with a tab per invoice, or a separate Excel file per invoice.
+1. Open Convert, then Invoices to Excel, or drop a PDF on the homepage and pick Invoice to Excel. Press "Choose files" or "Take a photo". Many at once is fine, and a PDF that holds several invoices is split where each one starts.
+2. Open a bill to check it beside its page. "Sums agree" means the lines add up and subtotal plus tax equals the total. "Check this one" gives the reason.
+3. Fix a field by typing, or press the target beside it and draw a box round the right words on the page. The next bill from that seller is read there too.
+4. Press "Save as…" and pick the format.
 
-**Example.** At the end of the month you have 23 supplier invoices as PDFs and phone photos. Choose them all, fix the two cards marked "Check this one", and save one workbook ready for your bookkeeping.
+**Save as…** (one bill or all of them):
 
-**Other things it does.**
+- **PDF:** the same page with text you can search, or laid out anew in your own design.
+- **Word:** its words and tables, or your design with every word open to change.
+- **Excel or CSV:** one file with a sheet of invoices and a sheet of lines, a row per line, a tab per invoice, or a file per invoice; as a list or laid out like an invoice. Sums stay live. "Choose columns" picks, renames and reorders them.
+- **Add to my Excel file** adds new bills under the old ones, keeps your column order and extra columns, and leaves out bills already in it.
+- **Xero or QuickBooks:** a bills file for Xero's Bills › Import, or QuickBooks Online's Import data › Bills. Type the account and the tax rate's name exactly as in your books. Bills with no seller, number, date or total, credit notes and copies are left out, and the message says how many and why.
+- **Rename the files** gives back the originals named by date, seller and number, in a folder for each seller if you like.
 
-- **E-invoices** (XRechnung, Peppol or other UBL or CII `.xml`) and ZUGFeRD or Factur-X PDFs are read from their data, not the printed page, so every field is exact. The card says "Read from the e-invoice data in the file."
-- **Copies:** two invoices with the same supplier and number (or the same supplier, date and total) are both marked "Looks like a copy of…". Both stay until you remove one.
-- **It learns:** when you correct who it is from, who it is billed to, the currency, or a date read the wrong way round, it remembers that for the supplier (known by its tax ID, IBAN or name) and puts it right next time, marked "from your last correction". Only those choices are kept, never amounts or numbers. "Forget what I taught it" clears them.
-- **"Add to my Excel file"** takes a workbook saved here before and adds the new invoices under the old ones, keeping your column order and extra columns, and leaving out invoices already in it.
-- **CSV** is there too. A cell that would start with `=`, `+`, `-` or `@` (other than a plain number) gets an apostrophe in front, so a spreadsheet shows it as text instead of running it as a formula.
-- **"Open in the invoice maker"** turns what was read into an invoice you can change.
-- **Xero and QuickBooks:** in the row "For accounting software", pick Xero bills or QuickBooks bills, type the account (for Xero its code, such as 429; for QuickBooks its name, such as Purchases) and the tax rate's name exactly as in your books, choose day-first or month-first dates, and press "Save for Xero" or "Save for QuickBooks". Load the CSV at Xero's Bills › Import, or QuickBooks Online's Import data › Bills. Choose "Tax Exclusive" (Xero) or "Exclusive" (QuickBooks) when asked. Credit notes, invoices with no supplier, number, date or total, totals below zero and duplicates are left out, and the message says how many and why.
+**Edit a scan** (on Home) turns a photo, scan or PDF of any document into text and tables you can change, then saves it as PDF, Word, Excel, plain text or Markdown.
 
-- **How it reads:** by rules, not by a language model. It knows labels in English, German, French, Spanish, Italian, Dutch, Portuguese and Polish, decimal commas, dates in either order, tables that run over several pages, and long descriptions on several lines.
-- **Limits:** up to 100 files at a time, 30 MB each. Handwriting and badly lit photos read poorly. An invoice with an unusual layout may come back with only its total, marked to check. With no "From" or "Bill to" label, the supplier and customer are worked out from the page and flagged as a guess. The Xero and QuickBooks files follow those programs' published import templates but have not been tried in a real Xero or QuickBooks account; check the first import.
-- **Tips:** always check cards marked "Check this one", and glance at the totals of the rest before you file them.
+**Example.** At the end of the month you have 23 supplier invoices as PDFs and phone photos. Choose them all, fix the two marked "Check this one", save one workbook for your bookkeeping, and press "Keep in Bills" so they count in your reports.
+
+- **How it reads:** by rules, not by a language model, in English, German, French, Spanish, Italian, Dutch, Portuguese and Polish. E-invoices, and ZUGFeRD or Factur-X PDFs, are read from the data in the file, so every field is exact.
+- **It learns:** names, currency, date order and where a field sits, for each seller. "Forget what I taught it" clears that.
+- **Limits:** up to 100 files at a time, 30 MB each. Handwriting and badly lit photos read poorly. The Xero and QuickBooks files follow those programs' published import templates but have not been tried in a real account; check the first import.
+- **Tips:** always check bills marked "Check this one", and glance at the totals of the rest before you file them.
 
 #### **Word to Markdown**
 
@@ -1935,7 +1950,7 @@ Docodile is tested in Chrome and Edge (Chromium). In Firefox or Safari, some too
 
 - Resume, Write, LaTeX, invoice and citation drafts are kept in this browser. They are gone if the browser's data was cleared, in a private window once it is closed, or on another browser or device.
 - Text pasted into Remove AI slop and the other paste tools is not kept after you reload or close the tab.
-- Keep backups: the resume's "JSON backup", citation lists as BibTeX or RIS, invoices as PDF.
+- Keep backups: the resume's "JSON backup", citation lists as BibTeX or RIS, invoices with "Save a backup" in the Settings of Docodile Invoices.
 
 #### Reporting a problem, with the log
 

@@ -1,0 +1,166 @@
+// Read a bill: drop in PDFs, scans or photos, check what was read against a
+// picture of each one, then save them as PDF, Word or Excel, keep them under
+// Bills, or make an invoice of your own from one.
+import { el, icon, button, field, text, pick, tick, filePicker, dropZone, sheet, menu, note, toast, empty } from './kit.js';
+import { audit, findCopies, boxOnPage, toMakerInvoice, textInSpot, valueFromText, readInvoice } from './invoice-read.js';
+import { loadMemory, saveMemory, forgetAll, learn, learnSpot, SPOT_FIELDS } from './invoice-learn.js';
+import { makerFromEinvoice } from './einvoice.js';
+import { OCR_LANGUAGES, ocrLanguage, setOcrLanguage } from './ocr-note.js';
+import { readFile, readPages, readable, ACCEPT, MAX_FILES } from './reading.js';
+import { formatMoney, toMinor, currencyOf, normalize } from './invoice-model.js';
+import { makeId } from './library.js';
+import { list, section } from './doc-bits.js';
+import { note as log } from './log.js';
+import { chewer } from './croc.js';
+
+export const storage = () => { try { return window.localStorage; } catch { return null; } };
+const FIELD_NAMES = { number: 'The invoice number', date: 'The date', due: 'The due date', currency: 'The currency', total: 'The total', subtotal: 'The subtotal', tax: 'The tax', taxRate: 'The tax rate', seller: 'Who it is from', buyer: 'Who it is billed to', lines: 'The lines (no table headings were found)' };
+const FIELDS = [['seller', 'From'], ['sellerAddress', 'Their address'], ['number', 'Number'], ['date', 'Date', 'date'], ['due', 'Due', 'date'], ['buyer', 'Billed to'], ['buyerAddress', 'Customer address'], ['po', 'PO number'], ['currency', 'Currency'], ['subtotal', 'Subtotal', 'num'], ['tax', 'Tax', 'num'], ['total', 'Total', 'num']];
+const STATE = { ok: ['check', 'Sums agree', 'paid'], check: ['alert', 'Check this one', 'overdue'], empty: ['alert', 'Nothing found', 'overdue'] };
+export const stateChip = (r) => { const [ic, words, cls] = STATE[r.status] || STATE.check; return el('span', { class: 'chip chip-' + cls }, icon(ic), words); };
+export const billMoney = (app, value, code) => value === null || value === undefined || value === '' ? '' : formatMoney(toMinor(value, currencyOf(code).decimals), code || 'USD', app.numbers());
+const settings = { order: 'auto', split: 'auto' };
+let busy = null, croc = null;
+
+// What a reading becomes under Bills: the fields, never the picture.
+export async function keepBill(app, r) {
+  const same = [...app.lib.bills.values()].find((b) => b.fields.number && b.fields.number === r.fields.number && b.fields.seller === r.fields.seller && b.fields.total === r.fields.total);
+  if (same) { r.kept = same.id; return false; }
+  const b = await app.lib.put('bills', { id: makeId('b'), file: r.file, fields: r.fields, lines: r.lines, status: r.status });
+  r.kept = b?.id || ''; return !!b;
+}
+export async function copyToMaker(app, r) {
+  const mine = r.einvoice ? normalize(makerFromEinvoice(r, app.today()), app.today()) : normalize(toMakerInvoice(r, app.today()), app.today());
+  // Someone else's bill, opened to be changed: it starts as a draft and says so, so it can't pass for the original by accident.
+  const doc = await app.lib.saveDoc({ invoice: mine, state: 'draft' });
+  app.go('edit/' + doc.id); toast('Opened as a draft. The original file is unchanged.');
+}
+
+export function readerScreen(app, arg) {
+  const at = arg === '' ? -1 : Number(arg);
+  if (at >= 0 && app.reads[at]) return reviewScreen(app, at);
+  return listScreen(app);
+}
+
+function listScreen(app) {
+  const reads = app.reads, work = el('div', {}), results = el('div', {}), chooser = filePicker(ACCEPT, (f) => add(f), { multiple: true }), camera = filePicker('image/*', (f) => add(f), { capture: true });
+  let live = true;
+  async function add(files) {
+    files = files.filter(readable);
+    if (!files.length) { toast('Use PDFs, e-invoices (XML) or pictures of bills (JPG, PNG, HEIC).', { bad: true }); return; }
+    if (busy) { busy.push(...files); toast('Added to the pile.'); return; }
+    if (reads.length + files.length > MAX_FILES) { toast('Up to ' + MAX_FILES + ' at a time. Save or clear these first.', { bad: true }); return; }
+    busy = [...files];
+    croc = chewer(); work.replaceChildren(croc.node);
+    let done = 0, failed = 0, bundles = 0;
+    while (busy.length) {
+      const file = busy.shift(), all = done + busy.length + 1, tell = (words, part) => croc.set((all > 1 ? 'File ' + (done + 1) + ' of ' + all + '. ' : '') + words, (done + Math.min(0.95, part || 0.1)) / all);
+      tell('Opening it');
+      try { const got = await readFile(file, { memory: loadMemory(storage()), ...settings, tell }); if (got.length > 1) bundles += got.length; reads.push(...got); }
+      catch (error) { failed++; reads.push({ ...readInvoice([]), file: file.name, source: [], via: 'failed', pictures: [], original: file, problem: error.message || 'could not be opened' }); log('invoice', 'A file could not be read: ' + (error.message || '')); }
+      done++; if (live) draw(); else if (location.hash === '#read' && busy.length) app.refresh();
+    }
+    busy = null; croc.stop(); croc.node.remove(); croc = null;
+    if (live) draw(); else if (location.hash === '#read') app.refresh();   // came back while it was still reading
+    if (bundles) toast('Found ' + bundles + ' invoices in one file and split them.', { action: 'Keep as one', run: async () => { const originals = [...new Set(reads.filter((r) => r.bundle).map((r) => r.original))]; app.reads = reads.splice(0).filter((r) => !r.bundle); settings.split = 'one'; app.refresh(); setTimeout(() => { app.handed = originals; app.refresh(); }, 50); } });
+    // One bill goes straight to its page: that is where it is checked and saved.
+    if (live && reads.length === 1 && !failed) { app.go('read/0'); return; }
+    if (failed) toast(failed + (failed === 1 ? ' file' : ' files') + ' couldn’t be read. The reason is on the list.', { bad: true });
+  }
+  function row(r, i) {
+    const f = r.fields;
+    return el('div', { class: 'line-row' }, el('a', { class: 'line-link', href: '#read/' + i }, el('span', { class: 'line-main' }, el('strong', {}, f.seller || r.file || 'Bill ' + (i + 1)), el('small', {}, r.problem ? 'This file ' + r.problem + '.' : [f.number, f.date, copies[i] ? 'looks like a copy' : ''].filter(Boolean).join(', ') || r.file)),
+      el('span', { class: 'line-side' }, el('strong', { class: 'amount' }, billMoney(app, f.total, f.currency)), stateChip(r))), button('', () => { reads.splice(i, 1); draw(); }, { ic: 'close', kind: 'quiet', aria: 'Take ' + (r.file || 'this bill') + ' off the list' }));
+  }
+  let copies = {};
+  function draw() {
+    copies = {}; Object.entries(findCopies(reads) || {}).forEach(([k, v]) => { if (v?.length) copies[k] = v; });
+    const ok = reads.filter((r) => r.status === 'ok').length, good = reads.filter((r) => r.status !== 'empty');
+    results.replaceChildren(...(reads.length ? [section(reads.length + (reads.length === 1 ? ' bill read' : ' bills read'), el('p', { class: 'soft' }, ok === reads.length ? 'The sums agree on all of them.' : ok + ' with sums that agree. Open the others and check them.'), list(reads.map(row))),
+      el('div', { class: 'dock' }, button('Clear', () => { app.reads = []; app.refresh(); }, { kind: 'quiet' }), good.length ? button('Keep in Bills', async () => { let n = 0; for (const r of good) if (await keepBill(app, r)) n++; toast(n ? n + (n === 1 ? ' bill' : ' bills') + ' kept.' + (n < good.length ? ' The rest were there already.' : '') : 'They were kept already.'); }, { ic: 'save' }) : null, good.length ? button('Save as…', () => { app.format = { which: reads.map((_, i) => i).filter((i) => reads[i].status !== 'empty') }; app.go('format'); }, { kind: 'main', ic: 'sheet' }) : null)] : []));
+  }
+  const language = () => (OCR_LANGUAGES.find(([c]) => c === ocrLanguage()) || ['', 'English'])[1];
+  const options = () => sheet('How to read them', [field('Language on photos and scans', pick(OCR_LANGUAGES, ocrLanguage(), (v) => { setOcrLanguage(v); more.querySelector('span').textContent = language(); })), field('Dates like 03/04/2026', pick([['auto', 'Work it out'], ['dmy', 'Day first'], ['mdy', 'Month first']], settings.order, (v) => { settings.order = v; reread(); })), field('A PDF with many pages', pick([['auto', 'Find where each invoice starts'], ['each', 'Every page is its own invoice'], ['one', 'It is all one invoice']], settings.split, (v) => { settings.split = v; })),
+    loadMemory(storage()).suppliers.length ? button('Forget what I taught it', () => { forgetAll(storage()); toast('Forgotten.'); }, { kind: 'quiet', ic: 'undo' }) : null], { foot: (close) => button('Done', close, { kind: 'main' }) });
+  function reread() { const memory = loadMemory(storage()); app.reads.forEach((r, i) => { if (r.source?.length) { const { taught, ...rest } = r; app.reads[i] = { ...rest, ...readPages(r.source, memory, settings.order) }; } }); draw(); }
+  const more = button(language(), options, { ic: 'gear', kind: 'quiet', tip: 'Language, dates and pages' });
+  const drop = el('section', { class: 'card drop' }, el('div', { class: 'drop-ic' }, icon('camera')), el('p', { class: 'hero-big' }, 'Drop bills here'), el('p', { class: 'soft' }, 'Photos, scans, PDFs and e-invoices. Many at once is fine.'), el('div', { class: 'row row-mid' }, button('Choose files', () => chooser.click(), { kind: 'main', ic: 'upload' }), matchMedia('(pointer: coarse)').matches ? button('Take a photo', () => camera.click(), { ic: 'camera' }) : null, more), chooser, camera);
+  if (busy && croc) work.append(croc.node);
+  dropZone(drop, add);
+  const paste = (event) => { const files = [...(event.clipboardData?.files || [])]; if (files.length) { event.preventDefault(); add(files); } };
+  addEventListener('paste', paste);
+  draw();
+  return { node: [app.top('Read a bill', { back: 'home' }), drop, work, results, note('Read on this device by rules, not by an AI, and nothing is uploaded.')], title: 'Read a bill', ready: () => { if (app.handed.length) { const files = app.handed; app.handed = []; add(files); } }, leave: () => { live = false; removeEventListener('paste', paste); } };
+}
+
+function reviewScreen(app, at) {
+  const reads = app.reads, urls = (reads[at].pictures || []).map((b) => URL.createObjectURL(b)), r0 = reads[at];
+  let page = 0, pointing = '';
+  const now = () => reads[at];
+  const img = urls[0] ? el('img', { src: urls[0], alt: 'Page 1 of ' + r0.file, draggable: 'false' }) : null, spot = el('span', { class: 'spot', hidden: true }), caption = el('span', { class: 'soft' }), box = el('div', { class: 'proof-page' }, img, spot);
+  const place = (node, p) => Object.assign(node.style, { left: p.left * 100 + '%', top: p.top * 100 + '%', width: p.width * 100 + '%', height: p.height * 100 + '%' });
+  const turn = (n) => { if (!urls[n]) return; page = n; img.src = urls[n]; img.alt = 'Page ' + (n + 1) + ' of ' + r0.file; caption.textContent = urls.length > 1 ? 'Page ' + (n + 1) + ' of ' + Math.max(urls.length, r0.source?.length || 0) : ''; };
+  const showAt = (where) => { spot.hidden = true; if (!img || !where || !urls[where.page]) return; if (where.page !== page) turn(where.page); const p = boxOnPage(where, now().source?.[where.page]?.frame); if (p) { place(spot, p); spot.hidden = false; } };
+
+  // Point and teach: draw a box round a field, and the next bill from this supplier is read there too.
+  const cover = el('div', { class: 'point-cover', hidden: true }, el('span', { class: 'spot spot-draw', hidden: true }));
+  let from = null;
+  const share = (e) => { const r = cover.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - r.left) / (r.width || 1))), Math.min(1, Math.max(0, (e.clientY - r.top) / (r.height || 1)))]; };
+  const rect = (a, b) => ({ x0: Math.min(a[0], b[0]), y0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), y1: Math.max(a[1], b[1]) });
+  cover.addEventListener('pointerdown', (e) => { from = share(e); try { cover.setPointerCapture(e.pointerId); } catch { /* lifted already */ } e.preventDefault(); });
+  cover.addEventListener('pointermove', (e) => { if (!from) return; const b = rect(from, share(e)), d = cover.firstChild; place(d, { left: b.x0, top: b.y0, width: b.x1 - b.x0, height: b.y1 - b.y0 }); d.hidden = false; });
+  cover.addEventListener('pointercancel', () => { from = null; cover.firstChild.hidden = true; });
+  cover.addEventListener('pointerup', (e) => {
+    if (!from) return;
+    const b = rect(from, share(e)); from = null; cover.firstChild.hidden = true;
+    if (b.x1 - b.x0 < 0.01 || b.y1 - b.y0 < 0.004) { toast('Draw a box round the words.', { bad: true }); return; }
+    const r = now(), words = textInSpot(r.source?.[page], b), value = valueFromText(pointing, words, { style: r.style, order: r.order });
+    if (value === null) { toast('Nothing that fits was read there. Try a slightly bigger box.', { bad: true }); return; }
+    const got = learnSpot(loadMemory(storage()), r.read?.fields || r.fields, pointing, { page, ...b }), kept = got.learned && saveMemory(storage(), got.memory);
+    r.fields[pointing] = value; if (r.flags) delete r.flags[pointing]; if (r.where) delete r.where[pointing];
+    reads[at] = audit(r); point(''); drawFields();
+    toast(kept ? 'Got it. The next bill from them is read there too.' : 'Filled in.');
+  });
+  const point = (key) => { pointing = key; cover.hidden = !key; box.classList.toggle('pointing', !!key); if (key) { toast('Draw a box round it on the picture.'); box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } };
+  if (img) box.append(cover);
+
+  const why = el('ul', { class: 'why' }), chipBox = el('span', {}), fields = el('div', {}), lines = el('div', {});
+  const li = (ok, words) => el('li', { class: ok ? 'why-ok' : 'why-bad' }, icon(ok ? 'check' : 'alert'), el('span', {}, words));
+  function drawWhy() {
+    const r = now(), copies = (findCopies(reads) || {})[at] || [];
+    chipBox.replaceChildren(stateChip(r));
+    why.replaceChildren(...(r.problem ? [li(false, 'This file ' + r.problem + '.')] : [...copies.map((j) => li(false, 'Looks like a copy of ' + (reads[j].file || 'bill ' + (j + 1)) + '.')), ...Object.keys(r.taught || {}).map((k) => li(true, (FIELD_NAMES[k] || k) + ' is from what you taught it')), ...r.checks.map((c) => li(c.ok, c.text)), ...Object.entries(r.flags).map(([k, v]) => li(v === 'worked out', v === 'worked out' ? FIELD_NAMES[k] + ' is not printed on it: worked out from the other numbers' : v === 'guess' ? FIELD_NAMES[k] + ' is a best guess' : v === 'missing' ? FIELD_NAMES[k] + ' was not found' : FIELD_NAMES[k] + ': ' + v))]));
+  }
+  const toNumber = (v) => { const n = Number(String(v).replace(/\s/g, '').replace(',', '.')); return String(v).trim() === '' || !Number.isFinite(n) ? null : n; };
+  const edited = () => { reads[at] = audit(now()); drawWhy(); };
+  function teach() {
+    const r = now(); if (!r.read) return;
+    const got = learn(loadMemory(storage()), { fields: r.read.fields, alt: r.alt, order: r.order }, r.fields);
+    if (got.learned.length && saveMemory(storage(), got.memory)) toast('Got it. The next bill from them gets the same fix.');
+  }
+  function drawFields() {
+    const r = now();
+    fields.replaceChildren(el('div', { class: 'grid2' }, FIELDS.map(([key, label, kind]) => {
+      const input = text(r.fields[key] ?? '', (v) => { const x = now(); x.fields[key] = kind === 'num' ? toNumber(v) : key === 'currency' ? v.trim().toUpperCase().slice(0, 3) : v; if (x.where) delete x.where[key]; if (x.taught) delete x.taught[key]; input.classList.remove('input-flag'); spot.hidden = true; edited(); }, { type: kind === 'date' ? 'date' : 'text', k: 'f.' + key, ...(kind === 'num' ? { inputmode: 'decimal' } : {}) });
+      if (r.flags[key]) input.classList.add('input-flag');
+      input.addEventListener('focus', () => showAt(now().where?.[key]));
+      if (['seller', 'buyer', 'currency', 'date'].includes(key)) input.addEventListener('change', teach);
+      const can = img && r.source?.length && SPOT_FIELDS.includes(key);
+      return field(label, can ? el('span', { class: 'pair' }, input, button('', () => point(key), { ic: 'point', kind: 'quiet', aria: 'Point at ' + label.toLowerCase() + ' on the page', tip: 'Point at it on the page' })) : input, /address/i.test(key) ? 'field-wide' : '');
+    })));
+    drawLines(); drawWhy();
+  }
+  function drawLines() {
+    const r = now(), cell = (line, key, num, i) => { const node = text(line[key] ?? '', (v) => { line[key] = num ? toNumber(v) : v; if (now().where?.lines) now().where.lines[i] = null; spot.hidden = true; edited(); }, { 'aria-label': key, class: 'input' + (num ? ' input-num' : ''), k: 'r.' + i + key, ...(num ? { inputmode: 'decimal' } : {}) }); node.addEventListener('focus', () => showAt(now().where?.lines?.[i])); return node; };
+    lines.replaceChildren(section(r.lines.length + (r.lines.length === 1 ? ' line' : ' lines'), el('div', { class: 'readlines' }, r.lines.length ? el('div', { class: 'readline readline-head', 'aria-hidden': 'true' }, ['Description', 'Qty', 'Price', 'Amount', ''].map((h) => el('span', {}, h))) : null, r.lines.map((l, i) => el('div', { class: 'readline' }, cell(l, 'description', false, i), cell(l, 'quantity', true, i), cell(l, 'rate', true, i), cell(l, 'amount', true, i), button('', () => { now().lines.splice(i, 1); now().where?.lines?.splice(i, 1); reads[at] = audit(now()); drawFields(); }, { ic: 'close', kind: 'quiet', aria: 'Remove line ' + (i + 1) })))),
+      button('Add a line', () => { now().lines.push({ description: '', code: '', quantity: 1, unit: '', rate: null, discount: '', tax: null, amount: null, page: 1 }); now().where?.lines?.push(null); drawFields(); lines.querySelector('.readline:last-child input')?.focus(); }, { ic: 'plus', kind: 'quiet' })));
+  }
+  drawFields(); if (img) turn(0);
+  const more = button('', () => menu(r0.file || 'This bill', [['invoice', 'Make my own copy of it', () => copyToMaker(app, now()), { note: 'Opens it in the maker to change' }], ['save', 'Keep in Bills', async () => toast(await keepBill(app, now()) ? 'Kept under Bills.' : 'It was kept already.')], ['text', 'Edit its text instead', () => { app.scanFiles = [r0.original]; app.go('scan'); }], ['bin', 'Take it off the list', () => { reads.splice(at, 1); app.go('read'); }, { danger: true }]]), { ic: 'more', kind: 'quiet', aria: 'More' });
+  const steps = reads.length > 1 ? el('div', { class: 'row steps' }, el('a', { class: 'btn btn-quiet' + (at ? '' : ' gone'), href: '#read/' + (at - 1) }, icon('back'), el('span', {}, 'Back')), el('span', { class: 'soft' }, (at + 1) + ' of ' + reads.length), el('a', { class: 'btn btn-quiet' + (at < reads.length - 1 ? '' : ' gone'), href: '#read/' + (at + 1) }, el('span', {}, 'Next'), icon('next'))) : null;
+  const via = { scan: 'Read from a scan', photo: 'Read from a photo', einvoice: 'Read from the e-invoice data in the file', text: 'Read from the PDF’s own text' }[r0.via] || '';
+  const node = [app.top(r0.fields.seller || 'Check this bill', { back: 'read', actions: [more] }), el('div', { class: 'row bill-state' }, chipBox), steps, el('div', { class: 'two two-proof' }, el('div', { class: 'proof' }, img ? el('div', { class: 'proof-box' }, box) : el('div', { class: 'card' }, empty('invoice', r0.via === 'einvoice' ? 'An e-invoice' : 'No picture', r0.via === 'einvoice' ? 'It is data, so there is nothing to look at.' : 'This file has no page to show.')), el('div', { class: 'row row-mid' }, urls.length > 1 ? button('', () => turn(page - 1), { ic: 'back', kind: 'quiet', aria: 'Page before' }) : null, caption, urls.length > 1 ? button('', () => turn(page + 1), { ic: 'next', kind: 'quiet', aria: 'Next page' }) : null)),
+    el('div', { class: 'form' }, el('section', { class: 'card' }, via ? el('p', { class: 'soft' }, via + '.') : null, why, fields), el('section', { class: 'card' }, lines))),
+  el('div', { class: 'dock' }, button('Make my own copy', () => copyToMaker(app, now()), { ic: 'pencil' }), button('Save as…', () => { app.format = { which: [at] }; app.go('format'); }, { kind: 'main', ic: 'save' }))];
+  return { node, title: 'Check a bill', leave: () => urls.forEach((u) => URL.revokeObjectURL(u)) };
+}
