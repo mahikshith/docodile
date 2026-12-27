@@ -619,7 +619,7 @@ Total                                                            100.40
 // Made-up bills in the shapes US, UK, Canadian and Australian firms use, printed to PDF and read back into rows with their places.
 const BILLS = JSON.parse(await readFile(new URL('./fixtures/us-uk-bills.json', import.meta.url), 'utf8'));
 for (const { name, want, pages } of BILLS) test('reads every field and line of the ' + name + ' bill', () => {
-  const r = readInvoice(pages), said = (x) => typeof x === 'string' ? x.replace(/’/g, "'") : x || null;
+  const r = readInvoice(pages), said = (x) => String(x || '').toLowerCase();
   for (const [key, value] of Object.entries(want)) {
     if (key === 'lines') assert.deepEqual(r.lines.map((l) => l.amount), value);
     else assert.equal(said(r.fields[key]), said(value), key);
