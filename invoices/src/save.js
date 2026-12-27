@@ -1,6 +1,7 @@
 // Getting files out: a download, a zip when there are several, or the phone's share sheet.
 import { replaceEntry, writeZip } from './office-zip.js';
 import { note } from './log.js';
+import { toast } from './kit.js';
 
 export const TYPES = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', csv: 'text/csv;charset=utf-8', json: 'application/json', xml: 'application/xml', txt: 'text/plain;charset=utf-8', md: 'text/markdown;charset=utf-8', zip: 'application/zip', ics: 'text/calendar' };
 const ending = (name) => (/\.([a-z0-9]{1,5})$/i.exec(name) || ['', ''])[1].toLowerCase();
@@ -16,9 +17,14 @@ export function uniqueNames(names) {
   const used = new Set();
   return names.map((name) => { const dot = name.lastIndexOf('.'), base = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : ''; let out = name; for (let n = 2; used.has(out.toLowerCase()); n++) out = base + ' (' + n + ')' + ext; used.add(out.toLowerCase()); return out; });
 }
+// The Android app brings its own way to save (phone/web/phone.js); it says itself where the file went.
+export const phone = () => globalThis.docodilePhone;
+export const saved = (words = 'Saved. Look in your downloads.') => { if (!phone()) toast(words); };
 export function download(data, name) {
-  const blob = blobOf(data, name), url = URL.createObjectURL(blob), link = document.createElement('a');
+  const blob = blobOf(data, name);
   note('save', 'Saved a file', { kind: ending(name), bytes: blob.size });
+  if (phone()) return phone().save(blob, name);
+  const url = URL.createObjectURL(blob), link = document.createElement('a');
   link.href = url; link.download = name; document.body.append(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
   return blob;

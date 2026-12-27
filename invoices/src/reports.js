@@ -4,7 +4,7 @@ import { money, section } from './doc-bits.js';
 import { monthly, agedOwed, currenciesUsed, AGES } from './library.js';
 import { formatDate, currencyOf } from './invoice-model.js';
 import { reportSheet } from './formats.js';
-import { download } from './save.js';
+import { download, saved } from './save.js';
 import { link } from './home.js';
 
 const monthName = (key, long = false) => { const words = formatDate(key + '-01', long ? 'long' : 'short').replace(/^1 /, ''); return long ? words : words.replace(/ \d{4}$/, ''); };
@@ -29,7 +29,7 @@ export function reportsScreen(app) {
       return col;
     })), tip);
     const table = (heads, lines, foot) => el('div', { class: 'card table-box' }, el('table', { class: 'table' }, el('thead', {}, el('tr', {}, heads.map((h) => el('th', { scope: 'col' }, h)))), el('tbody', {}, lines.map((l) => el('tr', {}, l.map((c, i) => el(i ? 'td' : 'th', i ? {} : { scope: 'row' }, c))))), foot ? el('tfoot', {}, el('tr', {}, foot.map((c) => el('td', {}, c)))) : null));
-    const save = async () => { const { writeStyledXlsx } = await import('./sheet-write.js'); download(await writeStyledXlsx(reportSheet(rows, code, agedOwed(docs, today), AGES)), 'report-' + code + '-' + today + '.xlsx'); toast('Saved. Look in your downloads.'); };
+    const save = async () => { const { writeStyledXlsx } = await import('./sheet-write.js'); download(await writeStyledXlsx(reportSheet(rows, code, agedOwed(docs, today), AGES)), 'report-' + code + '-' + today + '.xlsx'); saved(); };
     body.replaceChildren(el('div', { class: 'stats' }, tile('Invoiced', m(sum('invoiced'))), tile('Received', m(sum('received'))), tile('Bills', m(sum('bills'))), tile('Tax to pay', m(sum('tax') - sum('billTax')), 'Tax you charged, less tax on bills you kept')),
       section('Month by month', el('div', { class: 'card' }, el('div', { class: 'legend' }, el('span', {}, el('i', { class: 'bar-one' }), 'Invoiced'), el('span', {}, el('i', { class: 'bar-two' }), 'Received')), plot)),
       aged.length ? section('Who owes you', table(['Customer', ...AGES.map(([, n]) => n), 'Total'], aged.map((a) => [el('a', { href: '#customer/' + encodeURIComponent(a.name) }, a.name), ...AGES.map(([x]) => a[x] ? m(a[x]) : ''), m(a.total)]), aged.length > 1 ? ['Total', ...AGES.map(([x]) => m(aged.reduce((n, a) => n + a[x], 0))), m(aged.reduce((n, a) => n + a.total, 0))] : null)) : null,

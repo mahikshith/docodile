@@ -6,7 +6,7 @@ import { invoicePdf } from './invoice-pdf.js';
 import { totals, formatMoney, formatDate, dueFor, kindOf } from './invoice-model.js';
 import { invoiceSheet, invoiceDoc } from './formats.js';
 import { fileNameFor, mailto } from './doc-bits.js';
-import { download, shareFile, canShare, blobOf } from './save.js';
+import { download, shareFile, canShare, blobOf, phone, saved } from './save.js';
 import { einvoiceXml, formatOf } from './einvoice.js';
 import { note as log } from './log.js';
 
@@ -51,13 +51,15 @@ export function savePanel(app, { doc, invoice, checks, done }) {
       return true;
     } catch (error) { log('error', 'Saving as ' + kind + ' failed: ' + error.message); said.replaceChildren(note(navigator.onLine === false && /load/i.test(error.message) ? 'You are offline and that part isn’t on this device yet. Settings, “Use it offline” fetches it next time you are online.' : 'That didn’t work: ' + (error.message || 'unknown problem'), true)); }
   };
-  const save = (kind) => run(kind, (file) => { download(file.data, file.name); toast('Saved. Look in your downloads.'); });
+  const save = (kind) => run(kind, (file) => { download(file.data, file.name); saved(); });
   const kinds = ['pdf', 'word', 'excel', ...(invoice.einvoice ? ['einvoice'] : [])];
   const tile = (kind) => { const [ic, name, words] = NAMES[kind], b = el('button', { type: 'button', class: 'save-tile' + (kind === 'pdf' ? ' save-main' : '') }, icon(ic), el('span', { class: 'menu-words' }, el('strong', {}, name), el('small', {}, words)), icon('save', 'save-go')); b.addEventListener('click', async () => { if (b.getAttribute('aria-busy') === 'true') return; b.setAttribute('aria-busy', 'true'); await save(kind)(); b.removeAttribute('aria-busy'); }); return b; };
   const mail = run('pdf', async (file) => {
     const due = dueFor(invoice), amount = formatMoney(t.paid ? t.balance : t.total, invoice.currency, invoice.settings.numbers), me = invoice.from.name.trim();
     const body = 'Hello' + (invoice.to.name.trim() ? ' ' + invoice.to.name.trim() : '') + ',\n\nPlease find attached ' + word + ' ' + invoice.number + (invoice.kind === 'delivery' ? '' : ' for ' + amount) + (due && !['receipt', 'credit', 'delivery'].includes(invoice.kind) ? (['quote', 'estimate'].includes(invoice.kind) ? ', good until ' : ', due ') + formatDate(due, invoice.settings.dates) : '') + '.\n\nThank you' + (me ? ',\n' + me : '');
     const subject = kindOf(invoice).name + ' ' + invoice.number + (me ? ' from ' + me : '');
+    // The phone's share sheet takes the PDF and the words together: pick the mail app there.
+    if (phone()) return shareFile(file.data, file.name, { title: subject, text: body });
     download(file.data, file.name);
     location.href = mailto(invoice.to.email, subject, body);
     toast('The PDF is in your downloads and the message is written. Attach the PDF to it.');
@@ -65,7 +67,7 @@ export function savePanel(app, { doc, invoice, checks, done }) {
   const { close } = sheet('Save or send', [
     checks.length ? el('div', { class: 'checks' }, el('strong', {}, 'Before you send it'), el('ul', {}, checks.map((c) => el('li', {}, c)))) : null,
     el('div', { class: 'save-tiles' }, kinds.map(tile)),
-    el('div', { class: 'row' }, canShare() ? button('Share the PDF', run('pdf', (file) => shareFile(file.data, file.name, { title: kindOf(invoice).name + ' ' + invoice.number })), { ic: 'share' }) : null, button('Email it', mail, { ic: 'mail' }), button('Print', run('pdf', (file) => printPdf(blobOf(file.data, file.name))), { ic: 'pdf' })),
+    el('div', { class: 'row' }, canShare() ? button('Share the PDF', run('pdf', (file) => shareFile(file.data, file.name, { title: kindOf(invoice).name + ' ' + invoice.number })), { ic: 'share' }) : null, button('Email it', mail, { ic: 'mail' }), phone() ? null : button('Print', run('pdf', (file) => printPdf(blobOf(file.data, file.name))), { ic: 'pdf' })),
     doc.state === 'draft' ? tick('Mark it as sent', mark, (v) => { mark = v; }) : null, said]);
 }
 // The browser's own print window, on the PDF itself, so paper and screen are the same page.

@@ -88,7 +88,7 @@ async function start() {
   app.handed = await receiveFiles().catch(() => []);
   await show();
   if (!app.lib.kept) toast('This browser won’t keep your invoices (private window?). Download what you make.', { bad: true, time: 12000 });
-  if ('serviceWorker' in navigator && location.protocol === 'https:' || /^(localhost|127\.)/.test(location.hostname)) navigator.serviceWorker?.register('./sw.js').catch(() => {});
+  if (!window.docodilePhone && (location.protocol === 'https:' || /^(localhost|127\.)/.test(location.hostname))) navigator.serviceWorker?.register('./sw.js').catch(() => {});
 }
 app.kinds = KINDS;
 window.docodileInvoices = app;

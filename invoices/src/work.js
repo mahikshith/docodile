@@ -5,7 +5,7 @@ import { section, money } from './doc-bits.js';
 import { WORK_KINDS, STEPS, minutesFrom, clock, toBill, groupWork, linesFrom, worth, quantityOf, isBilled, cleanTimer, ranFor, workSheet } from './work-log.js';
 import { CURRENCIES, currencyOf, formatDate, formatQuantity, normalize } from './invoice-model.js';
 import { freshInvoice } from './maker.js';
-import { download } from './save.js';
+import { download, saved } from './save.js';
 
 const ICONS = { time: 'clock', cost: 'money', trip: 'pin' };
 const homeCurrency = (app) => app.lib.meta.business?.currency || freshInvoice(app).currency;
@@ -87,7 +87,7 @@ export function workScreen(app) {
   show(); if (timer) ticking = setInterval(show, 1000);
   const add = (kind, name) => button(name, () => entrySheet(app, { kind }), { ic: ICONS[kind], aria: 'Add ' + name.toLowerCase() });
   const adds = [timer ? null : button('Start a timer', async () => { await startTimer(app); app.refresh(); }, { kind: groups.length ? 'plain' : 'main', ic: 'clock' }), el('div', { class: 'work-adds' }, add('time', 'Time'), add('cost', 'Cost'), add('trip', 'Trip'))];
-  const save = async () => { const { writeStyledXlsx } = await import('./sheet-write.js'); download(await writeStyledXlsx({ ...workSheet([...all].sort((a, b) => a.date.localeCompare(b.date) || a.added - b.added), lib.docs), dates: lib.meta.business?.settings?.dates || 'iso' }), 'time-and-costs-' + app.iso() + '.xlsx'); toast('Saved. Look in your downloads.'); };
+  const save = async () => { const { writeStyledXlsx } = await import('./sheet-write.js'); download(await writeStyledXlsx({ ...workSheet([...all].sort((a, b) => a.date.localeCompare(b.date) || a.added - b.added), lib.docs), dates: lib.meta.business?.settings?.dates || 'iso' }), 'time-and-costs-' + app.iso() + '.xlsx'); saved(); };
   const fold = (title, list, make) => list.length ? el('details', { class: 'card fold' }, el('summary', {}, el('span', { class: 'fold-name' }, title), el('span', { class: 'fold-brief' }, String(list.length)), icon('down', 'fold-arrow')), el('div', { class: 'fold-body' }, el('div', { class: 'card-list' }, [...list].sort(newest).slice(0, 200).map(make)))) : null;
   const node = [app.top('Time and costs', { back: 'home', actions: all.length ? [button('', () => menu('Time and costs', [['sheet', 'Save it all to Excel', save, { note: 'A time sheet and a mileage log' }]]), { ic: 'more', kind: 'quiet', aria: 'More' })] : [] }), timerCard, ...adds,
     ...groups.map((g) => section(g.client || 'No customer yet', el('div', { class: 'card' }, el('div', { class: 'card-list' }, g.entries.map((e) => row(e))), el('div', { class: 'sum sum-strong' }, el('span', {}, 'To bill'), el('span', {}, money(app, g.total, g.currency))), el('div', { class: 'row' }, button('Make an invoice', () => invoiceSheet(app, g), { kind: groups[0] === g && !timer ? 'main' : 'plain', ic: 'invoice' }))))),

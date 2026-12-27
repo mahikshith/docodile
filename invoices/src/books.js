@@ -8,7 +8,7 @@ import { billMoney } from './reader.js';
 import { importSheet, sampleSheet } from './sheet-import.js';
 import { newMenu, link } from './home.js';
 import { booksOut } from './books-out.js';
-import { download } from './save.js';
+import { download, saved } from './save.js';
 
 const FILTERS = [['all', 'All'], ['unpaid', 'Unpaid'], ['overdue', 'Overdue'], ['draft', 'Drafts'], ['paid', 'Paid'], ['quotes', 'Quotes']];
 const fits = (doc, filter, today) => { const s = statusOf(doc, today), quote = ['quote', 'estimate', 'order'].includes(doc.invoice.kind); return { all: true, unpaid: !quote && ['sent', 'part', 'overdue'].includes(s) && ['invoice', 'proforma'].includes(doc.invoice.kind), overdue: s === 'overdue', draft: s === 'draft', paid: s === 'paid', quotes: quote }[filter] ?? true; };
@@ -36,7 +36,7 @@ async function saveList(app, docs) {
   const { writeStyledXlsx } = await import('./sheet-write.js'), head = ['Number', 'Type', 'Status', 'Date', 'Due', 'Customer', 'Currency', 'Before tax', 'Tax', 'Total', 'Paid', 'Balance'];
   const rows = docs.map((d) => { const inv = d.invoice, t = totals(inv), k = 10 ** t.decimals, sign = inv.kind === 'credit' ? -1 : 1, m = (v) => ({ v: sign * v / k, kind: 'money', currency: t.currency }); return [{ v: inv.number, kind: 'text' }, kindOf(inv).name, statusOf(d, app.iso()), { v: inv.date, kind: 'date' }, { v: inv.due, kind: inv.due ? 'date' : 'text' }, { v: inv.to.name, kind: 'text' }, t.currency, m(t.net), m(t.tax), m(t.total), m(t.paid), m(t.balance)]; });
   download(await writeStyledXlsx({ sheets: [{ name: 'Invoices', rows: [head.map((v, i) => ({ v, style: 'head', kind: i > 6 ? 'money' : 'text' })), ...rows], freeze: 1, filter: 'A1:L' + (rows.length + 1) }] }), 'my-invoices-' + app.iso() + '.xlsx');
-  toast('Saved. Look in your downloads.');
+  saved();
 }
 
 export function billsScreen(app) {

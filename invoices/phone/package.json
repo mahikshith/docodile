@@ -1,0 +1,21 @@
+{
+  "name": "docodile-invoices-phone",
+  "private": true,
+  "type": "module",
+  "description": "The Docodile Invoices Android app: the web app's own files packed so everything works offline.",
+  "scripts": {
+    "pack": "node scripts/pack.mjs",
+    "check": "node scripts/pack.mjs && node scripts/check.mjs",
+    "sync": "node scripts/pack.mjs && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/core": "9.2.0",
+    "@capacitor/filesystem": "9.0.0",
+    "@capacitor/local-notifications": "9.0.1",
+    "@capacitor/share": "9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0"
+  }
+}

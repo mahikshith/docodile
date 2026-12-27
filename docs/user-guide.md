@@ -963,6 +963,13 @@ Opens **Docodile Invoices**, an app of its own at `/invoices/` on the same addre
 - **Settings** has the colours (Emerald Vault, Aubergine Dusk, Deep Lagoon, by night or day), your details, **Backup** ("Save a backup", "Bring one back", which is also how you move to another phone or computer), "Use it offline" and "Delete everything".
 - **Many invoices from a sheet** turns an Excel or CSV list into one invoice per number. "Get a sample sheet to fill in" shows the columns.
 
+**On an Android phone.** A test copy of the app is built on GitHub (Actions, "Docodile Invoices, Android app"); it is not in the Play Store yet. It has the same screens, works without internet from the start, and adds:
+
+- Files are saved in Documents › Docodile Invoices, and "Email it" opens your mail app with the PDF attached and the message written.
+- **Reminders** (Settings): "Tell me when an invoice is due" shows a message at nine on the day, a week later if it is still unpaid, and when a repeating invoice should go out.
+- In Gmail, WhatsApp or Files, **Share** a bill to Docodile Invoices and it is read.
+- Removing the app removes your invoices, so save a backup first. To bring over what you made in the browser, save a backup there and bring it back in the app.
+
 **E-invoices.** Under **E-invoice** in the maker, "Make it an e-invoice too" adds the file that public offices and many businesses in Europe ask for:
 
 - XRechnung (UBL or CII), Peppol BIS Billing 3.0, plain EN 16931 in UBL or CII, or ZUGFeRD / Factur-X (one PDF that people read like any invoice and that carries the same data inside for the buyer's software; the usual choice between businesses in Germany and France).

@@ -4,7 +4,7 @@ import { el, icon, button, sheet, menu, ask, toast, field, text, number, pick, s
 import { totals, formatMoney, formatDate, dueFor, kindOf, normalize, newId, currencyOf } from './invoice-model.js';
 import { statusOf, STATUS_WORDS, deriveDoc, daysBetween } from './library.js';
 import { EVERY, makeRepeat, dueList, fillRepeat, reminderIcs, MAX_REPEATS } from './invoice-plan.js';
-import { download, copyText, safeName } from './save.js';
+import { download, copyText, safeName, saved } from './save.js';
 
 const STATUS_ICONS = { draft: 'pencil', sent: 'sent', part: 'half', paid: 'check', overdue: 'clock', accepted: 'check', declined: 'close', expired: 'clock', void: 'stop' };
 export const chip = (status) => el('span', { class: 'chip chip-' + status }, icon(STATUS_ICONS[status]), STATUS_WORDS[status]);
@@ -88,7 +88,7 @@ export function remindMe(doc) {
   const got = reminderIcs(doc.invoice);
   if (got.why) { toast(got.why, { bad: true }); return; }
   download(got.text, safeName(got.name, 'reminder.ics'));
-  toast('Saved. Open the file to put the date in your calendar.');
+  saved('Saved. Open the file to put the date in your calendar.');
 }
 
 // ---------- Asking for the money ----------

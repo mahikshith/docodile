@@ -1,0 +1,41 @@
+name: Docodile Invoices, Android app
+
+# Builds a test copy of the phone app (app-debug.apk). Download it from the run's
+# "Artifacts" section and open it on an Android phone. The Play Store copy needs a
+# signing key and comes later.
+on:
+  push:
+    branches: [main]
+    paths: ['invoices/**', 'website/dist/**', '.github/workflows/invoices-android.yml']
+  pull_request:
+    paths: ['invoices/**', '.github/workflows/invoices-android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Pack the web app
+        working-directory: invoices/phone
+        run: |
+          npm ci --no-audit --no-fund
+          npm run sync
+      - name: Build the test copy
+        working-directory: invoices/phone/android
+        run: ./gradlew --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docodile-invoices-test-app
+          path: invoices/phone/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

@@ -8,7 +8,7 @@ import { toMakerInvoice, appendToBook, accountingFiles, ACCOUNTING } from './inv
 import { makerFromEinvoice } from './einvoice.js';
 import { TEMPLATES, normalize } from './invoice-model.js';
 import { invoiceDoc, invoiceSheet, readBooks, cleanColumns, defaultColumns, pickable, nameFor, NAME_PARTS } from './formats.js';
-import { downloadAll, safeName, TYPES } from './save.js';
+import { downloadAll, safeName, phone, TYPES } from './save.js';
 import { pagesOf } from './paper.js';
 import { ocrLanguage } from './ocr-note.js';
 import { cleanOwn } from './own-fields.js';
@@ -75,7 +75,7 @@ export function formatScreen(app) {
       }
       await downloadAll(out, 'bills-' + day + '.zip');
       log('invoice', 'Changed the format', { as: pref.as, look: pref.look, bills: chosen.length });
-      say('Saved. Look in your downloads.');
+      say(phone() ? 'Saved on this phone.' : 'Saved. Look in your downloads.');
     } catch (error) { log('error', 'Changing the format failed: ' + error.message); say('That didn’t work: ' + (error.message || 'unknown problem') + '.', true); }
   }
   let run = 0, urls = [];

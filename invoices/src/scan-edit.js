@@ -4,7 +4,7 @@
 import { el, icon, button, field, pick, segments, filePicker, dropZone, menu, note, toast, sheet } from './kit.js';
 import * as libs from './libs.js';
 import { pagesOf } from './paper.js';
-import { downloadAll, safeName, copyText } from './save.js';
+import { downloadAll, safeName, copyText, saved } from './save.js';
 import { ocrLanguage, setOcrLanguage, OCR_LANGUAGES } from './ocr-note.js';
 import { chewer } from './croc.js';
 import { note as log } from './log.js';
@@ -121,7 +121,7 @@ export function scanScreen(app) {
     pdf: async () => ({ data: await (await import('./pdf-write.js')).toPdf(laidOut(doc, look), libs), name: name() + '-edited.pdf' }), word: async () => ({ data: await (await import('./docx-write.js')).toDocx(laidOut(doc, look)), name: name() + '.docx' }),
     excel: async () => ({ data: await (await import('./sheet-write.js')).writeStyledXlsx({ sheets: sheetsOf(doc), accent: look.accent || '0B4A37' }), name: name() + '.xlsx' }), text: async () => ({ data: (await import('./conv-doc.js')).toText(laidOut(doc, look)), name: name() + '.txt' }), markdown: async () => ({ data: (await import('./conv-doc.js')).toMarkdown(laidOut(doc, look)), name: name() + '.md' }),
   };
-  const save = async (as) => { try { const file = await FILES[as](); await downloadAll([file], 'x.zip'); log('invoice', 'Saved an edited page', { as, parts: doc.blocks.length }); toast('Saved. Look in your downloads.'); } catch (error) { log('error', 'Saving a page failed: ' + error.message); toast('That didn’t work: ' + error.message, { bad: true }); } };
+  const save = async (as) => { try { const file = await FILES[as](); await downloadAll([file], 'x.zip'); log('invoice', 'Saved an edited page', { as, parts: doc.blocks.length }); saved(); } catch (error) { log('error', 'Saving a page failed: ' + error.message); toast('That didn’t work: ' + error.message, { bad: true }); } };
   function draw() {
     const set = (key) => (v) => { look[key] = v; app.lib.setPrefs({ scanLook: { ...look } }); show(); };
     const colour = pick([['', 'Black headings'], ['0B4A37', 'Green headings'], ['1D4ED8', 'Blue headings'], ['B91C1C', 'Red headings'], ['6D28D9', 'Purple headings']], look.accent, set('accent'));

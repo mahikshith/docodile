@@ -6,7 +6,7 @@ import { agedOwed, statementFor } from './library.js';
 import { formatDate, emptyInvoice, normalize, addDays } from './invoice-model.js';
 import { statementDoc, statementSheet } from './formats.js';
 import { fold } from './books.js';
-import { download, safeName } from './save.js';
+import { download, safeName, saved } from './save.js';
 import { link } from './home.js';
 
 // Saved customers and everyone an invoice was ever made for.
@@ -44,7 +44,7 @@ export function customerScreen(app, name) {
   let code = codes[0] || '', from = '';
   const st = () => statementFor(docs, name, code, today, from), look = () => normalize({ ...emptyInvoice(app.today()), ...(lib.meta.business || {}) }), file = (ext) => safeName('Statement ' + name + ' ' + today) + '.' + ext;
   const as = { pdf: async () => (await import('./pdf-write.js')).toPdf(statementDoc(st(), lib.meta.business, look(), today), libs), docx: async () => (await import('./docx-write.js')).toDocx(statementDoc(st(), lib.meta.business, look(), today)), xlsx: async () => (await import('./sheet-write.js')).writeStyledXlsx(statementSheet(st())) };
-  const save = async (ext) => { try { download(await as[ext](), file(ext)); toast('Saved. Look in your downloads.'); } catch (error) { toast('That didn’t work: ' + error.message, { bad: true }); } };
+  const save = async (ext) => { try { download(await as[ext](), file(ext)); saved(); } catch (error) { toast('That didn’t work: ' + error.message, { bad: true }); } };
   function drawAccount() {
     const s = st();
     account.replaceChildren(section('Statement', el('div', { class: 'card' }, el('div', { class: 'grid2' }, codes.length > 1 ? field('Currency', pick(codes.map((x) => [x, x]), code, (v) => { code = v; drawAccount(); })) : null, field('From', pick([['', 'The beginning'], [addDays(today, -30), 'Last 30 days'], [addDays(today, -90), 'Last 3 months'], [today.slice(0, 4) + '-01-01', 'This year']], from, (v) => { from = v; drawAccount(); }))),
