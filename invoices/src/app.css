@@ -241,6 +241,7 @@ select.input option { background:var(--raised); color:var(--ink); }
 .payrow { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) auto; } .payrow .field:nth-child(3) { grid-column:1 / 3; grid-row:2; }
 @media (min-width:560px) and (max-width:899px), (min-width:1240px) { .payrow { grid-template-columns:1fr 1fr 1.2fr auto; } .payrow .field:nth-child(3) { grid-column:auto; grid-row:auto; } }
 .card > .card-list { padding:0; } .stack { display:grid; gap:14px; }
+.doubt { display:grid; gap:18px; } .doubt-pic { max-width:100%; max-height:46vh; border-radius:var(--round-s); justify-self:center; object-fit:contain; } .doubt-words { display:grid; gap:10px; align-content:center; } @media (min-width:900px) { .doubt:has(.doubt-pic) { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); } }
 .work-adds { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin:10px 0 16px; max-width:560px; } .work-adds .btn { padding-inline:10px; }
 .timer-top { display:flex; align-items:center; gap:12px; margin-bottom:12px; } .timer-face { flex:1; font-size:clamp(1.9rem, 9vw, 2.6rem); font-variant-numeric:tabular-nums; line-height:1; }
 .ticks.ticks-one { display:grid; grid-template-columns:minmax(0, 1fr); max-height:40vh; overflow:auto; }

@@ -1016,6 +1016,7 @@ Opens "Read a bill" in Docodile Invoices. It reads invoice PDFs, scans, phone ph
 
 **Your own fields.** Need something else off your bills, such as a project, a site or a meter number? Under the fields of a bill, press "Add a field", give it a name and, if the paper calls it something else, those words. It is looked for on every bill from then on and gets its own column in Excel. If it is not found, press the target beside it and draw a box round it. Up to 12 fields.
 
+- **Wrong picture?** If what you chose doesn't look like a bill (a selfie, a menu, a bank statement, a page with nothing to read), it says so and sets it aside. It is not saved, counted or put in Excel unless you press "It is a bill". Videos and other files are left out, and it says how many.
 - **How it reads:** by rules, not by a language model, in English, German, French, Spanish, Italian, Dutch, Portuguese and Polish. E-invoices, and ZUGFeRD or Factur-X PDFs, are read from the data in the file, so every field is exact.
 - **It learns:** names, currency, date order and where a field sits, for each seller. "Forget what I taught it" clears that.
 - **Limits:** up to 100 files at a time, 30 MB each. Handwriting and badly lit photos read poorly. The Xero and QuickBooks files follow those programs' published import templates but have not been tried in a real account; check the first import.

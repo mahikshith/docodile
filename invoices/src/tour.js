@@ -91,7 +91,8 @@ const WALKS = {
     ['.dock .btn-main', 'Save it', 'As PDF, Word, Excel or plain text.'],
   ],
 };
-const walkOf = (screen, arg) => screen === 'new' || screen === 'edit' ? 'maker' : screen === 'read' && arg ? 'bill' : screen;
+const doubt = () => !!document.querySelector('#main .doubt');
+const walkOf = (screen, arg) => screen === 'read' && arg && doubt() ? '' : screen === 'new' || screen === 'edit' ? 'maker' : screen === 'read' && arg ? 'bill' : screen;
 const target = ([find]) => { const node = typeof find === 'function' ? find() : find ? document.querySelector(find) : null; return node && node.getClientRects().length ? node : null; };
 const stepsOn = (walk) => (WALKS[walk] || []).filter((step) => !step[0] || target(step));
 

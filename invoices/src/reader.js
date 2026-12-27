@@ -6,6 +6,7 @@ import { audit, findCopies, boxOnPage, toMakerInvoice, textInSpot, valueFromText
 import { loadMemory, saveMemory, forgetAll, learn, learnSpot, spotKey } from './invoice-learn.js';
 import { makerFromEinvoice } from './einvoice.js';
 import { OCR_LANGUAGES, ocrLanguage, setOcrLanguage } from './ocr-note.js';
+import { isDoubtful, lookWords } from './bill-check.js';
 import { cleanOwn, findOwn, nameTaken, ownKey, MAX_OWN } from './own-fields.js';
 import { readFile, readPages, readable, ACCEPT, MAX_FILES } from './reading.js';
 import { formatMoney, toMinor, currencyOf, normalize } from './invoice-model.js';
@@ -17,8 +18,8 @@ import { chewer } from './croc.js';
 export const storage = () => { try { return window.localStorage; } catch { return null; } };
 const FIELD_NAMES = { number: 'The invoice number', date: 'The date', due: 'The due date', currency: 'The currency', total: 'The total', subtotal: 'The subtotal', tax: 'The tax', taxRate: 'The tax rate', seller: 'Who it is from', buyer: 'Who it is billed to', lines: 'The lines (no table headings were found)' };
 const FIELDS = [['seller', 'From'], ['sellerAddress', 'Their address'], ['number', 'Number'], ['date', 'Date', 'date'], ['due', 'Due', 'date'], ['buyer', 'Billed to'], ['buyerAddress', 'Customer address'], ['po', 'PO number'], ['currency', 'Currency'], ['subtotal', 'Subtotal', 'num'], ['tax', 'Tax', 'num'], ['total', 'Total', 'num']];
-const STATE = { ok: ['check', 'Sums agree', 'paid'], check: ['alert', 'Check this one', 'overdue'], empty: ['alert', 'Nothing found', 'overdue'] };
-export const stateChip = (r) => { const [ic, words, cls] = STATE[r.status] || STATE.check; return el('span', { class: 'chip chip-' + cls }, icon(ic), words); };
+const STATE = { ok: ['check', 'Sums agree', 'paid'], check: ['alert', 'Check this one', 'overdue'], empty: ['alert', 'Nothing found', 'overdue'], doubt: ['help', 'Not a bill?', 'overdue'] };
+export const stateChip = (r) => { const [ic, words, cls] = STATE[isDoubtful(r) ? 'doubt' : r.status] || STATE.check; return el('span', { class: 'chip chip-' + cls }, icon(ic), words); };
 export const billMoney = (app, value, code) => value === null || value === undefined || value === '' ? '' : formatMoney(toMinor(value, currencyOf(code).decimals), code || 'USD', app.numbers());
 const settings = { order: 'auto', split: 'auto' };
 let busy = null, croc = null;
@@ -67,12 +68,14 @@ function listScreen(app) {
   const reads = app.reads, work = el('div', {}), results = el('div', {}), chooser = filePicker(ACCEPT, (f) => add(f), { multiple: true }), camera = filePicker('image/*', (f) => add(f), { capture: true });
   let live = true;
   async function add(files) {
-    files = files.filter(readable);
+    const picked = files.length; files = files.filter(readable);
     if (!files.length) { toast('Use PDFs, e-invoices (XML) or pictures of bills (JPG, PNG, HEIC).', { bad: true }); return; }
+    // A pick from the gallery can hold videos and more: say what was left out.
+    if (files.length < picked) toast(picked - files.length + (picked - files.length === 1 ? ' file was' : ' files were') + ' left out. Only pictures, PDFs and e-invoices can be read.', { bad: true });
     if (busy) { busy.push(...files); toast('Added to the pile.'); return; }
     if (reads.length + files.length > MAX_FILES) { toast('Up to ' + MAX_FILES + ' at a time. Save or clear these first.', { bad: true }); return; }
     busy = [...files];
-    croc = chewer(); work.replaceChildren(croc.node);
+    croc = chewer(); if (files.length > 1) croc.node.append(button('Stop', () => { if (busy) busy.length = 0; toast('It stops after this one.'); }, { kind: 'quiet' })); work.replaceChildren(croc.node);
     let done = 0, failed = 0, bundles = 0;
     while (busy.length) {
       const file = busy.shift(), all = done + busy.length + 1, tell = (words, part) => croc.set((all > 1 ? 'File ' + (done + 1) + ' of ' + all + '. ' : '') + words, (done + Math.min(0.95, part || 0.1)) / all);
@@ -90,15 +93,15 @@ function listScreen(app) {
   }
   function row(r, i) {
     const f = r.fields;
-    return el('div', { class: 'line-row' }, el('a', { class: 'line-link', href: '#read/' + i }, el('span', { class: 'line-main' }, el('strong', {}, f.seller || r.file || 'Bill ' + (i + 1)), el('small', {}, r.problem ? 'This file ' + r.problem + '.' : [f.number, f.date, copies[i] ? 'looks like a copy' : ''].filter(Boolean).join(', ') || r.file)),
-      el('span', { class: 'line-side' }, el('strong', { class: 'amount' }, billMoney(app, f.total, f.currency)), stateChip(r))), button('', () => { reads.splice(i, 1); draw(); }, { ic: 'close', kind: 'quiet', aria: 'Take ' + (r.file || 'this bill') + ' off the list' }));
+    return el('div', { class: 'line-row' }, el('a', { class: 'line-link', href: '#read/' + i }, el('span', { class: 'line-main' }, el('strong', {}, isDoubtful(r) ? r.file : f.seller || r.file || 'Bill ' + (i + 1)), el('small', {}, isDoubtful(r) ? lookWords(r.look) : r.problem ? 'This file ' + r.problem + '.' : [f.number, f.date, copies[i] ? 'looks like a copy' : ''].filter(Boolean).join(', ') || r.file)),
+      el('span', { class: 'line-side' }, el('strong', { class: 'amount' }, isDoubtful(r) ? '' : billMoney(app, f.total, f.currency)), stateChip(r))), button('', () => { reads.splice(i, 1); draw(); }, { ic: 'close', kind: 'quiet', aria: 'Take ' + (r.file || 'this bill') + ' off the list' }));
   }
   let copies = {};
   function draw() {
     copies = {}; Object.entries(findCopies(reads) || {}).forEach(([k, v]) => { if (v?.length) copies[k] = v; });
-    const ok = reads.filter((r) => r.status === 'ok').length, good = reads.filter((r) => r.status !== 'empty');
-    results.replaceChildren(...(reads.length ? [section(reads.length + (reads.length === 1 ? ' bill read' : ' bills read'), el('p', { class: 'soft' }, ok === reads.length ? 'The sums agree on all of them.' : ok + ' with sums that agree. Open the others and check them.'), list(reads.map(row))),
-      el('div', { class: 'dock' }, button('Clear', () => { app.reads = []; app.refresh(); }, { kind: 'quiet' }), good.length ? button('Keep in Bills', async () => { let n = 0; for (const r of good) if (await keepBill(app, r)) n++; toast(n ? n + (n === 1 ? ' bill' : ' bills') + ' kept.' + (n < good.length ? ' The rest were there already.' : '') : 'They were kept already.'); }, { ic: 'save' }) : null, good.length ? button('Save as…', () => { app.format = { which: reads.map((_, i) => i).filter((i) => reads[i].status !== 'empty') }; app.go('format'); }, { kind: 'main', ic: 'sheet' }) : null)] : []));
+    const doubt = reads.filter(isDoubtful).length, bills = reads.length - doubt, usable = (r) => r.status !== 'empty' && !isDoubtful(r), ok = reads.filter((r) => r.status === 'ok' && !isDoubtful(r)).length, good = reads.filter(usable);
+    results.replaceChildren(...(reads.length ? [section(bills + (bills === 1 ? ' bill read' : ' bills read'), el('p', { class: 'soft' }, [!bills ? '' : ok === bills ? 'The sums agree on all of them.' : ok + ' with sums that agree. Open the others and check them.', doubt ? doubt + (doubt === 1 ? ' picture or page doesn’t look like a bill, so it is' : ' pictures or pages don’t look like bills, so they are') + ' not saved with the others.' : ''].filter(Boolean).join(' ')), list(reads.map(row))),
+      el('div', { class: 'dock' }, button('Clear', () => { app.reads = []; app.refresh(); }, { kind: 'quiet' }), good.length ? button('Keep in Bills', async () => { let n = 0; for (const r of good) if (await keepBill(app, r)) n++; toast(n ? n + (n === 1 ? ' bill' : ' bills') + ' kept.' + (n < good.length ? ' The rest were there already.' : '') : 'They were kept already.'); }, { ic: 'save' }) : null, good.length ? button('Save as…', () => { app.format = { which: reads.map((_, i) => i).filter((i) => usable(reads[i])) }; app.go('format'); }, { kind: 'main', ic: 'sheet' }) : null)] : []));
   }
   const language = () => (OCR_LANGUAGES.find(([c]) => c === ocrLanguage()) || ['', 'English'])[1];
   const options = () => sheet('How to read them', [field('Language on photos and scans', pick(OCR_LANGUAGES, ocrLanguage(), (v) => { setOcrLanguage(v); more.querySelector('span').textContent = language(); })), field('Dates like 03/04/2026', pick([['auto', 'Work it out'], ['dmy', 'Day first'], ['mdy', 'Month first']], settings.order, (v) => { settings.order = v; reread(); })), field('A PDF with many pages', pick([['auto', 'Find where each invoice starts'], ['each', 'Every page is its own invoice'], ['one', 'It is all one invoice']], settings.split, (v) => { settings.split = v; })),
@@ -114,7 +117,17 @@ function listScreen(app) {
   return { node: [app.top('Read a bill', { back: 'home' }), drop, work, results, note('Read on this device by rules, not by an AI, and nothing is uploaded.')], title: 'Read a bill', ready: () => { if (app.handed.length) { const files = app.handed; app.handed = []; add(files); } }, leave: () => { live = false; removeEventListener('paste', paste); } };
 }
 
+// Not a bill, as far as can be seen. The person decides; until then it goes nowhere.
+function doubtScreen(app, at) {
+  const r = app.reads[at], blank = r.look.is === 'blank', url = r.pictures?.[0] ? URL.createObjectURL(r.pictures[0]) : '', drop = () => { app.reads.splice(at, 1); app.go('read'); };
+  const node = [app.top('Is this a bill?', { back: 'read' }), el('section', { class: 'card doubt' }, url ? el('img', { class: 'doubt-pic', src: url, alt: 'What you chose: ' + r.file }) : null,
+    el('div', { class: 'doubt-words' }, el('h2', {}, blank ? 'Nothing to read here' : 'This doesn’t look like a bill'), el('p', {}, lookWords(r.look)), el('p', { class: 'soft' }, blank ? 'If it is a bill, take it again: flat, close, in good light, the whole page in view.' : 'It is not saved or counted unless you say it is a bill. If it isn’t in English, pick its language first.'),
+      el('div', { class: 'row' }, button('Choose another', drop, { kind: 'main', ic: 'camera' }), button('It is a bill', () => { r.sure = true; app.refresh(); }, { ic: 'check' }), blank ? null : button('Just get its text', () => { app.scanFiles = [r.original]; app.go('scan'); }, { ic: 'text', kind: 'quiet' }))))];
+  return { node, title: 'Is this a bill?', leave: () => { if (url) URL.revokeObjectURL(url); } };
+}
+
 function reviewScreen(app, at) {
+  if (isDoubtful(app.reads[at])) return doubtScreen(app, at);
   const reads = app.reads, urls = (reads[at].pictures || []).map((b) => URL.createObjectURL(b)), r0 = reads[at];
   let page = 0, pointing = '';
   const now = () => reads[at];
