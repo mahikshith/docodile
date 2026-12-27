@@ -8,7 +8,6 @@ import { forgetAll } from './invoice-learn.js';
 import { download, copyText, phone, saved } from './save.js';
 import { logText, clearLog, siteVersion } from './log.js';
 import { dueList } from './invoice-plan.js';
-import { connectedAs, disconnect } from './gmail.js';
 
 const PALETTES = [['emerald', 'Emerald Vault', ['#06231B', '#154536', '#E9B949', '#9AF5C4']], ['aubergine', 'Aubergine Dusk', ['#1F0F2A', '#3D254E', '#FFA574', '#D3AEFF']], ['lagoon', 'Deep Lagoon', ['#04202D', '#124153', '#45E0D2', '#FFB199']]];
 export const backupName = (iso) => 'docodile-invoices-backup-' + iso + '.json';
@@ -39,11 +38,10 @@ export function settingsScreen(app) {
     repeats.length ? section('Repeating', el('div', { class: 'card card-list' }, repeats.map((x) => el('div', { class: 'todo' }, icon('repeat'), el('span', { class: 'todo-words' }, el('strong', {}, x.repeat.invoice?.to?.name || 'No customer'), el('small', {}, x.repeat.every + ', next ' + formatDate(x.next, 'short'))), button('Stop', async () => { const was = lib.meta.repeats; await lib.setMeta('repeats', was.filter((r) => r.id !== x.repeat.id)); app.refresh(); toast('Stopped.', { action: 'Undo', run: () => lib.setMeta('repeats', was).then(app.refresh) }); }, { cls: 'btn-small' }))))) : null,
     phone() ? section('Reminders', el('div', { class: 'card' }, tick('Tell me when an invoice is due', prefs.remind, async (on) => { if (!await phone().remind(on)) { toast('Your phone blocks messages from this app. Allow them in its settings first.', { bad: true }); app.refresh(); } }), el('p', { class: 'soft' }, 'At nine on the day, a week later if it’s still unpaid, and when a repeating invoice should go out.'))) : null,
     section('Reading bills', el('div', { class: 'card' }, field('Language on photos and scans', pick(OCR_LANGUAGES, ocrLanguage(), setOcrLanguage)), el('div', { class: 'row' }, button('Forget what I taught it', () => { let s = null; try { s = localStorage; } catch { /* none */ } forgetAll(s); toast('Forgotten. Bills are read as they come.'); }, { ic: 'undo' })))),
-    connectedAs(lib) ? section('Gmail', el('div', { class: 'card' }, el('p', { class: 'soft' }, 'Invoices you email go from ' + connectedAs(lib) + '.'), el('div', { class: 'row' }, button('Disconnect', async () => { await disconnect(lib); app.refresh(); toast('Disconnected. Google lists it under your account’s third-party apps until you remove it there too.', { time: 9000 }); }, { ic: 'close' })))) : null,
     phone() ? null : section('Use it offline', offline()),
     section('If something goes wrong', el('div', { class: 'card' }, el('p', { class: 'soft' }, 'The log says what the app did, without your names, amounts or file names. It stays here unless you copy it.'), el('div', { class: 'row' }, button('See the log', showLog, { ic: 'text' })))),
     section('Start over', el('div', { class: 'card' }, el('div', { class: 'row' }, button('Delete everything', async () => { if (await ask('Delete everything?', 'Every invoice, bill, customer and design on this device goes. There is no undo. A backup file you saved still works.', 'Delete it all', { danger: true })) { await lib.wipe(); app.reads = []; app.go('home'); toast('Everything is gone from this device.'); } }, { kind: 'danger', ic: 'bin' })))),
-    el('p', { class: 'soft about' }, 'Docodile Invoices ' + (siteVersion() || '') + '. Free, no account, nothing is uploaded' + (connectedAs(lib) ? ' except what you send with Gmail. ' : '. '), phone() ? null : el('a', { href: '../' }, 'More Docodile tools'))];
+    el('p', { class: 'soft about' }, 'Docodile Invoices ' + (siteVersion() || '') + '. Free, no account, nothing is uploaded. ', phone() ? null : el('a', { href: '../' }, 'More Docodile tools'))];
   return { node, title: 'Settings', leave: () => { if (timer) { clearTimeout(timer); return write(); } } };
 }
 function showLog() {
