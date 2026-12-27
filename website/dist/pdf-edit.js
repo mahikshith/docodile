@@ -8,6 +8,7 @@
 import * as libs from './libs.js';
 import { openPdf } from './conv-pdf.js';
 import { timed } from './log.js';
+import { fitsStandard } from './win-ansi.js';
 
 export const LINE = 1.2;
 // The typefaces on offer. A changed paragraph gets the one closest to the
@@ -124,9 +125,7 @@ export function learnSpacing(list, OPS, fid) {
 export const plainFontName = (name) => String(name || '').replace(/^[A-Z]{6}\+/, '');
 const variant = (item) => (item.bold ? 1 : 0) + (item.italic ? 2 : 0);
 
-// Characters the standard fonts can write (WinAnsi).
-const WIN = new Set([...Array.from({ length: 95 }, (_, i) => 32 + i), ...Array.from({ length: 96 }, (_, i) => 160 + i), 0x20AC, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x017D, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x017E, 0x0178]);
-export const fitsStandard = (text) => Array.from(String(text || '')).every((ch) => ch === '\n' || WIN.has(ch.codePointAt(0)));
+export { fitsStandard };
 
 const hex = (value, fallback = '000000') => { const m = /^#?([0-9a-f]{6})$/i.exec(String(value || '')) || [null, fallback]; const n = parseInt(m[1], 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
 

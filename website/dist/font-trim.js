@@ -42,7 +42,7 @@ export function trimFont(bytes, used) {
       if (sizes[g]) { newGlyf.set(bytes.subarray(glyf.offset + start(g), glyf.offset + start(g + 1)), at); at += sizes[g]; }
     }
     locaView.setUint32(count * 4, at);
-    const newHead = bytes.slice(head.offset, head.offset + head.length);
+    const newHead = new Uint8Array(bytes.subarray(head.offset, head.offset + head.length)); // a real copy: slice() on a Node Buffer is not one
     new DataView(newHead.buffer).setInt16(50, 1);
     new DataView(newHead.buffer).setUint32(8, 0);
     const parts = KEEP.filter((tag) => tables.has(tag)).sort().map((tag) => [tag, tag === 'glyf' ? newGlyf : tag === 'loca' ? newLoca : tag === 'head' ? newHead : bytes.subarray(tables.get(tag).offset, tables.get(tag).offset + tables.get(tag).length)]);

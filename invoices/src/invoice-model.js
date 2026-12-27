@@ -1,6 +1,7 @@
 // The invoice data model and its sums. Plain data, the same in Node and the
 // browser. Money is counted in the currency's smallest unit (cents) as whole
 // numbers, so totals never drift the way 0.1 + 0.2 does.
+import { LABEL_WORDS, KIND_WORDS, MONTH_WORDS, knownLanguage, pageWord } from './invoice-words.js';
 
 export const KINDS = [
   { id: 'invoice', name: 'Invoice', prefix: 'INV-' },
@@ -22,7 +23,36 @@ export const TEMPLATES = [
   { id: 'compact', name: 'Compact', note: 'Small type for long lists of items.', accent: '0F766E', font: 'sans' },
   { id: 'ledger', name: 'Ledger', note: 'Striped rows, typewriter numbers.', accent: '374151', font: 'mono' },
   { id: 'friendly', name: 'Friendly', note: 'Soft colour block behind the totals.', accent: '7C3AED', font: 'sans' },
+  { id: 'column', name: 'Column', note: 'Your details in a coloured column down the side.', accent: '134E4A', font: 'sans' },
+  { id: 'headline', name: 'Headline', note: 'The amount to pay, big, at the top.', accent: '3730A3', font: 'sans' },
 ];
+
+// The layout choices of the Design panel. '' means "as the look has it", so a
+// saved invoice keeps following its look until a person changes something.
+export const LAYOUT_CHOICES = {
+  logo: [['', 'As the look'], ['left', 'Left'], ['center', 'Middle'], ['right', 'Right']],
+  logoSize: [['s', 'Small'], ['', 'Medium'], ['l', 'Large']],
+  margin: [['narrow', 'Narrow'], ['', 'Normal'], ['wide', 'Wide']],
+  size: [['s', 'Small'], ['', 'Normal'], ['l', 'Large']],
+  table: [['', 'As the look'], ['lines', 'Thin lines'], ['stripes', 'Stripes'], ['grid', 'Grid'], ['open', 'Open']],
+  head: [['', 'As the look'], ['line', 'Underlined'], ['filled', 'Filled'], ['soft', 'Soft tint']],
+  parties: [['', 'As the look'], ['stack', 'One under the other'], ['side', 'Side by side'], ['swap', 'Customer first']],
+  notes: [['', 'Beside the total'], ['below', 'Under the total'], ['above', 'Above the lines']],
+  paper: [['', 'White'], ['tint', 'A hint of colour']],
+};
+export const LETTERS = [['', 'As the look'], ['sans', 'Plain'], ['serif', 'Classic serif'], ['mono', 'Typewriter'], ['lato', 'Lato'], ['roboto', 'Roboto'], ['opensans', 'Open Sans'], ['source', 'Source Sans'], ['garamond', 'Garamond'], ['notoserif', 'Noto Serif'], ['carlito', 'Carlito (like Calibri)'], ['caladea', 'Caladea (like Cambria)']];
+export const COLUMN_KEYS = ['item', 'qty', 'unit', 'rate', 'discount', 'tax', 'amount'];
+export const emptyLayout = () => ({ ...Object.fromEntries(Object.keys(LAYOUT_CHOICES).map((k) => [k, ''])), columns: [...COLUMN_KEYS], hide: [], footer: '', stamp: false });
+export function cleanLayout(raw) {
+  const out = emptyLayout(), src = raw && typeof raw === 'object' ? raw : {};
+  for (const [key, list] of Object.entries(LAYOUT_CHOICES)) if (list.some(([id]) => id === src[key])) out[key] = src[key];
+  // Every column once, in the person's order; the description always stays.
+  const order = (Array.isArray(src.columns) ? src.columns : []).filter((k, i, all) => COLUMN_KEYS.includes(k) && all.indexOf(k) === i);
+  out.columns = [...order, ...COLUMN_KEYS.filter((k) => !order.includes(k))];
+  out.hide = (Array.isArray(src.hide) ? src.hide : []).filter((k, i, all) => ['qty', 'rate', 'amount'].includes(k) && all.indexOf(k) === i);
+  out.footer = str(src.footer).slice(0, 200); out.stamp = !!src.stamp;
+  return out;
+}
 
 // Currencies people invoice in: code, sign, and how many decimals it has.
 export const CURRENCIES = [
@@ -74,13 +104,13 @@ export function emptyInvoice(today = new Date()) {
     kind: 'invoice', number: 'INV-0001', date: iso, terms: 'net30', due: addDays(iso, 30), po: '', currency: 'USD',
     from: { name: '', address: '', email: '', phone: '', website: '', taxId: '' },
     to: { name: '', address: '', email: '', phone: '', taxId: '' },
-    shipTo: '', logo: null, signatureImage: null,
+    shipTo: '', logo: null, signatureImage: null, extra: [],
     lines: [emptyLine()],
     taxes: [{ id: 't1', name: 'Tax', rate: 0 }],
     taxMode: 'exclusive', discount: 0, discountType: 'percent', shipping: 0, shippingTaxed: false, paid: 0, payments: [], reverseCharge: false, roundTo: 0,
     notes: '', termsText: '', payment: '',
-    pay: { type: 'none', name: '', iban: '', bic: '', upi: '', reference: '' },
-    settings: { template: 'classic', accent: '', font: '', page: 'A4', numbers: 'en', dates: 'long', showUnit: false, showLineDiscount: false, showLineTax: false, showDetails: true, signature: false, labels: {} },
+    pay: { type: 'none', name: '', iban: '', bic: '', upi: '', reference: '', url: '' },
+    settings: { template: 'classic', accent: '', font: '', page: 'A4', numbers: 'en', dates: 'long', showUnit: false, showLineDiscount: false, showLineTax: false, showDetails: true, signature: false, labels: {}, language: 'en', layout: emptyLayout() },
   };
 }
 
@@ -134,20 +164,28 @@ export function normalize(raw, today = new Date()) {
     discount: Math.max(0, num(l?.discount)), discountType: l?.discountType === 'amount' ? 'amount' : 'percent',
     tax: l?.tax === null || l?.tax === undefined || l?.tax === '' ? null : l.tax === 'none' ? 'none' : str(l.tax),
   }));
-  out.pay = { ...base.pay }; for (const key of Object.keys(base.pay)) if (src.pay && key in src.pay) out.pay[key] = str(src.pay[key]).slice(0, 140);
-  if (!['none', 'epc', 'upi'].includes(out.pay.type)) out.pay.type = 'none';
+  out.pay = { ...base.pay }; for (const key of Object.keys(base.pay)) if (src.pay && key in src.pay) out.pay[key] = str(src.pay[key]).slice(0, key === 'url' ? 500 : 140);
+  if (!['none', 'epc', 'upi', 'link'].includes(out.pay.type)) out.pay.type = 'none';
+  // Lines of your own beside the number and dates: a project, a job number, a cost centre.
+  out.extra = (Array.isArray(src.extra) ? src.extra : []).filter((x) => x && typeof x === 'object').slice(0, 6).map((x) => ({ name: str(x.name).slice(0, 40), value: str(x.value).slice(0, 120) }));
   if (src.einvoice && typeof src.einvoice === 'object') out.einvoice = Object.fromEntries(EINVOICE_KEYS.filter((k) => k in src.einvoice).map((k) => [k, str(src.einvoice[k]).slice(0, k === 'exemptReason' ? 300 : 200)]));
   out.settings = { ...base.settings, ...(src.settings && typeof src.settings === 'object' ? src.settings : {}) };
   if (!TEMPLATES.some((t) => t.id === out.settings.template)) out.settings.template = 'classic';
   if (!NUMBER_STYLES.some((s) => s.id === out.settings.numbers)) out.settings.numbers = 'en';
   if (!DATE_STYLES.some((s) => s.id === out.settings.dates)) out.settings.dates = 'long';
   if (!['A4', 'Letter'].includes(out.settings.page)) out.settings.page = 'A4';
+  if (!LETTERS.some(([id]) => id === out.settings.font)) out.settings.font = '';
+  out.settings.language = knownLanguage(out.settings.language);
+  out.settings.layout = cleanLayout(out.settings.layout);
   out.settings.accent = /^[0-9a-f]{6}$/i.test(out.settings.accent) ? out.settings.accent.toUpperCase() : '';
   out.settings.labels = Object.fromEntries(Object.entries(out.settings.labels && typeof out.settings.labels === 'object' ? out.settings.labels : {}).filter(([k, v]) => Object.hasOwn(LABELS, k) && str(v).trim()).map(([k, v]) => [k, str(v).slice(0, 60)]));
   return out;
 }
 
-export const labelOf = (inv, key) => inv.settings?.labels?.[key] || LABELS[key];
+export const labelOf = (inv, key) => inv.settings?.labels?.[key] || LABEL_WORDS[inv.settings?.language]?.[key] || LABELS[key];
+// "Invoice", "Rechnung", "Facture": the kind of document as the page says it.
+export const titleOf = (inv) => KIND_WORDS[inv.settings?.language]?.[inv.kind] || kindOf(inv).name;
+export function termText(inv) { const t = TERMS.find((x) => x.id === inv.terms), lang = inv.settings?.language; return !t || t.days === null ? '' : t.id === 'receipt' || t.id === 'eom' ? pageWord(lang, t.id) : pageWord(lang, 'net').replace('{n}', t.days); }
 export const kindOf = (inv) => KINDS.find((k) => k.id === inv.kind) || KINDS[0];
 export const templateOf = (inv) => TEMPLATES.find((t) => t.id === inv.settings.template) || TEMPLATES[0];
 
@@ -162,11 +200,15 @@ export function addDays(iso, days) {
   return d.toISOString().slice(0, 10);
 }
 export function dueFor(inv) { const t = TERMS.find((x) => x.id === inv.terms); return !t || t.days === null ? inv.due : addDays(inv.date, t.days); }
-export function formatDate(iso, style = 'long') {
+// Three letters, unless two months would look the same (juin and juillet, March and May in German).
+const shortMonth = (months, i) => { const cut = months[i].slice(0, 3); return months.filter((m) => m.startsWith(cut)).length > 1 ? months[i].slice(0, 4) : cut; };
+export function formatDate(iso, style = 'long', language = 'en') {
   if (!isIso(iso)) return str(iso);
+  const months = MONTH_WORDS[language] || MONTHS;
   const [y, m, d] = iso.split('-').map(Number), dd = String(d).padStart(2, '0'), mm = String(m).padStart(2, '0');
   return style === 'iso' ? iso : style === 'dmy' ? dd + '/' + mm + '/' + y : style === 'mdy' ? mm + '/' + dd + '/' + y : style === 'dmy-dot' ? dd + '.' + mm + '.' + y
-    : style === 'us-long' ? MONTHS[m - 1] + ' ' + d + ', ' + y : style === 'short' ? d + ' ' + MONTHS[m - 1].slice(0, 3) + ' ' + y : d + ' ' + MONTHS[m - 1] + ' ' + y;
+    : style === 'us-long' && months === MONTHS ? MONTHS[m - 1] + ' ' + d + ', ' + y : style === 'short' ? d + ' ' + shortMonth(months, m - 1) + ' ' + y
+    : language === 'de' ? d + '. ' + months[m - 1] + ' ' + y : language === 'es' || language === 'pt' ? d + ' de ' + months[m - 1] + ' de ' + y : d + ' ' + months[m - 1] + ' ' + y;
 }
 
 // ---------- Money ----------
@@ -348,7 +390,17 @@ export function payString(invoice) {
     const q = (v) => encodeURIComponent(v).replace(/%40/g, '@');
     return { text: 'upi://pay?pa=' + q(id) + '&pn=' + q(name.slice(0, 50)) + '&am=' + due.toFixed(2) + '&cu=INR&tn=' + q(ref.slice(0, 50)), why: '' };
   }
+  if (pay.type === 'link') {
+    const url = payUrl(inv);
+    return url ? { text: url, why: '' } : { text: '', why: 'Paste a payment link that starts with https://' };
+  }
   return { text: '', why: '' };
+}
+// A payment link as typed (PayPal.me, Stripe, a bank's page), or '' when it isn't a safe web address.
+export function payUrl(inv) {
+  let url = str(inv.pay?.url).trim();
+  if (url && !/^[a-z][a-z\d+.-]*:/i.test(url)) url = 'https://' + url;
+  try { const u = new URL(url); return u.protocol === 'https:' && u.hostname.includes('.') && !u.username ? u.href : ''; } catch { return ''; }
 }
 
 // Many invoices out of one sheet: a row per line, with the invoice number and the customer beside it.
