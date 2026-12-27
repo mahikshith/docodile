@@ -48,7 +48,7 @@ export async function dropOwn(app, name, after) {
 export async function keepBill(app, r) {
   const same = [...app.lib.bills.values()].find((b) => b.fields.number && b.fields.number === r.fields.number && b.fields.seller === r.fields.seller && b.fields.total === r.fields.total);
   if (same) { r.kept = same.id; return false; }
-  const b = await app.lib.put('bills', { id: makeId('b'), file: r.file, fields: r.fields, lines: r.lines, status: r.status, extra: r.extra });
+  const b = await app.lib.put('bills', { id: makeId('b'), file: r.file, fields: r.fields, lines: r.lines, status: r.status, extra: r.extra, others: r.others });
   r.kept = b?.id || ''; return !!b;
 }
 export async function copyToMaker(app, r) {
@@ -159,7 +159,7 @@ function reviewScreen(app, at) {
   const point = (key) => { pointing = key; cover.hidden = !key; box.classList.toggle('pointing', !!key); if (key) { toast('Draw a box round it on the picture.'); box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } };
   if (img) box.append(cover);
 
-  const why = el('ul', { class: 'why' }), chipBox = el('span', {}), fields = el('div', {}), mine = el('div', {}), lines = el('div', {});
+  const why = el('ul', { class: 'why' }), chipBox = el('span', {}), fields = el('div', {}), mine = el('div', {}), also = el('div', {}), lines = el('div', {});
   const li = (ok, words) => el('li', { class: ok ? 'why-ok' : 'why-bad' }, icon(ok ? 'check' : 'alert'), el('span', {}, words));
   function drawWhy() {
     const r = now(), copies = (findCopies(reads) || {})[at] || [];
@@ -183,7 +183,12 @@ function reviewScreen(app, at) {
       const can = img && r.source?.length && spotKey(key);
       return field(label, can ? el('span', { class: 'pair' }, input, button('', () => point(key), { ic: 'point', kind: 'quiet', aria: 'Point at ' + label.toLowerCase() + ' on the page', tip: 'Point at it on the page' })) : input, /address/i.test(key) ? 'field-wide' : '');
     })));
-    drawOwn(); drawLines(); drawWhy();
+    drawOwn(); drawOthers(); drawLines(); drawWhy();
+  }
+  // What else the bill says. In Excel each becomes a column when other bills say it too, or goes under Other details.
+  function drawOthers() {
+    const list = now().others || [];
+    also.replaceChildren(...(list.length ? [el('h3', { class: 'minor' }, 'Also on this bill'), ...list.map((o, i) => el('div', { class: 'ownrow' }, field(o.name, text(o.value, (v) => { now().others[i] = { ...now().others[i], value: v.slice(0, 200) }; }, { k: 'also.' + i, maxlength: 200 })), button('', () => { now().others.splice(i, 1); drawOthers(); }, { ic: 'close', kind: 'quiet', aria: 'Leave out ' + o.name })))] : []));
   }
   // Your own fields, under the ones every bill has.
   function drawOwn() {
@@ -204,7 +209,7 @@ function reviewScreen(app, at) {
   const steps = reads.length > 1 ? el('div', { class: 'row steps' }, el('a', { class: 'btn btn-quiet' + (at ? '' : ' gone'), href: '#read/' + (at - 1) }, icon('back'), el('span', {}, 'Back')), el('span', { class: 'soft' }, (at + 1) + ' of ' + reads.length), el('a', { class: 'btn btn-quiet' + (at < reads.length - 1 ? '' : ' gone'), href: '#read/' + (at + 1) }, el('span', {}, 'Next'), icon('next'))) : null;
   const via = { scan: 'Read from a scan', photo: 'Read from a photo', einvoice: 'Read from the e-invoice data in the file', text: 'Read from the PDF’s own text' }[r0.via] || '';
   const node = [app.top(r0.fields.seller || 'Check this bill', { back: 'read', actions: [more] }), el('div', { class: 'row bill-state' }, chipBox), steps, el('div', { class: 'two two-proof' }, el('div', { class: 'proof' }, img ? el('div', { class: 'proof-box' }, box) : el('div', { class: 'card' }, empty('invoice', r0.via === 'einvoice' ? 'An e-invoice' : 'No picture', r0.via === 'einvoice' ? 'It is data, so there is nothing to look at.' : 'This file has no page to show.')), el('div', { class: 'row row-mid' }, urls.length > 1 ? button('', () => turn(page - 1), { ic: 'back', kind: 'quiet', aria: 'Page before' }) : null, caption, urls.length > 1 ? button('', () => turn(page + 1), { ic: 'next', kind: 'quiet', aria: 'Next page' }) : null)),
-    el('div', { class: 'form' }, el('section', { class: 'card' }, via ? el('p', { class: 'soft' }, via + '.') : null, why, fields, mine), el('section', { class: 'card' }, lines))),
+    el('div', { class: 'form' }, el('section', { class: 'card' }, via ? el('p', { class: 'soft' }, via + '.') : null, why, fields, mine, also), el('section', { class: 'card' }, lines))),
   el('div', { class: 'dock' }, button('Make my own copy', () => copyToMaker(app, now()), { ic: 'pencil' }), button('Save as…', () => { app.format = { which: [at] }; app.go('format'); }, { kind: 'main', ic: 'save' }))];
   return { node, title: 'Check a bill', leave: () => urls.forEach((u) => URL.revokeObjectURL(u)) };
 }

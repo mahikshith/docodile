@@ -22,9 +22,10 @@ export function whenWords(app, doc) {
   if (status === 'sent' || status === 'part') return !due || inv.kind === 'credit' ? shortDate(inv.date, today) : due === today ? 'due today' : (['quote', 'estimate'].includes(inv.kind) ? 'until ' : 'due ') + shortDate(due, today);
   return shortDate(inv.date, today);
 }
-export function docRow(app, doc) {
+// theirs: on a customer's own page their name says nothing new, so the row says what it was for.
+export function docRow(app, doc, { theirs = false } = {}) {
   const inv = doc.invoice, t = totals(inv), status = statusOf(doc, app.iso()), amount = status === 'part' || status === 'overdue' ? t.balance : t.total;
-  return el('a', { class: 'line-row', href: '#edit/' + doc.id }, el('span', { class: 'line-main' }, el('strong', {}, nameOf(doc)), el('small', {}, (inv.kind === 'invoice' ? '' : kindOf(inv).name + ' ') + (inv.number || 'No number') + ', ' + whenWords(app, doc))),
+  return el('a', { class: 'line-row', href: '#edit/' + doc.id }, el('span', { class: 'line-main' }, el('strong', {}, theirs && inv.lines.find((l) => l.description.trim())?.description || nameOf(doc)), el('small', {}, (inv.kind === 'invoice' ? '' : kindOf(inv).name + ' ') + (inv.number || 'No number') + ', ' + whenWords(app, doc))),
     el('span', { class: 'line-side' }, el('strong', { class: 'amount' + (status === 'void' ? ' amount-void' : '') }, inv.kind === 'delivery' ? '' : money(app, inv.kind === 'credit' ? -amount : amount, t.currency)), chip(status)));
 }
 export const list = (...rows) => el('div', { class: 'card card-list' }, rows);

@@ -3,7 +3,7 @@
 // invoice found, its pages, their pictures and the original file.
 import { readInvoice, rowsFromItems, rowsFromOcr, rowsFromText, splitBundle } from './invoice-read.js';
 import { applyMemory, applySpots } from './invoice-learn.js';
-import { findOwn } from './own-fields.js';
+import { findOwn, findOthers } from './own-fields.js';
 import { lookAt } from './bill-check.js';
 import { readEinvoice } from './einvoice.js';
 import { ocrLanguage } from './ocr-note.js';
@@ -17,7 +17,7 @@ const EINVOICE_NAMES = ['factur-x.xml', 'zugferd-invoice.xml', 'xrechnung.xml'];
 // A reading with what was taught put in. `read` keeps the fields as they came off the paper, to learn from.
 // `own` lists the person's own fields; what was found for them is in `extra`.
 export function readPages(pages, memory, order = 'auto', own = []) {
-  const got = readInvoice(pages, { dates: order }), mine = findOwn(pages, own), r = { ...got, extra: mine.extra, where: { ...got.where, ...mine.where }, look: lookAt(pages, got) };
+  const got = readInvoice(pages, { dates: order }), mine = findOwn(pages, own), r = { ...got, extra: mine.extra, others: findOthers(pages, got, own), where: { ...got.where, ...mine.where }, look: lookAt(pages, got) };
   return applySpots(memory, applyMemory(memory, { ...r, read: { fields: { ...r.fields } } }, order === 'auto' ? (dates) => readInvoice(pages, { dates }) : null), pages);
 }
 async function einvoiceInPdf(bytes) {

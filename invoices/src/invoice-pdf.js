@@ -204,13 +204,15 @@ export async function invoicePdf(invoice, libs, options = {}) {
   }
 
   // The words under (or over) the lines, and how much room they take.
-  const noteList = [[L('notes'), inv.notes, 'words'], [L('payment'), inv.payment, 'pay'], [L('termsText'), inv.termsText, 'words'], ...(inv.reverseCharge ? [['', L('reverse'), 'money']] : []), ...(inv.taxMode === 'inclusive' && t.tax ? [['', L('inclusive'), 'money']] : [])].filter(([, v]) => String(v).trim());
+  const words3 = { notes: [L('notes'), inv.notes, 'words'], payment: [L('payment'), inv.payment, 'pay'], terms: [L('termsText'), inv.termsText, 'words'] };
+  // What the tax law wants said goes right after the last of the three.
+  const remarks = [...(inv.reverseCharge ? [['', L('reverse'), 'money']] : []), ...(inv.taxMode === 'inclusive' && t.tax ? [['', L('inclusive'), 'money']] : [])];
   const bottom = M + 30;
   if (lay.notes === 'above' && inv.notes.trim()) {
     const lines = wrap(inv.notes, base, room), h = lines.length * base * 1.35;
     if (y - h < bottom) newPage();
     const top = y; y -= block(inv.notes, X0, y, { max: room, color: soft }) + 14; area('words', X0, top + 4, room, y + 10);
-    noteList.splice(noteList.findIndex(([, v]) => v === inv.notes), 1);
+    delete words3.notes;
   }
 
   // ---------- Lines ----------
@@ -292,22 +294,27 @@ export async function invoicePdf(invoice, libs, options = {}) {
 
   // ---------- Words under the lines ----------
   const below = lay.notes === 'below' || strip > 0;
-  let ny = below ? sumsEnd - 14 : sumsTop;
-  const noteW = below ? room : sumX - X0 - 24;
-  for (const [head, text, part] of noteList) {
+  let ny = below ? sumsEnd - 14 : sumsTop, noteW = below ? room : sumX - X0 - 24, after = false;
+  const writeNote = ([head, text, part]) => {
+    if (!String(text).trim()) return;
+    space();
     const lines = wrap(text, base, noteW), h = (head ? base * 1.5 : 0) + lines.length * base * 1.35 + 10;
     if (ny - h < bottom) { newPage(); ny = y; }
     const top = ny;
     if (head) { draw(head.toUpperCase(), X0, ny, { size: base - 2, color: grey, font: F.b }); ny -= base * 1.5; }
     ny -= block(text, X0, ny, { max: noteW, color: soft }) + 10;
     area(part, X0 - 4, top + 5, noteW, ny + 4);
-  }
+  };
+  // Signature and photos use the whole width, so they start below both the words and the sums; what comes after them does too.
+  const goBelow = () => { after = false; y = Math.min(ny, page === sumsPage ? sumsEnd : ny); }, goOn = () => { ny = y; noteW = room; after = true; }, space = () => { if (after) ny -= 14; after = false; };
   // A code the customer's banking app can scan: the account, the amount and the invoice number are in it.
   const paying = payString(inv), swiss = inv.pay.type === 'swiss' && paying.text && libs.qr ? paying : null, code = swiss ? '' : paying.text, url = inv.pay.type === 'link' ? payUrl(inv) : '';
-  if (code && libs.qr) {
+  const drawCode = async () => {
+    if (!code || !libs.qr) return;
     try {
       const qr = (await libs.qr())(0, 'M'); qr.addData(code); qr.make();
       const n = qr.getModuleCount(), side = 86, cell = side / n;
+      space();
       if (ny - side - 16 < bottom) { newPage(); ny = y; }
       page.drawRectangle({ x: X0, y: ny - side - 8, width: side + 8, height: side + 8, color: white });
       for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) page.drawRectangle({ x: X0 + 4 + c * cell, y: ny - 4 - (r + 1) * cell, width: cell + 0.05, height: cell + 0.05, color: rgb(0, 0, 0) });
@@ -317,22 +324,25 @@ export async function invoicePdf(invoice, libs, options = {}) {
       area('pay', X0 - 4, ny + 4, side + 170, ny - side - 10);
       ny -= side + 20;
     } catch { /* too long for a code: the bank details are still printed */ }
-  }
-  y = Math.min(ny, page === sumsPage ? sumsEnd : ny);
+  };
   // A signature picture sits on the line, above the word Signature.
   const sign = await picture(inv.signatureImage);
-  if (s.signature || sign) {
+  const drawSignature = () => {
+    if (!s.signature && !sign) return;
+    goBelow();
     const k = sign ? Math.min(170 / sign.width, 50 / sign.height, 1) : 0, sh = sign ? sign.height * k : 0, need2 = 60 + sh;
     if (y - need2 < bottom) { newPage(); y = H - M; }
     const sx = X1 - 180, lineY = y - 46 - Math.max(0, sh - 36);
     if (sign) page.drawImage(sign, { x: sx + 4, y: lineY + 2, width: sign.width * k, height: sh });
     rule(sx, X1, lineY, grey, 0.75); draw(word('signature'), sx, lineY - 4, { size: base - 1.5, color: grey });
     area('words', sx, y, 180, lineY - 14);
-    y = lineY - 14;
-  }
+    y = lineY - 14; goOn();
+  };
   // Photos of the job, two to a row, each with its words under it.
   const photos = (await Promise.all((inv.photos || []).map(async (p) => ({ image: await picture(p), words: p.caption.trim() })))).filter((p) => p.image);
-  if (photos.length) {
+  const drawPhotos = () => {
+    if (!photos.length) return;
+    goBelow();
     const gap = 16, colW = (room - gap) / 2, maxH = 210, size = base - 1;
     const measured = photos.map((p) => { const k = Math.min(colW / p.image.width, maxH / p.image.height), lines = p.words ? wrap(p.words, size, colW) : []; return { ...p, lines, w: p.image.width * k, h: p.image.height * k }; }), rowsOf = [];
     for (let i = 0; i < measured.length; i += 2) rowsOf.push(measured.slice(i, i + 2));
@@ -346,8 +356,15 @@ export async function invoicePdf(invoice, libs, options = {}) {
       row.forEach((p, i) => { const x = X0 + i * (colW + gap); page.drawImage(p.image, { x, y: y - p.h, width: p.w, height: p.h }); p.lines.forEach((l, n) => draw(l, x, y - p.h - 6 - n * size * 1.35, { size, color: soft })); });
       y -= tall(row);
     }
-    area('photos', X0 - 4, top + 4, room + 8, y);
+    area('photos', X0 - 4, top + 4, room + 8, y); goOn();
+  };
+  const lastWords = Math.max(...['notes', 'payment', 'terms'].map((k) => lay.order.indexOf(k)));
+  for (const [i, key] of lay.order.entries()) {
+    if (words3[key]) writeNote(words3[key]);
+    if (i === lastWords) remarks.forEach(writeNote);
+    if (key === 'code') await drawCode(); else if (key === 'signature') drawSignature(); else if (key === 'photos') drawPhotos();
   }
+  goBelow();
   // The Swiss payment slip fills the foot of an A4 page. It goes on the last one when that is A4, white and has room, else on a page of its own.
   let slip = null;
   if (swiss) {

@@ -6,7 +6,6 @@ import { dueList } from './invoice-plan.js';
 import { KINDS, sampleInvoice, dueFor, formatDate } from './invoice-model.js';
 import { toBill, groupWork, cleanTimer, ranFor, clock } from './work-log.js';
 import { importSheet, sampleSheet } from './sheet-import.js';
-import { startTour } from './tour.js';
 import { accountTodo, loginButton } from './account.js';
 
 export const link = (label, href, { kind = 'plain', ic = '', cls = '' } = {}) => el('a', { class: 'btn btn-' + kind + ' ' + cls, href }, ic ? icon(ic) : null, el('span', {}, label));
@@ -18,7 +17,7 @@ export function newMenu(app) {
 export function homeScreen(app) {
   const { lib } = app, today = app.iso(), docs = lib.list(), owed = owedSummary(docs, today), picker = filePicker('.xlsx,.xlsm,.ods,.csv,.tsv', ([file]) => importSheet(app, file));
   const doors = el('div', { class: 'doors' }, link('New invoice', '#new/invoice', { kind: 'main', ic: 'invoice', cls: 'btn-big' }), link('Read a bill', '#read', { ic: 'camera', cls: 'btn-big' }));
-  const other = section('Also here', el('div', { class: 'tiles' }, ...[['invoice', 'Quote, receipt and more', () => newMenu(app)], ['clock', 'Time and costs', () => app.go('work')], ['text', 'Edit a scan', () => app.go('scan')], ['sheet', 'Many invoices from a sheet', () => menu('Many invoices from a sheet', [['upload', 'Choose my sheet', () => picker.click(), { note: 'Excel or CSV, one row per line' }], ['save', 'Get a sample to fill in', () => sampleSheet()]])], ['help', 'Tutorial', () => startTour(app, 'home')]].map(([ic, name, run]) => el('button', { type: 'button', class: 'tile', onclick: run }, icon(ic), el('span', {}, name)))), picker);
+  const other = section('Also here', el('div', { class: 'tiles' }, ...[['invoice', 'Quote, receipt and more', () => newMenu(app)], ['clock', 'Time and costs', () => app.go('work')], ['text', 'Edit a scan', () => app.go('scan')], ['sheet', 'Many invoices from a sheet', () => menu('Many invoices from a sheet', [['upload', 'Choose my sheet', () => picker.click(), { note: 'Excel or CSV, one row per line' }], ['save', 'Get a sample to fill in', () => sampleSheet()]])]].map(([ic, name, run]) => el('button', { type: 'button', class: 'tile', onclick: run }, icon(ic), el('span', {}, name)))), picker);
   const node = [app.top('Docodile Invoices', { brand: true })];
   // Work that waits for an invoice, and a timer that is still running.
   const timer = cleanTimer(lib.meta.timer), waiting = groupWork(toBill(lib.entries.values(), lib.docs)), work = [

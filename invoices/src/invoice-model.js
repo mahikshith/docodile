@@ -43,13 +43,15 @@ export const LAYOUT_CHOICES = {
 };
 export const LETTERS = [['', 'As the look'], ['sans', 'Plain'], ['serif', 'Classic serif'], ['mono', 'Typewriter'], ['lato', 'Lato'], ['roboto', 'Roboto'], ['opensans', 'Open Sans'], ['source', 'Source Sans'], ['garamond', 'Garamond'], ['notoserif', 'Noto Serif'], ['carlito', 'Carlito (like Calibri)'], ['caladea', 'Caladea (like Cambria)']];
 export const COLUMN_KEYS = ['item', 'qty', 'unit', 'rate', 'discount', 'tax', 'amount'];
-export const emptyLayout = () => ({ ...Object.fromEntries(Object.keys(LAYOUT_CHOICES).map((k) => [k, ''])), columns: [...COLUMN_KEYS], hide: [], footer: '', stamp: false });
+// The parts under the lines, in the order they are printed.
+export const PART_KEYS = ['notes', 'payment', 'terms', 'code', 'signature', 'photos'];
+export const emptyLayout = () => ({ ...Object.fromEntries(Object.keys(LAYOUT_CHOICES).map((k) => [k, ''])), columns: [...COLUMN_KEYS], order: [...PART_KEYS], hide: [], footer: '', stamp: false });
 export function cleanLayout(raw) {
   const out = emptyLayout(), src = raw && typeof raw === 'object' ? raw : {};
   for (const [key, list] of Object.entries(LAYOUT_CHOICES)) if (list.some(([id]) => id === src[key])) out[key] = src[key];
   // Every column once, in the person's order; the description always stays.
-  const order = (Array.isArray(src.columns) ? src.columns : []).filter((k, i, all) => COLUMN_KEYS.includes(k) && all.indexOf(k) === i);
-  out.columns = [...order, ...COLUMN_KEYS.filter((k) => !order.includes(k))];
+  const ordered = (list, keys) => { const mine = (Array.isArray(list) ? list : []).filter((k, i, all) => keys.includes(k) && all.indexOf(k) === i); return [...mine, ...keys.filter((k) => !mine.includes(k))]; };
+  out.columns = ordered(src.columns, COLUMN_KEYS); out.order = ordered(src.order, PART_KEYS);
   out.hide = (Array.isArray(src.hide) ? src.hide : []).filter((k, i, all) => ['qty', 'rate', 'amount'].includes(k) && all.indexOf(k) === i);
   out.footer = str(src.footer).slice(0, 200); out.stamp = !!src.stamp;
   return out;

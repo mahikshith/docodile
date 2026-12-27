@@ -189,10 +189,13 @@ const HEADS = [
   ['unit', /^(unit|uom|einheit|unité|unidad)$/],
   ['rate', /^(rate|price|day rate|daily rate|each|hourly|price unit|net price|vk preis|verkaufspreis|prijs per stuk|stukprijs|cena|unit price|unit cost|cost|price each|each|einzelpreis( netto)?|netto ?preis|netto einzelpreis|preis einheit|preis|e preis|stückpreis|prix( unitaire)?|p u( h ?t)?|precio( unitario)?|prezzo( unitario)?|prijs|stuksprijs|pre[cç]o( unit[aá]rio)?|unit rate|hourly rate|mrp|net price|list price)$/],
   ['discount', /^(discount|disc|rabatt|rabat|remise|descuento|sconto|korting)$/],
-  ['tax', /^((tax|taxes|vat|gst|mwst|ust|tva|iva|btw)( rate| satz)?|steuersatz)$/],
+  ['tax', /^((tax|taxes|vat|gst|mwst|ust|tva|iva|btw)( rate| satz)?|steuersatz|steuer)$/],
   ['amount', /^(amount|total|charges|extended amount|extension|line amount|total net|fees?|cost total|zeilenbetrag|gesamtpreis|prijs( incl\w*( btw)?)?|totaalprijs|wartość brutto|line total|sum|net|net amount|subtotal|sub total|betrag|gesamt(preis)?|summe|montant( h ?t)?|total h ?t|importe|importo|totale|bedrag|totaal|valor|nettobetrag|nettowert|positionsbetrag( ohne ust)?|betrag netto|gesamt netto|gesamtbetrag|entgelt|extended( price)?|ext price|value|total price|price total)$/],
 ];
 const headKind = (text) => { if (/^\(?[£$€]\)?$/.test(String(text).trim())) return 'amount'; const clean = letters(text); if (!clean || clean.length > 36) return null; for (const words of [clean, unkern(clean)]) for (const [kind, re] of HEADS) if (re.test(words)) return kind; return null; };
+
+// "DATE" and "Date" are one column.
+const headName = (text) => { const t = text.replace(/[\s:]+$/, ''); return /\p{Ll}/u.test(t) || t.length <= 3 ? t[0].toUpperCase() + t.slice(1) : t[0] + t.slice(1).toLowerCase(); };
 
 const L = {
   number: /(?<![\p{L}])(?:(?:tax\s+)?invoice|inv|bill|receipt|credit\s*note|facture|avoir|(?:\p{L}{2,18})?rechnungs?(?:\s+de[sr]\s+\p{L}{3,20})?|rechnungskor ?rektur|gutschrift|factura|fattura|factuur|fatura|faktura|document|beleg)\s*(?:\([^)]{1,60}\)\s*){0,2}[-.]?\s*(?:(?:no|nos|num|number|nr|nummer|numéro|numero|número|id)(?![\p{L}\d])\.?|n[°º])|\b(?:invoice|inv|facture|rechnung|factura)\s*#|^(?:invoice|receipt|bill|estimate|quote)\s*:(?=\s*#?[A-Z]{0,6}[-\/]?\d)|\b(?:rechnungsnummer|rechnungsnr|factuurnummer|belegnummer|fakturanummer)(?![\p{L}\d])\.?/iu,
@@ -217,6 +220,16 @@ const L = {
   email: /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/,
   skipRow: /^(?:page\s*\d+(\s*(?:of|\/)\s*\d+)?|seite\s*\d+.*|continued.*|carried\s*(?:forward|over).*|brought\s*forward.*|übertrag.*|report.*|à\s*reporter.*|suma\s*y\s*sigue.*)$/iu,
 };
+
+// What a label on the paper leads to: 'sum', 'who' and 'kind' are always read; 'value' is read into a field when it fits there.
+export function labelKind(text) {
+  const t = String(text).trim();
+  if (summaryKind(t)) return 'sum';
+  if ([L.buyer, L.seller, L.shipTo].some((re) => !(t + ':').replace(re, '')) || L.attn.test(t + ' ')) return 'who';
+  if (L.kind.test(t) || L.numberBare.test(t)) return 'kind';
+  return L.number.test(t) || L.date.test(t) || L.dateWeak.test(t) || L.due.test(t) || L.po.test(t) ? 'value' : '';
+}
+export const isLineHead = (text) => !!headKind(text);
 
 export function ibanOk(text) {
   const s = String(text).replace(/\s/g, '').toUpperCase();
@@ -286,7 +299,7 @@ export function readInvoice(pages, options = {}) {
   // The table of taxes under the lines has headings much like theirs.
   const isTaxTable = (row) => /steuer ?betrag|basisbetrag|(?:ust|mwst)\.?.{0,2}betrag|\b(?:vat|tax|gst) am(?:ou|o)?nt|tax(?:able)? base|base imponible|montant de (?:la )?tva/i.test(textOf(row)) && !row.cells.some((c) => /^(?:qty|quantity|menge|anzahl|quantité|cantidad|hours|units)\b/i.test(c.text));
   const headerOf = (row) => {
-    const cols = [], add = (kind, x, right) => {
+    const cols = [], odd = [], add = (kind, x, right) => {
       if (kind === 'description' && cols.some((c) => c.key === 'description') && !cols.some((c) => c.key === 'code')) cols.find((c) => c.key === 'description').key = 'code';
       if (kind && !cols.some((c) => c.key === kind)) cols.push({ key: kind, x, right });
     };
@@ -301,13 +314,14 @@ export function readInvoice(pages, options = {}) {
       if (kind === 'description' && cols.length && /^charges?$/i.test(cell.text.trim())) kind = 'amount';
       if (kind) { add(kind, cell.x, cell.right); continue; }
       // Two headings set so close that they came out as one cell ("Disc.% Taxes"): try every place to cut it.
-      const words = cell.text.split(/\s+/), per = (cell.right - cell.x) / (cell.text.length || 1);
+      const words = cell.text.split(/\s+/), per = (cell.right - cell.x) / (cell.text.length || 1), had = cols.length;
       for (let k = 1; k < words.length; k++) {
         const left = words.slice(0, k).join(' '), right = words.slice(k).join(' '), a = headKind(left), b = headKind(right);
         if (a && b) { add(a, cell.x, cell.x + left.length * per); add(b, cell.right - right.length * per, cell.right); break; }
         // Next to other headings, the last words of a longer one are enough: "Pos Art-No Description".
         if (b === 'description' && plain >= 2 && k === words.length - 1 && !/^(?:date|datum|fecha|data)\b/i.test(cell.text)) add(b, cell.right - right.length * per, cell.right);
       }
+      if (cols.length === had && /\p{L}{2}/u.test(cell.text) && cell.text.length <= 30 && !/[-‐]$|€|total|amount|betrag|preis|price|netto?|brutto|montant|prix|importe|precio|importo|prezzo|bedrag|prijs|kwota|valor|\bex\b|\binc/i.test(cell.text)) odd.push({ name: headName(cell.text), x: cell.x, right: cell.right });
     }
     if (isTaxTable(row)) return null;
     // "Amount  Product  Price  Total": the first amount is how many.
@@ -318,6 +332,8 @@ export function readInvoice(pages, options = {}) {
     if (!has('description') && has('quantity') && has('rate') && has('amount')) { const first = Math.min(...cols.filter((c) => c.key !== 'code').map((c) => c.x)), c = row.cells.filter((x) => !headKind(x.text) && x.right < first && /\p{L}{3}/u.test(x.text)).pop(); if (c) { add('description', c.x, c.right); cols.sort((a, b) => a.x - b.x); } }
     // Headings in two rows, with what was sold named in the second.
     if (plain >= 3 && !has('description')) { const next = all[all.indexOf(row) + 1], c = next && next.page === row.page && next.y - row.y < row.size * 2.2 && next.cells.find((x) => headKind(x.text) === 'description'); if (c) { add('description', c.x, c.right); cols.sort((a, b) => a.x - b.x); } }
+    // Headings that mean nothing here (a size, a batch) are kept as columns of their own, under the name the paper gives them.
+    cols.odd = odd.filter((o) => !cols.some((c) => c.x < o.right && c.right > o.x));
     return (has('description') || has('code')) && (has('amount') || has('rate')) && cols.length >= 2 || (has('quantity') && has('rate') && has('amount')) ? cols : null;
   };
   const lines = [];
@@ -348,11 +364,13 @@ export function readInvoice(pages, options = {}) {
     // Everything else between the headings and the sums belongs to the table (second heading lines, notes under a line): it is never a sum.
     used.add(key(row));
     // Each cell goes to the heading it lines up with: by its left edge, its right edge or its middle.
-    const got = {};
+    const got = {}, odd = {};
     for (const cell of row.cells) {
       let best = null, bestD = Infinity;
       for (const c of cols) { const d = anchor(cell, c); if (d < bestD) { best = c; bestD = d; } }
       const wide = cols.find((c) => c.key === 'description');
+      const own = (cols.odd || []).filter((o) => o.x < cell.right && o.right > cell.x && anchor(cell, o) < bestD).sort((a, b) => anchor(cell, a) - anchor(cell, b))[0];
+      if (own) { odd[own.name] = odd[own.name] ? odd[own.name] + ' ' + cell.text : cell.text; continue; }
       // Under a heading set in the middle of a wide first column, the words start far to its left.
       const first = wide && cols.every((c) => c === wide || c.x > wide.x);
       if (wide && (first || cell.x >= wide.x - slack(row) * 0.3) && cell.right <= Math.min(...cols.filter((c) => c.x > wide.x).map((c) => c.x)) - 1 && best.key !== 'code') best = wide, bestD = 0;
@@ -367,10 +385,12 @@ export function readInvoice(pages, options = {}) {
       if (!agrees()) { const was = { ...got }, inOrder = [...cols].sort((a, b) => a.x - b.x); for (const k of Object.keys(got)) delete got[k]; inOrder.forEach((c, k) => { got[c.key] = row.cells[k].text; }); if (!agrees()) { for (const k of Object.keys(got)) delete got[k]; Object.assign(got, was); } }
     }
     const qty = n('quantity'), rate = n('rate'), amount = n('amount'), tax = n('tax'), disc = n('discount');
+    // On a row that is no line of its own, whatever stands there is more of the words above.
+    if (!(amount || (qty && rate))) for (const more of Object.values(odd)) got.description = got.description ? got.description + ' ' + more : more;
     const words = (got.description || '').trim(), code = (got.code || '').trim();
     if ((amount || (qty && rate)) && (words || code || pending)) {
       const unitIn = got.quantity ? (got.quantity.replace(/[\d.,\s]+/, '').trim().match(/^\p{L}[\p{L}.]{0,8}$/u) || [''])[0] : '';
-      const line = { description: (pending ? pending + ' ' : '') + (words || code), code: words ? code : '', quantity: qty ? qty.value : 1, unit: (got.unit || unitIn || '').trim(), rate: rate ? rate.value : null, discount: disc ? got.discount.trim() : '', tax: tax ? tax.value : null, amount: amount ? amount.value : null, page: row.page + 1 };
+      const line = { description: (pending ? pending + ' ' : '') + (words || code), code: words ? code : '', quantity: qty ? qty.value : 1, unit: (got.unit || unitIn || '').trim(), rate: rate ? rate.value : null, discount: disc ? got.discount.trim() : '', tax: tax ? tax.value : null, amount: amount ? amount.value : null, page: row.page + 1, ...(Object.keys(odd).length ? { more: odd } : {}) };
       if (line.rate === null && line.amount !== null) line.rate = line.quantity ? round2(line.amount / line.quantity) : line.amount;
       if (line.amount === null) line.amount = round2(line.quantity * line.rate);
       lines.push(line); where.lines.push(union(pendingBox && pendingBox.page === row.page ? pendingBox : null, rowBox(row))); used.add(key(row)); pending = ''; pendingBox = null; lastPage = row.page;
@@ -695,7 +715,9 @@ export const READ_LINE_COLUMNS = ['File', 'Invoice number', 'Line', 'Code', 'Des
 const blank = (v) => v === null || v === undefined ? '' : v;
 const verdict = (r) => r.status === 'ok' ? 'Sums agree' : r.status === 'empty' ? 'Nothing found' : 'Check: ' + ([...r.checks.filter((c) => !c.ok).map((c) => c.text), ...Object.entries(r.flags).map(([k, v]) => k + ' ' + v)].join('; ') || 'not proven');
 export const invoiceRow = (r) => { const f = r.fields; return [r.file || '', f.kind, f.number, f.date, f.due, f.po, f.seller, f.sellerTaxId, f.buyer, f.buyerAddress, f.buyerTaxId, f.currency, blank(f.subtotal), blank(f.discount), blank(f.shipping), blank(f.tax), blank(f.taxRate), blank(f.total), blank(f.paid), blank(f.balance), f.iban, f.email, verdict(r)]; };
-export const lineRows = (r) => r.lines.map((l, i) => [r.file || '', r.fields.number, i + 1, l.code || '', l.description, blank(l.quantity), l.unit || '', blank(l.rate), blank(l.tax), blank(l.amount)]);
+export const lineRows = (r, more = []) => r.lines.map((l, i) => [r.file || '', r.fields.number, i + 1, l.code || '', l.description, blank(l.quantity), l.unit || '', blank(l.rate), blank(l.tax), blank(l.amount), ...more.map((name) => l.more?.[name] || '')]);
+// The columns a bill's own table has that no other bill's need have: "Size", "Batch".
+export const lineExtras = (list) => [...new Set(list.flatMap((r) => r.lines.flatMap((l) => Object.keys(l.more || {}))))].slice(0, 20);
 
 // layout 'book': one workbook, an Invoices sheet and a Lines sheet. 'flat': one sheet, a row per line with the invoice beside it.
 // 'tabs': one workbook, a sheet per invoice. 'each': a workbook per invoice (returns several).
@@ -709,7 +731,7 @@ export function invoiceBooks(list, layout = 'book') {
     for (const r of list) { const head = invoiceRow(r), body = lineRows(r); for (const line of body.length ? body : [Array(READ_LINE_COLUMNS.length).fill('')]) rows.push([...head.slice(0, -1), ...line.slice(2), head[head.length - 1]]); }
     return [{ name: 'invoices.xlsx', sheets: [{ name: 'Invoice lines', rows }] }];
   }
-  return [{ name: 'invoices.xlsx', sheets: [{ name: 'Invoices', rows: [INVOICE_COLUMNS, ...list.map(invoiceRow)] }, { name: 'Lines', rows: [READ_LINE_COLUMNS, ...list.flatMap(lineRows)] }] }];
+  return [{ name: 'invoices.xlsx', sheets: [{ name: 'Invoices', rows: [INVOICE_COLUMNS, ...list.map(invoiceRow)] }, { name: 'Lines', rows: [READ_LINE_COLUMNS, ...list.flatMap((r) => lineRows(r))] }] }];
 }
 
 // ---------- Files an accounting package imports ----------
@@ -850,13 +872,18 @@ export function findCopies(list) {
 
 // Adds new invoices to a workbook made here before (or any sheet whose first row uses these column names, in any order).
 // An invoice already in the sheet (same seller and number) is left out and counted.
+// `own` are more columns, as { name, of(r) } or a name in `extra`; one the sheet lacks is added at its right end when a bill has something for it.
 export function appendToBook(book, list, own = []) {
+  own = own.map((o) => typeof o === 'string' ? { name: o, of: (r) => r.extra?.[o] || '' } : o);
   const sheets = (book?.sheets || []).map((s) => ({ name: s.name, rows: s.rows.map((r) => [...r]) }));
   const norm = (v) => String(v ?? '').trim().toLowerCase();
   const find = (columns, must) => sheets.find((s) => { const head = (s.rows[0] || []).map(norm); return must.every((m) => head.includes(norm(m))); });
   let main = find(INVOICE_COLUMNS, ['Invoice number', 'Total']), detail = sheets.find((s) => s !== main && (s.rows[0] || []).map(norm).includes('description') && (s.rows[0] || []).map(norm).includes('invoice number'));
-  if (!main) { main = { name: 'Invoices', rows: [[...INVOICE_COLUMNS, ...own]] }; sheets.push(main); }
-  if (!detail) { detail = { name: 'Lines', rows: [READ_LINE_COLUMNS] }; sheets.push(detail); }
+  if (!main) { main = { name: 'Invoices', rows: [[...INVOICE_COLUMNS]] }; sheets.push(main); }
+  if (!detail) { detail = { name: 'Lines', rows: [[...READ_LINE_COLUMNS]] }; sheets.push(detail); }
+  const more = lineExtras(list), widen = (sheet, name) => { if (!sheet.rows[0].map(norm).includes(norm(name))) sheet.rows[0].push(name); };
+  for (const o of own) if (list.some((r) => o.of(r))) widen(main, o.name);
+  for (const name of more) widen(detail, name);
   const place = (sheet, names, row) => { const head = sheet.rows[0].map(norm), out = Array(head.length).fill(''); names.forEach((name, i) => { const at = head.indexOf(norm(name)); if (at >= 0) out[at] = row[i]; }); return out; };
   const head = main.rows[0].map(norm), at = (name) => head.indexOf(name), get = (row, name) => at(name) >= 0 ? row[at(name)] : undefined;
   // A sheet with no seller column compares on the number alone, as it always has.
@@ -866,8 +893,8 @@ export function appendToBook(book, list, own = []) {
     const mine = at('seller') >= 0 ? r.fields : { ...r.fields, seller: undefined };
     if (seen.some((old) => sameInvoice(mine, old))) { skipped++; continue; }
     seen.push(mine); added++;
-    main.rows.push(place(main, [...INVOICE_COLUMNS, ...own], [...invoiceRow(r), ...own.map((name) => r.extra?.[name] || '')]));
-    for (const line of lineRows(r)) detail.rows.push(place(detail, READ_LINE_COLUMNS, line));
+    main.rows.push(place(main, [...INVOICE_COLUMNS, ...own.map((o) => o.name)], [...invoiceRow(r), ...own.map((o) => o.of(r))]));
+    for (const line of lineRows(r, more)) detail.rows.push(place(detail, [...READ_LINE_COLUMNS, ...more], line));
   }
   return { book: { sheets }, added, skipped };
 }
@@ -881,7 +908,7 @@ export function toMakerInvoice(result, today = new Date()) {
   inv.from.name = f.seller; inv.from.address = String(f.sellerAddress || '').replace(/, /g, '\n'); inv.from.taxId = f.sellerTaxId; inv.from.email = f.email;
   inv.to.name = f.buyer; inv.to.address = f.buyerAddress.replace(/, /g, '\n'); inv.to.taxId = f.buyerTaxId;
   if (f.iban) inv.payment = 'IBAN: ' + f.iban;
-  inv.extra = Object.entries(result.extra || {}).filter(([, v]) => v).slice(0, 6).map(([name, value]) => ({ name, value }));
+  inv.extra = [...Object.entries(result.extra || {}), ...(result.others || []).filter((o) => !o.contact).map((o) => [o.name, o.value.slice(0, 120)])].filter(([name, v], i, all) => v && all.findIndex(([n]) => n.toLowerCase() === name.toLowerCase()) === i).slice(0, 6).map(([name, value]) => ({ name, value }));
   const rates = [...new Set(result.lines.map((l) => l.tax).filter((x) => Number.isFinite(x) && x > 0))];
   // Several rates on the lines: each line keeps its own. Otherwise one rate for the whole invoice.
   const several = rates.length > 1 || rates.length === 1 && result.lines.some((l) => l.tax === 0);
@@ -889,7 +916,7 @@ export function toMakerInvoice(result, today = new Date()) {
   inv.lines = result.lines.length ? result.lines.map((l) => {
     const quantity = l.quantity ?? 1, rate = l.rate ?? (l.amount !== null && l.amount !== undefined && quantity ? Math.round(l.amount / quantity * 1e6) / 1e6 : 0);
     const cut = Number.isFinite(l.amount) && l.rate !== null && l.rate !== undefined ? quantity * rate - l.amount : 0;
-    return { ...emptyLine(), description: l.description, details: l.code ? String(l.code) : '', quantity, unit: l.unit || '', rate, ...(cut > 1.5 / 10 ** d && l.amount >= 0 ? { discount: Math.round(cut * 10 ** d) / 10 ** d, discountType: 'amount' } : {}), tax: several ? (l.tax > 0 ? 't' + (rates.indexOf(l.tax) + 1) : l.tax === 0 ? 'none' : null) : null };
+    return { ...emptyLine(), description: l.description, details: [l.code, ...Object.entries(l.more || {}).map(([name, v]) => name + ': ' + v)].filter(Boolean).join(', '), quantity, unit: l.unit || '', rate, ...(cut > 1.5 / 10 ** d && l.amount >= 0 ? { discount: Math.round(cut * 10 ** d) / 10 ** d, discountType: 'amount' } : {}), tax: several ? (l.tax > 0 ? 't' + (rates.indexOf(l.tax) + 1) : l.tax === 0 ? 'none' : null) : null };
   }) : [{ ...emptyLine(), description: 'Total as read', quantity: 1, rate: f.subtotal ?? f.total ?? 0 }];
   if (several) inv.settings.showLineTax = true;
   if (inv.lines.some((l) => l.unit)) inv.settings.showUnit = true;

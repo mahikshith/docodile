@@ -5,6 +5,7 @@
 import { normalize, totals, dueFor, kindOf, isoDate, addDays, currencyOf, numberFor, nextNumber } from './invoice-model.js';
 import { cleanRepeats } from './invoice-plan.js';
 import { cleanEntry } from './work-log.js';
+import { cleanOthers } from './own-fields.js';
 
 export const DB_NAME = 'docodile-invoices', STORES = ['docs', 'bills', 'clients', 'items', 'designs', 'entries', 'meta'];
 let seed = 0;
@@ -49,8 +50,8 @@ export function cleanBill(b) {
   const money = (v) => v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v), f = b.fields, fields = {};
   for (const k of ['kind', 'number', 'date', 'due', 'po', 'seller', 'sellerAddress', 'sellerTaxId', 'buyer', 'buyerAddress', 'buyerTaxId', 'email', 'iban', 'currency']) fields[k] = str(f[k]);
   for (const k of ['subtotal', 'discount', 'shipping', 'tax', 'taxRate', 'total', 'paid', 'balance']) fields[k] = money(f[k]);
-  const lines = (Array.isArray(b.lines) ? b.lines : []).slice(0, 2000).map((l) => ({ code: str(l?.code, 100), description: str(l?.description), quantity: money(l?.quantity), unit: str(l?.unit, 20), rate: money(l?.rate), tax: money(l?.tax), amount: money(l?.amount) }));
-  return { id: str(b.id, 60) || makeId('b'), file: str(b.file, 200), fields, lines, status: ['ok', 'check', 'empty'].includes(b.status) ? b.status : 'check', paid: !!b.paid, paidOn: isIso(b.paidOn) ? b.paidOn : '', extra: Object.fromEntries(Object.entries(b.extra && typeof b.extra === 'object' ? b.extra : {}).slice(0, 12).map(([k, v]) => [str(k, 40), str(v, 200)])), added: Number(b.added) || Date.now(), category: str(b.category, 60) };
+  const lines = (Array.isArray(b.lines) ? b.lines : []).slice(0, 2000).map((l) => ({ code: str(l?.code, 100), description: str(l?.description), quantity: money(l?.quantity), unit: str(l?.unit, 20), rate: money(l?.rate), tax: money(l?.tax), amount: money(l?.amount), ...(l?.more && typeof l.more === 'object' ? { more: Object.fromEntries(Object.entries(l.more).slice(0, 10).map(([k, v]) => [str(k, 40), str(v, 200)])) } : {}) }));
+  return { id: str(b.id, 60) || makeId('b'), file: str(b.file, 200), fields, lines, status: ['ok', 'check', 'empty'].includes(b.status) ? b.status : 'check', paid: !!b.paid, paidOn: isIso(b.paidOn) ? b.paidOn : '', extra: Object.fromEntries(Object.entries(b.extra && typeof b.extra === 'object' ? b.extra : {}).slice(0, 12).map(([k, v]) => [str(k, 40), str(v, 200)])), others: cleanOthers(b.others), added: Number(b.added) || Date.now(), category: str(b.category, 60) };
 }
 const cleanDesign = (d) => d && str(d.name).trim() && d.settings ? { id: str(d.id, 60) || makeId('s'), name: str(d.name, 60), settings: normalize({ settings: d.settings }).settings } : null;
 const CLEAN = { docs: cleanDoc, clients: cleanClient, items: cleanItem, bills: cleanBill, designs: cleanDesign, entries: cleanEntry, meta: (m) => m && m.id ? m : null };

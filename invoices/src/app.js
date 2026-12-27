@@ -40,6 +40,11 @@ function drawNav(tab) {
 // title, back link and buttons at the top of a screen.
 app.top = (title, { back = '', actions = [], brand = false } = {}) => el('header', { class: 'top' }, back ? el('a', { class: 'btn btn-quiet btn-round', href: '#' + back, 'aria-label': 'Back' }, icon('back')) : brand ? el('img', { class: 'top-mark', src: './mark.svg', width: 40, height: 40, alt: '' }) : null, el('h1', {}, title), el('div', { class: 'top-side' }, actions));
 
+// The screen's main button floats above the thumb on a phone. On a wide screen it sits in the title bar.
+const wide = matchMedia('(min-width:900px)');
+function placeDock() { const dock = main.querySelector(':scope > .dock, .top-side > .dock'), side = main.querySelector('.top-side'); if (dock && side) (wide.matches ? side : main).append(dock); }
+wide.addEventListener('change', placeDock);
+
 async function show({ keep = false } = {}) {
   const mine = ++run, hash = location.hash.replace(/^#/, '') || 'home', cut = hash.indexOf('/'), name = cut < 0 ? hash : hash.slice(0, cut);
   let arg = cut < 0 ? '' : hash.slice(cut + 1);
@@ -55,7 +60,7 @@ async function show({ keep = false } = {}) {
     if (mine !== run || !got) return;
     const y = window.scrollY;
     main.className = 'main main-' + name; main.replaceChildren(...[got.node].flat().filter(Boolean));
-    leave = got.leave || null;
+    placeDock(); leave = got.leave || null;
     drawNav(TAB_OF[name] || name);
     document.title = (got.title ? got.title + ' · ' : '') + 'Docodile Invoices';
     document.body.dataset.screen = name;

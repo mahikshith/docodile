@@ -10,6 +10,23 @@ const addTime = async (t, { client, what, long, rate }) => { await t.tap('Add ti
 const links = (t) => t.lib(() => { window.went = []; const real = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) return real.call(this); window.went.push(this.href); }; });
 
 export const extras = [
+  { name: 'Put the parts of the page in another order, by dragging and by the arrows', run: async (t) => {
+    const { page } = t, [id] = await t.seed([{ to: 'Pine', state: 'draft', number: 'INV-1' }]); await t.lib(async (x) => { const { lib } = window.docodileInvoices, d = lib.docs.get(x); await lib.saveDoc({ ...d, invoice: { ...d.invoice, notes: 'Many thanks', payment: 'Sort code 1', termsText: 'Pay soon' } }); }, id);
+    await t.go('edit/' + id); await page.getByRole('radio', { name: 'Design' }).click(); await page.locator('[data-part="order"] summary').click(); const rows = page.locator('[data-part="order"] .order-row'), said = () => rows.allInnerTexts().then((x) => x.map((w) => w.trim()));
+    const first = await said(); assert.equal(first.length, 6); await rows.nth(2).scrollIntoViewIfNeeded(); await page.evaluate(() => scrollBy(0, 200)); await t.shot('order-1');
+    const grip = await rows.nth(2).locator('.order-grip').boundingBox(), tall = (await rows.nth(2).boundingBox()).height, x = grip.x + 15, y = grip.y + 20; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y - tall, { steps: 4 }); await page.mouse.move(x, y - 2 * tall, { steps: 4 }); await t.shot('order-2'); await page.mouse.up();
+    await page.waitForFunction((n) => document.querySelector('[data-part="order"] .order-row').innerText.trim() === n, first[2]); assert.deepEqual(await said(), [first[2], first[0], first[1], ...first.slice(3)]);
+    await page.getByRole('button', { name: 'Move ' + first[2] + ' down' }).click(); assert.deepEqual((await said()).slice(0, 3), [first[0], first[2], first[1]]);
+    await page.waitForFunction((x) => window.docodileInvoices.lib.docs.get(x).invoice.settings.layout.order.join() === 'notes,terms,payment,code,signature,photos', id);
+    await t.tap('Save or send'); const f = await t.file(() => page.locator('.save-tile').filter({ hasText: 'PDF' }).first().click()), words = await t.words(f.bytes, 'pdf'); assert.ok(words.indexOf('Many thanks') < words.indexOf('Pay soon') && words.indexOf('Pay soon') < words.indexOf('Sort code 1'), words);
+  } },
+  { name: 'The main button: in the title bar on a wide screen, floating on a phone, once', with: { width: 1280, height: 860 }, run: async (t) => {
+    const { page } = t, [id] = await t.seed([{ to: 'Pine' }]);
+    for (const to of ['edit/' + id, 'invoices', 'customers']) { await t.go(to); assert.equal(await page.locator('.top-side > .dock').count(), 1, to); }
+    await t.go('edit/' + id); await page.evaluate(() => scrollTo(0, 5000)); await page.waitForTimeout(200); const at = await page.getByRole('button', { name: 'Save or send' }).boundingBox(); assert.ok(at.y >= 0 && at.y < 60, 'it scrolled away: ' + at.y);
+    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForFunction(() => document.querySelector('#main > .dock')); assert.equal(await page.locator('.dock').count(), 1);
+    await t.go('reports'); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); assert.ok(await page.evaluate(() => [...document.querySelectorAll('.table-box')].filter((b) => b.offsetWidth).every((b) => b.scrollWidth <= b.clientWidth + 1)), 'a table is wider than the phone');
+  } },
   { name: 'Email an invoice: type an address, the rest is written, and it is remembered', with: { width: 1280, height: 860 }, run: async (t) => {
     const { page } = t, [id] = await t.seed([{ to: 'Pine & Co', state: 'draft', number: 'INV-7', from: { name: 'Oak Ltd' }, lines: [['Work', 1, 120]] }]); await links(t); await t.go('edit/' + id);
     await t.tap('Save or send'); await t.shot('send-1'); await t.tap(/^Email it/); const d = page.locator('dialog[aria-label="Email it"]'), go = () => d.getByRole('button', { name: 'Open my email' }).click(); await d.waitFor(); await page.waitForTimeout(400); await t.shot('send-2');

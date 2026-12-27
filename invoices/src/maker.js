@@ -104,7 +104,7 @@ export function makerScreen(app, id, fresh = null) {
   const set = (obj, key, again = false) => (v) => { obj[key] = v; changed(again); };
 
   function toPart() {
-    const names = el('datalist', { id: 'clients' }, [...lib.clients.values()].map((c) => el('option', { value: c.name })));
+    const more = open.toMore || inv.to.taxId || inv.shipTo || inv.kind === 'delivery', names = el('datalist', { id: 'clients' }, [...lib.clients.values()].map((c) => el('option', { value: c.name })));
     const name = text(inv.to.name, (v) => {
       const before = waiting().length; inv.to.name = v;
       // Picking a saved customer fills in the rest, but never over something typed for someone new.
@@ -114,8 +114,8 @@ export function makerScreen(app, id, fresh = null) {
     }, { k: 'to.name', list: 'clients', placeholder: 'Customer or company', autocapitalize: 'words' });
     return part('to', { order: 'Supplier' }[inv.kind] || 'Bill to', inv.to.name, names, field('Name', name),
       field('Address', text(inv.to.address, set(inv.to, 'address'), { rows: 2, k: 'to.address' })),
-      el('div', { class: 'grid2' }, field('Email', text(inv.to.email, set(inv.to, 'email'), { type: 'email', k: 'to.email', inputmode: 'email' })), field('Their tax ID', text(inv.to.taxId, set(inv.to, 'taxId'), { k: 'to.tax' }))),
-      field('Ship to, if different', text(inv.shipTo, set(inv, 'shipTo'), { rows: 1, k: 'shipTo' })));
+      el('div', { class: 'grid2' }, field('Email', text(inv.to.email, set(inv.to, 'email'), { type: 'email', k: 'to.email', inputmode: 'email' })), more ? field('Their tax ID', text(inv.to.taxId, set(inv.to, 'taxId'), { k: 'to.tax' })) : null),
+      more ? field('Ship to, if different', text(inv.shipTo, set(inv, 'shipTo'), { rows: 1, k: 'shipTo' })) : el('div', { class: 'row' }, button('Tax ID or delivery address', () => { open.toMore = true; changed(true); form.querySelector('[data-k="to.tax"]')?.focus(); }, { ic: 'plus', kind: 'quiet' })));
   }
 
   function linesPart() {
@@ -181,7 +181,7 @@ export function makerScreen(app, id, fresh = null) {
   function detailsPart() {
     const due = text(inv.due, set(inv, 'due'), { type: 'date', k: 'due' }); due.disabled = inv.terms !== 'custom';
     const quote = inv.kind === 'quote' || inv.kind === 'estimate';
-    return part('details', 'Number and dates', [inv.number, inv.date].filter(Boolean).join(', '),
+    return part('details', 'Number and dates', [inv.number, inv.date && formatDate(inv.date, 'short')].filter(Boolean).join(', '),
       el('div', { class: 'grid2' }, field('Number', text(inv.number, set(inv, 'number'), { k: 'number', maxlength: 60 })), field('Type', pick(KINDS.map((k) => [k.id, k.name]), inv.kind, (v) => { const own = lib.numberTaken(inv.number, doc.id) || KINDS.some((k) => inv.number.startsWith(k.prefix)); inv.kind = v; if (own && doc.state === 'draft') inv.number = lib.freeNumber(v); changed(true); }, { k: 'kind' }))),
       el('div', { class: 'grid2' }, field('Date', text(inv.date, (v) => { if (v) { inv.date = v; if (inv.terms !== 'custom') due.value = dueFor(inv); changed(); } }, { type: 'date', k: 'date' })), field(quote ? 'Good for' : 'Terms', pick(TERMS.map((t) => [t.id, t.name]), inv.terms, set(inv, 'terms', true), { k: 'terms' }))),
       el('div', { class: 'grid2' }, field(quote ? 'Good until' : 'Due', due), field('Currency', pick(CURRENCIES.map((c) => [c.code, c.code + '  ' + c.sign.trim()]), inv.currency, set(inv, 'currency', true), { k: 'currency' }))),

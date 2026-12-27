@@ -18,6 +18,8 @@ export function reportsScreen(app) {
   function draw() {
     app.reportCode = code; app.reportMonths = months;
     const rows = monthly(docs, bills, code, today, months), aged = agedOwed(docs, today).filter((a) => a.currency === code), sum = (key) => rows.reduce((n, r) => n + r[key], 0), m = (v) => money(app, v, code), k = 10 ** currencyOf(code).decimals;
+    // Months with nothing in them are only in the chart and the Excel file.
+    const busy = rows.filter((r) => r.invoiced || r.tax || r.received || r.bills || r.billTax).reverse();
     const tile = (name, value, words = '') => el('div', { class: 'card stat' }, el('span', { class: 'soft' }, name), el('strong', {}, value), words ? el('small', { class: 'soft' }, words) : null);
     const top = niceTop(Math.max(...rows.map((r) => Math.max(r.invoiced, r.received))) / k), short = (v) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(v);
     const tip = el('div', { class: 'tip', hidden: true });
@@ -28,12 +30,14 @@ export function reportsScreen(app) {
       for (const name of ['pointerenter', 'focus', 'click']) col.addEventListener(name, show); for (const name of ['pointerleave', 'blur']) col.addEventListener(name, () => { tip.hidden = true; });
       return col;
     })), tip);
-    const table = (heads, lines, foot) => el('div', { class: 'card table-box' }, el('table', { class: 'table' }, el('thead', {}, el('tr', {}, heads.map((h) => el('th', { scope: 'col' }, h)))), el('tbody', {}, lines.map((l) => el('tr', {}, l.map((c, i) => el(i ? 'td' : 'th', i ? {} : { scope: 'row' }, c))))), foot ? el('tfoot', {}, el('tr', {}, foot.map((c) => el('td', {}, c)))) : null));
+    // Columns where every row is nothing are left out, so the rest fits a phone.
+    const table = (heads, lines, foot, cls = '') => { const none = ['', m(0)], used = heads.map((_, i) => i === 0 || lines.some((l) => !none.includes(l[i]))), cut = (l) => l.filter((_, i) => used[i]); return drawn(cut(heads), lines.map(cut), foot && cut(foot), cls); };
+    const drawn = (heads, lines, foot, cls) => el('div', { class: 'card table-box ' + cls }, el('table', { class: 'table' }, el('thead', {}, el('tr', {}, heads.map((h) => el('th', { scope: 'col' }, h)))), el('tbody', {}, lines.map((l) => el('tr', {}, l.map((c, i) => el(i ? 'td' : 'th', i ? {} : { scope: 'row' }, c))))), foot ? el('tfoot', {}, el('tr', {}, foot.map((c) => el('td', {}, c)))) : null));
     const save = async () => { const { writeStyledXlsx } = await import('./sheet-write.js'); download(await writeStyledXlsx(reportSheet(rows, code, agedOwed(docs, today), AGES)), 'report-' + code + '-' + today + '.xlsx'); saved(); };
-    body.replaceChildren(el('div', { class: 'stats' }, tile('Invoiced', m(sum('invoiced'))), tile('Received', m(sum('received'))), tile('Bills', m(sum('bills'))), tile('Tax to pay', m(sum('tax') - sum('billTax')), 'Tax you charged, less tax on bills you kept')),
+    body.replaceChildren(el('div', { class: 'stats' }, tile('Invoiced', m(sum('invoiced'))), tile('Received', m(sum('received'))), tile('Bills', m(sum('bills'))), tile('Tax to pay', m(sum('tax') - sum('billTax')), 'After the tax on your bills')),
       section('Month by month', el('div', { class: 'card' }, el('div', { class: 'legend' }, el('span', {}, el('i', { class: 'bar-one' }), 'Invoiced'), el('span', {}, el('i', { class: 'bar-two' }), 'Received')), plot)),
-      aged.length ? section('Who owes you', table(['Customer', ...AGES.map(([, n]) => n), 'Total'], aged.map((a) => [el('a', { href: '#customer/' + encodeURIComponent(a.name) }, a.name), ...AGES.map(([x]) => a[x] ? m(a[x]) : ''), m(a.total)]), aged.length > 1 ? ['Total', ...AGES.map(([x]) => m(aged.reduce((n, a) => n + a[x], 0))), m(aged.reduce((n, a) => n + a.total, 0))] : null)) : null,
-      section('The numbers', table(['Month', 'Invoiced', 'Tax on it', 'Received', 'Bills', 'Tax on bills'], [...rows].reverse().map((r) => [monthName(r.month, true), m(r.invoiced), m(r.tax), m(r.received), m(r.bills), m(r.billTax)]), ['Total', ...['invoiced', 'tax', 'received', 'bills', 'billTax'].map((x) => m(sum(x)))])),
+      aged.length ? section('Who owes you', el('div', { class: 'card card-list only-phone' }, aged.map((a) => el('a', { class: 'line-row', href: '#customer/' + encodeURIComponent(a.name) }, el('span', { class: 'line-main' }, el('strong', {}, a.name), el('small', {}, AGES.filter(([x]) => a[x]).map(([, n]) => n).join(', '))), el('strong', { class: 'amount' }, m(a.total))))), table(['Customer', ...AGES.map(([, n]) => n), 'Total'], aged.map((a) => [el('a', { href: '#customer/' + encodeURIComponent(a.name) }, a.name), ...AGES.map(([x]) => a[x] ? m(a[x]) : ''), m(a.total)]), aged.length > 1 ? ['Total', ...AGES.map(([x]) => m(aged.reduce((n, a) => n + a[x], 0))), m(aged.reduce((n, a) => n + a.total, 0))] : null, 'only-wide')) : null,
+      section('The numbers', !busy.length ? el('div', { class: 'card' }, el('p', { class: 'soft' }, 'Nothing in these months.')) : table(['Month', 'Invoiced', 'Tax on it', 'Received', 'Bills', 'Tax on bills'], busy.map((r) => [monthName(r.month, true), m(r.invoiced), m(r.tax), m(r.received), m(r.bills), m(r.billTax)]), ['Total', ...['invoiced', 'tax', 'received', 'bills', 'billTax'].map((x) => m(sum(x)))])),
       el('div', { class: 'row' }, button('Save to Excel', save, { ic: 'sheet' })), el('p', { class: 'soft' }, 'Months go by the date on the invoice; money received goes by the day it came. Ask your accountant which one your tax office counts.'));
   }
   draw();

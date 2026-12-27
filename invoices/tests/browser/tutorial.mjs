@@ -31,7 +31,7 @@ export const tutorial = [
   { name: 'Tutorial: skipped, and then wanted after all', with: { tour: true }, run: async (t) => {
     const { page } = t; await box(page).waitFor(); await t.tap('Skip'); assert.equal(await box(page).count(), 0);
     await t.go('new/invoice'); assert.equal(await box(page).count(), 0, 'Skip was not taken as skip'); await again(t); await t.go('home'); assert.equal(await box(page).count(), 0);
-    await t.tap('Tutorial'); assert.equal(await name(page), 'Welcome to Docodile Invoices'); await page.keyboard.press('Escape'); assert.equal(await box(page).count(), 0);
+    await t.tap('Show me around this screen'); assert.equal(await name(page), 'Welcome to Docodile Invoices'); await page.keyboard.press('Escape'); assert.equal(await box(page).count(), 0);
     await t.go('settings'); await t.tap('Start the tutorial'); await box(page).waitFor(); assert.equal(await name(page), 'Welcome to Docodile Invoices');
     return 'from Home and from Settings';
   } },
