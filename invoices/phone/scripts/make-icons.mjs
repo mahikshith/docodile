@@ -10,7 +10,7 @@ const svg = (inner, vb = '0 0 64 64') => `<svg xmlns="http://www.w3.org/2000/svg
 const round = svg(`<circle cx="32" cy="32" r="32" fill="url(#g)"/><g transform="translate(6.4 6.4) scale(.8)">${head}</g>`);
 // Adaptive icon foreground: 108 units, the logo inside the middle 66 (Android's safe zone).
 const fore = svg(`<g transform="translate(10.8 9.4) scale(1.35)">${head}</g>`, '0 0 108 108');
-const page = (w, h) => `<html><body style="margin:0;background:#0A0A0C;display:grid;place-items:center;width:${w}px;height:${h}px"><img style="width:${Math.round(Math.min(w, h) * 0.28)}px" src="data:image/svg+xml;base64,${Buffer.from(mark).toString('base64')}"></body></html>`;
+const page = (w, h) => `<html><body style="margin:0;background:#0B0B0B;display:grid;place-items:center;width:${w}px;height:${h}px"><img style="width:${Math.round(Math.min(w, h) * 0.28)}px" src="data:image/svg+xml;base64,${Buffer.from(mark).toString('base64')}"></body></html>`;
 const b = await chromium.launch(); const p = await b.newPage();
 async function draw(file, w, h, html) {
   await p.setViewportSize({ width: w, height: h });

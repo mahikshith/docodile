@@ -11,7 +11,7 @@ import { landOfId } from './tax-rules.js';
 import { accountCard } from './account.js';
 import { account, logOut } from './drive.js';
 
-const PALETTES = [['black', 'Black', ['#0A0A0C', '#28282E', '#80808C', '#F2F2F5']], ['emerald', 'Emerald', ['#051C15', '#184638', '#E9BC58', '#9AF5C4']], ['aubergine', 'Aubergine', ['#190B22', '#412852', '#FFAB7D', '#D3AEFF']], ['lagoon', 'Lagoon', ['#031A25', '#144657', '#4FE0D3', '#FFB199']]];
+const PALETTES = [['black', 'Black', ['#0B0B0B', '#2A2A28', '#34C77B', '#A9E8C6']], ['emerald', 'Emerald', ['#051C15', '#184638', '#FFB3C1', '#9AF5C4']], ['aubergine', 'Aubergine', ['#190B22', '#412852', '#FFAB7D', '#D3AEFF']], ['lagoon', 'Lagoon', ['#031A25', '#144657', '#4FE0D3', '#FFB199']]];
 export const backupName = (iso) => 'docodile-invoices-backup-' + iso + '.json';
 export async function saveBackup(app) { if (await download(JSON.stringify(app.lib.backup()), backupName(app.iso())) === false) return; await app.lib.setPrefs({ backedUp: app.iso() }); saved('Saved. Keep that file somewhere safe.'); }
 

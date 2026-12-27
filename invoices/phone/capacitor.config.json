@@ -2,7 +2,7 @@
   "appId": "com.docodile.invoices",
   "appName": "Docodile Invoices",
   "webDir": "www",
-  "backgroundColor": "#0A0A0C",
+  "backgroundColor": "#0B0B0B",
   "android": {
     "allowMixedContent": false,
     "captureInput": true,

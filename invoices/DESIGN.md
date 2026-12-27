@@ -4,9 +4,10 @@ Rules for every screen. The tokens are at the top of `src/app.css`.
 
 ## Look
 
-- **One thing to press.** The accent (`--primary`: near white in Black, gold in Emerald) is only for the main action, and for the ring while something is read. What is picked uses ink or `--second`.
+- **One thing to press.** The accent (`--primary`: the croc's green in Black, blush pink in Emerald, apricot in Aubergine, aqua in Lagoon) is only for the main action, and for the ring while something is read. What is picked uses ink or `--second`.
 - **Tone, not outlines.** Canvas, surface, raised: each a step lighter. No borders round cards, no card inside a card. Fields are wells a step darker, with their name inside.
-- **Never white or cream.** The only white is the paper of the invoice itself, and the main button in Black by night. Black is how the app starts; the other palettes are a choice in Settings.
+- **Never white or cream.** The only white is the paper of the invoice itself. Black is how the app starts; the other palettes are a choice in Settings.
+- **Colours are chosen, not defaulted.** Black has no blue in its greys, so the croc's green is the one colour that calls. On Emerald the button is blush, the opposite of green, not the usual gold. In both, waiting is lilac, late is coral or orange and paid is green.
 - **Corners** get tighter inwards: sheet 32, card 24, inside a card 16, field 14. Buttons are pills.
 - **Letters.** Inter, four sizes (.8125, .9375, 1, 1.0625 rem) and one title (1.75). Bricolage Grotesque only for titles and money. Digits are tabular.
 - **Status** is an icon and a word, never colour alone.
